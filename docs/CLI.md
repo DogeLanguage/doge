@@ -174,7 +174,9 @@ the lock holder built. The cache lives at `$DOGE_CACHE_DIR`, else
 
 ## Toolchain handling
 
-Building shells out to `cargo`; its output is captured, never shown. A cargo failure
+Building shells out to `cargo`, which needs Rust 1.86 or newer (the workspace
+`rust-version`, tested in CI against both the compiler and script builds); its
+output is captured, never shown. A cargo failure
 means the generated Rust didn't compile, which is a Doge bug ("Rust never leaks",
 [ERRORS.md](ERRORS.md)). It is reported as `very bug. much sorry.` with the
 toolchain output saved to `build.log`, never spilled on screen. If no Rust toolchain

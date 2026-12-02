@@ -6,8 +6,8 @@ command surface is in [CLI.md](CLI.md); the import semantics are in
 
 ## Installing the compiler
 
-Doge needs a [Rust](https://rustup.rs) toolchain (it compiles scripts through
-`rustc`/`cargo`). Install the `doge` binary from crates.io:
+Doge needs a [Rust](https://rustup.rs) toolchain, Rust 1.86 or newer (it compiles
+scripts through `rustc`/`cargo`). Install the `doge` binary from crates.io:
 
 ```sh
 cargo install dogelang
