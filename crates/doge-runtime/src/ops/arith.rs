@@ -1,9 +1,16 @@
 use bigdecimal::{BigDecimal, Pow, RoundingMode, Signed, ToPrimitive, Zero};
 use num_bigint::BigInt;
 
+use super::size::{
+    check_decimal_digits, check_int_bits, decimal_digits, decimal_power_digits,
+    decimal_product_digits, decimal_sum_digits, power_bits, product_bits, sum_bits, too_large,
+};
 use super::{as_decimal, as_f64, is_decimal, is_float};
 use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
+
+const SMALLER_HINT: &str = "use smaller numbers, or a Float if an approximate answer is enough";
+const POWER_HINT: &str = "use a smaller exponent, or a Float if an approximate answer is enough";
 
 fn type_err_binop(sym: &str, a: &Value, b: &Value) -> DogeError {
     DogeError::type_error(format!(
@@ -67,7 +74,7 @@ fn numeric_binop(
     sym: &str,
     a: &Value,
     b: &Value,
-    dec_op: impl Fn(BigDecimal, BigDecimal) -> BigDecimal,
+    dec_op: impl Fn(BigDecimal, BigDecimal) -> DogeResult<BigDecimal>,
     float_op: impl Fn(f64, f64) -> f64,
 ) -> DogeResult {
     if is_decimal(a) || is_decimal(b) {
@@ -75,7 +82,7 @@ fn numeric_binop(
             return Err(mix_float_decimal(sym, a, b));
         }
         return match (as_decimal(a), as_decimal(b)) {
-            (Some(x), Some(y)) => Ok(Value::decimal(dec_op(x, y))),
+            (Some(x), Some(y)) => dec_op(x, y).map(Value::decimal),
             _ => Err(type_err_binop(sym, a, b)),
         };
     }
@@ -97,16 +104,85 @@ fn bigint_floordiv(x: &BigInt, y: &BigInt) -> BigInt {
     }
 }
 
+fn decimal_sum(
+    what: &str,
+    x: BigDecimal,
+    y: BigDecimal,
+    op: fn(BigDecimal, BigDecimal) -> BigDecimal,
+) -> DogeResult<BigDecimal> {
+    check_decimal_digits(decimal_sum_digits(&x, &y), what, SMALLER_HINT)?;
+    Ok(op(x, y))
+}
+
+fn decimal_product(what: &str, x: &BigDecimal, y: &BigDecimal) -> DogeResult<BigDecimal> {
+    check_decimal_digits(decimal_product_digits(x, y), what, SMALLER_HINT)?;
+    Ok(x * y)
+}
+
+/// `x / y` for a non-zero `y`. The quotient keeps a bounded number of significant
+/// digits, so it is cheap to compute and is checked afterwards: dividing by a tiny
+/// Decimal can still push its written form past the limit.
+fn decimal_quotient(what: &str, x: &BigDecimal, y: &BigDecimal) -> DogeResult<BigDecimal> {
+    let quotient = x / y;
+    check_decimal_digits(decimal_digits(&quotient), what, SMALLER_HINT)?;
+    Ok(quotient)
+}
+
 /// `floor(x / y)` as an exact integer-valued `Decimal`.
-fn decimal_floordiv(x: &BigDecimal, y: &BigDecimal) -> BigDecimal {
-    (x / y).with_scale_round(0, RoundingMode::Floor)
+fn decimal_floordiv(what: &str, x: &BigDecimal, y: &BigDecimal) -> DogeResult<BigDecimal> {
+    Ok(decimal_quotient(what, x, y)?.with_scale_round(0, RoundingMode::Floor))
+}
+
+/// `base ** exp` for a non-negative `exp`, refused before computing when the
+/// result would pass the size limit. A base of 0 or ±1 is answered directly, so
+/// any exponent works there.
+fn int_pow(base: &BigInt, exp: &BigInt) -> DogeResult<BigInt> {
+    if base.is_zero() {
+        return Ok(BigInt::from(u8::from(exp.is_zero())));
+    }
+    if base.bits() == 1 {
+        let flips_sign = base.is_negative() && exp.bit(0);
+        return Ok(BigInt::from(if flips_sign { -1 } else { 1 }));
+    }
+    check_int_bits(power_bits(base, exp), "the result of **", POWER_HINT)?;
+    let e = exp
+        .to_u32()
+        .ok_or_else(|| too_large("the result of **", POWER_HINT))?;
+    Ok(Pow::pow(base, e))
+}
+
+/// `base ** exp` for a non-negative `exp`: the unscaled integer raised to `exp`
+/// with the scale multiplied by `exp`, the same value repeated multiplication
+/// gives, in logarithmic rather than linear time.
+fn decimal_pow(base: &BigDecimal, exp: &BigInt) -> DogeResult<BigDecimal> {
+    if base.is_one_quickcheck() == Some(true) {
+        return Ok(BigDecimal::from(1));
+    }
+    check_decimal_digits(
+        decimal_power_digits(base, exp),
+        "the result of **",
+        POWER_HINT,
+    )?;
+    let (unscaled, scale) = base.as_bigint_and_scale();
+    let digits = int_pow(&unscaled, exp)?;
+    let scale = if scale == 0 {
+        0
+    } else {
+        exp.to_i64()
+            .and_then(|e| scale.checked_mul(e))
+            .ok_or_else(|| too_large("the result of **", POWER_HINT))?
+    };
+    Ok(BigDecimal::new(digits, scale))
 }
 
 /// `+` — Int+Int (arbitrary precision), Float/Decimal promotion, Str/Bytes/List
 /// concatenation, Error-as-message concatenation.
 pub fn add(a: Value, b: Value) -> DogeResult {
     match (&a, &b) {
-        (Value::Int(x), Value::Int(y)) => Ok(Value::int(x + y)),
+        (Value::Int(x), Value::Int(y)) => {
+            check_int_bits(sum_bits(x, y), "the result of +", SMALLER_HINT)?;
+            Ok(Value::int(x + y))
+        }
         (Value::Str(x), Value::Str(y)) => Ok(Value::str(format!("{x}{y}"))),
         (Value::Bytes(x), Value::Bytes(y)) => {
             let mut joined = Vec::with_capacity(x.len() + y.len());
@@ -124,23 +200,39 @@ pub fn add(a: Value, b: Value) -> DogeResult {
             joined.extend(y.borrow().iter().cloned());
             Ok(Value::list(joined))
         }
-        _ => numeric_binop("+", &a, &b, |x, y| x + y, |x, y| x + y),
+        _ => numeric_binop(
+            "+",
+            &a,
+            &b,
+            |x, y| decimal_sum("the result of +", x, y, |x, y| x + y),
+            |x, y| x + y,
+        ),
     }
 }
 
 /// `-` — Int-Int (arbitrary precision) or Float/Decimal promotion.
 pub fn sub(a: Value, b: Value) -> DogeResult {
     if let (Value::Int(x), Value::Int(y)) = (&a, &b) {
+        check_int_bits(sum_bits(x, y), "the result of -", SMALLER_HINT)?;
         return Ok(Value::int(x - y));
     }
-    numeric_binop("-", &a, &b, |x, y| x - y, |x, y| x - y)
+    numeric_binop(
+        "-",
+        &a,
+        &b,
+        |x, y| decimal_sum("the result of -", x, y, |x, y| x - y),
+        |x, y| x - y,
+    )
 }
 
 /// `*` — numeric multiplication, or Str/List repetition by an Int in either
 /// operand order.
 pub fn mul(a: Value, b: Value) -> DogeResult {
     match (&a, &b) {
-        (Value::Int(x), Value::Int(y)) => return Ok(Value::int(x * y)),
+        (Value::Int(x), Value::Int(y)) => {
+            check_int_bits(product_bits(x, y), "the result of *", SMALLER_HINT)?;
+            return Ok(Value::int(x * y));
+        }
         (Value::Str(text), Value::Int(count)) | (Value::Int(count), Value::Str(text)) => {
             let (copies, total_len) = repetition_shape(text.len(), count)?;
             let mut repeated = String::new();
@@ -166,7 +258,13 @@ pub fn mul(a: Value, b: Value) -> DogeResult {
         }
         _ => {}
     }
-    numeric_binop("*", &a, &b, |x, y| x * y, |x, y| x * y)
+    numeric_binop(
+        "*",
+        &a,
+        &b,
+        |x, y| decimal_product("the result of *", &x, &y),
+        |x, y| x * y,
+    )
 }
 
 /// `/` — always a Float for integers (`5 / 2 == 2.5`); exact for decimals
@@ -178,7 +276,7 @@ pub fn div(a: Value, b: Value) -> DogeResult {
         }
         return match (as_decimal(&a), as_decimal(&b)) {
             (Some(_), Some(y)) if y.is_zero() => Err(div_by_zero("/")),
-            (Some(x), Some(y)) => Ok(Value::decimal(x / y)),
+            (Some(x), Some(y)) => decimal_quotient("the result of /", &x, &y).map(Value::decimal),
             _ => Err(type_err_binop("/", &a, &b)),
         };
     }
@@ -205,7 +303,9 @@ pub fn floordiv(a: Value, b: Value) -> DogeResult {
             }
             match (as_decimal(&a), as_decimal(&b)) {
                 (Some(_), Some(y)) if y.is_zero() => Err(div_by_zero("//")),
-                (Some(x), Some(y)) => Ok(Value::decimal(decimal_floordiv(&x, &y))),
+                (Some(x), Some(y)) => {
+                    decimal_floordiv("the result of //", &x, &y).map(Value::decimal)
+                }
                 _ => Err(type_err_binop("//", &a, &b)),
             }
         }
@@ -240,8 +340,9 @@ pub fn rem(a: Value, b: Value) -> DogeResult {
             match (as_decimal(&a), as_decimal(&b)) {
                 (Some(_), Some(y)) if y.is_zero() => Err(div_by_zero("%")),
                 (Some(x), Some(y)) => {
-                    let f = decimal_floordiv(&x, &y);
-                    Ok(Value::decimal(&x - f * &y))
+                    let whole = decimal_floordiv("the result of %", &x, &y)?;
+                    let multiple = decimal_product("the result of %", &whole, &y)?;
+                    decimal_sum("the result of %", x, multiple, |x, y| x - y).map(Value::decimal)
                 }
                 _ => Err(type_err_binop("%", &a, &b)),
             }
@@ -265,28 +366,18 @@ pub fn rem(a: Value, b: Value) -> DogeResult {
 /// `**` — exponentiation. Int raised to a non-negative Int stays an Int
 /// (arbitrary precision); a Decimal raised to a non-negative Int stays an exact
 /// Decimal; a negative exponent or any Float operand promotes to Float. `0 **
-/// <negative>` is a catchable division by zero, and an exponent too large to
-/// materialize is a catchable overflow.
+/// <negative>` is a catchable division by zero, and a result past the size limit
+/// for one number is a catchable overflow.
 pub fn pow(a: Value, b: Value) -> DogeResult {
     match (&a, &b) {
         (Value::Int(base), Value::Int(exp)) if !exp.is_negative() => {
-            let e = exp
-                .to_u32()
-                .ok_or_else(|| DogeError::overflow(format!("exponent {exp} is too large")))?;
-            Ok(Value::int(Pow::pow(base.clone(), e)))
+            int_pow(base, exp).map(Value::int)
         }
         // A non-negative exponent is handled above, so the only Int base left with
         // an Int exponent here has a negative exponent: `0 ** <negative>` diverges.
         (Value::Int(base), Value::Int(_)) if base.is_zero() => Err(div_by_zero("**")),
         (Value::Decimal(base), Value::Int(exp)) if !exp.is_negative() => {
-            let e = exp
-                .to_u32()
-                .ok_or_else(|| DogeError::overflow(format!("exponent {exp} is too large")))?;
-            let mut result = BigDecimal::from(1);
-            for _ in 0..e {
-                result *= base;
-            }
-            Ok(Value::decimal(result))
+            decimal_pow(base, exp).map(Value::decimal)
         }
         _ if is_decimal(&a) || is_decimal(&b) => Err(DogeError::type_error(format!(
             "cannot raise {} to {} — a Decimal power needs a non-negative Int exponent",

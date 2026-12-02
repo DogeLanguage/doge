@@ -10,7 +10,7 @@ implemented in Rust inside `doge-runtime`.
 |---|---|
 | `len(x)` | character count of a Str, byte count of a Bytes, element count of a List/Dict |
 | `str(x)` | convert to Str (the same display form `bark` prints) |
-| `int(x)` | convert to Int: a whole number of any size from a Str, a Float/Decimal truncated toward zero, a Bool to 0/1 |
+| `int(x)` | convert to Int: a whole number of any size up to the 32 MiB limit per number from a Str, a Float/Decimal truncated toward zero, a Bool to 0/1 |
 | `float(x)` | convert to Float |
 | `dec(x)` | convert to an exact Decimal: a Str/Int exactly, a Float via its shortest decimal form (so `dec(0.1)` is `0.1`, not binary noise), a Decimal unchanged |
 | `bytes(x)` | convert to Bytes: a Str is UTF-8-encoded, a List of Ints (each 0–255) becomes those bytes, a Bytes is returned unchanged |
@@ -165,8 +165,12 @@ bark len(body.split(bytes("--X--"))) # 3
 calculation that must be exact rather than the nearest binary approximation. Build
 one with `dec(x)`; there is no literal. It has no methods (operators do the work).
 
-A `Decimal` is exact and arbitrary precision. It participates in the ordinary
-operators, with two rules that keep exactness honest:
+A `Decimal` is exact and arbitrary precision, up to the size limit every number
+shares: 32 MiB, about 80 million digits counted as the Decimal is written out in full
+(integer part and fraction). A result past it, or a `dec(...)` of a Str past it
+(`dec("1e999999999")`), is a catchable `Overflow` raised before anything is computed
+([SYNTAX.md](SYNTAX.md) §3). It participates in the ordinary operators, with two rules
+that keep exactness honest:
 
 - **Int and Decimal mix** (both are exact), promoting to `Decimal`: `1 + dec("0.5")`
   is `dec("1.5")`.
@@ -532,7 +536,8 @@ written with a fraction or exponent parses straight to an exact `Decimal` — it
 digits never pass through a `Float` — while a whole number stays an `Int`. That
 keeps money and rates from an external API exact end to end. Any other key or
 mode is a catchable `ValueError`; a non-Dict `opts` or a non-Str mode is a
-catchable `TypeError`.
+catchable `TypeError`. A number past the 32 MiB size limit for one Int or Decimal is a
+catchable `Overflow`.
 
 Every malformed input is a catchable `ValueError` that names the offset it failed
 at — a truncated document, a bad escape, trailing text after the value, or nesting

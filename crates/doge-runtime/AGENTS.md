@@ -7,7 +7,8 @@ in codegen. Generated Rust is thin glue over this crate (root rule 5).
 
 - `value.rs` / `ordered_map.rs` — the `Value` enum (incl. objects, insertion-ordered dicts, opaque
   `Socket`/`Pup`/`Bowl` handles).
-- `ops/` — operators split by concern (arith + compare + index). Matches over `Value` are exhaustive on
+- `ops/` — operators split by concern (arith + bits + compare + index), plus `size.rs`, the
+  32 MiB per-number limit every Int/Decimal result is checked against before it is computed. Matches over `Value` are exhaustive on
   purpose: a new variant is compiler-forced to handle every op.
 - builtins — `bark`, `len`, `str`/`int`/`float`, `range`, `iter_value`.
 - `objects.rs` — object fields + method dispatch.
@@ -39,7 +40,7 @@ The user must never meet Rust's rough edges. Each row has integration tests:
 | `String` vs `&str`, byte slicing mid-UTF-8 | One `Str`; indexing and `len()` are character-based — `"héllo"[1]` is `"é"` |
 | Integer division truncates | `/` always returns Float; `//` is explicit integer division |
 | Mixed-type math needs casts | Int, Float, exact Decimal mix with auto-promotion (Int↔Decimal exact; Float↔Decimal is a catchable `TypeError`) |
-| Overflow panics/wraps | `Int` is arbitrary precision — never overflows. Spots needing a machine int (index, shift, `range` bound) raise a catchable error, never wrap silently |
+| Overflow panics/wraps | `Int` is arbitrary precision and never overflows silently. Past 32 MiB per Int or Decimal (`ops/size.rs`), a catchable `Overflow` is raised before computing. Spots needing a machine int (index, `range` bound) raise a catchable error, never wrap |
 | `unwrap()`/`Option`/`Result` ceremony | `none` is an ordinary value; every runtime error is catchable — no unwrap to forget |
 | Out-of-bounds indexing kills the program | Catchable runtime error with file/line/caret |
 | `.clone()`, `&`, `*`, `let mut` | Invisible — `such x = y` and calls just work |

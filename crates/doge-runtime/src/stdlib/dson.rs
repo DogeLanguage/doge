@@ -11,6 +11,7 @@ use std::fmt::Write;
 use num_bigint::BigInt;
 
 use crate::error::{DogeError, DogeResult};
+use crate::ops::check_int_bits;
 use crate::ordered_map::OrderedMap;
 use crate::stdlib::serialize::{escape_str, too_deep, unsupported, MAX_DEPTH};
 use crate::stdlib::str_arg;
@@ -21,6 +22,8 @@ use crate::value::Value;
 /// carries three bits, so the expansion terminates within `ceil(1074 / 3)`
 /// digits. Used only as a safety bound — a correct expansion always stops sooner.
 const OCTAL_FRACTION_LIMIT: usize = 358;
+
+const OCTAL_DIGIT_BITS: u128 = 3;
 
 /// `dson.parse(text)` — the value a DSON document denotes. Leading and trailing
 /// whitespace is ignored; anything after the top-level value is an error.
@@ -377,6 +380,11 @@ impl Lexer<'_> {
         }
 
         if !is_float {
+            check_int_bits(
+                int_digits.len() as u128 * OCTAL_DIGIT_BITS,
+                "dson.parse: a number in this DSON",
+                "store it as a DSON string instead",
+            )?;
             return Ok(Tok::Num(Value::Int(octal_to_bigint(&int_digits, neg))));
         }
         Ok(Tok::Num(Value::Float(octal_to_f64(
