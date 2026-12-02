@@ -370,20 +370,9 @@ impl Interp {
     /// The method named `name` callable on `class_id`: the nearest definition up
     /// its ancestry, returning its `fn_id` and the class that defines it.
     pub(crate) fn resolve_method(&self, class_id: u32, name: &str) -> Option<(usize, u32)> {
-        let mut current = Some(class_id);
-        let mut guard = 0;
-        while let Some(cid) = current {
-            let class = &self.classes[cid as usize];
-            if let Some(fn_id) = class.methods.get(name) {
-                return Some((*fn_id, cid));
-            }
-            guard += 1;
-            if guard > self.classes.len() {
-                break;
-            }
-            current = class.parent;
-        }
-        None
+        let parent_of = |cid: u32| self.classes[cid as usize].parent;
+        dc::walk_ancestry(class_id, parent_of, self.classes.len())
+            .find_map(|cid| Some((*self.classes[cid as usize].methods.get(name)?, cid)))
     }
 
     /// Construct an instance of `class_id`: build the object, then run its

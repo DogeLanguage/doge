@@ -90,7 +90,9 @@ It reuses the whole front end (`parse_repl` for snippets, `check_snippet` for a 
 accumulated scope) and calls the exact `doge-runtime` functions codegen would emit: the same
 operators, builtins, `builtin_method`, error model, and `Rc`/`RefCell` cells. It mirrors codegen's
 static facts (program-wide function ids with per-closure capture names, and a flattened class table
-with `super` resolved up the ancestry) so closures, objects, and inheritance behave identically.
+with `super` resolved up the ancestry) and shares the code that decides them: captures come from
+`capture_layout` in `ast/analysis`, and method lookup walks parents with `walk_ancestry` from
+`symbols`. Closures, objects, and inheritance behave identically.
 Because behaviour lives in `doge-runtime`, the two engines cannot diverge: every `examples/*.doge`
 with a `.out` runs through both and must produce the same bytes. The interpreter recurses on the
 native stack (one Doge call nests several Rust frames), so the CLI runs it on a large-stack thread;
@@ -118,7 +120,7 @@ owns and what it may use.
 
 | Crate | Owns |
 | --- | --- |
-| `doge-compiler` | source to Rust: keywords, lexer, parser, AST and its analyses, checks, formatter, completion, the builtin and module tables, codegen, the import loader, `doge.toml` parsing and dependency resolution |
+| `doge-compiler` | source to Rust: keywords, lexer, parser, AST and its analyses, the program-wide symbol index, checks, formatter, completion, the builtin and module tables, codegen, the import loader, `doge.toml` parsing and dependency resolution |
 | `doge-runtime` | what a value means at run time: `Value`, operators, builtins, objects, collection methods, the stdlib, concurrency, errors, the panic hook |
 | `doge-interp` | evaluating the checked AST directly, for the REPL and `doge test` |
 | `doge-lsp` | the language server: protocol glue over `doge-compiler` |
@@ -271,8 +273,8 @@ Rules that make the generated Rust compile by construction (the "Rust never leak
   `Value::Float(std::f64::consts::PI)`. Arity and unknown-member errors are caught at compile time from
   the module table that mirrors the runtime.
 
-Nested functions are closures. A capture analysis over the AST decides which locals a nested function
-reads or writes; those become shared `Rc<RefCell<Value>>` cells, and the nested function is emitted as
+Nested functions are closures. A capture analysis over the AST (`capture_layout`, shared with the
+interpreter) decides which locals a nested function reads or writes; those become shared `Rc<RefCell<Value>>` cells, and the nested function is emitted as
 a `c_`/`cb_` pair that takes its captured cells as leading parameters. Functions are first-class
 values: every top-level function, closure, builtin, and module function has a numeric `fn_id`, and a
 `Value::Function` carries that id plus its captured cells. A call through a value routes through a
@@ -310,7 +312,7 @@ name the fix.
 
 1. One home per concern (§0, root `AGENTS.md` crate map). A list (modules, builtins, methods,
    keywords, subcommands, dependencies) has one owner doc; everywhere else links to it.
-2. `check` and `codegen` never depend on each other; shared facts live in `ast/`.
+2. `check` and `codegen` never depend on each other; shared facts live in `ast/` and `symbols`.
 3. Every user-facing diagnostic comes from the front end (`check/`), so `doge check`, the LSP, and the
    REPL report what a build would.
 4. Generated Rust is thin glue: behaviour, including any branch on a value, lives in a

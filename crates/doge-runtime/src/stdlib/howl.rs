@@ -11,9 +11,9 @@ use std::net::{TcpListener, TcpStream};
 use std::rc::Rc;
 use std::time::Duration;
 
+use crate::args::{byte_count, bytes_arg, int_arg, needs, seconds_arg, str_arg};
 use crate::error::{DogeError, DogeResult};
 use crate::ordered_map::OrderedMap;
-use crate::stdlib::{bytes_arg, int_arg, seconds_arg, str_arg};
 use crate::value::{SocketData, SocketState, Value};
 
 /// How long an HTTP(S) request may run before it is a catchable IOError, so a
@@ -37,18 +37,31 @@ const READ_CHUNK: usize = 64 * 1024;
 fn socket_arg<'a>(fname: &str, v: &'a Value) -> DogeResult<&'a Rc<SocketData>> {
     match v {
         Value::Socket(s) => Ok(s),
-        _ => Err(DogeError::type_error(format!(
-            "howl.{fname} needs a Socket, got {}",
-            v.describe()
+        _ => Err(needs(format_args!("howl.{fname}"), "a Socket", v)),
+    }
+}
+
+/// Run `f` on an open connection. A listener is a catchable TypeError naming
+/// `howl.{fname}`; a closed socket is an IOError.
+fn with_conn(
+    sock: &SocketData,
+    fname: &str,
+    f: impl FnOnce(&mut TcpStream, &mut Vec<u8>) -> DogeResult,
+) -> DogeResult {
+    match &mut *sock.state.borrow_mut() {
+        SocketState::Conn { stream, buf } => f(stream, buf),
+        SocketState::Listener(_) => Err(DogeError::type_error(format!(
+            "howl.{fname} needs a connection, not a listening socket"
         ))),
+        SocketState::Closed => Err(closed()),
     }
 }
 
 /// A host/port pair from a Str host and an Int port, or a catchable error. A port
 /// outside `0..=65535` is a `ValueError`.
 fn host_port<'a>(fname: &str, host: &'a Value, port: &Value) -> DogeResult<(&'a str, u16)> {
-    let host = str_arg("howl", fname, host)?;
-    let port = int_arg("howl", fname, port)?;
+    let host = str_arg(format_args!("howl.{fname}"), host)?;
+    let port = int_arg(format_args!("howl.{fname}"), port)?;
     let port = u16::try_from(port).map_err(|_| {
         DogeError::value_error(format!("a port must be between 0 and 65535, got {port}"))
     })?;
@@ -124,17 +137,7 @@ pub fn howl_port(sock: &Value) -> DogeResult {
 /// catchable TypeError; a closed socket is a catchable IOError.
 pub fn howl_peer(sock: &Value) -> DogeResult {
     let sock = socket_arg("peer", sock)?;
-    let state = sock.state.borrow();
-    let addr = match &*state {
-        SocketState::Conn { stream, .. } => stream.peer_addr(),
-        SocketState::Listener(_) => {
-            return Err(DogeError::type_error(
-                "howl.peer needs a connection, not a listening socket",
-            ));
-        }
-        SocketState::Closed => return Err(closed()),
-    };
-    match addr {
+    with_conn(sock, "peer", |stream, _| match stream.peer_addr() {
         Ok(addr) => {
             let mut entries = OrderedMap::new();
             entries.insert("host".to_string(), Value::str(addr.ip().to_string()));
@@ -144,25 +147,15 @@ pub fn howl_peer(sock: &Value) -> DogeResult {
         Err(err) => Err(DogeError::io_error(format!(
             "cannot read the peer address: {err}"
         ))),
-    }
+    })
 }
 
 /// `howl.send(conn, text)` — write `text` as UTF-8 to a connection. Returns
 /// `none`. A broken pipe or a non-connection socket is a catchable error.
 pub fn howl_send(conn: &Value, text: &Value) -> DogeResult {
     let sock = socket_arg("send", conn)?;
-    let text = str_arg("howl", "send", text)?;
-    let mut state = sock.state.borrow_mut();
-    match &mut *state {
-        SocketState::Conn { stream, .. } => match stream.write_all(text.as_bytes()) {
-            Ok(()) => Ok(Value::None),
-            Err(err) => Err(DogeError::io_error(format!("cannot send: {err}"))),
-        },
-        SocketState::Listener(_) => Err(DogeError::type_error(
-            "howl.send needs a connection, not a listening socket",
-        )),
-        SocketState::Closed => Err(closed()),
-    }
+    let text = str_arg("howl.send", text)?;
+    with_conn(sock, "send", |stream, _| send_all(stream, text.as_bytes()))
 }
 
 /// `howl.send_bytes(conn, bytes)` — write raw `bytes` to a connection, unchanged.
@@ -171,76 +164,76 @@ pub fn howl_send(conn: &Value, text: &Value) -> DogeResult {
 /// or a non-connection socket is a catchable error.
 pub fn howl_send_bytes(conn: &Value, bytes: &Value) -> DogeResult {
     let sock = socket_arg("send_bytes", conn)?;
-    let bytes = bytes_arg("howl", "send_bytes", bytes)?;
-    let mut state = sock.state.borrow_mut();
-    match &mut *state {
-        SocketState::Conn { stream, .. } => match stream.write_all(bytes) {
-            Ok(()) => Ok(Value::None),
-            Err(err) => Err(DogeError::io_error(format!("cannot send: {err}"))),
-        },
-        SocketState::Listener(_) => Err(DogeError::type_error(
-            "howl.send_bytes needs a connection, not a listening socket",
-        )),
-        SocketState::Closed => Err(closed()),
+    let bytes = bytes_arg("howl.send_bytes", bytes)?;
+    with_conn(sock, "send_bytes", |stream, _| send_all(stream, bytes))
+}
+
+fn send_all(stream: &mut TcpStream, bytes: &[u8]) -> DogeResult {
+    match stream.write_all(bytes) {
+        Ok(()) => Ok(Value::None),
+        Err(err) => Err(DogeError::io_error(format!("cannot send: {err}"))),
     }
 }
 
 /// `howl.recv(conn, max_bytes)` — read up to `max_bytes` bytes from a connection
 /// and return them as text, or `none` at end of input. Never splits a multi-byte
 /// character: an incomplete trailing sequence is held for the next read, and a
-/// call always yields at least one whole character (or `none`). `max_bytes` must
-/// be a positive Int. Genuinely invalid bytes are a catchable IOError.
+/// call always yields at least one whole character (or `none`), even when that
+/// character is longer than `max_bytes`. Bytes an earlier `recv_line` buffered
+/// count toward the same cap. `max_bytes` must be a positive Int. Genuinely
+/// invalid bytes are a catchable IOError.
 pub fn howl_recv(conn: &Value, max_bytes: &Value) -> DogeResult {
     let sock = socket_arg("recv", conn)?;
-    let max = int_arg("howl", "recv", max_bytes)?;
-    if max <= 0 {
-        return Err(DogeError::value_error(format!(
-            "howl.recv needs a positive byte count, got {max}"
-        )));
-    }
-    let max = max as usize;
-    let mut state = sock.state.borrow_mut();
-    match &mut *state {
-        SocketState::Conn { stream, buf } => {
-            // Read until at least one whole character is buffered, or EOF. Only a
-            // partial multi-byte sequence at the tail keeps the loop going, so it
-            // runs at most a few times (a character is 4 bytes at most).
-            loop {
-                let valid_len = match std::str::from_utf8(buf) {
-                    Ok(_) => buf.len(),
-                    Err(e) => {
-                        if e.error_len().is_some() {
-                            return Err(DogeError::io_error("received bytes were not valid text"));
-                        }
-                        e.valid_up_to()
-                    }
-                };
-                if valid_len > 0 {
-                    let bytes: Vec<u8> = buf.drain(..valid_len).collect();
-                    let text = String::from_utf8(bytes)
-                        .expect("compiler bug: valid_up_to bytes are valid UTF-8");
-                    return Ok(Value::str(text));
+    let max = byte_count("howl.recv", max_bytes)?;
+    // Read until at least one whole character is buffered, or EOF. Only a
+    // partial multi-byte sequence at the tail keeps the loop going, so it
+    // runs at most a few times (a character is 4 bytes at most).
+    with_conn(sock, "recv", |stream, buf| loop {
+        let valid_len = match std::str::from_utf8(buf) {
+            Ok(_) => buf.len(),
+            Err(e) => {
+                if e.error_len().is_some() {
+                    return Err(DogeError::io_error("received bytes were not valid text"));
                 }
-                let mut chunk = vec![0u8; max.min(READ_CHUNK)];
-                match stream.read(&mut chunk) {
-                    Ok(0) => {
-                        if buf.is_empty() {
-                            return Ok(Value::None);
-                        }
-                        return Err(DogeError::io_error(
-                            "connection closed in the middle of a character",
-                        ));
-                    }
-                    Ok(got) => buf.extend_from_slice(&chunk[..got]),
-                    Err(err) => return Err(read_error("recv", stream, err)),
-                }
+                e.valid_up_to()
             }
+        };
+        if valid_len > 0 {
+            let end = text_cut(&buf[..valid_len], max);
+            let bytes: Vec<u8> = buf.drain(..end).collect();
+            let text =
+                String::from_utf8(bytes).expect("compiler bug: valid_up_to bytes are valid UTF-8");
+            return Ok(Value::str(text));
         }
-        SocketState::Listener(_) => Err(DogeError::type_error(
-            "howl.recv needs a connection, not a listening socket",
-        )),
-        SocketState::Closed => Err(closed()),
+        let mut chunk = vec![0u8; max.min(READ_CHUNK)];
+        match stream.read(&mut chunk) {
+            Ok(0) => {
+                if buf.is_empty() {
+                    return Ok(Value::None);
+                }
+                return Err(DogeError::io_error(
+                    "connection closed in the middle of a character",
+                ));
+            }
+            Ok(got) => buf.extend_from_slice(&chunk[..got]),
+            Err(err) => return Err(read_error("recv", stream, err)),
+        }
+    })
+}
+
+/// Where `recv` cuts valid text so it returns at most `max` bytes: the last
+/// character boundary at or before `max`, or the end of the first character when
+/// that character alone is longer than `max`.
+fn text_cut(text: &[u8], max: usize) -> usize {
+    if text.len() <= max {
+        return text.len();
     }
+    let starts_char = |i: &usize| text[*i] & 0xC0 != 0x80;
+    (1..=max)
+        .rev()
+        .chain(max + 1..text.len())
+        .find(starts_char)
+        .unwrap_or(text.len())
 }
 
 /// `howl.recv_bytes(conn, max_bytes)` — read up to `max_bytes` raw bytes from a
@@ -252,33 +245,20 @@ pub fn howl_recv(conn: &Value, max_bytes: &Value) -> DogeResult {
 /// nothing. A broken connection is a catchable IOError.
 pub fn howl_recv_bytes(conn: &Value, max_bytes: &Value) -> DogeResult {
     let sock = socket_arg("recv_bytes", conn)?;
-    let max = int_arg("howl", "recv_bytes", max_bytes)?;
-    if max <= 0 {
-        return Err(DogeError::value_error(format!(
-            "howl.recv_bytes needs a positive byte count, got {max}"
-        )));
-    }
-    let max = max as usize;
-    let mut state = sock.state.borrow_mut();
-    match &mut *state {
-        SocketState::Conn { stream, buf } => {
-            if !buf.is_empty() {
-                let take = buf.len().min(max);
-                let bytes: Vec<u8> = buf.drain(..take).collect();
-                return Ok(Value::bytes(bytes));
-            }
-            let mut chunk = vec![0u8; max.min(READ_CHUNK)];
-            match stream.read(&mut chunk) {
-                Ok(0) => Ok(Value::None),
-                Ok(got) => Ok(Value::bytes(&chunk[..got])),
-                Err(err) => Err(read_error("recv_bytes", stream, err)),
-            }
+    let max = byte_count("howl.recv_bytes", max_bytes)?;
+    with_conn(sock, "recv_bytes", |stream, buf| {
+        if !buf.is_empty() {
+            let take = buf.len().min(max);
+            let bytes: Vec<u8> = buf.drain(..take).collect();
+            return Ok(Value::bytes(bytes));
         }
-        SocketState::Listener(_) => Err(DogeError::type_error(
-            "howl.recv_bytes needs a connection, not a listening socket",
-        )),
-        SocketState::Closed => Err(closed()),
-    }
+        let mut chunk = vec![0u8; max.min(READ_CHUNK)];
+        match stream.read(&mut chunk) {
+            Ok(0) => Ok(Value::None),
+            Ok(got) => Ok(Value::bytes(&chunk[..got])),
+            Err(err) => Err(read_error("recv_bytes", stream, err)),
+        }
+    })
 }
 
 /// `howl.recv_line(conn)` / `howl.recv_line(conn, max_bytes)` — read one line from
@@ -290,68 +270,49 @@ pub fn howl_recv_bytes(conn: &Value, max_bytes: &Value) -> DogeResult {
 /// line's bytes read so far are discarded, leaving the connection mid-line.
 pub fn howl_recv_line(conn: &Value, max_bytes: &Value) -> DogeResult {
     let sock = socket_arg("recv_line", conn)?;
-    let cap = line_cap(max_bytes)?;
-    let mut state = sock.state.borrow_mut();
-    match &mut *state {
-        SocketState::Conn { stream, buf } => loop {
-            let newline = buf.iter().position(|&b| b == b'\n');
-            if let Some(cap) = cap {
-                // A trailing '\r' may still be half of a "\r\n" terminator, so it
-                // only counts as content once a byte other than '\n' follows it.
-                let content = match newline {
-                    Some(pos) => pos - usize::from(pos > 0 && buf[pos - 1] == b'\r'),
-                    None => buf.len() - usize::from(buf.last() == Some(&b'\r')),
-                };
-                if content > cap {
-                    let end = newline.map_or(buf.len(), |pos| pos + 1);
-                    buf.drain(..end);
-                    return Err(line_too_long(cap));
-                }
+    let cap = match max_bytes {
+        Value::None => None,
+        _ => Some(byte_count("howl.recv_line", max_bytes)?),
+    };
+    with_conn(sock, "recv_line", |stream, buf| loop {
+        let newline = buf.iter().position(|&b| b == b'\n');
+        if let Some(cap) = cap {
+            // A trailing '\r' may still be half of a "\r\n" terminator, so it
+            // only counts as content once a byte other than '\n' follows it.
+            let content = match newline {
+                Some(pos) => pos - usize::from(pos > 0 && buf[pos - 1] == b'\r'),
+                None => buf.len() - usize::from(buf.last() == Some(&b'\r')),
+            };
+            if content > cap {
+                let end = newline.map_or(buf.len(), |pos| pos + 1);
+                buf.drain(..end);
+                return Err(line_too_long(cap));
             }
-            if let Some(pos) = newline {
-                let mut line: Vec<u8> = buf.drain(..=pos).collect();
-                line.pop(); // the '\n'
-                if line.last() == Some(&b'\r') {
-                    line.pop();
+        }
+        if let Some(pos) = newline {
+            let mut line: Vec<u8> = buf.drain(..=pos).collect();
+            line.pop(); // the '\n'
+            if line.last() == Some(&b'\r') {
+                line.pop();
+            }
+            return line_to_value(line);
+        }
+        let mut chunk = [0u8; LINE_CHUNK];
+        match stream.read(&mut chunk) {
+            Ok(0) => {
+                if buf.is_empty() {
+                    return Ok(Value::None);
+                }
+                let line = std::mem::take(buf);
+                if let Some(cap) = cap.filter(|&cap| line.len() > cap) {
+                    return Err(line_too_long(cap));
                 }
                 return line_to_value(line);
             }
-            let mut chunk = [0u8; LINE_CHUNK];
-            match stream.read(&mut chunk) {
-                Ok(0) => {
-                    if buf.is_empty() {
-                        return Ok(Value::None);
-                    }
-                    let line = std::mem::take(buf);
-                    if let Some(cap) = cap.filter(|&cap| line.len() > cap) {
-                        return Err(line_too_long(cap));
-                    }
-                    return line_to_value(line);
-                }
-                Ok(got) => buf.extend_from_slice(&chunk[..got]),
-                Err(err) => return Err(read_error("recv_line", stream, err)),
-            }
-        },
-        SocketState::Listener(_) => Err(DogeError::type_error(
-            "howl.recv_line needs a connection, not a listening socket",
-        )),
-        SocketState::Closed => Err(closed()),
-    }
-}
-
-/// `recv_line`'s optional `max_bytes` as a byte cap, or `None` when omitted. A
-/// non-Int is a catchable TypeError and a non-positive Int a ValueError.
-fn line_cap(max_bytes: &Value) -> DogeResult<Option<usize>> {
-    if matches!(max_bytes, Value::None) {
-        return Ok(None);
-    }
-    let max = int_arg("howl", "recv_line", max_bytes)?;
-    if max <= 0 {
-        return Err(DogeError::value_error(format!(
-            "howl.recv_line needs a positive byte count, got {max}"
-        )));
-    }
-    Ok(Some(usize::try_from(max).unwrap_or(usize::MAX)))
+            Ok(got) => buf.extend_from_slice(&chunk[..got]),
+            Err(err) => return Err(read_error("recv_line", stream, err)),
+        }
+    })
 }
 
 /// The error a line longer than `recv_line`'s `max_bytes` raises.
@@ -370,28 +331,23 @@ pub fn howl_set_timeout(conn: &Value, secs: &Value) -> DogeResult {
     let timeout = match secs {
         Value::None => None,
         _ => {
-            let timeout = seconds_arg("howl", "set_timeout", secs)?;
+            let timeout = seconds_arg("howl.set_timeout", secs)?;
             if timeout.is_zero() {
                 return Err(DogeError::value_error(format!(
-                    "howl.set_timeout needs a positive number of seconds, got {secs} — pass none to clear the timeout"
+                    "howl.set_timeout needs a positive number of seconds (or none to clear the timeout), got {secs}"
                 )));
             }
             Some(timeout)
         }
     };
-    let state = sock.state.borrow();
-    match &*state {
-        SocketState::Conn { stream, .. } => match stream.set_read_timeout(timeout) {
+    with_conn(sock, "set_timeout", |stream, _| {
+        match stream.set_read_timeout(timeout) {
             Ok(()) => Ok(Value::None),
             Err(err) => Err(DogeError::io_error(format!(
                 "cannot set the timeout: {err}"
             ))),
-        },
-        SocketState::Listener(_) => Err(DogeError::type_error(
-            "howl.set_timeout needs a connection, not a listening socket",
-        )),
-        SocketState::Closed => Err(closed()),
-    }
+        }
+    })
 }
 
 /// `howl.close(sock)` — close a listener or connection now. Idempotent: closing an
@@ -407,15 +363,15 @@ pub fn howl_close(sock: &Value) -> DogeResult {
 /// A non-2xx response is returned like any other (its status and body); only a
 /// transport, TLS, or timeout failure is a catchable IOError.
 pub fn howl_get(url: &Value) -> DogeResult {
-    let url = str_arg("howl", "get", url)?;
+    let url = str_arg("howl.get", url)?;
     request_result(url, agent().get(url).call())
 }
 
 /// `howl.post(url, body)` — HTTP(S) POST of `body` as `text/plain; charset=utf-8`.
 /// Same return shape and error rule as [`howl_get`].
 pub fn howl_post(url: &Value, body: &Value) -> DogeResult {
-    let url = str_arg("howl", "post", url)?;
-    let body = str_arg("howl", "post", body)?;
+    let url = str_arg("howl.post", url)?;
+    let body = str_arg("howl.post", body)?;
     request_result(
         url,
         agent()
@@ -431,14 +387,14 @@ pub fn howl_post(url: &Value, body: &Value) -> DogeResult {
 /// sent UTF-8, or Bytes, sent raw); any other key is a ValueError. Same return
 /// shape and transport-error rule as [`howl_get`], with response headers included.
 pub fn howl_request(method: &Value, url: &Value, opts: &Value) -> DogeResult {
-    let method = str_arg("howl", "request", method)?.to_ascii_uppercase();
+    let method = str_arg("howl.request", method)?.to_ascii_uppercase();
     if !HTTP_METHODS.contains(&method.as_str()) {
         return Err(DogeError::value_error(format!(
             "unknown HTTP method {method:?}, expected one of {}",
             HTTP_METHODS.join(", ")
         )));
     }
-    let url = str_arg("howl", "request", url)?;
+    let url = str_arg("howl.request", url)?;
 
     let opts = opts_dict(opts)?;
     let mut request = agent().request(&method, url);
@@ -449,12 +405,13 @@ pub fn howl_request(method: &Value, url: &Value, opts: &Value) -> DogeResult {
             match key.as_str() {
                 "headers" => {
                     for (name, header) in headers_dict(value)?.borrow().iter() {
-                        let header = str_arg("howl", "request", header).map_err(|_| {
-                            DogeError::type_error(format!(
-                                "howl.request header {name:?} needs a Str value, got {}",
-                                header.describe()
-                            ))
-                        })?;
+                        let Value::Str(header) = header else {
+                            return Err(needs(
+                                format_args!("howl.request header {name:?}"),
+                                "a Str value",
+                                header,
+                            ));
+                        };
                         request = request.set(name, header);
                     }
                 }
@@ -472,12 +429,7 @@ pub fn howl_request(method: &Value, url: &Value, opts: &Value) -> DogeResult {
         None | Some(Value::None) => request.call(),
         Some(Value::Str(text)) => request.send_string(text),
         Some(Value::Bytes(bytes)) => request.send_bytes(bytes),
-        Some(other) => {
-            return Err(DogeError::type_error(format!(
-                "howl.request body needs a Str or Bytes, got {}",
-                other.describe()
-            )));
-        }
+        Some(other) => return Err(needs("howl.request body", "a Str or Bytes", other)),
     };
     request_result(url, sent)
 }
@@ -732,6 +684,26 @@ mod tests {
             "Head: v"
         );
         assert_eq!(recv_bytes(&server, 4).as_deref(), Some(&b"BODY"[..]));
+    }
+
+    #[test]
+    fn recv_caps_text_buffered_by_recv_line_at_a_character_boundary() {
+        let (listener, port) = loopback();
+        let client = howl_connect(&Value::str("127.0.0.1"), &Value::int(port as i64)).unwrap();
+        let server = howl_accept(&listener).unwrap();
+
+        howl_send(&client, &Value::str("head\nabcé€x")).unwrap();
+        howl_close(&client).unwrap();
+        assert_eq!(
+            howl_recv_line(&server, &Value::None).unwrap().to_string(),
+            "head"
+        );
+        assert_eq!(recv_str(&server, 2).as_deref(), Some("ab"));
+        assert_eq!(recv_str(&server, 2).as_deref(), Some("c"));
+        assert_eq!(recv_str(&server, 1).as_deref(), Some("é"));
+        assert_eq!(recv_str(&server, 3).as_deref(), Some("€"));
+        assert_eq!(recv_str(&server, 64).as_deref(), Some("x"));
+        assert_eq!(recv_str(&server, 64), None);
     }
 
     #[test]
@@ -1047,14 +1019,20 @@ mod tests {
         );
     }
 
+    /// A loopback port nothing listens on that no parallel test can be handed:
+    /// the listener is gone, but the connection it accepted keeps the port bound
+    /// until the returned streams drop.
+    fn dead_port() -> (u16, [std::net::TcpStream; 2]) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let client = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let (server, _) = listener.accept().unwrap();
+        (port, [client, server])
+    }
+
     #[test]
     fn connection_refused_is_a_catchable_io_error() {
-        // Bind, read the port, then drop the listener so nothing is listening.
-        let port = {
-            let (listener, port) = loopback();
-            howl_close(&listener).unwrap();
-            port
-        };
+        let (port, _held) = dead_port();
         let err = howl_connect(&Value::str("127.0.0.1"), &Value::int(port as i64)).unwrap_err();
         assert_eq!(err.kind, ErrorKind::IOError);
     }
@@ -1099,11 +1077,7 @@ mod tests {
 
     #[test]
     fn http_get_on_a_dead_port_is_a_catchable_io_error() {
-        // Bind to grab a free port, then drop the listener so nothing answers.
-        let port = {
-            let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-            l.local_addr().unwrap().port()
-        };
+        let (port, _held) = dead_port();
         let err = howl_get(&Value::str(format!("http://127.0.0.1:{port}/"))).unwrap_err();
         assert_eq!(err.kind, ErrorKind::IOError);
     }

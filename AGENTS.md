@@ -92,8 +92,8 @@ internal layout.
 | `docs/` | Authoritative language spec |
 | `editors/`, `brand/` | VS Code integration; logo/brand kit |
 
-`check` and `codegen` never depend on each other (guard `check_codegen_isolated`). A concern never lives
-in two crates.
+`check` and `codegen` never depend on each other; what both need lives in `ast`, `builtins`, or
+`symbols` (guard `check_codegen_isolated`). A concern never lives in two crates.
 
 ## Conventions
 

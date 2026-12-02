@@ -14,8 +14,12 @@ in codegen. Generated Rust is thin glue over this crate (root rule 5).
 - `builtins.rs`: the runtime side of every builtin, plus `bark` and string interpolation.
 - `functions.rs`: closure cells, callee resolution, and the indirect-call arity error.
 - `objects.rs`: object fields, bound-method binding, and method-call errors.
-- `methods/`: `mod` (dispatch, `METHOD_TABLES`, shared `expect_int`/`expect_str` arg helpers) + `list` +
-  `dict` + `bytes` + `str` + `sort` (`List.sort`). Reuse the helpers; don't re-parse args by hand.
+- `args.rs`: the one way to read arguments: `needs` (the `{label} needs {expected}, got {value}` type
+  error), typed readers (`str_arg`, `bytes_arg`, `int_arg`, `index_arg`, `number_arg`, `seconds_arg`,
+  `byte_count`), and `take`/`take_opt` for a method's exact argument count. Builtins, stdlib members,
+  and collection methods all use these; never re-parse an argument or hand-write its type error.
+- `methods/`: `mod` (dispatch and `METHOD_TABLES`) + `list` + `dict` + `bytes` + `str` + `sort`
+  (`List.sort`).
 - `codec.rs`: hand-written base64 and hex for the Bytes and Str methods.
 - `stdlib/`: `mod` + one `stdlib/<module>.rs` per [stdlib module](../../docs/STDLIB.md#modules), each
   member a `{module}_{member}` function, + `serialize` (helpers shared by the JSON and DSON codecs).

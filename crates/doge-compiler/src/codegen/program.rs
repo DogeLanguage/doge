@@ -5,15 +5,13 @@ impl Codegen {
     /// then emit each section (run body, functions, objects, closures, source
     /// tables, `Env`/`main`, dispatchers) and concatenate them in a fixed order.
     pub(super) fn program(&self, program: &Program) -> Result<String, Diagnostic> {
-        let tables: Vec<FileTable> = program.files.iter().map(file_table).collect();
+        let index = ProgramIndex::build(program);
         let analysis = analyze_program(program);
-        let classes = self.collect_classes(program);
-        let env_fields = self.env_fields(program, &tables);
+        let env_fields = self.env_fields(program, &index);
 
         let mut emit = Emit {
-            tables: &tables,
+            index: &index,
             file_id: 0,
-            classes: &classes,
             current_class: None,
             analysis: &analysis,
             uses_method_call: Cell::new(false),
@@ -32,7 +30,7 @@ impl Codegen {
 
         let mut funcs_src = String::new();
         self.emit_toplevel_funcs(program, &mut emit, &mut funcs_src)?;
-        self.emit_objects(program, &classes, &mut emit, &mut funcs_src)?;
+        self.emit_objects(program, &mut emit, &mut funcs_src)?;
         self.emit_closures(&analysis, &mut emit, &mut funcs_src)?;
 
         // Dispatcher arms emit parameter defaults, which are self-contained
@@ -43,13 +41,14 @@ impl Codegen {
         emit.loop_stack.clear();
         // `call_value` and `call_method` reference each other (a bound method, a
         // `List.sort` key), so whenever either is needed both are emitted.
-        let needs_dispatcher =
-            emit.uses_method_call.get() || emit.uses_call_function.get() || !classes.is_empty();
+        let needs_dispatcher = emit.uses_method_call.get()
+            || emit.uses_call_function.get()
+            || !index.classes.is_empty();
         emit.uses_call_function.set(needs_dispatcher);
-        let dispatcher = self.dispatcher(&classes, needs_dispatcher, &emit)?;
+        let dispatcher = self.dispatcher(needs_dispatcher, &emit)?;
         let fn_dispatcher = self.function_dispatcher(&emit)?;
         let call_value = self.call_value_fn(&emit);
-        let class_has_method = self.class_has_method_fn(&classes, &emit);
+        let class_has_method = self.class_has_method_fn(&emit);
         let pup_support = self.emit_pup_support(&env_fields, &emit);
 
         let mut out = String::new();
@@ -116,71 +115,20 @@ impl Codegen {
         out
     }
 
-    /// Every object in the program, across all files, each with a program-wide
-    /// class id (its position in this list). The entry (file 0) is walked first, so
-    /// its ids are unchanged from the single-file case; a module's objects follow.
-    fn collect_classes(&self, program: &Program) -> Vec<Class> {
-        let mut classes: Vec<Class> = Vec::new();
-        // Parent names, parallel to `classes` by class id, resolved once every
-        // class has an id (a parent may be declared after the child in the file).
-        let mut parent_names: Vec<Option<String>> = Vec::new();
-        for file in &program.files {
-            for stmt in &file.script.stmts {
-                if let Stmt::ObjDef {
-                    name,
-                    parent,
-                    methods,
-                    ..
-                } = stmt
-                {
-                    let methods = methods
-                        .iter()
-                        .filter_map(|m| match m {
-                            Stmt::FuncDef { name, params, .. } => {
-                                Some((name.clone(), params.clone()))
-                            }
-                            _ => None,
-                        })
-                        .collect();
-                    classes.push(Class {
-                        file_id: file.file_id,
-                        name: name.clone(),
-                        id: classes.len() as u32,
-                        parent: None,
-                        methods,
-                    });
-                    parent_names.push(parent.clone());
-                }
-            }
-        }
-        // A parent is a class of the same file — the checker guarantees it exists
-        // and the chain is acyclic, so an unresolved name here is a checked program
-        // and simply leaves `parent` as `None`.
-        for id in 0..classes.len() {
-            if let Some(parent) = &parent_names[id] {
-                let file_id = classes[id].file_id;
-                classes[id].parent = classes
-                    .iter()
-                    .find(|c| c.file_id == file_id && &c.name == parent)
-                    .map(|c| c.id);
-            }
-        }
-        classes
-    }
-
     /// The `Env` fields: the line tracker and recursion depth live in `main`, and
     /// this adds every file's top-level bound names — the entry's `v_` fields,
     /// then each module's `g_` constant fields. A direct top-level function/object
     /// is a static definition, not a field.
-    fn env_fields(&self, program: &Program, tables: &[FileTable]) -> Vec<String> {
+    fn env_fields(&self, program: &Program, index: &ProgramIndex) -> Vec<String> {
         let entry = &program.files[0];
         let mut env_fields: Vec<String> = toplevel_hoisted(&entry.script.stmts)
             .iter()
             .map(|name| field_name(0, name))
             .collect();
         for file in &program.files[1..] {
-            for name in &tables[file.file_id as usize].members {
-                if tables[file.file_id as usize].consts.contains(name) {
+            let table = index.file(file.file_id);
+            for name in &table.members {
+                if table.consts.contains(name) {
                     env_fields.push(field_name(file.file_id, name));
                 }
             }
@@ -234,17 +182,18 @@ impl Codegen {
 
     /// Each object contributes a constructor plus a wrapper/body pair per method,
     /// mangled by its program-wide class id. Objects from every file are emitted;
-    /// `classes` is in file-then-source order, matching each file's `ObjDef` order.
+    /// The index lists classes in file-then-source order, matching each file's
+    /// `ObjDef` order.
     fn emit_objects(
         &self,
         program: &Program,
-        classes: &[Class],
         emit: &mut Emit,
         out: &mut String,
     ) -> Result<(), Diagnostic> {
+        let index = emit.index;
         for file in &program.files {
             self.enter_file(emit, file.file_id);
-            let file_classes = classes.iter().filter(|c| c.file_id == file.file_id);
+            let file_classes = index.classes.iter().filter(|c| c.file_id == file.file_id);
             let objdefs = file
                 .script
                 .stmts
@@ -254,7 +203,7 @@ impl Codegen {
                 let Stmt::ObjDef { methods, .. } = stmt else {
                     unreachable!("compiler bug: class list and ObjDef filter disagree")
                 };
-                self.constructor(classes, class, out);
+                self.constructor(index, class, out);
                 emit.current_class = Some(class.id);
                 for method in methods {
                     if let Stmt::FuncDef { span, .. } = method {

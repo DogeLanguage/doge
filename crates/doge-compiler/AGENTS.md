@@ -9,11 +9,13 @@ value *means* belongs in `doge-runtime`, not here.
   lookup and diagnostic spellings. **Never write a second keyword list** (root rule 4).
 - `token.rs`: `TokenKind`, `Token`, and `Span`.
 - `lexer/`: `mod` + `scan` + `strings`. Indentation-aware; fuses `oh no` into one token.
-- `parser/`: `mod` + `stmt` + `targets` + `expr`; `parse_repl` for snippets. Hand-written recursive
-  descent. `targets` holds what binds names (assignment/destructuring targets, function parameters);
-  `expr` drives the uniform left-associative operator levels from `LOGIC_LEVELS`/`ARITH_LEVELS`.
+- `parser/`: `mod` + `stmt` + `targets` (binding targets, parameters) + `expr` (binary levels from
+  `LOGIC_LEVELS`/`ARITH_LEVELS`); `parse_repl` for snippets. Hand-written recursive descent.
 - `ast/`: `mod` + `params` + `dump` + `analysis`. `Stmt::span`/`Expr::span`, `for_each_child_block`,
-  hoisting, and `free_names`/`captures` facts, shared by check, codegen, **and** the interpreter.
+  hoisting, and `free_names`/`capture_layout`/`FuncDefRef` facts, shared by check, codegen, **and**
+  the interpreter.
+- `symbols.rs`: `ProgramIndex` (per-file `FileTable`, every class with its parent, methods, and
+  effective `init`), built once per `Program`, and `walk_ancestry`, which the interpreter reuses.
 - `check/`: `mod` + `stmt` + `scopes`; `check_snippet` + `SessionScope` for the REPL. Every
   user-facing diagnostic belongs here (docs/ARCHITECTURE.md §0).
 - `modules/`: `mod` + `diag`. The import loader: stdlib, dependency, sibling, and string-path
@@ -31,7 +33,8 @@ value *means* belongs in `doge-runtime`, not here.
 
 ## Rules specific to this crate
 
-- **`check` and `codegen` never depend on each other** (guard `check_codegen_isolated`).
+- **`check` and `codegen` never depend on each other**; what both need lives in `ast`, `builtins`, or
+  `symbols` (guard `check_codegen_isolated`).
 - **Each big pass is a directory module:** `mod.rs` holds the driver + shared structs, siblings hold
   impl-method groups (`pub(super)`), `tests.rs` holds its tests (a `tests/` directory split by
   concern once it outgrows the test-file limit, as in `codegen/tests/`). New passes follow this shape.

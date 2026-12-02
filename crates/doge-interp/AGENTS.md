@@ -5,7 +5,8 @@
 
 ## Layout
 
-- `analyze.rs`: program-wide fn ids, closure captures, and the flattened class table.
+- `analyze.rs`: program-wide fn ids, closure captures (the compiler's `capture_layout`), and the
+  flattened class table.
 - `exec.rs`: statements and `Flow`.
 - `expr.rs`: operators via a binop map.
 - `call.rs`: functions, methods, constructors, `super`, and `bind_args`.

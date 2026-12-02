@@ -1,7 +1,6 @@
-use super::{check_arity, expect_bytes, expect_int};
+use crate::args::{index_arg, needs, take, take_opt};
 use crate::codec;
 use crate::error::{DogeError, DogeResult};
-use crate::objects::method_arity_error;
 use crate::value::Value;
 
 /// Every method name [`bytes_method`] dispatches, for the bound-method gate
@@ -15,10 +14,9 @@ pub(super) fn bytes_method(recv: &Value, name: &str, args: Vec<Value>) -> DogeRe
     let Value::Bytes(bytes) = recv else {
         unreachable!("compiler bug: bytes_method called on a non-Bytes")
     };
-    let argc = args.len();
     match name {
         "hex" => {
-            check_arity("Bytes", name, 0, argc)?;
+            let [] = take("Bytes", name, args)?;
             let mut out = String::with_capacity(bytes.len() * 2);
             for byte in bytes.iter() {
                 out.push_str(&format!("{byte:02x}"));
@@ -26,11 +24,11 @@ pub(super) fn bytes_method(recv: &Value, name: &str, args: Vec<Value>) -> DogeRe
             Ok(Value::str(out))
         }
         "b64" => {
-            check_arity("Bytes", name, 0, argc)?;
+            let [] = take("Bytes", name, args)?;
             Ok(Value::str(codec::b64_encode(bytes)))
         }
         "decode" => {
-            check_arity("Bytes", name, 0, argc)?;
+            let [] = take("Bytes", name, args)?;
             match std::str::from_utf8(bytes) {
                 Ok(text) => Ok(Value::str(text)),
                 Err(_) => Err(DogeError::value_error(
@@ -40,16 +38,12 @@ pub(super) fn bytes_method(recv: &Value, name: &str, args: Vec<Value>) -> DogeRe
         }
         // An empty needle is present at `start`, matching `bytes in bytes`.
         "find" => {
-            if argc != 1 && argc != 2 {
-                return Err(method_arity_error("Bytes", name, 1, Some(2), argc));
-            }
-            let mut args = args.into_iter();
-            let needle = expect_bytes(
-                args.next().expect("checked arity"),
-                "Bytes.find needs a Bytes needle",
-            )?;
-            let start = match args.next() {
-                Some(v) => expect_int(v, "Bytes.find needs an Int start")?.max(0) as usize,
+            let ([needle], start) = take_opt("Bytes", name, args)?;
+            let Value::Bytes(needle) = &needle else {
+                return Err(needs("Bytes.find", "a Bytes needle", &needle));
+            };
+            let start = match start {
+                Some(v) => index_arg("Bytes.find", "an Int start", &v)?.max(0) as usize,
                 None => 0,
             };
             let start = start.min(bytes.len());
@@ -65,11 +59,10 @@ pub(super) fn bytes_method(recv: &Value, name: &str, args: Vec<Value>) -> DogeRe
         }
         // Empty pieces are kept; an empty separator is a catchable ValueError.
         "split" => {
-            check_arity("Bytes", name, 1, argc)?;
-            let sep = expect_bytes(
-                args.into_iter().next().expect("checked arity"),
-                "Bytes.split needs a Bytes separator",
-            )?;
+            let [sep] = take("Bytes", name, args)?;
+            let Value::Bytes(sep) = &sep else {
+                return Err(needs("Bytes.split", "a Bytes separator", &sep));
+            };
             if sep.is_empty() {
                 return Err(DogeError::value_error("cannot split on an empty Bytes"));
             }
@@ -90,11 +83,10 @@ pub(super) fn bytes_method(recv: &Value, name: &str, args: Vec<Value>) -> DogeRe
         }
         // An empty needle is present, matching `bytes in bytes`.
         "contains" => {
-            check_arity("Bytes", name, 1, argc)?;
-            let needle = expect_bytes(
-                args.into_iter().next().expect("checked arity"),
-                "Bytes.contains needs a Bytes needle",
-            )?;
+            let [needle] = take("Bytes", name, args)?;
+            let Value::Bytes(needle) = &needle else {
+                return Err(needs("Bytes.contains", "a Bytes needle", &needle));
+            };
             let found = needle.is_empty()
                 || (needle.len() <= bytes.len()
                     && bytes.windows(needle.len()).any(|w| w == &needle[..]));

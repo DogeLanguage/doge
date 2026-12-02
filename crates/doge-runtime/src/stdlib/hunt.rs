@@ -10,26 +10,21 @@
 
 use regex::Regex;
 
+use crate::args::str_arg;
 use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
-
-/// A Str argument as `&str`, or a catchable type error naming the `hunt` member.
-/// Thin wrapper over the shared [`crate::stdlib::str_arg`].
-fn str_arg<'a>(fname: &str, v: &'a Value) -> DogeResult<&'a str> {
-    crate::stdlib::str_arg("hunt", fname, v)
-}
 
 /// Compile `pat` into a [`Regex`], or a catchable `ValueError` describing the flaw.
 /// The raw `regex::Error` never reaches the user — only the pattern and a hint.
 fn compile(fname: &str, pat: &Value) -> Result<Regex, DogeError> {
-    let pat = str_arg(fname, pat)?;
+    let pat = str_arg(format_args!("hunt.{fname}"), pat)?;
     Regex::new(pat).map_err(|_| DogeError::value_error(format!("not a valid pattern: \"{pat}\"")))
 }
 
 /// `hunt.test(pat, text)` — whether `pat` matches anywhere in `text`.
 pub fn hunt_test(pat: &Value, text: &Value) -> DogeResult {
     let re = compile("test", pat)?;
-    let text = str_arg("test", text)?;
+    let text = str_arg("hunt.test", text)?;
     Ok(Value::Bool(re.is_match(text)))
 }
 
@@ -37,7 +32,7 @@ pub fn hunt_test(pat: &Value, text: &Value) -> DogeResult {
 /// `none` when there is no match.
 pub fn hunt_find(pat: &Value, text: &Value) -> DogeResult {
     let re = compile("find", pat)?;
-    let text = str_arg("find", text)?;
+    let text = str_arg("hunt.find", text)?;
     Ok(match re.find(text) {
         Some(m) => Value::str(m.as_str()),
         None => Value::None,
@@ -48,7 +43,7 @@ pub fn hunt_find(pat: &Value, text: &Value) -> DogeResult {
 /// `text`, in order; an empty List when there is none.
 pub fn hunt_find_all(pat: &Value, text: &Value) -> DogeResult {
     let re = compile("find_all", pat)?;
-    let text = str_arg("find_all", text)?;
+    let text = str_arg("hunt.find_all", text)?;
     Ok(Value::list(
         re.find_iter(text).map(|m| Value::str(m.as_str())).collect(),
     ))
@@ -59,7 +54,7 @@ pub fn hunt_find_all(pat: &Value, text: &Value) -> DogeResult {
 /// when `pat` does not match.
 pub fn hunt_groups(pat: &Value, text: &Value) -> DogeResult {
     let re = compile("groups", pat)?;
-    let text = str_arg("groups", text)?;
+    let text = str_arg("hunt.groups", text)?;
     Ok(match re.captures(text) {
         Some(caps) => Value::list(
             caps.iter()
@@ -77,8 +72,8 @@ pub fn hunt_groups(pat: &Value, text: &Value) -> DogeResult {
 /// `repl`, where `repl` may reference capture groups as `$1` or `${name}`.
 pub fn hunt_replace(pat: &Value, text: &Value, repl: &Value) -> DogeResult {
     let re = compile("replace", pat)?;
-    let text = str_arg("replace", text)?;
-    let repl = str_arg("replace", repl)?;
+    let text = str_arg("hunt.replace", text)?;
+    let repl = str_arg("hunt.replace", repl)?;
     Ok(Value::str(re.replace_all(text, repl)))
 }
 

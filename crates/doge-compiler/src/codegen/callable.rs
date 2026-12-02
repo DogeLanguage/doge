@@ -142,7 +142,7 @@ impl Codegen {
         emit.locals = locals;
         emit.local_funcs = child_funcdefs(body)
             .into_iter()
-            .map(|(name, params, _, _)| (name.to_string(), params.clone()))
+            .map(|def| (def.name.to_string(), def.params.clone()))
             .collect();
         emit.try_stack.clear();
         emit.loop_stack.clear();
@@ -158,8 +158,8 @@ impl Codegen {
     /// run the effective `init` (this class's, or the nearest ancestor's), and
     /// return the object. The callsite wraps the `n_` call in the fail suffix, so
     /// the `?` on `init` here is correct.
-    pub(super) fn constructor(&self, classes: &[Class], class: &Class, out: &mut String) {
-        let init = effective_init(classes, class);
+    pub(super) fn constructor(&self, index: &ProgramIndex, class: &Class, out: &mut String) {
+        let init = index.effective_init(class);
         let init_binding = init
             .map(|(_, params)| params.binding_names())
             .unwrap_or_default();
