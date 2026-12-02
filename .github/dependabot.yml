@@ -9,3 +9,22 @@ updates:
       # stay equal to `rust-version` in Cargo.toml. Bumping it defeats the msrv
       # job and pins a Rust toolchain that may not exist yet.
       - dependency-name: dtolnay/rust-toolchain
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      cargo-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # A major bump is a breaking API change: take it deliberately, not from a weekly bot PR.
+      # Minor bumps can still raise a dependency's MSRV — the msrv CI job catches that.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: npm
+    directory: /editors/vscode
+    schedule:
+      interval: weekly
+    groups:
+      vscode-extension:
+        patterns: ["*"]
