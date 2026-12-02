@@ -10,7 +10,9 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use crate::diagnostics::{source_line, split_source_lines, Diagnostic};
-use crate::manifest::{self, Dependency, DependencySource, GitRev, Manifest, MANIFEST_NAME};
+use crate::manifest::{
+    self, Dependency, DependencySource, GitRev, Manifest, MANIFEST_HEADLINE, MANIFEST_NAME,
+};
 
 /// Every package in a resolved project: canonical package-root directory → the
 /// aliases that package declares → the canonical entry `.doge` file each binds.
@@ -18,7 +20,6 @@ use crate::manifest::{self, Dependency, DependencySource, GitRev, Manifest, MANI
 /// the nearest directory present as a key here.
 pub type DependencyMap = HashMap<PathBuf, HashMap<String, PathBuf>>;
 
-const MANIFEST_HEADLINE: &str = "very manifest. much confuse.";
 const RESOLVE_HEADLINE: &str = "very dependency. much missing.";
 
 /// The nearest ancestor of `start` (inclusive) that holds a `doge.toml`, or

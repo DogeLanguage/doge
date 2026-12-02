@@ -11,7 +11,7 @@ use crate::diagnostics::{source_line, split_source_lines, Diagnostic};
 pub const MANIFEST_NAME: &str = "doge.toml";
 
 /// The headline for every manifest problem.
-const MANIFEST_HEADLINE: &str = "very manifest. much confuse.";
+pub(crate) const MANIFEST_HEADLINE: &str = "very manifest. much confuse.";
 
 /// A parsed `doge.toml`.
 #[derive(Debug, Clone, PartialEq)]

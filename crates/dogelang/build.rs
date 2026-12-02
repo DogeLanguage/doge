@@ -1,46 +1,48 @@
-//! Salt the build cache with the `doge-runtime` source, so a runtime change
-//! always invalidates cached script binaries. We hash every `.rs` file in the
-//! runtime crate plus its `Cargo.toml` and expose the digest as `DOGE_RUNTIME_HASH`,
-//! which `cache.rs` folds into each script's cache key. The `rerun-if-changed`
-//! lines make cargo rebuild this script (and the digest) whenever the runtime
-//! source changes.
+//! Salt the build cache with the `doge-runtime` source: a runtime change alters
+//! what a script does without changing its generated code. We hash the non-test
+//! `.rs` files under the runtime's `src/` plus its `Cargo.toml` and expose the
+//! digest as `DOGE_RUNTIME_HASH`, which `cache.rs` folds into each script's cache
+//! key. In a packaged crate the sibling runtime directory is absent and the digest
+//! is constant; the generated crate then pins the runtime by exact version, and
+//! that manifest is part of the key.
 //!
 //! It also copies the tested `Cargo.lock` into `OUT_DIR` as `script.Cargo.lock`,
 //! which `src/build.rs` embeds and writes into every generated script crate.
 
+#[path = "src/fnv.rs"]
+mod fnv;
 #[path = "src/script_lock.rs"]
 mod script_lock;
 
 use std::path::{Path, PathBuf};
 
-/// FNV-1a 64-bit offset basis and prime (the canonical constants) — kept in sync
-/// with `cache.rs`, which uses the same hash for cache keys.
-const FNV_OFFSET: u64 = 0xcbf29ce484222325;
-const FNV_PRIME: u64 = 0x100000001b3;
-
 fn main() {
     let manifest = std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR");
     embed_script_lock(Path::new(&manifest));
-    let runtime = Path::new(&manifest).join("../doge-runtime");
 
+    let runtime = Path::new(&manifest).join("../doge-runtime");
     let mut files = Vec::new();
-    collect_rs_files(&runtime.join("src"), &mut files);
-    files.push(runtime.join("Cargo.toml"));
+    if runtime.is_dir() {
+        let src = runtime.join("src");
+        let cargo_toml = runtime.join("Cargo.toml");
+        println!("cargo:rerun-if-changed={}", src.display());
+        println!("cargo:rerun-if-changed={}", cargo_toml.display());
+        collect_source_files(&src, &mut files);
+        files.push(cargo_toml);
+    }
     // Sort so the digest is independent of directory-read order.
     files.sort();
 
-    let mut hash = FNV_OFFSET;
+    let mut bytes = Vec::new();
     for file in &files {
-        println!("cargo:rerun-if-changed={}", file.display());
-        if let Ok(bytes) = std::fs::read(file) {
-            for byte in bytes {
-                hash ^= byte as u64;
-                hash = hash.wrapping_mul(FNV_PRIME);
-            }
+        if let Ok(content) = std::fs::read(file) {
+            bytes.extend_from_slice(&content);
         }
     }
-
-    println!("cargo:rustc-env=DOGE_RUNTIME_HASH={hash:016x}");
+    println!(
+        "cargo:rustc-env=DOGE_RUNTIME_HASH={}",
+        fnv::fnv1a_hex(&bytes)
+    );
 }
 
 /// Copy the tested lockfile to `OUT_DIR/script.Cargo.lock`, or fail the build:
@@ -55,15 +57,22 @@ fn embed_script_lock(manifest_dir: &Path) {
     }
 }
 
-/// Every `.rs` file under `dir`, recursively.
-fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
+/// Every `.rs` file under `dir`, recursively, skipping `tests.rs` files and
+/// `tests/` directories: tests never reach a script binary.
+fn collect_source_files(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
     for entry in entries.flatten() {
         let path = entry.path();
+        if path
+            .file_name()
+            .is_some_and(|name| name == "tests" || name == "tests.rs")
+        {
+            continue;
+        }
         if path.is_dir() {
-            collect_rs_files(&path, out);
+            collect_source_files(&path, out);
         } else if path.extension().is_some_and(|ext| ext == "rs") {
             out.push(path);
         }

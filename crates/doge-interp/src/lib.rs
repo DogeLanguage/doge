@@ -147,15 +147,6 @@ pub struct Interp {
     program: Option<Arc<dc::Program>>,
 }
 
-/// Run a whole loaded program to completion: initialize every module, then
-/// execute the entry file's top-level statements. Used to run a `.doge` file
-/// through the interpreter (the parity path beside `doge build`). Takes the
-/// program by `Arc` so a `pack.zoom` pup can rebuild an interpreter over it.
-pub fn run_program(program: Arc<dc::Program>) -> DogeResult<()> {
-    let mut interp = Interp::new();
-    interp.run(program)
-}
-
 impl Default for Interp {
     fn default() -> Self {
         Interp::new()

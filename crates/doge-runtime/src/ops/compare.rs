@@ -162,14 +162,24 @@ pub(crate) fn slice_contains(items: &[Value], target: &Value) -> bool {
 /// catchable type error. Matched by container variant (not a wildcard) so a new
 /// `Value` variant forces its own decision here.
 pub fn in_(needle: Value, container: Value) -> DogeResult {
-    let found = match &container {
-        Value::List(items) => slice_contains(&items.borrow(), &needle),
+    contains(&needle, &container).map(Value::Bool)
+}
+
+/// `needle not in container` — the negation of [`in_`], sharing its type rules so
+/// `x not in xs` and `not (x in xs)` always agree.
+pub fn not_in(needle: Value, container: Value) -> DogeResult {
+    contains(&needle, &container).map(|found| Value::Bool(!found))
+}
+
+fn contains(needle: &Value, container: &Value) -> DogeResult<bool> {
+    let found = match container {
+        Value::List(items) => slice_contains(&items.borrow(), needle),
         // A non-Str cannot be a Dict key, so it is absent rather than an error.
-        Value::Dict(entries) => match &needle {
+        Value::Dict(entries) => match needle {
             Value::Str(k) => entries.borrow().contains_key(k.as_ref()),
             _ => false,
         },
-        Value::Str(haystack) => match &needle {
+        Value::Str(haystack) => match needle {
             Value::Str(sub) => haystack.contains(sub.as_ref()),
             _ => {
                 return Err(DogeError::type_error(format!(
@@ -179,7 +189,7 @@ pub fn in_(needle: Value, container: Value) -> DogeResult {
             }
         },
         // Int tests byte membership; Bytes tests a contiguous sub-slice.
-        Value::Bytes(haystack) => match &needle {
+        Value::Bytes(haystack) => match needle {
             Value::Int(n) => n.to_u8().is_some_and(|b| haystack.contains(&b)),
             Value::Bytes(sub) => {
                 sub.is_empty() || haystack.windows(sub.len()).any(|w| w == &sub[..])
@@ -210,16 +220,7 @@ pub fn in_(needle: Value, container: Value) -> DogeResult {
             )));
         }
     };
-    Ok(Value::Bool(found))
-}
-
-/// `needle not in container` — the negation of [`in_`], sharing its type rules so
-/// `x not in xs` and `not (x in xs)` always agree.
-pub fn not_in(needle: Value, container: Value) -> DogeResult {
-    match in_(needle, container)? {
-        Value::Bool(found) => Ok(Value::Bool(!found)),
-        _ => unreachable!("in_ always yields a Bool"),
-    }
+    Ok(found)
 }
 
 /// Ordering for `< <= > >=`: numbers compare across Int/Float/Decimal, Str and

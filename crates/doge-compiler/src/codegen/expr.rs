@@ -237,21 +237,18 @@ impl Codegen {
         // `and`/`or` are Rust block expressions with the right operand INSIDE the
         // guard, so it is evaluated only when the left operand doesn't decide the
         // result. Both always yield a Bool (Doge rule, docs/SYNTAX.md §3).
-        if matches!(op, BinOp::And | BinOp::Or) {
-            let l = self.expr(lhs, emit)?;
-            let r = self.expr(rhs, emit)?;
-            return Ok(match op {
-                BinOp::And => format!(
-                    "{{ let l = {l}; if !l.truthy() {{ Value::Bool(false) }} else {{ Value::Bool(({r}).truthy()) }} }}"
-                ),
-                BinOp::Or => format!(
-                    "{{ let l = {l}; if l.truthy() {{ Value::Bool(true) }} else {{ Value::Bool(({r}).truthy()) }} }}"
-                ),
-                _ => unreachable!(),
-            });
-        }
+        let short_circuit = match op {
+            BinOp::And => Some(("!l.truthy()", false)),
+            BinOp::Or => Some(("l.truthy()", true)),
+            _ => None,
+        };
         let l = self.expr(lhs, emit)?;
         let r = self.expr(rhs, emit)?;
-        Ok(self.fail(emit, format!("{}({l}, {r})", binop_call(op))))
+        Ok(match short_circuit {
+            Some((decided, value)) => format!(
+                "{{ let l = {l}; if {decided} {{ Value::Bool({value}) }} else {{ Value::Bool(({r}).truthy()) }} }}"
+            ),
+            None => self.fail(emit, format!("{}({l}, {r})", binop_call(op))),
+        })
     }
 }

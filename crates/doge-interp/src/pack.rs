@@ -21,17 +21,10 @@ impl Interp {
     /// list, deep-copy them plus a snapshot of the entry globals, then spawn a pup
     /// that runs a fresh interpreter over the same program. A REPL session has no
     /// whole-program handle, so `pack.zoom` is not available there yet.
-    pub(crate) fn interp_zoom(&mut self, mut args: Vec<Value>) -> DogeResult<Value> {
-        if args.len() != 2 {
-            return Err(doge_runtime::function_arity_error(
-                "pack.zoom",
-                2,
-                Some(2),
-                args.len(),
-            ));
-        }
-        let job = args.pop().expect("checked length");
-        let callee = args.pop().expect("checked length");
+    pub(crate) fn interp_zoom(&mut self, args: Vec<Value>) -> DogeResult<Value> {
+        let [callee, job] = <[Value; 2]>::try_from(args).map_err(|args| {
+            doge_runtime::function_arity_error("pack.zoom", 2, Some(2), args.len())
+        })?;
         if !matches!(
             callee,
             Value::Function(_) | Value::Class(_) | Value::BoundMethod(_)

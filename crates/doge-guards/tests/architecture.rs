@@ -24,20 +24,17 @@ const OVERSIZED: &[(&str, usize)] = &[
     ("crates/doge-compiler/src/ast/mod.rs", 543),
     ("crates/doge-compiler/src/codegen/calls.rs", 625),
     ("crates/doge-compiler/src/codegen/stmt.rs", 541),
-    ("crates/doge-compiler/src/codegen/tests.rs", 1080),
     ("crates/doge-compiler/src/parser/expr.rs", 580),
-    ("crates/doge-compiler/src/parser/stmt.rs", 726),
+    ("crates/doge-compiler/src/parser/stmt.rs", 722),
     ("crates/doge-compiler/src/stdlib.rs", 729),
     ("crates/doge-runtime/src/stdlib/dson.rs", 541),
     ("crates/doge-runtime/src/stdlib/howl.rs", 578),
-    ("crates/dogelang/tests/cli.rs", 1019),
 ];
 
 /// Files with plain `//` blocks over `MAX_COMMENT_BLOCK_LINES`, with how many each has.
 const LONG_COMMENTS: &[(&str, usize)] = &[
     ("crates/doge-compiler/src/codegen/calls.rs", 2),
     ("crates/doge-compiler/src/codegen/stmt.rs", 1),
-    ("crates/doge-compiler/tests/check_examples.rs", 1),
     ("crates/doge-interp/src/call.rs", 1),
     ("crates/doge-interp/src/natives.rs", 1),
     ("crates/dogelang/src/build.rs", 1),
@@ -45,9 +42,6 @@ const LONG_COMMENTS: &[(&str, usize)] = &[
 
 /// Panicking calls outside tests whose message is not a `compiler bug:`, as `path:message`.
 const PANIC_ALLOWLIST: &[&str] = &[
-    "crates/doge-compiler/src/codegen/expr.rs:(no message)",
-    "crates/doge-compiler/src/parser/stmt.rs:parse_path_import entered only on a string token",
-    "crates/doge-interp/src/analyze.rs:interp bug: function definition was not analyzed",
     "crates/doge-interp/src/call.rs:a method frame always binds self",
     "crates/doge-interp/src/call.rs:checker guarantees a parent defines the method",
     "crates/doge-interp/src/call.rs:checker guarantees super is inside a method",
@@ -56,14 +50,9 @@ const PANIC_ALLOWLIST: &[&str] = &[
     "crates/doge-interp/src/call.rs:guarded: base is an import",
     "crates/doge-interp/src/call.rs:interp bug: a method id points at a native",
     "crates/doge-interp/src/call.rs:interp bug: a method id points at a native",
-    "crates/doge-interp/src/exec.rs:unpack_value returns the collector last",
-    "crates/doge-interp/src/exec.rs:unpack_value returns the collector last",
-    "crates/doge-interp/src/pack.rs:checked length",
-    "crates/doge-interp/src/pack.rs:checked length",
     "crates/doge-runtime/src/methods/bytes.rs:checked arity",
     "crates/doge-runtime/src/methods/bytes.rs:checked arity",
     "crates/doge-runtime/src/methods/bytes.rs:checked arity",
-    "crates/doge-runtime/src/ops/compare.rs:in_ always yields a Bool",
 ];
 
 const CODEGEN_USER_DIAGNOSTICS: usize = 22;

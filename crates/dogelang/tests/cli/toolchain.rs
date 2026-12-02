@@ -1,8 +1,6 @@
 //! A Rust older than the workspace `rust-version` is a setup problem: `doge`
 //! says so and never starts the build.
 
-#![cfg(unix)]
-
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::Command;

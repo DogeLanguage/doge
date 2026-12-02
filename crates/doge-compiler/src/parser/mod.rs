@@ -50,7 +50,7 @@ pub fn parse_repl(path: &str, source: &str) -> ReplParse {
 /// of which a later line can close.
 fn incomplete_lex(diag: &Diagnostic) -> bool {
     matches!(
-        diag.headline.as_str(),
+        diag.headline,
         "very open. much bracket." | "very string. much unfinished." | "very hole. much open."
     )
 }
