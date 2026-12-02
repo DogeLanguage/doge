@@ -9,9 +9,9 @@
 use std::io::Write;
 use std::process::{Command, Stdio};
 
+use crate::args::{needs, str_arg};
 use crate::error::{DogeError, DogeResult};
 use crate::ordered_map::OrderedMap;
-use crate::stdlib::str_arg;
 use crate::value::Value;
 
 /// The exit code reported when a child is terminated by a signal and so has no
@@ -23,7 +23,7 @@ const SIGNAL_EXIT_CODE: i64 = -1;
 /// `{"code": Int, "stdout": Str, "stderr": Str}`. Failing to launch the program,
 /// or output that is not valid text, is a catchable IOError.
 pub fn chase_run(cmd: &Value, args: &Value, stdin: &Value) -> DogeResult {
-    let cmd = str_arg("chase", "run", cmd)?;
+    let cmd = str_arg("chase.run", cmd)?;
     let args = arg_list(args)?;
     let stdin = stdin_text(stdin)?;
 
@@ -74,12 +74,7 @@ pub fn chase_run(cmd: &Value, args: &Value, stdin: &Value) -> DogeResult {
 fn arg_list(args: &Value) -> DogeResult<Vec<String>> {
     let items = match args {
         Value::List(items) => items.borrow(),
-        _ => {
-            return Err(DogeError::type_error(format!(
-                "chase.run needs a List of Str for its args, got {}",
-                args.describe()
-            )))
-        }
+        _ => return Err(needs("chase.run", "a List of Str for its args", args)),
     };
     let mut out = Vec::with_capacity(items.len());
     for item in items.iter() {
@@ -102,10 +97,7 @@ fn stdin_text(stdin: &Value) -> DogeResult<Option<String>> {
     match stdin {
         Value::Str(s) => Ok(Some(s.to_string())),
         Value::None => Ok(None),
-        other => Err(DogeError::type_error(format!(
-            "chase.run needs a Str or none for its stdin, got {}",
-            other.describe()
-        ))),
+        other => Err(needs("chase.run", "a Str or none for its stdin", other)),
     }
 }
 

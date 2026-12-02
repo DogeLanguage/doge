@@ -25,7 +25,7 @@ const OVERSIZED: &[(&str, usize)] = &[
     ("crates/doge-compiler/src/codegen/stmt.rs", 541),
     ("crates/doge-compiler/src/stdlib.rs", 729),
     ("crates/doge-runtime/src/stdlib/dson.rs", 541),
-    ("crates/doge-runtime/src/stdlib/howl.rs", 578),
+    ("crates/doge-runtime/src/stdlib/howl.rs", 530),
 ];
 
 /// Files with plain `//` blocks over `MAX_COMMENT_BLOCK_LINES`, with how many each has.
@@ -47,9 +47,6 @@ const PANIC_ALLOWLIST: &[&str] = &[
     "crates/doge-interp/src/call.rs:guarded: base is an import",
     "crates/doge-interp/src/call.rs:interp bug: a method id points at a native",
     "crates/doge-interp/src/call.rs:interp bug: a method id points at a native",
-    "crates/doge-runtime/src/methods/bytes.rs:checked arity",
-    "crates/doge-runtime/src/methods/bytes.rs:checked arity",
-    "crates/doge-runtime/src/methods/bytes.rs:checked arity",
 ];
 
 const CODEGEN_USER_DIAGNOSTICS: usize = 22;

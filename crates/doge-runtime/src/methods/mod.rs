@@ -7,12 +7,7 @@
 //! method mutates or reads the value's shared cell and returns a `Value`, and
 //! every failure is a catchable [`DogeError`], never a panic.
 
-use std::rc::Rc;
-
-use bigdecimal::ToPrimitive;
-
-use crate::error::{DogeError, DogeResult};
-use crate::objects::method_arity_error;
+use crate::error::DogeResult;
 use crate::value::Value;
 
 mod bytes;
@@ -75,67 +70,5 @@ pub fn has_builtin_method(recv: &Value, name: &str) -> bool {
         Value::Bytes(_) => bytes::BYTES_METHODS.contains(&name),
         Value::Str(_) => str::STR_METHODS.contains(&name),
         _ => false,
-    }
-}
-
-/// The arity gate every method runs first: reuses the object-method wording so a
-/// List/Dict arity error reads exactly like `Shibe.speak takes 1 argument, got 0`.
-pub(super) fn check_arity(
-    class: &str,
-    method: &str,
-    expected: usize,
-    got: usize,
-) -> DogeResult<()> {
-    if got == expected {
-        Ok(())
-    } else {
-        Err(method_arity_error(
-            class,
-            method,
-            expected,
-            Some(expected),
-            got,
-        ))
-    }
-}
-
-/// Take an argument that must be an Int, or raise the standard type error naming
-/// the method and what it got. `what` is the argument's role, e.g. `List.insert
-/// needs an Int index`.
-pub(super) fn expect_int(value: Value, what: &str) -> DogeResult<i64> {
-    match value {
-        // The argument is a machine index/count; a value past the i64 range can
-        // never be a valid one, so it is a catchable error rather than a panic.
-        Value::Int(n) => n
-            .to_i64()
-            .ok_or_else(|| DogeError::value_error(format!("{what}, but {n} is too large"))),
-        other => Err(DogeError::type_error(format!(
-            "{what}, got {}",
-            other.describe()
-        ))),
-    }
-}
-
-/// Take an argument that must be a Str, or raise the standard type error naming
-/// the method and what it got.
-pub(super) fn expect_str(value: Value, what: &str) -> DogeResult<Rc<str>> {
-    match value {
-        Value::Str(s) => Ok(s),
-        other => Err(DogeError::type_error(format!(
-            "{what}, got {}",
-            other.describe()
-        ))),
-    }
-}
-
-/// Take an argument that must be a Bytes, or raise the standard type error
-/// naming the method and what it got.
-pub(super) fn expect_bytes(value: Value, what: &str) -> DogeResult<Rc<[u8]>> {
-    match value {
-        Value::Bytes(b) => Ok(b),
-        other => Err(DogeError::type_error(format!(
-            "{what}, got {}",
-            other.describe()
-        ))),
     }
 }

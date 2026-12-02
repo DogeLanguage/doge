@@ -8,6 +8,7 @@
 
 use std::sync::mpsc::RecvError;
 
+use crate::args::needs;
 use crate::error::{DogeError, DogeResult, BIG_STACK_BYTES};
 use crate::pack::{pack_value, unpack_packed, BowlHandle, PackMode, Packed, PackedError, PupEntry};
 use crate::value::{BowlData, PupState, Value};
@@ -38,19 +39,11 @@ pub fn pack_zoom(entry: PupEntry, globals: Packed, f: &Value, args: &Value) -> D
         f,
         Value::Function(_) | Value::Class(_) | Value::BoundMethod(_)
     ) {
-        return Err(DogeError::type_error(format!(
-            "pack.zoom needs something callable to run, got {}",
-            f.describe()
-        )));
+        return Err(needs("pack.zoom", "something callable to run", f));
     }
     let items = match args {
         Value::List(items) => items.borrow(),
-        _ => {
-            return Err(DogeError::type_error(format!(
-                "pack.zoom needs a List of arguments, got {}",
-                args.describe()
-            )))
-        }
+        _ => return Err(needs("pack.zoom", "a List of arguments", args)),
     };
     let packed_f = pack_value(f, PackMode::Snapshot)?;
     let mut packed_args = Vec::with_capacity(items.len());
@@ -68,12 +61,7 @@ pub fn pack_zoom(entry: PupEntry, globals: Packed, f: &Value, args: &Value) -> D
 pub fn pack_fetch(pup: &Value) -> DogeResult {
     let pup = match pup {
         Value::Pup(pup) => pup,
-        _ => {
-            return Err(DogeError::type_error(format!(
-                "pack.fetch needs a Pup, got {}",
-                pup.describe()
-            )))
-        }
+        _ => return Err(needs("pack.fetch", "a Pup", pup)),
     };
     let handle = match pup.state.replace(PupState::Fetched) {
         PupState::Running(handle) => handle,
@@ -135,10 +123,7 @@ pub fn pack_sniff(bowl: &Value) -> DogeResult {
 fn bowl_arg<'a>(fname: &str, value: &'a Value) -> DogeResult<&'a BowlData> {
     match value {
         Value::Bowl(bowl) => Ok(bowl),
-        _ => Err(DogeError::type_error(format!(
-            "pack.{fname} needs a Bowl, got {}",
-            value.describe()
-        ))),
+        _ => Err(needs(format_args!("pack.{fname}"), "a Bowl", value)),
     }
 }
 

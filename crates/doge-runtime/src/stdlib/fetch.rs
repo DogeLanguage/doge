@@ -8,14 +8,14 @@ use std::fs;
 use std::io::Write;
 use std::time::UNIX_EPOCH;
 
+use crate::args::{bytes_arg, str_arg};
 use crate::error::{DogeError, DogeResult};
-use crate::stdlib::{bytes_arg, str_arg};
 use crate::value::Value;
 
 /// `fetch.read(path)` — the file's whole contents as a Str. A missing file or one
 /// whose bytes are not valid text is a catchable IOError.
 pub fn fetch_read(path: &Value) -> DogeResult {
-    let path = str_arg("fetch", "read", path)?;
+    let path = str_arg("fetch.read", path)?;
     match fs::read_to_string(path) {
         Ok(text) => Ok(Value::str(text)),
         Err(err) => Err(DogeError::io_error(format!("cannot read {path}: {err}"))),
@@ -25,8 +25,8 @@ pub fn fetch_read(path: &Value) -> DogeResult {
 /// `fetch.write(path, text)` — replace the file's contents with `text`, creating
 /// it if needed. Returns `none`.
 pub fn fetch_write(path: &Value, text: &Value) -> DogeResult {
-    let path = str_arg("fetch", "write", path)?;
-    let text = str_arg("fetch", "write", text)?;
+    let path = str_arg("fetch.write", path)?;
+    let text = str_arg("fetch.write", text)?;
     match fs::write(path, text) {
         Ok(()) => Ok(Value::None),
         Err(err) => Err(DogeError::io_error(format!("cannot write {path}: {err}"))),
@@ -36,8 +36,8 @@ pub fn fetch_write(path: &Value, text: &Value) -> DogeResult {
 /// `fetch.append(path, text)` — add `text` to the end of the file, creating it if
 /// needed. Returns `none`.
 pub fn fetch_append(path: &Value, text: &Value) -> DogeResult {
-    let path = str_arg("fetch", "append", path)?;
-    let text = str_arg("fetch", "append", text)?;
+    let path = str_arg("fetch.append", path)?;
+    let text = str_arg("fetch.append", text)?;
     let result = fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -54,7 +54,7 @@ pub fn fetch_append(path: &Value, text: &Value) -> DogeResult {
 /// `fetch.read_bytes(path)` — the file's whole contents as raw Bytes, for binary
 /// files that are not valid text. A missing file is a catchable IOError.
 pub fn fetch_read_bytes(path: &Value) -> DogeResult {
-    let path = str_arg("fetch", "read_bytes", path)?;
+    let path = str_arg("fetch.read_bytes", path)?;
     match fs::read(path) {
         Ok(bytes) => Ok(Value::bytes(bytes)),
         Err(err) => Err(DogeError::io_error(format!("cannot read {path}: {err}"))),
@@ -64,8 +64,8 @@ pub fn fetch_read_bytes(path: &Value) -> DogeResult {
 /// `fetch.write_bytes(path, bytes)` — replace the file's contents with the raw
 /// `bytes`, creating it if needed. Returns `none`.
 pub fn fetch_write_bytes(path: &Value, data: &Value) -> DogeResult {
-    let path = str_arg("fetch", "write_bytes", path)?;
-    let data = bytes_arg("fetch", "write_bytes", data)?;
+    let path = str_arg("fetch.write_bytes", path)?;
+    let data = bytes_arg("fetch.write_bytes", data)?;
     match fs::write(path, data) {
         Ok(()) => Ok(Value::None),
         Err(err) => Err(DogeError::io_error(format!("cannot write {path}: {err}"))),
@@ -74,14 +74,14 @@ pub fn fetch_write_bytes(path: &Value, data: &Value) -> DogeResult {
 
 /// `fetch.exists(path)` — whether a file or directory exists at `path`.
 pub fn fetch_exists(path: &Value) -> DogeResult {
-    let path = str_arg("fetch", "exists", path)?;
+    let path = str_arg("fetch.exists", path)?;
     Ok(Value::Bool(fs::metadata(path).is_ok()))
 }
 
 /// `fetch.delete(path)` — remove the file at `path`. A missing file is a catchable
 /// IOError. Returns `none`.
 pub fn fetch_delete(path: &Value) -> DogeResult {
-    let path = str_arg("fetch", "delete", path)?;
+    let path = str_arg("fetch.delete", path)?;
     match fs::remove_file(path) {
         Ok(()) => Ok(Value::None),
         Err(err) => Err(DogeError::io_error(format!("cannot delete {path}: {err}"))),
@@ -92,7 +92,7 @@ pub fn fetch_delete(path: &Value) -> DogeResult {
 /// order is stable across runs. A missing path or one that is not a directory is a
 /// catchable IOError.
 pub fn fetch_list(path: &Value) -> DogeResult {
-    let path = str_arg("fetch", "list", path)?;
+    let path = str_arg("fetch.list", path)?;
     let entries = fs::read_dir(path)
         .map_err(|err| DogeError::io_error(format!("cannot list {path}: {err}")))?;
     let mut names = Vec::new();
@@ -109,7 +109,7 @@ pub fn fetch_list(path: &Value) -> DogeResult {
 /// parent directories. Doing this when the directory already exists is not an
 /// error. Returns `none`.
 pub fn fetch_make_dir(path: &Value) -> DogeResult {
-    let path = str_arg("fetch", "make_dir", path)?;
+    let path = str_arg("fetch.make_dir", path)?;
     match fs::create_dir_all(path) {
         Ok(()) => Ok(Value::None),
         Err(err) => Err(DogeError::io_error(format!(
@@ -121,7 +121,7 @@ pub fn fetch_make_dir(path: &Value) -> DogeResult {
 /// `fetch.remove_dir(path)` — remove the directory at `path` and everything inside
 /// it. A missing path is a catchable IOError. Returns `none`.
 pub fn fetch_remove_dir(path: &Value) -> DogeResult {
-    let path = str_arg("fetch", "remove_dir", path)?;
+    let path = str_arg("fetch.remove_dir", path)?;
     match fs::remove_dir_all(path) {
         Ok(()) => Ok(Value::None),
         Err(err) => Err(DogeError::io_error(format!(
@@ -134,8 +134,8 @@ pub fn fetch_remove_dir(path: &Value) -> DogeResult {
 /// replacing `to` if it already exists. A missing `from` is a catchable IOError.
 /// Returns `none`.
 pub fn fetch_rename(from: &Value, to: &Value) -> DogeResult {
-    let from = str_arg("fetch", "rename", from)?;
-    let to = str_arg("fetch", "rename", to)?;
+    let from = str_arg("fetch.rename", from)?;
+    let to = str_arg("fetch.rename", to)?;
     match fs::rename(from, to) {
         Ok(()) => Ok(Value::None),
         Err(err) => Err(DogeError::io_error(format!(
@@ -147,8 +147,8 @@ pub fn fetch_rename(from: &Value, to: &Value) -> DogeResult {
 /// `fetch.copy(from, to)` — copy the contents of file `from` to `to`, creating or
 /// replacing `to`. A missing `from` is a catchable IOError. Returns `none`.
 pub fn fetch_copy(from: &Value, to: &Value) -> DogeResult {
-    let from = str_arg("fetch", "copy", from)?;
-    let to = str_arg("fetch", "copy", to)?;
+    let from = str_arg("fetch.copy", from)?;
+    let to = str_arg("fetch.copy", to)?;
     match fs::copy(from, to) {
         Ok(_) => Ok(Value::None),
         Err(err) => Err(DogeError::io_error(format!(
@@ -162,7 +162,7 @@ pub fn fetch_copy(from: &Value, to: &Value) -> DogeResult {
 /// (Bool). A missing path, or a platform that cannot report the modified time, is a
 /// catchable IOError.
 pub fn fetch_stat(path: &Value) -> DogeResult {
-    let path = str_arg("fetch", "stat", path)?;
+    let path = str_arg("fetch.stat", path)?;
     let meta = fs::metadata(path)
         .map_err(|err| DogeError::io_error(format!("cannot stat {path}: {err}")))?;
     let modified = meta
@@ -183,8 +183,8 @@ pub fn fetch_stat(path: &Value) -> DogeResult {
 /// separator on every platform. If `b` is absolute (starts with `/`) it replaces
 /// `a` entirely; an empty `a` yields `b` unchanged.
 pub fn fetch_join(a: &Value, b: &Value) -> DogeResult {
-    let a = str_arg("fetch", "join", a)?;
-    let b = str_arg("fetch", "join", b)?;
+    let a = str_arg("fetch.join", a)?;
+    let b = str_arg("fetch.join", b)?;
     let joined = if a.is_empty() || b.starts_with('/') {
         b.to_string()
     } else if a.ends_with('/') {
@@ -198,7 +198,7 @@ pub fn fetch_join(a: &Value, b: &Value) -> DogeResult {
 /// `fetch.basename(path)` — the final `/`-separated component of `path`
 /// (`"a/b/c.txt"` → `"c.txt"`), or `""` when the path ends in `/` (e.g. `"/"`).
 pub fn fetch_basename(path: &Value) -> DogeResult {
-    let path = str_arg("fetch", "basename", path)?;
+    let path = str_arg("fetch.basename", path)?;
     let name = path.rsplit('/').next().unwrap_or_default();
     Ok(Value::str(name))
 }
@@ -207,7 +207,7 @@ pub fn fetch_basename(path: &Value) -> DogeResult {
 /// dot (`"c.txt"` → `".txt"`), or `""` when there is none. A leading dot on the
 /// component itself (`".gitignore"`) is not an extension.
 pub fn fetch_ext(path: &Value) -> DogeResult {
-    let path = str_arg("fetch", "ext", path)?;
+    let path = str_arg("fetch.ext", path)?;
     let name = path.rsplit('/').next().unwrap_or_default();
     let ext = name
         .rsplit_once('.')

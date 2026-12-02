@@ -356,7 +356,11 @@ clients; both ends read and write with `send`/`recv`/`recv_line`.
 `recv` carries one `Str` type: it never splits a multi-byte character across two
 reads (an incomplete trailing sequence is held for the next call, so every read
 returns at least one whole character or `none`), and bytes that are not valid text
-are an `IOError`. `send_bytes`/`recv_bytes` are the binary counterpart: they carry
+are an `IOError`. The text `recv` returns is at most `max_bytes` bytes, cut at the
+last character boundary that fits, including text an earlier `recv_line` already
+buffered. The one exception: when the next character alone is longer than
+`max_bytes` (`recv(conn, 1)` facing `é`), `recv` returns that whole character, so
+it can exceed `max_bytes` by up to 3 bytes. `send_bytes`/`recv_bytes` are the binary counterpart: they carry
 raw `Bytes` with no UTF-8 validation, so non-text data is never an error and each
 `recv_bytes` returns bytes exactly as they arrive — the way to handle a binary
 upload or byte-accurate framing (a `Content-Length` body), where `recv`'s
