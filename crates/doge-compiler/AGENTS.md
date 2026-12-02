@@ -11,8 +11,8 @@
 - `parser/` — `mod` + `stmt` + `targets` + `expr`; `parse_repl` for snippets. Hand-written recursive
   descent. `targets` holds what binds names (assignment/destructuring targets, function parameters);
   `expr` drives the uniform left-associative operator levels from `LOGIC_LEVELS`/`ARITH_LEVELS`.
-- `ast/` — `mod` + `dump` + `analysis`. `Stmt::span`/`Expr::span`, `for_each_child_block` + hoisting +
-  `free_names`/`captures` facts, shared by check, codegen, **and** the interpreter.
+- `ast/` — `mod` + `params` + `dump` + `analysis`. `Stmt::span`/`Expr::span`, `for_each_child_block` +
+  hoisting + `free_names`/`captures` facts, shared by check, codegen, **and** the interpreter.
 - `check/` — `mod` + `stmt` + `scopes`; `check_snippet` + `SessionScope` for the REPL.
 - `complete.rs` — completion engine (position → candidates) for the LSP, reusing
   `KEYWORDS`/`BUILTINS`/`MODULES` + AST scope facts.
