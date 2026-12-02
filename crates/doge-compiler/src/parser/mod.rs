@@ -5,6 +5,7 @@ pub(super) use crate::token::{Span, StrSegment, Token, TokenKind};
 
 mod expr;
 mod stmt;
+mod targets;
 #[cfg(test)]
 mod tests;
 

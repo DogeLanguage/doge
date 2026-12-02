@@ -9,9 +9,11 @@ value *means* belongs in `doge-runtime`, not here.
   lookup and diagnostic spellings. **Never write a second keyword list** (root rule 4).
 - `token.rs`: `TokenKind`, `Token`, and `Span`.
 - `lexer/`: `mod` + `scan` + `strings`. Indentation-aware; fuses `oh no` into one token.
-- `parser/`: `mod` + `stmt` + `expr`; `parse_repl` for snippets. Hand-written recursive descent.
-- `ast/`: `mod` + `dump` + `analysis`. `Stmt::span`/`Expr::span`, `for_each_child_block`, hoisting,
-  and `free_names`/`captures` facts, shared by check, codegen, **and** the interpreter.
+- `parser/`: `mod` + `stmt` + `targets` + `expr`; `parse_repl` for snippets. Hand-written recursive
+  descent. `targets` holds what binds names (assignment/destructuring targets, function parameters);
+  `expr` drives the uniform left-associative operator levels from `LOGIC_LEVELS`/`ARITH_LEVELS`.
+- `ast/`: `mod` + `params` + `dump` + `analysis`. `Stmt::span`/`Expr::span`, `for_each_child_block`,
+  hoisting, and `free_names`/`captures` facts, shared by check, codegen, **and** the interpreter.
 - `check/`: `mod` + `stmt` + `scopes`; `check_snippet` + `SessionScope` for the REPL. Every
   user-facing diagnostic belongs here (docs/ARCHITECTURE.md §0).
 - `modules/`: `mod` + `diag`. The import loader: stdlib, dependency, sibling, and string-path
