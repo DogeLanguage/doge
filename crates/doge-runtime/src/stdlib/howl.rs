@@ -1019,14 +1019,20 @@ mod tests {
         );
     }
 
+    /// A loopback port nothing listens on that no parallel test can be handed:
+    /// the listener is gone, but the connection it accepted keeps the port bound
+    /// until the returned streams drop.
+    fn dead_port() -> (u16, [std::net::TcpStream; 2]) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let client = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let (server, _) = listener.accept().unwrap();
+        (port, [client, server])
+    }
+
     #[test]
     fn connection_refused_is_a_catchable_io_error() {
-        // Bind, read the port, then drop the listener so nothing is listening.
-        let port = {
-            let (listener, port) = loopback();
-            howl_close(&listener).unwrap();
-            port
-        };
+        let (port, _held) = dead_port();
         let err = howl_connect(&Value::str("127.0.0.1"), &Value::int(port as i64)).unwrap_err();
         assert_eq!(err.kind, ErrorKind::IOError);
     }
@@ -1071,11 +1077,7 @@ mod tests {
 
     #[test]
     fn http_get_on_a_dead_port_is_a_catchable_io_error() {
-        // Bind to grab a free port, then drop the listener so nothing answers.
-        let port = {
-            let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-            l.local_addr().unwrap().port()
-        };
+        let (port, _held) = dead_port();
         let err = howl_get(&Value::str(format!("http://127.0.0.1:{port}/"))).unwrap_err();
         assert_eq!(err.kind, ErrorKind::IOError);
     }
