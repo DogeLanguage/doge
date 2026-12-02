@@ -5,26 +5,31 @@ in codegen. Generated Rust is thin glue over this crate (root rule 5).
 
 ## Layout
 
-- `value.rs` / `ordered_map.rs` — the `Value` enum (incl. objects, insertion-ordered dicts, opaque
-  `Socket`/`Pup`/`Bowl` handles).
-- `ops/` — operators split by concern (arith + bits + compare + index), plus `size.rs`, the
-  32 MiB per-number limit every Int/Decimal result is checked against before it is computed. Matches over `Value` are exhaustive on
-  purpose: a new variant is compiler-forced to handle every op.
-- builtins — `bark`, `len`, `str`/`int`/`float`, `range`, `iter_value`.
-- `objects.rs` — object fields + method dispatch.
-- `args.rs` — the one way to read arguments: `needs` (the `{label} needs {expected}, got {value}` type
+- `value.rs`: the `Value` enum, its constructors and type names; `ordered_map.rs`: the
+  insertion-ordered map behind Dict; `display.rs`: how every value prints.
+- `ops/`: `mod` + `arith` + `bits` + `compare` + `index` (indexing, slicing, `iter_value`, unpacking)
+  + `size` (the 32 MiB per-number limit every Int/Decimal result is checked against before it is
+  computed). Matches over `Value` are exhaustive on purpose: a new variant is compiler-forced to
+  handle every op.
+- `builtins.rs`: the runtime side of every builtin, plus `bark` and string interpolation.
+- `functions.rs`: closure cells, callee resolution, and the indirect-call arity error.
+- `objects.rs`: object fields, bound-method binding, and method-call errors.
+- `args.rs`: the one way to read arguments: `needs` (the `{label} needs {expected}, got {value}` type
   error), typed readers (`str_arg`, `bytes_arg`, `int_arg`, `index_arg`, `number_arg`, `seconds_arg`,
-  `byte_count`), and `take`/`take_opt` for a method's exact argument count. Builtins, stdlib members, and
-  collection methods all use these; never re-parse an argument or hand-write its type error.
-- `methods/` — collection methods (`mod` + `list` + `dict` + `bytes` + `str`, `sort` for `List.sort`).
-- stdlib — `nerd`/`strings`/`fetch`/`env`/`howl`/`pack`/`json`/`dson`/`nap`. `serialize.rs` holds the
-  shared JSON+DSON emit helpers; `nap.rs` holds clock/sleep/date. `howl/` is a directory module:
-  `mod.rs` raw TCP sockets, `http.rs` the HTTP(S) client, `tests.rs` both. `dson/` likewise: `mod.rs`
-  the public API and emitter, `parse.rs` the lexer and parser, `tests.rs`.
-- `pack.rs` — the concurrency boundary: a `Send`-able `Packed` mirror + `pack_value`/`unpack_packed`
+  `byte_count`), and `take`/`take_opt` for a method's exact argument count. Builtins, stdlib members,
+  and collection methods all use these; never re-parse an argument or hand-write its type error.
+- `methods/`: `mod` (dispatch and `METHOD_TABLES`) + `list` + `dict` + `bytes` + `str` + `sort`
+  (`List.sort`).
+- `codec.rs`: hand-written base64 and hex for the Bytes and Str methods.
+- `stdlib/`: `mod` + one `stdlib/<module>.rs` per [stdlib module](../../docs/STDLIB.md#modules), each
+  member a `{module}_{member}` function, + `serialize` (helpers shared by the JSON and DSON codecs).
+  Two modules are directories: `stdlib/howl/` (`mod` raw TCP, `http` the HTTP(S) client, `tests`) and
+  `stdlib/dson/` (`mod` the API and emitter, `parse` the lexer and parser, `tests`).
+- `pack.rs`: the concurrency boundary: a `Send`-able `Packed` mirror + `pack_value`/`unpack_packed`
   deep-copy + `spawn_pup`, so pups cross threads without sharing `Rc`.
-- error model — `bonk` + recursion guard.
-- `bug.rs` — `report_panics_as_bugs`, the panic hook every generated `main` and the `doge` binary
+- `error.rs`: `DogeError`/`ErrorKind`, the `Error` value's fields, `bonk`/`amaze` errors, and the
+  recursion guard.
+- `bug.rs`: `report_panics_as_bugs`, the panic hook every generated `main` and the `doge` binary
   install first, so a panic prints a doge bug report instead of a raw Rust panic.
 
 ## Rules specific to this crate

@@ -4,13 +4,14 @@
 
 ## Layout
 
-- `lib.rs` — protocol loop + the open-buffer map.
-- `convert.rs` — `Diagnostic`/`Completion` → `lsp-types`.
+- `lib.rs`: the protocol loop and the open-buffer map.
+- `convert.rs`: `Diagnostic`/`Completion` → `lsp-types`.
 
 ## Rules specific to this crate
 
 - **Reuse, don't reimplement:** diagnostics reuse `load` + `check_program` (identical to `doge check`);
   completion reuses `doge_compiler::complete`. If you need new analysis, add it in `doge-compiler` and
   call it here.
-- **The only crate with third-party deps** (`lsp-server`, `lsp-types`) — hand-rolling JSON-RPC would be
-  more code than a focused sync library. A further dep still needs a stated reason (root rule 10).
+- Its dependencies (`lsp-server`, `lsp-types`, `serde_json`) are listed with their reasons in
+  [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md#dependencies); a further dep still needs a stated
+  reason (root rule 10).

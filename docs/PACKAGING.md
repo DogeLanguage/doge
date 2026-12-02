@@ -36,9 +36,10 @@ cool  = { git = "https://github.com/u/cool", tag = "v1.0.0" } # a git package
 Scaffold a fresh project with `doge new <name>` — it writes a `doge.toml`, a
 runnable `main.doge`, and a `.gitignore`.
 
-`doge bark` and `doge build` run without a script path inside a project: they use
-`[package].entry`. Passing a path still works, and a bare script with no `doge.toml`
-anywhere above it behaves exactly as before — projects are opt-in.
+`doge bark`, `doge build`, and `doge check` run without a script path inside a
+project: they use `[package].entry`. Passing a path works too. Projects are opt-in:
+a bare script with no `doge.toml` anywhere above it has no dependencies, so its
+imports resolve to stdlib modules and local files.
 
 The manifest format is a small, strict subset of TOML: `[package]` and
 `[dependencies]` tables, `key = "string"` pairs, and inline-table dependency values.
@@ -65,7 +66,7 @@ Two sources are supported (there is no central registry):
 
 A bare `so <name>` resolves in this order:
 
-1. a built-in stdlib module (`nerd`, `strings`, `fetch`, `env`, `howl`, `pack`, `json`, `dson`, `nap`);
+1. a built-in stdlib module ([STDLIB.md](STDLIB.md#modules));
 2. a **declared dependency** of the package that owns the importing file;
 3. a sibling `<name>.doge` next to the importing file.
 
@@ -90,8 +91,7 @@ the lock entry (or the cache) to pick up a newer commit of a moving branch.
 - **Binary** — `doge build` compiles the project to a single native executable
   named after `[package].name`, dropped in the current directory. It is
   self-contained (the runtime is linked in) and needs no doge or Rust toolchain to
-  run. `doge build` targets the host platform only; cross-compilation is not yet
-  supported.
+  run. `doge build` targets the host platform only; there is no cross-compilation.
 
 ## Editor support
 

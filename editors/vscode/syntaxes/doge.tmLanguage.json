@@ -12,6 +12,7 @@
     { "include": "#builtins" },
     { "include": "#self" },
     { "include": "#doge-keywords" },
+    { "include": "#reserved" },
     { "include": "#operators" }
   ],
   "repository": {
@@ -57,7 +58,7 @@
       "name": "keyword.control.doge"
     },
     "modules": {
-      "match": "\\b(nerd|strings|hunt|fetch|env|howl|json|dson|nap|pack|chase|roll)\\b(?:\\s*\\.\\s*([A-Za-z_][A-Za-z0-9_]*))?",
+      "match": "\\b(nerd|strings|hunt|fetch|env|howl|json|dson|nap|pack|chase|roll|crypto)\\b(?:\\s*\\.\\s*([A-Za-z_][A-Za-z0-9_]*))?",
       "captures": {
         "1": { "name": "support.class.module.doge" },
         "2": { "name": "support.function.method.doge" }
@@ -74,6 +75,10 @@
     "doge-keywords": {
       "match": "\\b(such|much|many|so|very|super|pls|bark|bonk|bork|amaze|wow)\\b|\\boh\\s+no\\b",
       "name": "keyword.other.doge"
+    },
+    "reserved": {
+      "match": "\\b(def|class)\\b",
+      "name": "keyword.other.reserved.doge"
     },
     "operators": {
       "match": "\\*\\*=?|//=?|<<=?|>>=?|[+\\-*/%&|^<>=!]=?|~|[:,\\[\\]().{}]",

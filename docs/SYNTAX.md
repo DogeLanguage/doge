@@ -25,7 +25,7 @@ grammar see [GRAMMAR.md](GRAMMAR.md); for builtins and modules see
 | `many` | after an object name | parent-class introducer for inheritance | `many Corgi much Shibe:` |
 | `many` | last target/param | trailing collector (variadic param, or destructuring rest) | `such head, many rest = xs` |
 | `super` | inside a method | call a parent's method, skipping the override | `super.init(name)` |
-| `so` | top-level, bare name | import | `so math` |
+| `so` | top-level, bare name | import | `so nerd` |
 | `so` | with `=` | constant (immutable binding) | `so PI = 3.14` |
 | `very` | statement start | reassignment (flavored alias for plain `x = ...`) | `very age = 8` |
 
@@ -39,7 +39,7 @@ header (`such greet much name:`), or the parent class in an object header
 
 `oh no` is a compound keyword: the lexer fuses adjacent `oh` + `no` tokens.
 
-### 1.2 Universal keywords (kept as-is)
+### 1.2 Universal keywords
 
 `if`, `elif`, `else`, `for`, `while`, `in`, `return`, `continue`,
 `and`, `or`, `not`, `true`, `false`, `none`
@@ -47,10 +47,12 @@ header (`such greet much name:`), or the parent class in an object header
 `in` has two jobs: it introduces the iterable in a `for` header (`for x in xs:`)
 and, everywhere else, it is the membership operator (see §3).
 
-### 1.3 Reserved for future use
+### 1.3 Reserved words
 
-`def` and `class`, reserved so the compiler can greet Python muscle memory with a
-friendly hint (`"no def here. such greet much name: is the way"`).
+`def` and `class` lex as keywords but start no statement. Writing one is a compile
+error whose hint shows the Doge form: `no def here` with `such greet much name: is
+the way`, and `no class here` with `many Name: is the way`. Neither can name a
+variable, function, or field.
 
 ## 2. General shape
 
@@ -69,7 +71,7 @@ friendly hint (`"no def here. such greet much name: is the way"`).
   error (`"very tab. much confuse."` with the hint `such fix: indent with spaces`).
   Doge picks one way to avoid the space-vs-tab ambiguity that bites Python.
 - Comparisons do not chain. `1 < x < 10` is a compile error; write `1 < x and x < 10`
-  (`such fix: use and`). May become real chaining later.
+  (`such fix: use and`).
 - Lines join implicitly inside brackets. A newline inside an unclosed `(`, `[`, or `{`
   does not end the statement, so list and dict literals may span multiple lines.
 
@@ -91,6 +93,7 @@ Dynamic value types (all runtime-checked):
 | Function | `such name much params:` definitions |
 | Object | instances of `many Name:` definitions |
 | Class | a `many Name:` definition used as a value — a callable that builds an instance (see §8) |
+| Method | a method read off its receiver as a value, `such speak = kabosu.speak` or `such push = xs.append`; calling it runs the method on that receiver (see §8) |
 | Error | the value `oh no err!` binds; `err.type` / `err.message` / `err.file` / `err.line` (see §7) |
 | Socket | a network handle from the `howl` module — a TCP listener or connection; opaque, closes when dropped (see [STDLIB.md](STDLIB.md)) |
 | Pup | a function running on its own thread, from `pack.zoom`; opaque, waited on with `pack.fetch` (see [STDLIB.md](STDLIB.md)) |
@@ -240,15 +243,9 @@ is `dec("1.5")` — but **not** with `Float`: mixing an exact Decimal with an in
 Float in arithmetic is a catchable `TypeError` (convert one with `dec()`/`float()`).
 `Decimal / Decimal` stays a Decimal, exact when the division terminates.
 
-Builtins (always in scope, no import): `len(x)` (character/byte/element count),
-`str(x)`, `int(x)`, `float(x)`, `bytes(x)`, `dec(x)` (conversions), `range`, and `gib`
-(read a line of input). `int(x)` parses a whole number of any size and truncates a
-Float/Decimal toward zero; `dec(x)` is exact from a Str/Int (and from a Float via its
-shortest decimal form, so `dec(0.1)` is `0.1`). `range(n)` yields the Ints `0 … n-1`
-as a List; `range(a, b)` yields `a … b-1`; both bounds must be Ints and the List is
-empty when the end is not past the start. `gib()` reads one line from standard input
-as a Str (`none` at end of input); `gib("prompt")` prints the prompt first. Details in
-[STDLIB.md](STDLIB.md).
+Builtins such as `len`, `str`, `int`, and `range` are always in scope, with no
+import; the list and their exact behaviour are in
+[STDLIB.md](STDLIB.md#builtins-no-import-needed).
 
 ## 4. Variables and constants
 
@@ -600,10 +597,10 @@ and a member is either a function or a constant (`nerd.pi`). Using the bare modu
 name as a value, or calling it directly, is a compile error, as is naming an
 unknown module or an unknown member.
 
-The available built-in modules (`nerd`, `strings`, `hunt`, `fetch`, `env`, `howl`,
-`pack`, `json`, `dson`, `nap`, `roll`, `chase`, `crypto`) are documented in
-[STDLIB.md](STDLIB.md). There is no `math` module; the math module is `nerd`.
-List and dict operations are methods on the value (`xs.append(1)`), not a module.
+The built-in modules are listed and documented in
+[STDLIB.md](STDLIB.md#modules). There is no `math` module; the math module is `nerd`.
+Collection operations are methods on the value (`xs.append(1)`), not a module
+([STDLIB.md](STDLIB.md#collection-methods-no-import-needed)).
 
 ### Importing other `.doge` files
 

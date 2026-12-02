@@ -407,6 +407,39 @@ pub fn prod_code(text: &str) -> String {
         .join("\n")
 }
 
+/// The variant names of `pub enum <name>` in a Rust source, in declaration order.
+pub fn enum_variants(text: &str, name: &str) -> Vec<String> {
+    let code = scan(text).code;
+    let Some(start) = code.find(&format!("pub enum {name} {{")) else {
+        return Vec::new();
+    };
+    let body = &code[start..];
+    let body = &body[body.find('{').map_or(0, |open| open + 1)..];
+    let mut depth = 0usize;
+    let mut variants = Vec::new();
+    let mut at_item_start = true;
+    for (i, c) in body.char_indices() {
+        match c {
+            '{' | '(' | '[' | '<' => depth += 1,
+            '>' if depth > 0 => depth -= 1,
+            ')' | ']' => depth = depth.saturating_sub(1),
+            '}' if depth == 0 => break,
+            '}' => depth -= 1,
+            ',' if depth == 0 => at_item_start = true,
+            _ if at_item_start && depth == 0 && (c.is_ascii_alphabetic() || c == '_') => {
+                let ident: String = body[i..]
+                    .chars()
+                    .take_while(|&c| c.is_ascii_alphanumeric() || c == '_')
+                    .collect();
+                variants.push(ident);
+                at_item_start = false;
+            }
+            _ => {}
+        }
+    }
+    variants
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -514,5 +547,15 @@ mod tests {
     #[test]
     fn panicking_calls_inside_literals_and_comments_are_ignored() {
         assert!(panicking_calls("let s = \"x.expect(\"; // panic!(\"a\")\n").is_empty());
+    }
+
+    #[test]
+    fn enum_variants_skip_comments_payloads_and_attributes() {
+        let text = "/// doc\npub enum Value {\n    /// an int\n    Int(BigInt),\n    List(Rc<RefCell<Vec<Value>>>),\n    #[allow(dead_code)]\n    None,\n    Point { x: i64, y: i64 },\n}\nenum Other { A }\n";
+        assert_eq!(
+            enum_variants(text, "Value"),
+            vec!["Int", "List", "None", "Point"]
+        );
+        assert!(enum_variants(text, "Missing").is_empty());
     }
 }

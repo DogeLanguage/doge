@@ -34,10 +34,13 @@ bark "much hello {name}"
 
 ## Collection methods (no import needed)
 
-Lists and dicts carry their own methods, called on the value with `.` — no
-import, like a field access that runs. A method on a value that has none, or an
-unknown method name, is a catchable error (`pls`/`oh no`), as is a wrong argument
-count.
+Lists, Dicts, Bytes, and Strs carry their own methods, called on the value with
+`.` and no import, like a field access that runs. A method on a value that has
+none, or an unknown method name, is a catchable error (`pls`/`oh no`), as is a
+wrong argument count. A List or Dict method read without a call
+(`such push = xs.append`) is a bound method: a first-class value that runs the
+method on that same List or Dict ([SYNTAX.md](SYNTAX.md#8-objects)). Bytes and Str
+methods are only ever called directly.
 
 ```doge
 such xs = [3, 1, 2]
@@ -110,10 +113,7 @@ Dicts are **insertion-ordered**: `keys()`, `values()`, `items()`, and printing a
 dict all follow the order keys were first inserted. Assigning to an existing key
 updates its value but keeps its original position.
 
-Methods are not first-class values — `such f = xs.append` is a catchable runtime
-error, since `xs.append` reads a (non-existent) field before the call.
-
-### Bytes
+### Bytes methods
 
 `Bytes` is raw binary data — the byte-based counterpart of the char-based `Str`,
 for data that is not text (file contents, hashes, binary formats). Build one with
@@ -135,14 +135,7 @@ literally, other bytes as `\xNN`.
 | `split(sep)` | `List` | the pieces (each a `Bytes`) between every non-overlapping `sep`, empty pieces kept; splitting on an empty `sep` is a catchable `ValueError` |
 | `contains(needle)` | `Bool` | whether `needle` (a `Bytes`) occurs as a contiguous sub-slice |
 
-The reverse — turning encoded text back into `Bytes` — is a pair of `Str` methods,
-the only methods `Str` has (every other string transform lives in the `strings`
-module):
-
-| Method | Returns | Meaning |
-|---|---|---|
-| `from_b64()` | `Bytes` | decode a standard base64 `Str`; malformed input is a catchable `ValueError` |
-| `from_hex()` | `Bytes` | decode a hex `Str` (upper- or lowercase); malformed input is a catchable `ValueError` |
+The reverse, turning encoded text back into `Bytes`, is a pair of [Str methods](#str-methods).
 
 ```doge
 such raw = bytes("hi")         # b"hi"
@@ -158,6 +151,16 @@ bark body.find(bytes("--X--"))     # 0
 bark body.contains(bytes("body"))  # true
 bark len(body.split(bytes("--X--"))) # 3
 ```
+
+### Str methods
+
+A `Str` has two methods, both decoding text into `Bytes`; every other string
+transform lives in the [`strings`](#strings-text-helpers) module.
+
+| Method | Returns | Meaning |
+|---|---|---|
+| `from_b64()` | `Bytes` | decode a standard base64 `Str`; malformed input is a catchable `ValueError` |
+| `from_hex()` | `Bytes` | decode a hex `Str` (upper- or lowercase); malformed input is a catchable `ValueError` |
 
 ### Decimal
 
@@ -209,17 +212,64 @@ catchable `TypeError`, like any other unserializable value.
 | `fetch` | `read`, `write`, `append`, `read_bytes`, `write_bytes`, `exists`, `delete`, `list`, `make_dir`, `remove_dir`, `rename`, `copy`, `stat`, `join`, `basename`, `ext` — files, directories, metadata, and path helpers |
 | `env` | `args`, `get` — command-line arguments and environment variables |
 | `howl` | `listen`, `connect`, `accept`, `port`, `peer`, `send`, `send_bytes`, `recv`, `recv_bytes`, `recv_line`, `set_timeout`, `close`, `get`, `post`, `request` — TCP sockets and an HTTP(S) client |
-| `pack` | `zoom`, `fetch`, `bowl`, `drop`, `sniff` — threads (pups) and channels (bowls) |
 | `json` | `parse`, `emit` — JSON to and from Doge values |
 | `dson` | `parse`, `emit` — DSON (Doge Serialized Object Notation) to and from Doge values |
 | `nap` | `now`, `mono`, `rest`, `stamp`, `offset`, `parse` — clocks, sleep, UTC timestamps, and local time in IANA zones |
-| `roll` | `seed`, `int`, `float`, `choice`, `shuffle`, `sample` — random numbers and sampling |
+| `pack` | `zoom`, `fetch`, `bowl`, `drop`, `sniff` — threads (pups) and channels (bowls) |
 | `chase` | `run` — run an external program and capture its output |
+| `roll` | `seed`, `int`, `float`, `choice`, `shuffle`, `sample` — random numbers and sampling |
 | `crypto` | `sha256`, `hmac_sha256`, `token`, `same` — hashing, HMAC, secure random bytes, and constant-time compare |
 
 A member is either a function, like `nerd.sqrt(16)` or `strings.beeg("wow")`, or a
 constant (`nerd.pi`). Arity and unknown-member errors are caught at compile time
 from a module table in the compiler that mirrors the runtime.
+
+### `nerd`: math
+
+Numeric helpers over Int, Float, and Decimal (there is no `math` module). A
+non-number argument is a catchable `TypeError`.
+
+| Member | Returns | Meaning |
+|---|---|---|
+| `abs(x)` | same type as `x` | the magnitude; an Int stays an arbitrary-precision Int |
+| `sqrt(x)` | `Float` | the square root; a negative `x` is a catchable `ValueError` |
+| `floor(x)` / `ceil(x)` / `round(x)` | `Int` | round down, up, or half away from zero; an Int passes through, a Decimal rounds exactly |
+| `min(a, b)` / `max(a, b)` | the winner, unchanged | the smaller or larger number, keeping its own type; a tie returns `a` |
+| `pow(base, exp)` | like `**` | the `**` operator as a function: Int to a non-negative Int stays an Int, Decimal to an Int stays exact, any other mix is a Float |
+| `pi` / `e` | `Float` | the constants π and e |
+
+```doge
+so nerd
+
+bark nerd.sqrt(16)      # 4.0
+bark nerd.round(2.5)    # 3
+bark nerd.max(3, 7.5)   # 7.5
+bark nerd.pow(2, 100)   # 1267650600228229401496703205376
+```
+
+### `strings`: text helpers
+
+Every argument must be a Str (`join` takes a List of Strs), or it is a catchable
+`TypeError`. Offsets count characters, like every `Str` operation.
+
+| Member | Returns | Meaning |
+|---|---|---|
+| `beeg(s)` / `smoll(s)` | `Str` | every letter uppercased / lowercased |
+| `trim(s)` | `Str` | leading and trailing whitespace removed |
+| `split(s, sep)` | `List` | the pieces between each `sep`, empty pieces kept; an empty `sep` is a catchable `ValueError` |
+| `join(parts, sep)` | `Str` | the Strs in `parts` joined with `sep` |
+| `contains(s, sub)` | `Bool` | whether `sub` occurs in `s` |
+| `index(s, sub)` | `Int` | the character offset of the first `sub`, or `-1` when absent |
+| `replace(s, old, new)` | `Str` | every `old` replaced by `new`; an empty `old` is a catchable `ValueError` |
+
+```doge
+so strings
+
+bark strings.beeg("wow")                  # WOW
+bark strings.split("a,,b", ",")           # ["a", "", "b"]
+bark strings.join(["much", "wow"], " ")   # much wow
+bark strings.index("héllo", "l")          # 2
+```
 
 ### `hunt` — regular expressions
 

@@ -49,8 +49,8 @@ blind crate scan.
      callers broken) and verify its tests still pass before continuing.
   4. Implement the new function on the helper.
 
-Be specific in the response: "`value_add` (crates/doge-runtime/src/ops.rs:45) already handles X;
-the new function only differs in Y — parameterize Y instead of copying."
+Be specific in the response: "`add` (`crates/doge-runtime/src/ops/arith.rs`) already handles X;
+the new function only differs in Y, so parameterize Y instead of copying."
 
 ## Step 4 — Confirm plan with the user (only when refactoring existing code)
 

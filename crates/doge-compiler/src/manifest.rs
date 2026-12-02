@@ -1,9 +1,9 @@
 //! Parsing `doge.toml`, a project's manifest. A manifest names the package and
 //! lists its dependencies (by local path or git). The format is a small, strict
-//! subset of TOML — `[package]`/`[dependencies]` tables, `key = "string"` pairs,
-//! and inline-table dependency values — so this parser stays hand-written and
-//! doge-compiler keeps zero third-party dependencies. Every failure is a
-//! doge-flavored [`Diagnostic`] anchored at the offending line.
+//! subset of TOML (`[package]`/`[dependencies]` tables, `key = "string"` pairs,
+//! and inline-table dependency values), so this parser stays hand-written rather
+//! than pulling in a TOML crate. Every failure is a doge-flavored [`Diagnostic`]
+//! anchored at the offending line.
 
 use crate::diagnostics::{source_line, split_source_lines, Diagnostic};
 

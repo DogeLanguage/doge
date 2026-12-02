@@ -5,16 +5,24 @@ manifests, workflows — and fail with the exact fix. No language behaviour here
 
 ## Layout
 
-- `src/repo.rs` — `repo_root`, `read` (CRLF-normalised), `rel` (`/`-separated), `rs_files`,
-  `crate_dirs`.
-- `src/rust_src.rs` — lexical Rust view: code vs comments/literals, production vs `#[cfg(test)]` code,
-  plain `//` blocks, panicking calls with their message.
-- `src/toml_lite.rs` / `src/yaml_lite.rs` — just enough `Cargo.toml` and GitHub-workflow parsing.
-- `src/ratchet.rs` — allowlists and counters that only shrink; failures print the regenerated constant.
-- `tests/architecture.rs` — file sizes, comment blocks, crate dependency matrix, check/codegen
+- `src/repo.rs`: `repo_root`, `read` (CRLF-normalised), `rel` (`/`-separated), `rs_files`,
+  `crate_dirs`, `doc_files`.
+- `src/rust_src.rs`: lexical Rust view: code vs comments/literals, production vs `#[cfg(test)]` code,
+  plain `//` blocks, panicking calls with their message, `enum_variants`.
+- `src/md.rs`: just enough Markdown: sections, table rows, backticked tokens, links, anchors.
+- `src/toml_lite.rs` / `src/yaml_lite.rs`: just enough `Cargo.toml` and GitHub-workflow parsing.
+- `src/ratchet.rs`: allowlists and counters that only shrink; failures print the regenerated constant.
+- `src/contract.rs`: list comparison and failure reporting shared by the contract tests.
+- `tests/architecture.rs`: file sizes, comment blocks, crate dependency matrix, check/codegen
   isolation, panic messages, codegen diagnostics and emitted control flow, dependency reasons.
-- `tests/workspace.rs` — version/MSRV invariants, release publish set and order, the CI package
+- `tests/workspace.rs`: version/MSRV invariants, release publish set and order, the CI package
   job running `scripts/package-dry-run.sh`, the CI aggregate job, CI ↔ `scripts/verify.sh` parity.
+- `tests/docs_contract.rs`: docs and editor files against the code: stdlib modules, builtins,
+  methods, keywords, CLI subcommands, value types, error kinds, dependencies, arity wording.
+- `tests/docs_hygiene.rs`: crate layouts, paths and links, lists outside their owner doc, history
+  phrasing, examples that run as tests, the docs index copy, bug-report URLs.
+- `tests/agents_contract.rs`: skill mirrors, tool adapters, doc size caps, prose line length, a
+  crate-map row and `AGENTS.md` per crate.
 
 ## Rules specific to this crate
 

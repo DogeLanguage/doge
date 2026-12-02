@@ -23,6 +23,7 @@ pub use builtins::{builtin, is_builtin, BuiltinFn, BuiltinShape, BUILTINS};
 pub use check::{check_snippet, ClassInfo, SessionScope};
 pub use complete::{complete, Completion, CompletionKind};
 pub use diagnostics::Diagnostic;
+pub use keywords::keyword_names;
 pub use manifest::{Dependency, DependencySource, GitRev, Manifest, MANIFEST_NAME};
 pub use modules::{
     load_program, load_program_with_deps, single_file_program, Program, ProgramFile,
