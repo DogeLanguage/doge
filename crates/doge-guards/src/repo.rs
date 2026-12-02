@@ -79,6 +79,30 @@ pub fn crate_dirs() -> io::Result<Vec<PathBuf>> {
     Ok(dirs)
 }
 
+/// The agent-facing and spec docs the docs guards read, repo-relative and sorted: `docs/*.md`,
+/// `README.md`, every `AGENTS.md`, `.claude/CLAUDE.md`, the canonical skills under
+/// `.agents/skills/` (`.claude/skills/` mirrors them byte for byte), and `.codex/*.md`.
+pub fn doc_files() -> io::Result<Vec<String>> {
+    let mut found: Vec<PathBuf> = Vec::new();
+    found.extend(files_with_extension(&path("docs"), "md")?);
+    found.extend(files_with_extension(&path(".agents/skills"), "md")?);
+    found.extend(files_with_extension(&path(".codex"), "md")?);
+    for dir in crate_dirs()? {
+        found.push(dir.join("AGENTS.md"));
+    }
+    for single in ["README.md", "AGENTS.md", ".claude/CLAUDE.md"] {
+        found.push(path(single));
+    }
+    let mut rels: Vec<String> = found
+        .iter()
+        .filter(|file| file.is_file())
+        .map(|file| rel(file))
+        .collect();
+    rels.sort();
+    rels.dedup();
+    Ok(rels)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -103,5 +127,22 @@ mod tests {
         let mut sorted = files.clone();
         sorted.sort();
         assert_eq!(files, sorted);
+    }
+
+    #[test]
+    fn doc_files_cover_docs_agents_and_canonical_skills_only() {
+        let files = doc_files().expect("list doc files");
+        for expected in [
+            "AGENTS.md",
+            "README.md",
+            "docs/SYNTAX.md",
+            "crates/doge-runtime/AGENTS.md",
+            ".agents/skills/writing-doge/SKILL.md",
+        ] {
+            assert!(files.contains(&expected.to_string()), "{expected} missing");
+        }
+        assert!(files
+            .iter()
+            .all(|file| !file.starts_with(".claude/skills/")));
     }
 }
