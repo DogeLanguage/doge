@@ -1,0 +1,37 @@
+so crypto
+
+# A size far past what memory can hold is a catchable error, never a crash.
+
+pls
+    such counted = range(0, 2 ** 62)
+    bark len(counted)
+oh no err!
+    bark err.type + ": " + err.message
+
+pls
+    such secret = crypto.token(2 ** 62)
+    bark len(secret)
+oh no err!
+    bark err.type + ": " + err.message
+
+pls
+    such secret = crypto.token(1048577)
+    bark len(secret)
+oh no err!
+    bark err.type + ": " + err.message
+
+bark len(crypto.token(1048576))
+
+pls
+    such text = "a" * 2 ** 62
+    bark len(text)
+oh no err!
+    bark err.type + ": " + err.message
+
+pls
+    such zeros = [0] * 2 ** 62
+    bark len(zeros)
+oh no err!
+    bark err.type + ": " + err.message
+
+wow

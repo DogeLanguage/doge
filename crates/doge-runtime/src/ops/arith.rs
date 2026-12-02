@@ -23,6 +23,20 @@ fn repetition_overflow(count: &BigInt) -> DogeError {
     ))
 }
 
+/// An empty `Vec` with room for `len` items, or a catchable Overflow with the
+/// message `too_large()` when the allocator cannot provide it: a user-sized
+/// allocation must never abort the process.
+pub(crate) fn try_vec_with_capacity<T>(
+    len: usize,
+    too_large: impl FnOnce() -> String,
+) -> DogeResult<Vec<T>> {
+    let mut items = Vec::new();
+    items
+        .try_reserve_exact(len)
+        .map_err(|_| DogeError::overflow(too_large()))?;
+    Ok(items)
+}
+
 fn repetition_shape(unit_len: usize, count: &BigInt) -> DogeResult<(usize, usize)> {
     let copies = if count.is_negative() {
         0

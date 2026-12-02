@@ -361,6 +361,32 @@ fn recursion_limit_is_a_catchable_doge_error() {
     );
 }
 
+#[cfg(debug_assertions)]
+#[test]
+fn a_panic_is_reported_as_a_doge_bug_never_raw_rust() {
+    let output = doge()
+        .env("DOGE_TEST_PANIC", "1")
+        .output()
+        .expect("the doge binary should run");
+
+    assert_eq!(output.status.code(), Some(101), "a panic exits 101");
+    let stderr = String::from_utf8(output.stderr).expect("utf-8 stderr");
+    assert!(
+        stderr.starts_with("very bug. much sorry.\n"),
+        "should be the doge bug report, got:\n{stderr}"
+    );
+    assert!(
+        stderr.contains("this is a doge bug, not your script")
+            && stderr.contains("https://github.com/DogeLanguage/doge/issues")
+            && stderr.contains("forced by DOGE_TEST_PANIC"),
+        "should blame doge, link the issues, and carry the log, got:\n{stderr}"
+    );
+    assert!(
+        !stderr.contains("thread '") && !stderr.contains("panicked at"),
+        "no raw Rust panic should leak, got:\n{stderr}"
+    );
+}
+
 #[test]
 fn build_produces_standalone_binary() {
     // Its own fixture, not hello.doge: the cache is keyed by source, and another

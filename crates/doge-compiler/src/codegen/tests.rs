@@ -12,6 +12,7 @@ fn golden_hello_output() {
     let out = gen("such age = 7\nbark \"age is \" + str(age)\nwow\n").unwrap();
     let expected = "\
 #![allow(warnings)]
+#![forbid(unsafe_code)]
 use doge_runtime::*;
 
 static LINES: &[&str] = &[
@@ -28,6 +29,7 @@ struct Env {
 }
 
 fn main() -> std::process::ExitCode {
+    report_panics_as_bugs();
     set_script_args(std::env::args().skip(1).collect());
     let mut env = Env {
         cur_line: 0,
@@ -61,6 +63,7 @@ fn golden_function_shape() {
         gen("such greet much name:\n    return name\nwow\nbark greet(\"kabosu\")\nwow\n").unwrap();
     let expected = "\
 #![allow(warnings)]
+#![forbid(unsafe_code)]
 use doge_runtime::*;
 
 static LINES: &[&str] = &[
@@ -78,6 +81,7 @@ struct Env {
 }
 
 fn main() -> std::process::ExitCode {
+    report_panics_as_bugs();
     set_script_args(std::env::args().skip(1).collect());
     let mut env = Env {
         cur_line: 0,
@@ -564,6 +568,7 @@ fn object_golden_shape() {
     let src = "many Shibe:\n    such init much name, age:\n        self.name = name\n        self.age = age\n    wow\n\n    such speak:\n        bark self.name + \" says bork\"\n    wow\nwow\n\nsuch kabosu = Shibe(\"kabosu\", 18)\nkabosu.speak()\nwow\n";
     let out = gen(src).unwrap();
     let expected = r#"#![allow(warnings)]
+#![forbid(unsafe_code)]
 use doge_runtime::*;
 
 static LINES: &[&str] = &[
@@ -591,6 +596,7 @@ struct Env {
 }
 
 fn main() -> std::process::ExitCode {
+    report_panics_as_bugs();
     set_script_args(std::env::args().skip(1).collect());
     let mut env = Env {
         cur_line: 0,
