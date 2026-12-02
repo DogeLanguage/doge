@@ -6,6 +6,7 @@ use std::cmp::Ordering;
 use bigdecimal::{FromPrimitive, RoundingMode, Signed, ToPrimitive};
 use num_bigint::BigInt;
 
+use crate::args::needs;
 use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
 
@@ -16,12 +17,7 @@ fn numeric(fname: &str, v: &Value) -> DogeResult<f64> {
         Value::Int(n) => n.to_f64(),
         Value::Float(f) => Some(*f),
         Value::Decimal(d) => d.to_f64(),
-        _ => {
-            return Err(DogeError::type_error(format!(
-                "nerd.{fname} needs a number, got {}",
-                v.describe()
-            )))
-        }
+        _ => return Err(needs(format_args!("nerd.{fname}"), "a number", v)),
     };
     f.ok_or_else(|| DogeError::overflow(format!("{v} is too large for nerd.{fname}")))
 }
@@ -31,10 +27,7 @@ fn ensure_number(fname: &str, v: &Value) -> DogeResult<()> {
     if matches!(v, Value::Int(_) | Value::Float(_) | Value::Decimal(_)) {
         Ok(())
     } else {
-        Err(DogeError::type_error(format!(
-            "nerd.{fname} needs a number, got {}",
-            v.describe()
-        )))
+        Err(needs(format_args!("nerd.{fname}"), "a number", v))
     }
 }
 
@@ -67,10 +60,7 @@ fn round_like(
             let (digits, _) = d.with_scale_round(0, mode).into_bigint_and_exponent();
             Ok(Value::Int(digits))
         }
-        _ => Err(DogeError::type_error(format!(
-            "nerd.{fname} needs a number, got {}",
-            x.describe()
-        ))),
+        _ => Err(needs(format_args!("nerd.{fname}"), "a number", x)),
     }
 }
 
@@ -82,10 +72,7 @@ pub fn nerd_abs(x: &Value) -> DogeResult {
         Value::Int(n) => Ok(Value::Int(n.abs())),
         Value::Float(f) => Ok(Value::Float(f.abs())),
         Value::Decimal(d) => Ok(Value::decimal(d.abs())),
-        _ => Err(DogeError::type_error(format!(
-            "nerd.abs needs a number, got {}",
-            x.describe()
-        ))),
+        _ => Err(needs("nerd.abs", "a number", x)),
     }
 }
 

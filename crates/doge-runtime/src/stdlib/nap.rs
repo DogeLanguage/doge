@@ -10,11 +10,10 @@
 use std::sync::OnceLock;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use bigdecimal::ToPrimitive;
 use jiff::Timestamp;
 
+use crate::args::{number_arg, seconds_arg, str_arg};
 use crate::error::{DogeError, DogeResult};
-use crate::stdlib::{seconds_arg, str_arg};
 use crate::value::Value;
 
 /// Seconds in a day, the pivot between a date and a wall-clock time-of-day.
@@ -24,20 +23,6 @@ const SECS_PER_DAY: i64 = 86_400;
 /// process-wide (like `env`'s argument slot) so every `nap.mono()` — on any
 /// thread — reports seconds since the same instant.
 static MONO_ORIGIN: OnceLock<Instant> = OnceLock::new();
-
-/// An Int or Float argument as `f64`, or a catchable type error naming the member.
-fn numeric(fname: &str, v: &Value) -> DogeResult<f64> {
-    match v {
-        Value::Int(n) => n
-            .to_f64()
-            .ok_or_else(|| DogeError::overflow(format!("{n} is too large for nap.{fname}"))),
-        Value::Float(f) => Ok(*f),
-        _ => Err(DogeError::type_error(format!(
-            "nap.{fname} needs a number, got {}",
-            v.describe()
-        ))),
-    }
-}
 
 /// `nap.now()` — seconds since the Unix epoch (UTC), with sub-second precision.
 /// Never fails: a system clock set before the epoch reads back as a negative
@@ -61,7 +46,7 @@ pub fn nap_mono() -> DogeResult {
 /// `nap.rest(seconds)` — block for `seconds` (Int or Float). A negative,
 /// non-finite, or absurdly large duration is a catchable `ValueError`.
 pub fn nap_rest(seconds: &Value) -> DogeResult {
-    std::thread::sleep(seconds_arg("nap", "rest", seconds)?);
+    std::thread::sleep(seconds_arg("nap.rest", seconds)?);
     Ok(Value::None)
 }
 
@@ -93,7 +78,7 @@ pub fn nap_offset(secs: &Value, zone: &Value) -> DogeResult {
 /// A timestamp argument as whole unix seconds, floored toward negative infinity.
 /// Non-numbers are a type error; non-finite or out-of-`i64` values a `ValueError`.
 fn whole_seconds(fname: &str, v: &Value) -> DogeResult<i64> {
-    let secs = numeric(fname, v)?;
+    let secs = number_arg(format_args!("nap.{fname}"), v)?;
     if !secs.is_finite() || secs < i64::MIN as f64 || secs >= i64::MAX as f64 {
         return Err(out_of_range());
     }
@@ -108,7 +93,7 @@ fn out_of_range() -> DogeError {
 /// zone is a type error; an unknown name, or an instant beyond the tz database's
 /// calendar range, is a `ValueError`.
 fn zone_offset(fname: &str, secs: i64, zone: &Value) -> DogeResult<i32> {
-    let name = str_arg("nap", fname, zone)?;
+    let name = str_arg(format_args!("nap.{fname}"), zone)?;
     let tz = jiff::tz::db().get(name).map_err(|_| {
         DogeError::value_error(format!(
             "nap.{fname}: unknown time zone \"{name}\" — expected an IANA name like \"Europe/Amsterdam\" or \"UTC\""
@@ -147,7 +132,7 @@ fn offset_suffix(offset: i32) -> String {
 /// `"YYYY-MM-DDTHH:MM:SSZ"`. The trailing `Z` is optional. Anything that is not a
 /// well-formed, in-range UTC timestamp is a catchable `ValueError` with a hint.
 pub fn nap_parse(text: &Value) -> DogeResult {
-    let text = str_arg("nap", "parse", text)?;
+    let text = str_arg("nap.parse", text)?;
     let secs = parse_iso8601(text).ok_or_else(|| {
         DogeError::value_error(format!(
             "cannot read \"{text}\" as a timestamp — expected \"YYYY-MM-DDTHH:MM:SSZ\""
@@ -241,6 +226,7 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
 mod tests {
     use super::*;
     use crate::error::ErrorKind;
+    use bigdecimal::ToPrimitive;
 
     fn stamp(secs: i64) -> String {
         match nap_stamp(&Value::int(secs), &Value::None).unwrap() {

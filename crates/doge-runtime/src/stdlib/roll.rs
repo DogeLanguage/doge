@@ -13,8 +13,8 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::args::{int_arg, needs};
 use crate::error::{DogeError, DogeResult};
-use crate::stdlib::int_arg;
 use crate::value::Value;
 
 /// `2^53`, the number of representable Floats in `[0, 1)` — the divisor that turns
@@ -112,21 +112,18 @@ fn with_rng<T>(f: impl FnOnce(&mut Xoshiro256ss) -> T) -> T {
 }
 
 /// A List argument as its shared backing vector, or a catchable type error naming
-/// the member. The `roll` counterpart of [`crate::stdlib::str_arg`]/`int_arg`.
+/// the member.
 fn list_arg<'a>(fname: &str, v: &'a Value) -> DogeResult<&'a Rc<RefCell<Vec<Value>>>> {
     match v {
         Value::List(items) => Ok(items),
-        _ => Err(DogeError::type_error(format!(
-            "roll.{fname} needs a List, got {}",
-            v.describe()
-        ))),
+        _ => Err(needs(format_args!("roll.{fname}"), "a List", v)),
     }
 }
 
 /// `roll.seed(n)` — reseed this thread's generator so the following draws repeat
 /// exactly on the next run. Returns `none`.
 pub fn roll_seed(n: &Value) -> DogeResult {
-    let seed = int_arg("roll", "seed", n)?;
+    let seed = int_arg("roll.seed", n)?;
     with_rng(|rng| *rng = Xoshiro256ss::from_seed(seed as u64));
     Ok(Value::None)
 }
@@ -134,8 +131,8 @@ pub fn roll_seed(n: &Value) -> DogeResult {
 /// `roll.int(low, high)` — a uniform Int in the inclusive range `[low, high]`. A
 /// `low` above `high` is a catchable `ValueError`, not an empty range.
 pub fn roll_int(low: &Value, high: &Value) -> DogeResult {
-    let low = int_arg("roll", "int", low)?;
-    let high = int_arg("roll", "int", high)?;
+    let low = int_arg("roll.int", low)?;
+    let high = int_arg("roll.int", high)?;
     if low > high {
         return Err(DogeError::value_error(format!(
             "roll.int needs low <= high, but {low} > {high} — swap the bounds"
@@ -183,7 +180,7 @@ pub fn roll_shuffle(list: &Value) -> DogeResult {
 /// `k` below zero or above the List's length is a catchable `ValueError`.
 pub fn roll_sample(list: &Value, k: &Value) -> DogeResult {
     let items: Vec<Value> = list_arg("sample", list)?.borrow().clone();
-    let k = int_arg("roll", "sample", k)?;
+    let k = int_arg("roll.sample", k)?;
     if k < 0 || k as u128 > items.len() as u128 {
         return Err(DogeError::value_error(format!(
             "roll.sample needs 0 <= k <= {}, got {k}",

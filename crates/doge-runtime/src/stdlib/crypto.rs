@@ -10,9 +10,9 @@ use hmac::{Hmac, Mac};
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 
+use crate::args::{int_arg, needs};
 use crate::error::{DogeError, DogeResult};
 use crate::ops::try_vec_with_capacity;
-use crate::stdlib::int_arg;
 use crate::value::Value;
 
 /// The most bytes one `crypto.token` call draws. A token is a key or a nonce, so
@@ -26,10 +26,7 @@ fn str_or_bytes<'a>(fname: &str, v: &'a Value) -> DogeResult<&'a [u8]> {
     match v {
         Value::Str(s) => Ok(s.as_bytes()),
         Value::Bytes(b) => Ok(b),
-        _ => Err(DogeError::type_error(format!(
-            "crypto.{fname} needs a Str or Bytes, got {}",
-            v.describe()
-        ))),
+        _ => Err(needs(format_args!("crypto.{fname}"), "a Str or Bytes", v)),
     }
 }
 
@@ -48,7 +45,7 @@ pub fn crypto_hmac_sha256(key: &Value, data: &Value) -> DogeResult {
 }
 
 pub fn crypto_token(n: &Value) -> DogeResult {
-    let n = int_arg("crypto", "token", n)?;
+    let n = int_arg("crypto.token", n)?;
     if n <= 0 {
         return Err(DogeError::value_error(format!(
             "crypto.token needs a positive length, got {n}"

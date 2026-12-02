@@ -11,11 +11,11 @@ use std::fmt::Write;
 use bigdecimal::BigDecimal;
 use num_bigint::BigInt;
 
+use crate::args::{needs, str_arg};
 use crate::error::{DogeError, DogeResult};
 use crate::ops::{check_decimal_digits, check_int_bits, decimal_digits, decimal_text_bits};
 use crate::ordered_map::OrderedMap;
 use crate::stdlib::serialize::{escape_str, too_deep, unsupported, MAX_DEPTH};
-use crate::stdlib::str_arg;
 use crate::value::Value;
 
 const NUMBER_WHAT: &str = "json.parse: a number in this JSON";
@@ -27,7 +27,7 @@ const NUMBER_HINT: &str = "store it as a JSON string instead";
 /// `"float"` (the default) or `"decimal"` — the latter reads every number with a
 /// fraction or exponent as an exact Decimal, never passing through a Float.
 pub fn json_parse(text: &Value, opts: &Value) -> DogeResult {
-    let text = str_arg("json", "parse", text)?;
+    let text = str_arg("json.parse", text)?;
     let mut p = Parser {
         chars: text.chars().collect(),
         pos: 0,
@@ -71,12 +71,7 @@ fn decimal_numbers(opts: &Value) -> DogeResult<bool> {
                     "json.parse got an unknown numbers mode {mode:?}, expected \"float\" or \"decimal\""
                 )))
             }
-            other => {
-                return Err(DogeError::type_error(format!(
-                    "json.parse numbers option needs a Str, got {}",
-                    other.describe()
-                )))
-            }
+            other => return Err(needs("json.parse numbers option", "a Str", other)),
         };
     }
     Ok(decimal)
