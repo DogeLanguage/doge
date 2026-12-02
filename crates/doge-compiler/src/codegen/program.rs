@@ -54,6 +54,7 @@ impl Codegen {
 
         let mut out = String::new();
         out.push_str("#![allow(warnings)]\n");
+        out.push_str("#![forbid(unsafe_code)]\n");
         out.push_str("use doge_runtime::*;\n\n");
         self.emit_source_tables(&mut out);
         self.emit_env_and_main(&env_fields, &mut out);

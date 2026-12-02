@@ -50,9 +50,22 @@ Rules:
   leading whitespace is `"very tab. much confuse."`.
 - Rust never leaks: the user must never see rustc
   output, Rust type names, or a Rust panic. If `rustc` rejects generated code, or
-  generated code panics at runtime, that is a Doge compiler bug and is reported as
-  one (`"very bug. much sorry. pls report: <url>"` plus the internal log), never
-  as raw Rust errors.
+  `doge` or a program it built panics, that is a Doge compiler bug and is reported
+  as one, never as raw Rust errors. A panic prints this report and exits with
+  status 101:
+
+  ```text
+  very bug. much sorry.
+
+    doge crashed — this is a doge bug, not your script.
+    pls report it at https://github.com/DogeLanguage/doge/issues with this log:
+
+      <the internal panic message and where it happened>
+  ```
+
+  A rustc rejection carries the same headline with `the Rust that doge generated
+  failed to build — this is a doge bug, not your script.` and the path of the
+  captured `build.log` to attach.
 
 ## Import diagnostics
 
