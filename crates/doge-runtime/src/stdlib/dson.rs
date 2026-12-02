@@ -23,8 +23,6 @@ use crate::value::Value;
 /// digits. Used only as a safety bound — a correct expansion always stops sooner.
 const OCTAL_FRACTION_LIMIT: usize = 358;
 
-const OCTAL_DIGIT_BITS: u128 = 3;
-
 /// `dson.parse(text)` — the value a DSON document denotes. Leading and trailing
 /// whitespace is ignored; anything after the top-level value is an error.
 pub fn dson_parse(text: &Value) -> DogeResult {
@@ -380,12 +378,7 @@ impl Lexer<'_> {
         }
 
         if !is_float {
-            check_int_bits(
-                int_digits.len() as u128 * OCTAL_DIGIT_BITS,
-                "dson.parse: a number in this DSON",
-                "store it as a DSON string instead",
-            )?;
-            return Ok(Tok::Num(Value::Int(octal_to_bigint(&int_digits, neg))));
+            return Ok(Tok::Num(Value::Int(octal_to_bigint(&int_digits, neg)?)));
         }
         Ok(Tok::Num(Value::Float(octal_to_f64(
             &int_digits,
@@ -408,19 +401,16 @@ impl Lexer<'_> {
     }
 }
 
-/// Fold octal digits into a signed `i64`, or `None` if they overflow its range.
-/// Combine octal integer digits into an arbitrary-precision `BigInt` (no overflow
-/// — a bare integer of any size parses exactly).
-fn octal_to_bigint(digits: &[u32], neg: bool) -> BigInt {
-    let mut acc = BigInt::from(0);
-    for &d in digits {
-        acc = acc * 8 + d;
-    }
-    if neg {
-        -acc
-    } else {
-        acc
-    }
+/// Combine octal integer digits into an exact `BigInt`, or a catchable Overflow
+/// past the size limit for one number.
+fn octal_to_bigint(digits: &[u32], neg: bool) -> DogeResult<BigInt> {
+    check_int_bits(
+        digits.len() as u128 * u128::from(8u32.ilog2()),
+        "dson.parse: a number in this DSON",
+        "store it as a string instead",
+    )?;
+    let magnitude = digits.iter().fold(BigInt::from(0), |acc, &d| acc * 8 + d);
+    Ok(if neg { -magnitude } else { magnitude })
 }
 
 /// Combine octal integer digits, octal fraction digits, and a base-8 exponent
