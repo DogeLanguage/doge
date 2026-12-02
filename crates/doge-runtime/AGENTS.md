@@ -12,8 +12,11 @@ in codegen. Generated Rust is thin glue over this crate (root rule 5).
   purpose: a new variant is compiler-forced to handle every op.
 - builtins — `bark`, `len`, `str`/`int`/`float`, `range`, `iter_value`.
 - `objects.rs` — object fields + method dispatch.
-- `methods/` — collection methods (`mod` + `list` + `dict`), with shared `expect_int`/`expect_str` arg
-  helpers. Reuse these helpers; don't re-parse args by hand.
+- `args.rs` — the one way to read arguments: `needs` (the `{label} needs {expected}, got {value}` type
+  error), typed readers (`str_arg`, `bytes_arg`, `int_arg`, `index_arg`, `number_arg`, `seconds_arg`,
+  `byte_count`), and `take`/`take_opt` for a method's exact argument count. Builtins, stdlib members, and
+  collection methods all use these; never re-parse an argument or hand-write its type error.
+- `methods/` — collection methods (`mod` + `list` + `dict` + `bytes` + `str`, `sort` for `List.sort`).
 - stdlib — `nerd`/`strings`/`fetch`/`env`/`howl`/`pack`/`json`/`dson`/`nap`. `serialize.rs` holds the
   shared JSON+DSON emit helpers; `nap.rs` holds clock/sleep/date.
 - `pack.rs` — the concurrency boundary: a `Send`-able `Packed` mirror + `pack_value`/`unpack_packed`

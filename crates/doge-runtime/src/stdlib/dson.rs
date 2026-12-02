@@ -10,11 +10,11 @@ use std::fmt::Write;
 
 use num_bigint::BigInt;
 
+use crate::args::str_arg;
 use crate::error::{DogeError, DogeResult};
 use crate::ops::check_int_bits;
 use crate::ordered_map::OrderedMap;
 use crate::stdlib::serialize::{escape_str, too_deep, unsupported, MAX_DEPTH};
-use crate::stdlib::str_arg;
 use crate::value::Value;
 
 /// The longest exact base-8 fraction a finite `f64` can have: a subnormal's
@@ -26,7 +26,7 @@ const OCTAL_FRACTION_LIMIT: usize = 358;
 /// `dson.parse(text)` — the value a DSON document denotes. Leading and trailing
 /// whitespace is ignored; anything after the top-level value is an error.
 pub fn dson_parse(text: &Value) -> DogeResult {
-    let text = str_arg("dson", "parse", text)?;
+    let text = str_arg("dson.parse", text)?;
     let chars: Vec<char> = text.chars().collect();
     let (toks, offs) = lex(&chars)?;
     let mut p = Parser {

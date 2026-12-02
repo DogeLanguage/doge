@@ -3,6 +3,7 @@ use std::io::Write;
 use bigdecimal::{BigDecimal, FromPrimitive, RoundingMode, ToPrimitive};
 use num_bigint::BigInt;
 
+use crate::args::needs;
 use crate::error::{DogeError, DogeResult};
 use crate::ops::{
     check_decimal_digits, check_int_bits, decimal_digits, decimal_text_bits, try_vec_with_capacity,
@@ -27,12 +28,7 @@ pub fn gib(prompt: Option<&Value>) -> DogeResult {
     if let Some(p) = prompt {
         let text = match p {
             Value::Str(s) => s,
-            _ => {
-                return Err(DogeError::type_error(format!(
-                    "gib needs a Str prompt, got {}",
-                    p.describe()
-                )))
-            }
+            _ => return Err(needs("gib", "a Str prompt", p)),
         };
         print!("{text}");
         let _ = std::io::stdout().flush();
@@ -234,10 +230,7 @@ pub fn range(start: &Value, end: &Value) -> DogeResult {
             items.extend((a..b).map(Value::int));
             Ok(Value::list(items))
         }
-        (Value::Int(_), other) | (other, _) => Err(crate::error::DogeError::type_error(format!(
-            "range needs Int bounds, got {}",
-            other.describe()
-        ))),
+        (Value::Int(_), other) | (other, _) => Err(needs("range", "Int bounds", other)),
     }
 }
 

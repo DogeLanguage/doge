@@ -1,3 +1,4 @@
+mod args;
 mod bug;
 mod builtins;
 mod codec;

@@ -1,33 +1,28 @@
+use crate::args::str_arg;
 use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
 
-/// A Str argument as `&str`, or a catchable type error naming the `strings`
-/// member. Thin wrapper over the shared [`crate::stdlib::str_arg`].
-fn str_arg<'a>(fname: &str, v: &'a Value) -> DogeResult<&'a str> {
-    crate::stdlib::str_arg("strings", fname, v)
-}
-
 /// `strings.beeg(s)` — every letter uppercased.
 pub fn strings_beeg(s: &Value) -> DogeResult {
-    Ok(Value::str(str_arg("beeg", s)?.to_uppercase()))
+    Ok(Value::str(str_arg("strings.beeg", s)?.to_uppercase()))
 }
 
 /// `strings.smoll(s)` — every letter lowercased.
 pub fn strings_smoll(s: &Value) -> DogeResult {
-    Ok(Value::str(str_arg("smoll", s)?.to_lowercase()))
+    Ok(Value::str(str_arg("strings.smoll", s)?.to_lowercase()))
 }
 
 /// `strings.trim(s)` — leading and trailing whitespace removed.
 pub fn strings_trim(s: &Value) -> DogeResult {
-    Ok(Value::str(str_arg("trim", s)?.trim()))
+    Ok(Value::str(str_arg("strings.trim", s)?.trim()))
 }
 
 /// `strings.split(s, sep)` — a List of the pieces of `s` between each `sep`.
 /// Empty pieces are kept (`"a,,b"` splits into three); splitting on an empty
 /// separator is a catchable ValueError.
 pub fn strings_split(s: &Value, sep: &Value) -> DogeResult {
-    let s = str_arg("split", s)?;
-    let sep = str_arg("split", sep)?;
+    let s = str_arg("strings.split", s)?;
+    let sep = str_arg("strings.split", sep)?;
     if sep.is_empty() {
         return Err(DogeError::value_error("cannot split on an empty Str"));
     }
@@ -48,14 +43,14 @@ pub fn strings_join(parts: &Value, sep: &Value) -> DogeResult {
             _ => return Err(DogeError::type_error("strings.join needs a List of Str")),
         }
     }
-    let sep = str_arg("join", sep)?;
+    let sep = str_arg("strings.join", sep)?;
     Ok(Value::str(pieces.join(sep)))
 }
 
 /// `strings.contains(s, needle)` — whether `needle` occurs anywhere in `s`.
 pub fn strings_contains(s: &Value, needle: &Value) -> DogeResult {
-    let s = str_arg("contains", s)?;
-    let needle = str_arg("contains", needle)?;
+    let s = str_arg("strings.contains", s)?;
+    let needle = str_arg("strings.contains", needle)?;
     Ok(Value::Bool(s.contains(needle)))
 }
 
@@ -63,8 +58,8 @@ pub fn strings_contains(s: &Value, needle: &Value) -> DogeResult {
 /// -1 when absent. Char-based like every `Str` operation: `str::find` returns a
 /// byte position, so it is converted to a character count.
 pub fn strings_index(s: &Value, sub: &Value) -> DogeResult {
-    let s = str_arg("index", s)?;
-    let sub = str_arg("index", sub)?;
+    let s = str_arg("strings.index", s)?;
+    let sub = str_arg("strings.index", sub)?;
     let offset = match s.find(sub) {
         Some(byte_pos) => s[..byte_pos].chars().count() as i64,
         None => -1,
@@ -75,9 +70,9 @@ pub fn strings_index(s: &Value, sub: &Value) -> DogeResult {
 /// `strings.replace(s, from, to)` — every occurrence of `from` in `s` swapped
 /// for `to`. Replacing an empty `from` is a catchable ValueError.
 pub fn strings_replace(s: &Value, from: &Value, to: &Value) -> DogeResult {
-    let s = str_arg("replace", s)?;
-    let from = str_arg("replace", from)?;
-    let to = str_arg("replace", to)?;
+    let s = str_arg("strings.replace", s)?;
+    let from = str_arg("strings.replace", from)?;
+    let to = str_arg("strings.replace", to)?;
     if from.is_empty() {
         return Err(DogeError::value_error("cannot replace an empty Str"));
     }

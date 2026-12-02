@@ -1,4 +1,4 @@
-use super::check_arity;
+use crate::args::take;
 use crate::codec;
 use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
@@ -14,16 +14,15 @@ pub(super) fn str_method(recv: &Value, name: &str, args: Vec<Value>) -> DogeResu
     let Value::Str(text) = recv else {
         unreachable!("compiler bug: str_method called on a non-Str")
     };
-    let argc = args.len();
     match name {
         "from_b64" => {
-            check_arity("Str", name, 0, argc)?;
+            let [] = take("Str", name, args)?;
             codec::b64_decode(text).map(Value::bytes).map_err(|_| {
                 DogeError::value_error("cannot decode this Str as Bytes (not valid base64)")
             })
         }
         "from_hex" => {
-            check_arity("Str", name, 0, argc)?;
+            let [] = take("Str", name, args)?;
             codec::hex_decode(text).map(Value::bytes).map_err(|_| {
                 DogeError::value_error("cannot decode this Str as Bytes (not valid hex)")
             })

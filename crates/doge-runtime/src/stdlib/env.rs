@@ -5,8 +5,8 @@
 
 use std::sync::OnceLock;
 
+use crate::args::str_arg;
 use crate::error::DogeResult;
-use crate::stdlib::str_arg;
 use crate::value::Value;
 
 /// The script's command-line arguments (excluding the program name), set once at
@@ -33,7 +33,7 @@ pub fn env_args() -> DogeResult {
 /// `env.get(name)` — the value of environment variable `name` as a Str, or `none`
 /// when it is unset or not valid text.
 pub fn env_get(name: &Value) -> DogeResult {
-    let name = str_arg("env", "get", name)?;
+    let name = str_arg("env.get", name)?;
     match std::env::var(name) {
         Ok(value) => Ok(Value::str(value)),
         Err(_) => Ok(Value::None),
