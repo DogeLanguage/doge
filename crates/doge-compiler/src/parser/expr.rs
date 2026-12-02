@@ -44,7 +44,7 @@ impl Parser {
             self.eat(TokenKind::Else).map_err(|_| {
                 self.diag(self.current_span(), "this a if b needs an else branch")
                     .with_headline("very half. much ternary.")
-                    .with_hint("a if cond else b — the else is required")
+                    .with_hint("a if cond else b (the else is required)")
             })?;
             let otherwise = self.parse_ternary()?;
             Ok(Expr::Ternary {
@@ -120,7 +120,7 @@ impl Parser {
                 let bad = self.current_span();
                 return Err(self
                     .diag(bad, "doge does not chain comparisons like this")
-                    .with_hint("use and — 1 < x and x < 10"));
+                    .with_hint("use and: 1 < x and x < 10"));
             }
             Ok(Expr::Binary {
                 op,
@@ -362,14 +362,14 @@ impl Parser {
         self.eat(TokenKind::Dot).map_err(|_| {
             self.diag(span, "super only calls a parent method")
                 .with_headline("very super. much confuse.")
-                .with_hint("call a parent method — super.init(…)")
+                .with_hint("call a parent method: super.init(…)")
         })?;
         let (method, _) = self.eat_ident("a parent method name after super.")?;
         if !self.is(&TokenKind::LParen) {
             return Err(self
                 .diag(self.current_span(), "super only calls a parent method")
                 .with_headline("very super. much confuse.")
-                .with_hint(format!("call it — super.{method}(…)")));
+                .with_hint(format!("call it: super.{method}(…)")));
         }
         self.eat(TokenKind::LParen)?;
         let (args, kwargs) = self.parse_call_args()?;
@@ -378,7 +378,7 @@ impl Parser {
             return Err(self
                 .diag(span, "super passes its arguments positionally")
                 .with_headline("very keyword. much dynamic.")
-                .with_hint(format!("drop the names — super.{method}(…)")));
+                .with_hint(format!("drop the names: super.{method}(…)")));
         }
         Ok(Expr::SuperCall { method, args, span })
     }

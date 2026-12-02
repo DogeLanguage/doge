@@ -181,7 +181,7 @@ impl Parser {
             return Err(self
                 .diag(
                     span,
-                    "doge stops reading at wow — nothing may come after it",
+                    "doge stops reading at wow, so nothing may come after it",
                 )
                 .with_headline("very extra. much after wow.")
                 .with_hint("remove the lines after wow, or move them above it"));

@@ -22,7 +22,7 @@ pub fn callee_function(value: &Value) -> DogeResult<Rc<FunctionData>> {
     match value {
         Value::Function(f) | Value::Class(f) => Ok(Rc::clone(f)),
         other => Err(DogeError::type_error(format!(
-            "cannot call {} — it is not a function",
+            "cannot call {}: it is not a function",
             other.describe()
         ))),
     }
@@ -75,7 +75,7 @@ mod tests {
     fn calling_a_non_function_is_a_catchable_type_error() {
         let err = callee_function(&Value::int(1)).unwrap_err();
         assert_eq!(err.kind, ErrorKind::TypeError);
-        assert_eq!(err.message, "cannot call an Int — it is not a function");
+        assert_eq!(err.message, "cannot call an Int: it is not a function");
     }
 
     #[test]

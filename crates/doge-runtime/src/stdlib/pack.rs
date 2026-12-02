@@ -67,7 +67,7 @@ pub fn pack_fetch(pup: &Value) -> DogeResult {
         PupState::Running(handle) => handle,
         PupState::Fetched => {
             return Err(DogeError::value_error(
-                "this pup was already fetched — a pup's result can only be taken once",
+                "this pup was already fetched: a pup's result can only be taken once",
             ))
         }
     };
@@ -114,7 +114,7 @@ pub fn pack_sniff(bowl: &Value) -> DogeResult {
     match receiver.recv() {
         Ok(value) => Ok(unpack_packed(value)),
         Err(RecvError) => Err(DogeError::io_error(
-            "this bowl is empty and every writer is gone — nothing left to sniff",
+            "this bowl is empty and every writer is gone, so there is nothing left to sniff",
         )),
     }
 }

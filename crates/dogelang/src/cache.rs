@@ -7,7 +7,7 @@ use crate::fnv::fnv1a_hex;
 const NO_CACHE_HOME: &str = "\
 very homeless. much confuse.
 
-  doge could not find a place to cache builds — no DOGE_CACHE_DIR, XDG_CACHE_HOME, HOME, or LOCALAPPDATA is set.
+  doge could not find a place to cache builds: no DOGE_CACHE_DIR, XDG_CACHE_HOME, HOME, or LOCALAPPDATA is set.
 
 such fix: set DOGE_CACHE_DIR to a writable directory";
 

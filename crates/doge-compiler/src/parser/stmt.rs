@@ -96,7 +96,7 @@ impl Parser {
                         bad,
                         format!("after such {name}, doge expects = (a variable) or : (a function)"),
                     )
-                    .with_hint("such x = 1  —  or  —  such greet much name:"))
+                    .with_hint("such x = 1, or such greet much name:"))
             }
         }
     }
@@ -135,7 +135,7 @@ impl Parser {
                         bad,
                         format!("after so {name}, doge expects = (a constant) or a line end (an import)"),
                     )
-                    .with_hint("so PI = 3.14  —  so math  —  or  —  so \"lib/utils.doge\""))
+                    .with_hint("so PI = 3.14, so math, or so \"lib/utils.doge\""))
             }
         }
     }
@@ -152,7 +152,7 @@ impl Parser {
                     "an import path is a plain string, not an interpolated one",
                 )
                 .with_headline("very import. much confuse.")
-                .with_hint("write a fixed path — so \"lib/utils.doge\""));
+                .with_hint("write a fixed path: so \"lib/utils.doge\""));
         };
         self.eat(TokenKind::Newline)?;
 
@@ -177,31 +177,31 @@ impl Parser {
         if raw.contains('\\') {
             return Err(bad(
                 "an import path uses / separators, not \\",
-                "write forward slashes — so \"lib/utils.doge\"",
+                "write forward slashes: so \"lib/utils.doge\"",
             ));
         }
         if raw.starts_with('/') {
             return Err(bad(
                 "an import path is relative to this file, so it cannot start with /",
-                "drop the leading / — so \"lib/utils.doge\"",
+                "drop the leading /: so \"lib/utils.doge\"",
             ));
         }
         let Some(file) = raw.rsplit('/').next().filter(|f| !f.is_empty()) else {
             return Err(bad(
                 "an import path needs a file name",
-                "point at a .doge file — so \"lib/utils.doge\"",
+                "point at a .doge file: so \"lib/utils.doge\"",
             ));
         };
         let Some(stem) = file.strip_suffix(".doge") else {
             return Err(bad(
                 "an import path names a .doge file",
-                "add the extension — so \"lib/utils.doge\"",
+                "add the extension: so \"lib/utils.doge\"",
             ));
         };
         if stem.is_empty() || !is_ident(stem) {
             return Err(bad(
                 "the file name in an import path must be a plain name (so it can bind the module)",
-                "rename the file to a plain name — so \"lib/utils.doge\"",
+                "rename the file to a plain name: so \"lib/utils.doge\"",
             ));
         }
         Ok(stem.to_string())
@@ -262,7 +262,7 @@ impl Parser {
                 return Err(self
                     .diag(
                         first.span(),
-                        "very always reassigns — doge expects = after the target",
+                        "very always reassigns, so doge expects = after the target",
                     )
                     .with_hint("very age = 9"))
             }

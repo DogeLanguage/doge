@@ -24,7 +24,7 @@ fn int_pair<'a>(sym: &str, a: &'a Value, b: &'a Value) -> DogeResult<(&'a BigInt
 fn check_shift_count(y: &BigInt) -> DogeResult<()> {
     if y.is_negative() {
         return Err(DogeError::value_error(format!(
-            "cannot shift by {y} — the shift count must be 0 or more"
+            "cannot shift by {y}: the shift count must be 0 or more"
         )));
     }
     Ok(())

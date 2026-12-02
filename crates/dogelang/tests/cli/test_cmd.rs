@@ -64,7 +64,7 @@ fn test_reports_a_failing_assertion_with_location() {
         "the passing test still runs, got:\n{stdout}"
     );
     assert!(
-        stdout.contains("✗ test_broken") && stdout.contains("one is not two"),
+        stdout.contains("✗ test_broken: AssertError: one is not two"),
         "should name the failing test and its message, got:\n{stdout}"
     );
     assert!(
