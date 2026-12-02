@@ -29,7 +29,7 @@ pub fn report_panics_as_bugs() {
 pub fn bug_report(log: &str) -> String {
     let mut report = format!(
         "very bug. much sorry.\n\n  \
-         doge crashed — this is a doge bug, not your script.\n  \
+         doge crashed. this is a doge bug, not your script.\n  \
          pls report it at {ISSUES_URL} with this log:\n\n"
     );
     for line in log.lines() {
@@ -50,7 +50,7 @@ mod tests {
         assert_eq!(
             report,
             "very bug. much sorry.\n\n  \
-             doge crashed — this is a doge bug, not your script.\n  \
+             doge crashed. this is a doge bug, not your script.\n  \
              pls report it at https://github.com/DogeLanguage/doge/issues with this log:\n\n    \
              index out of bounds at src/lib.rs:7\n"
         );

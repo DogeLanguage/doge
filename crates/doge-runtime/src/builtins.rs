@@ -204,7 +204,7 @@ pub fn range(start: &Value, end: &Value) -> DogeResult {
             let len = usize::try_from(span).unwrap_or(usize::MAX);
             let mut items = try_vec_with_capacity(len, || {
                 format!(
-                    "range({a}, {b}) would hold {span} Ints — too many to fit in memory; \
+                    "range({a}, {b}) would hold {span} Ints, more than fits in memory; \
                      count with a while loop instead"
                 )
             })?;
@@ -233,7 +233,7 @@ mod tests {
         let huge = Value::int(1i64 << 62);
         let err = range(&Value::int(0), &huge).unwrap_err();
         assert_eq!(err.kind, ErrorKind::Overflow);
-        assert!(err.message.contains("too many to fit in memory"), "{err}");
+        assert!(err.message.contains("more than fits in memory"), "{err}");
         let widest = range(&Value::int(i64::MIN), &Value::int(i64::MAX)).unwrap_err();
         assert_eq!(widest.kind, ErrorKind::Overflow);
         assert!(

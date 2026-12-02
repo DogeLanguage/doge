@@ -57,14 +57,14 @@ Rules:
   ```text
   very bug. much sorry.
 
-    doge crashed — this is a doge bug, not your script.
+    doge crashed. this is a doge bug, not your script.
     pls report it at https://github.com/DogeLanguage/doge/issues with this log:
 
       <the internal panic message and where it happened>
   ```
 
   A rustc rejection carries the same headline with `the Rust that doge generated
-  failed to build — this is a doge bug, not your script.` and the path of the
+  failed to build. this is a doge bug, not your script.` and the path of the
   captured `build.log` to attach.
 
 ## Import diagnostics

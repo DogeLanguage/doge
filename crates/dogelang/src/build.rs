@@ -196,7 +196,7 @@ fn compile(paths: &CachePaths) -> Result<(), String> {
     let _ = std::fs::write(&log, &captured);
     Err(format!(
         "very bug. much sorry.\n\n\
-         the Rust that doge generated failed to build — this is a doge bug, not your script.\n\
+         the Rust that doge generated failed to build. this is a doge bug, not your script.\n\
          pls report it and attach: {}",
         log.display()
     ))
