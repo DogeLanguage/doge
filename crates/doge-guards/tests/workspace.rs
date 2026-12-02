@@ -14,6 +14,7 @@ const PUBLISH_JOB: &str = "publish-crates";
 const PACKAGE_JOB: &str = "package";
 const PACKAGE_DRY_RUN: &str = "scripts/package-dry-run.sh";
 const TOOLCHAIN_ACTION: &str = "dtolnay/rust-toolchain@";
+const TOOLCHAIN_ENV: &str = "RUSTUP_TOOLCHAIN";
 
 fn workspace_manifest() -> String {
     read_rel("Cargo.toml").expect("read the workspace Cargo.toml")
@@ -105,6 +106,67 @@ fn ci_msrv_job_tests_the_declared_rust_version() {
         name.contains(&format!("({rust_version})")),
         "{CI} `{MSRV_JOB}` is named {name:?}; rename it to `msrv ({rust_version})` so the check \
          list shows the version it tests"
+    );
+}
+
+#[test]
+fn ci_msrv_job_runs_the_workspace_tests_on_the_declared_rust_version() {
+    let rust_version = toml_lite::get(&workspace_manifest(), "workspace.package", "rust-version")
+        .expect("[workspace.package] sets rust-version");
+    let jobs = workflow_jobs(CI);
+    let msrv = job(&jobs, MSRV_JOB, CI);
+    let job_toolchain = msrv
+        .env
+        .iter()
+        .find(|(key, _)| key == TOOLCHAIN_ENV)
+        .map(|(_, value)| value.as_str());
+    assert!(
+        job_toolchain.is_none_or(|toolchain| toolchain == rust_version),
+        "{CI} `{MSRV_JOB}` sets {TOOLCHAIN_ENV} to {job_toolchain:?}; it must be \"{rust_version}\", \
+         the rust-version in Cargo.toml"
+    );
+    let selector = format!("+{rust_version}");
+    let commands: Vec<Vec<&str>> = msrv
+        .steps
+        .iter()
+        .filter_map(|step| step.run.as_deref())
+        .flat_map(str::lines)
+        .map(|line| line.split_whitespace().collect::<Vec<_>>())
+        .filter(|words| !words.is_empty())
+        .collect();
+    let off_toolchain: Vec<String> = commands
+        .iter()
+        .filter(|words| {
+            job_toolchain.is_none()
+                && words.iter().enumerate().any(|(index, word)| {
+                    matches!(*word, "cargo" | "rustc")
+                        && words
+                            .get(index + 1)
+                            .map(|next| next.trim_matches(['"', '\'']))
+                            != Some(selector.as_str())
+                })
+        })
+        .map(|words| words.join(" "))
+        .collect();
+    assert!(
+        off_toolchain.is_empty(),
+        "{CI} `{MSRV_JOB}` runs {off_toolchain:?} on the toolchain rust-toolchain.toml pins, not \
+         Rust {rust_version}: set the job's `env: {TOOLCHAIN_ENV}: \"{rust_version}\"` (it also \
+         reaches the cargo builds `doge` runs for scripts) or prefix each command `cargo \
+         {selector}`"
+    );
+    let runs_tests = commands.iter().any(|words| {
+        let words: Vec<&str> = words
+            .iter()
+            .copied()
+            .filter(|word| *word != selector)
+            .collect();
+        words.starts_with(&["cargo", "test", "--workspace"])
+    });
+    assert!(
+        runs_tests,
+        "{CI} `{MSRV_JOB}` must run `cargo test --workspace --locked`: a `cargo check` alone never \
+         builds a script, so it misses dependencies of generated crates that need a newer Rust"
     );
 }
 

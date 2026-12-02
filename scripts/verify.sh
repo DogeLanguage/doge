@@ -16,8 +16,9 @@ Runs every check CI runs, in order, and stops at the first failure:
   test    cargo test --workspace --locked
   release scripts/package-dry-run.sh (crates.io publish rehearsal, nothing uploaded)
           + actionlint on .github/workflows (via docker or podman; skipped without one)
-  msrv    cargo +<rust-version> check --workspace --all-targets --locked
-          (rust-version from Cargo.toml; CARGO_TARGET_DIR=target/msrv)
+  msrv    rustc -V and cargo test --workspace --locked on Rust <rust-version>
+          (rust-version from Cargo.toml, selected with RUSTUP_TOOLCHAIN so the script
+          builds the tests run use it too; CARGO_TARGET_DIR=target/msrv)
   vscode  node --test   (in editors/vscode)
 
 Options:
@@ -95,7 +96,8 @@ msrv_check() {
   toolchains=$(rustup toolchain list 2>/dev/null || true)
   grep -q "^$msrv[-. ]" <<<"$toolchains" ||
     die "msrv: Rust $msrv is not installed — install it with \`rustup toolchain install $msrv\` or pass --skip msrv"
-  run msrv env CARGO_TARGET_DIR=target/msrv cargo "+$msrv" check --workspace --all-targets --locked
+  run msrv env RUSTUP_TOOLCHAIN="$msrv" rustc -V
+  run msrv env RUSTUP_TOOLCHAIN="$msrv" CARGO_TARGET_DIR=target/msrv cargo test --workspace --locked
 }
 
 release_checks() {

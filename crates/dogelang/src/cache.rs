@@ -1,5 +1,7 @@
 use std::path::{Path, PathBuf};
 
+use crate::build::SCRIPT_LOCK;
+
 /// FNV-1a 64-bit offset basis and prime (the canonical constants).
 const FNV_OFFSET: u64 = 0xcbf29ce484222325;
 const FNV_PRIME: u64 = 0x100000001b3;
@@ -28,22 +30,31 @@ pub fn fnv1a_64(bytes: &[u8]) -> u64 {
 }
 
 /// The 16-hex-digit cache key for a script. Salted with the crate version, the
-/// codegen revision, and a hash of the `doge-runtime` source (from `build.rs`),
-/// so any of those changing rebuilds instead of running a stale binary.
+/// codegen revision, a hash of the `doge-runtime` source (from `build.rs`), and a
+/// hash of the embedded script lockfile, so any of those changing rebuilds instead
+/// of running a stale binary.
 fn cache_key(source: &str) -> String {
+    let lock_hash = format!("{:016x}", fnv1a_64(SCRIPT_LOCK.as_bytes()));
     cache_key_from(
         env!("CARGO_PKG_VERSION"),
         CODEGEN_REV,
         env!("DOGE_RUNTIME_HASH"),
+        &lock_hash,
         source,
     )
 }
 
 /// The cache key from its explicit inputs, so the salting can be tested without
 /// depending on the compiled-in constants.
-fn cache_key_from(version: &str, codegen_rev: &str, runtime_hash: &str, source: &str) -> String {
-    let mut buf = Vec::with_capacity(source.len() + 48);
-    for salt in [version, codegen_rev, runtime_hash] {
+fn cache_key_from(
+    version: &str,
+    codegen_rev: &str,
+    runtime_hash: &str,
+    lock_hash: &str,
+    source: &str,
+) -> String {
+    let mut buf = Vec::with_capacity(source.len() + 64);
+    for salt in [version, codegen_rev, runtime_hash, lock_hash] {
         buf.extend_from_slice(salt.as_bytes());
         buf.push(0);
     }
@@ -149,8 +160,17 @@ mod tests {
     fn cache_key_changes_with_runtime_hash() {
         // A doge-runtime change (a different DOGE_RUNTIME_HASH) must invalidate
         // cached binaries even when the script source is byte-identical.
-        let a = cache_key_from("0.1.1", "m6", "aaaaaaaaaaaaaaaa", "bark 1\nwow\n");
-        let b = cache_key_from("0.1.1", "m6", "bbbbbbbbbbbbbbbb", "bark 1\nwow\n");
+        let a = cache_key_from("0.1.1", "m6", "aaaa", "lock", "bark 1\nwow\n");
+        let b = cache_key_from("0.1.1", "m6", "bbbb", "lock", "bark 1\nwow\n");
+        assert_ne!(a, b);
+    }
+
+    #[test]
+    fn cache_key_changes_with_the_script_lockfile() {
+        // A dependency bump in the embedded Cargo.lock must rebuild cached binaries
+        // so none keeps running against the old pins.
+        let a = cache_key_from("0.1.1", "m6", "runtime", "aaaa", "bark 1\nwow\n");
+        let b = cache_key_from("0.1.1", "m6", "runtime", "bbbb", "bark 1\nwow\n");
         assert_ne!(a, b);
     }
 

@@ -74,13 +74,18 @@ jobs:
       - run: docker run --rm -v "$PWD":/repo:Z -w /repo docker.io/rhysd/actionlint:1.7.12 -color
 
   msrv:
-    name: msrv (1.74)
+    name: msrv (1.86)
     runs-on: ubuntu-latest
+    env:
+      # Overrides rust-toolchain.toml for every cargo and rustc in this job, including the
+      # cargo builds `doge` runs for scripts in the tests.
+      RUSTUP_TOOLCHAIN: "1.86"
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@1.74
+      - uses: dtolnay/rust-toolchain@1.86
       - uses: Swatinem/rust-cache@v2
-      - run: cargo check --workspace --all-targets --locked
+      - run: rustc -V
+      - run: cargo test --workspace --locked
 
   vscode:
     name: vscode extension

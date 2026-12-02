@@ -249,6 +249,8 @@ pub struct Job {
     pub id: String,
     pub name: Option<String>,
     pub needs: Vec<String>,
+    /// Job-level `env:` variables with scalar values, in file order.
+    pub env: Vec<(String, String)>,
     pub steps: Vec<Step>,
 }
 
@@ -264,6 +266,13 @@ pub fn jobs(workflow: &Yaml) -> Vec<Job> {
             id: id.clone(),
             name: field(job, "name"),
             needs: job.get("needs").map(Yaml::strings).unwrap_or_default(),
+            env: job
+                .get("env")
+                .map(Yaml::entries)
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|(key, value)| Some((key.clone(), value.as_str()?.to_string())))
+                .collect(),
             steps: job
                 .get("steps")
                 .map(Yaml::items)
@@ -303,6 +312,9 @@ jobs:
 
   build:
     needs: fmt
+    env:
+      # the toolchain
+      RUSTUP_TOOLCHAIN: "1.86"
     steps:
       - name: Package
         run: |
@@ -347,6 +359,11 @@ jobs:
             Some("cargo fmt --all --check")
         );
         assert_eq!(jobs[1].needs, vec!["fmt"]);
+        assert!(jobs[0].env.is_empty());
+        assert_eq!(
+            jobs[1].env,
+            vec![("RUSTUP_TOOLCHAIN".to_string(), "1.86".to_string())]
+        );
         assert_eq!(jobs[1].steps[0].name.as_deref(), Some("Package"));
         assert_eq!(
             jobs[1].steps[0].run.as_deref(),
