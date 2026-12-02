@@ -151,10 +151,11 @@ starts the server automatically; the `doge.serverPath` setting points it at the
 ## Build cache
 
 The key is a hand-rolled FNV-1a 64-bit hash (no hash-crate dependency) salted with
-the compiler version, a codegen-revision constant, a hash of the `doge-runtime`
-source, and a hash of the embedded script lockfile, then taken over the program
-source, so a compiler upgrade, a codegen or runtime change, a dependency update, or
-a source edit all miss the stale entry. When a script imports
+the compiler version, an engine hash of the `doge-compiler` and `doge-runtime`
+source (plus the generated crate's `Cargo.toml` template), and a hash of the
+embedded script lockfile, then taken over the program source, so a compiler
+upgrade, a codegen or runtime change, a dependency update, or a source edit all
+miss the stale entry. When a script imports
 other `.doge` files (sibling modules or resolved dependencies), the key covers every
 imported file's path and source too, so editing any of them rebuilds. Each script
 gets its own tiny Cargo project at

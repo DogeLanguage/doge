@@ -7,8 +7,9 @@ Subcommands, caching, install hints. No language semantics here.
 
 - hand-rolled args; `bark`/`build`/`check`/`fmt`/`lsp`/`repl` subcommands. `repl.rs` is the interactive
   loop; `lsp` calls `doge-lsp`; the `DOGE_INTERP` env runs a file through `doge-interp`.
-- `cache.rs` — build cache, salted with crate version + codegen rev + a hash of `doge-runtime` source
-  (from `build.rs`) + a hash of the embedded script lockfile.
+- `cache.rs` — build cache, salted with crate version + `DOGE_ENGINE_HASH` (from `build.rs`: the
+  non-test `doge-compiler` and `doge-runtime` source plus the script `Cargo.toml` template) + a hash
+  of the embedded script lockfile. Nothing to bump by hand when codegen changes.
 - `src/build.rs` — cargo build glue; writes the embedded `Cargo.lock` into every generated crate.
 - `src/rust_version.rs`: before a build, refuses a `rustc` older than the workspace
   `rust-version` (`CARGO_PKG_RUST_VERSION`) with a setup error, never a bug report.
