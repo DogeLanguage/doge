@@ -14,7 +14,7 @@ Runs every check CI runs, in order, and stops at the first failure:
   clippy  cargo clippy --workspace --all-targets --locked -- -D warnings
   guards  cargo test -p doge-guards --locked
   test    cargo test --workspace --locked
-  release cargo package --workspace --locked --exclude <publish = false crates>
+  release scripts/package-dry-run.sh (crates.io publish rehearsal, nothing uploaded)
           + actionlint on .github/workflows (via docker or podman; skipped without one)
   msrv    cargo +<rust-version> check --workspace --all-targets --locked
           (rust-version from Cargo.toml; CARGO_TARGET_DIR=target/msrv)
@@ -99,7 +99,7 @@ msrv_check() {
 }
 
 release_checks() {
-  run release cargo package --workspace --locked --exclude doge-guards --allow-dirty
+  run release scripts/package-dry-run.sh
   if ! command -v docker >/dev/null; then
     if ! command -v podman >/dev/null; then
       warnings+="release: actionlint skipped — install docker or podman to lint .github/workflows (CI runs it)"$'\n'

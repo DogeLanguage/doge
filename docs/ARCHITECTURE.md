@@ -125,7 +125,8 @@ doge/
 │   │                     #   doge-compiler front end + completion engine
 │   └── doge-guards/      # guard tests (not published): repo rules, manifests,
 │                         #   workflows, and CI parity checked as text
-├── scripts/verify.sh     # runs what CI runs, locally
+├── scripts/              # verify.sh (runs what CI runs, locally) and
+│                         #   package-dry-run.sh (crates.io publish rehearsal)
 ├── examples/             # .doge example programs (double as integration tests)
 └── docs/                 # this documentation
 ```

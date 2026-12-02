@@ -14,7 +14,7 @@ manifests, workflows — and fail with the exact fix. No language behaviour here
 - `tests/architecture.rs` — file sizes, comment blocks, crate dependency matrix, check/codegen
   isolation, panic messages, codegen diagnostics and emitted control flow, dependency reasons.
 - `tests/workspace.rs` — version/MSRV invariants, release publish set and order, the CI package
-  dry run, the CI aggregate job, CI ↔ `scripts/verify.sh` parity.
+  job running `scripts/package-dry-run.sh`, the CI aggregate job, CI ↔ `scripts/verify.sh` parity.
 
 ## Rules specific to this crate
 

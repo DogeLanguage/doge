@@ -12,7 +12,7 @@ const AGGREGATE_JOB: &str = "ci";
 const MSRV_JOB: &str = "msrv";
 const PUBLISH_JOB: &str = "publish-crates";
 const PACKAGE_JOB: &str = "package";
-const PACKAGE_COMMAND: &str = "cargo package --workspace";
+const PACKAGE_DRY_RUN: &str = "scripts/package-dry-run.sh";
 const TOOLCHAIN_ACTION: &str = "dtolnay/rust-toolchain@";
 
 fn workspace_manifest() -> String {
@@ -165,31 +165,24 @@ fn release_publishes_every_public_crate_in_dependency_order() {
 }
 
 #[test]
-fn ci_packages_exactly_the_published_crates() {
+fn ci_package_job_rehearses_the_publish() {
     let jobs = workflow_jobs(CI);
     let package = job(&jobs, PACKAGE_JOB, CI);
-    let command = package
+    let runs: Vec<&str> = package
         .steps
         .iter()
         .filter_map(|step| step.run.as_deref())
-        .find(|run| run.contains(PACKAGE_COMMAND))
-        .unwrap_or_else(|| panic!("{CI} `{PACKAGE_JOB}` must run `{PACKAGE_COMMAND} --locked`"));
-    let words: Vec<&str> = command.split_whitespace().collect();
-    let excluded: BTreeSet<&str> = words
-        .windows(2)
-        .filter(|pair| pair[0] == "--exclude")
-        .map(|pair| pair[1])
-        .collect();
-    let crates = crates();
-    let internal: BTreeSet<&str> = crates
-        .iter()
-        .filter(|krate| !krate.publish)
-        .map(|krate| krate.name.as_str())
         .collect();
     assert_eq!(
-        excluded, internal,
-        "{CI} `{PACKAGE_JOB}` dry-runs the crates.io publish, so it must `--exclude` exactly the \
-         `publish = false` crates — update the command (and its copy in {VERIFY})"
+        runs,
+        vec![PACKAGE_DRY_RUN],
+        "{CI} `{PACKAGE_JOB}` must run `{PACKAGE_DRY_RUN}` and nothing else: a bare `cargo package` \
+         resolves sibling crates from crates.io while the version is already published, so it \
+         proves nothing about the next release"
+    );
+    assert!(
+        doge_guards::repo::path(PACKAGE_DRY_RUN).is_file(),
+        "{PACKAGE_DRY_RUN} is missing — {CI} `{PACKAGE_JOB}` runs it"
     );
 }
 

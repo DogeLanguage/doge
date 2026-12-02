@@ -113,8 +113,8 @@ crates.
 ## Verify — `scripts/verify.sh` (repo root, bash)
 
 Runs what CI runs, in order: fmt → clippy (`-D warnings`) → guards (`cargo test -p doge-guards`) → test
-(`cargo test --workspace`, incl. the `examples/*.doge` suite) → release (`cargo package` dry run +
-actionlint) → msrv (`cargo +<rust-version> check`) → vscode (`node --test`). Use `--fast` (fmt, clippy, guards) while iterating, `--skip a,b` to drop
+(`cargo test --workspace`, incl. the `examples/*.doge` suite) → release (`scripts/package-dry-run.sh`
++ actionlint) → msrv (`cargo +<rust-version> check`) → vscode (`node --test`). Use `--fast` (fmt, clippy, guards) while iterating, `--skip a,b` to drop
 stages; `--help` lists them. Run it in full before any push; any failure is a failing build — fix it
 in the same change (`cargo fmt --all` fixes fmt). `Cargo.lock` is committed; commit lockfile updates
 alongside dep changes.
