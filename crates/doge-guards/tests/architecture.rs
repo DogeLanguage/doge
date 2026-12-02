@@ -21,7 +21,7 @@ const CHECK_DIR: &str = "crates/doge-compiler/src/check/";
 /// Files over the line limits, with the ceiling each may not exceed. `#tests` keys measure a
 /// source file's inline `#[cfg(test)]` code.
 const OVERSIZED: &[(&str, usize)] = &[
-    ("crates/doge-compiler/src/codegen/calls.rs", 625),
+    ("crates/doge-compiler/src/codegen/calls.rs", 621),
     ("crates/doge-compiler/src/codegen/stmt.rs", 541),
     ("crates/doge-compiler/src/stdlib.rs", 729),
     ("crates/doge-runtime/src/stdlib/dson.rs", 541),

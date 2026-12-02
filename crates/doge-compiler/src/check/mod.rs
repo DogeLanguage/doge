@@ -5,6 +5,8 @@ pub(super) use crate::diagnostics::Diagnostic;
 pub(super) use crate::modules::Program;
 pub(super) use crate::token::Span;
 
+use crate::symbols::walk_ancestry;
+
 mod scopes;
 mod stmt;
 #[cfg(test)]
@@ -266,30 +268,24 @@ impl Checker {
                 }
             }
         }
-        // Cycle detection: from each class, walk up the chain; returning to the
-        // start is a loop. The guard bounds a cycle that does not include the start
-        // (a later iteration reports it anchored at one of its own members).
+        // A chain that reaches its start again is a loop. A cycle that does not
+        // include the start is reported from one of its own members instead.
+        let parent_of = |c: &str| self.classes.get(c).and_then(|s| s.parent.as_deref());
         for name in &names {
-            let mut chain = vec![name.as_str()];
-            let mut cur = self.classes[*name].parent.as_deref();
-            let mut guard = 0;
-            while let Some(c) = cur {
-                chain.push(c);
-                if c == name.as_str() {
-                    let sig = &self.classes[*name];
-                    return Err(self
-                        .diag(
-                            sig.span,
-                            format!("these classes inherit in a loop: {}", chain.join(" → ")),
-                        )
-                        .with_headline("very loop. much family.")
-                        .with_hint("break the cycle — a class cannot be its own ancestor"));
-                }
-                guard += 1;
-                if guard > self.classes.len() {
-                    break;
-                }
-                cur = self.classes.get(c).and_then(|s| s.parent.as_deref());
+            let chain: Vec<&str> =
+                walk_ancestry(name.as_str(), parent_of, self.classes.len() + 1).collect();
+            if let Some(back) = chain.iter().skip(1).position(|c| c == name) {
+                let sig = &self.classes[*name];
+                return Err(self
+                    .diag(
+                        sig.span,
+                        format!(
+                            "these classes inherit in a loop: {}",
+                            chain[..back + 2].join(" → ")
+                        ),
+                    )
+                    .with_headline("very loop. much family.")
+                    .with_hint("break the cycle — a class cannot be its own ancestor"));
             }
         }
         Ok(())
@@ -314,20 +310,13 @@ impl Checker {
                 .with_headline("very super. much orphan.")
                 .with_hint(format!("give it a parent — many {class} much Parent:")));
         };
-        let mut cur = Some(parent.as_str());
-        let mut guard = 0;
-        while let Some(c) = cur {
-            let Some(csig) = self.classes.get(c) else {
-                break;
-            };
-            if csig.methods.contains(method) {
-                return Ok(());
-            }
-            guard += 1;
-            if guard > self.classes.len() {
-                break;
-            }
-            cur = csig.parent.as_deref();
+        let parent_of = |c: &str| self.classes.get(c).and_then(|s| s.parent.as_deref());
+        if walk_ancestry(parent.as_str(), parent_of, self.classes.len()).any(|c| {
+            self.classes
+                .get(c)
+                .is_some_and(|s| s.methods.contains(method))
+        }) {
+            return Ok(());
         }
         Err(self
             .diag(span, format!("no parent of {class} has a method {method}"))

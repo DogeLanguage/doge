@@ -5,7 +5,8 @@
 
 ## Layout
 
-- `analyze` — program-wide fn ids + closure captures + the flattened class table.
+- `analyze` — program-wide fn ids + closure captures (the compiler's `capture_layout`) + the flattened
+  class table.
 - `exec` — statements + `Flow`.
 - `expr` — operators via a binop map.
 - `call` — functions / methods / ctors / `super` / `bind_args`.

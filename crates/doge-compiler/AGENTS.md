@@ -12,7 +12,11 @@
   descent. `targets` holds what binds names (assignment/destructuring targets, function parameters);
   `expr` drives the uniform left-associative operator levels from `LOGIC_LEVELS`/`ARITH_LEVELS`.
 - `ast/` — `mod` + `params` + `dump` + `analysis`. `Stmt::span`/`Expr::span`, `for_each_child_block` +
-  hoisting + `free_names`/`captures` facts, shared by check, codegen, **and** the interpreter.
+  hoisting + `free_names`/`capture_layout`/`FuncDefRef` facts, shared by check, codegen, **and** the
+  interpreter.
+- `symbols.rs` — `ProgramIndex` (per-file `FileTable` + every class with parent, methods, effective
+  `init`) built once per `Program`, and `walk_ancestry`. Owned by neither check nor codegen; both read
+  it, and the interpreter reuses `walk_ancestry`.
 - `check/` — `mod` + `stmt` + `scopes`; `check_snippet` + `SessionScope` for the REPL.
 - `complete.rs` — completion engine (position → candidates) for the LSP, reusing
   `KEYWORDS`/`BUILTINS`/`MODULES` + AST scope facts.
@@ -24,7 +28,7 @@
 
 ## Rules specific to this crate
 
-- **`check` and `codegen` depend only on `ast`/`builtins`, never each other.**
+- **`check` and `codegen` depend only on `ast`/`builtins`/`symbols`, never each other.**
 - **Each big pass is a directory module:** `mod.rs` holds the driver + shared structs, siblings hold
   impl-method groups (`pub(super)`), `tests.rs` holds its tests (a `tests/` directory split by
   concern once it outgrows the test-file limit, as in `codegen/tests/`). New passes follow this shape.

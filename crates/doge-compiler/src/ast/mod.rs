@@ -8,7 +8,9 @@ mod params;
 #[cfg(test)]
 mod tests;
 
-pub use analysis::{celled_locals, child_funcdefs, free_names};
+pub use analysis::{
+    capture_layout, celled_locals, child_funcdefs, free_names, CaptureLayout, FuncDefRef,
+};
 pub use dump::dump;
 
 /// A whole parsed script: a sequence of top-level statements (the terminating

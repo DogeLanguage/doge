@@ -9,11 +9,11 @@ impl Codegen {
     /// Emitted only when the script defines an object or calls a method somewhere.
     pub(super) fn dispatcher(
         &self,
-        classes: &[Class],
         uses_method_call: bool,
         emit: &Emit,
     ) -> Result<String, Diagnostic> {
-        if classes.is_empty() && !uses_method_call {
+        let index = emit.index;
+        if index.classes.is_empty() && !uses_method_call {
             return Ok(String::new());
         }
         let mut out = String::new();
@@ -24,10 +24,10 @@ impl Codegen {
             "    if !matches!(recv, Value::Object(_)) { return builtin_method(&recv, name, args, &mut |f, a| call_value(f, a, &mut *env)); }\n",
         );
         out.push_str("    match (object_class_id(&recv)?, name) {\n");
-        for class in classes {
+        for class in &index.classes {
             // Every method callable on this class — its own and every one inherited
             // — each dispatching to the ancestor `def` that actually defines it.
-            for (method, def, params) in effective_methods(classes, class) {
+            for (method, def, params) in index.effective_methods(class) {
                 out.push_str(&format!(
                     "        ({}u32, \"{}\") => {{\n",
                     class.id,
@@ -119,13 +119,14 @@ impl Codegen {
     /// one). One `(id, name)` pair per entry in every class's effective method set,
     /// matching the `call_method` dispatcher's arms. Emitted whenever the program
     /// reads a bare `obj.name` as a value; `false` when the program has no classes.
-    pub(super) fn class_has_method_fn(&self, classes: &[Class], emit: &Emit) -> String {
+    pub(super) fn class_has_method_fn(&self, emit: &Emit) -> String {
         if !emit.uses_attr_read.get() {
             return String::new();
         }
         let mut pairs = Vec::new();
-        for class in classes {
-            for (method, _, _) in effective_methods(classes, class) {
+        let index = emit.index;
+        for class in &index.classes {
+            for (method, _, _) in index.effective_methods(class) {
                 pairs.push(format!("({}u32, \"{}\")", class.id, escape_str(method)));
             }
         }
@@ -219,9 +220,10 @@ impl Codegen {
                 // Constructing through a value: check arity against the effective
                 // `init`, fill defaults / pack the variadic, then call `n_<id>`.
                 let class = emit
+                    .index
                     .class_in(*file_id, name)
                     .expect("compiler bug: ctor arm for an unknown class");
-                let params = init_params(emit.classes, class);
+                let params = emit.index.init_params(class);
                 let err = format!(
                     "function_arity_error(\"{}\", {}usize, {}, args.len())",
                     escape_str(name),

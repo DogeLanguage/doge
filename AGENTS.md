@@ -96,8 +96,8 @@ internal layout.
 | `docs/` | Authoritative language spec |
 | `editors/`, `brand/` | VS Code integration; logo/brand kit |
 
-`check` and `codegen` depend only on `ast`/`builtins`, never each other. A concern never lives in two
-crates.
+`check` and `codegen` depend only on `ast`/`builtins`/`symbols`, never each other. A concern never
+lives in two crates.
 
 ## Conventions
 

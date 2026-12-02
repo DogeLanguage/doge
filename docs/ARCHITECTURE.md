@@ -54,7 +54,9 @@ REPL session's accumulated scope) and calls the exact `doge-runtime` functions
 codegen would emit — the same operators, builtins, `builtin_method`, error model,
 and `Rc`/`RefCell` cells. It mirrors codegen's static facts (program-wide function
 ids with per-closure capture names, and a flattened class table with `super`
-resolved up the ancestry) so closures, objects, and inheritance behave identically.
+resolved up the ancestry) and shares the code that decides them: captures come from
+`capture_layout` in `ast/analysis`, and method lookup walks parents with
+`walk_ancestry` from `symbols`. Closures, objects, and inheritance behave identically.
 Because behaviour lives entirely in `doge-runtime`, the two engines cannot diverge:
 every `examples/*.doge` with a `.out` is run through the interpreter as well and must
 produce the same bytes. The interpreter recurses on the native stack (one Doge call
@@ -113,6 +115,8 @@ doge/
 │   │                     #             stmt, expr, calls, dispatch)
 │   │                     #   modules/ (mod, diag)  — the import loader
 │   │                     #   ast/ (mod, dump)      — nodes + shared AST walker
+│   │                     #   symbols               — program-wide index shared by
+│   │                     #                           check + codegen
 │   │                     #   manifest, project     — doge.toml + dependency graph
 │   │                     #   plus keywords, token, builtins, stdlib, diagnostics
 │   ├── doge-runtime/     # Value enum, ops/ (arith, compare, index), methods/
@@ -267,8 +271,8 @@ rule, [ERRORS.md](ERRORS.md)):
   error prints the offending line under `path:line` with no Rust backtrace
   ([ERRORS.md](ERRORS.md)).
 
-Nested functions are closures. A capture analysis over the AST decides which
-locals a nested function reads or writes; those become shared `Rc<RefCell<Value>>`
+Nested functions are closures. A capture analysis over the AST (`capture_layout`,
+shared with the interpreter) decides which locals a nested function reads or writes; those become shared `Rc<RefCell<Value>>`
 cells, and the nested function is emitted as a `c_`/`cb_` pair that takes its
 captured cells as leading parameters. Functions are first-class values: every
 top-level function, closure, builtin, and module function has a numeric `fn_id`,
