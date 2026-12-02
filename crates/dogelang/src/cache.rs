@@ -1,14 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::build::SCRIPT_LOCK;
-
-/// FNV-1a 64-bit offset basis and prime (the canonical constants).
-const FNV_OFFSET: u64 = 0xcbf29ce484222325;
-const FNV_PRIME: u64 = 0x100000001b3;
-
-/// Bumped when the generated-code shape changes without a crate version bump, so
-/// binaries cached by an older milestone rebuild instead of running stale.
-const CODEGEN_REV: &str = "m6-panic-bug-report-forbid-unsafe";
+use crate::fnv::fnv1a_hex;
 
 /// The message shown when no writable cache location can be found.
 const NO_CACHE_HOME: &str = "\
@@ -18,29 +11,24 @@ very homeless. much confuse.
 
 such fix: set DOGE_CACHE_DIR to a writable directory";
 
-/// The classic FNV-1a hash: XOR each byte into the accumulator, then multiply by
-/// the prime (wrapping).
-pub fn fnv1a_64(bytes: &[u8]) -> u64 {
-    let mut hash = FNV_OFFSET;
-    for &byte in bytes {
-        hash ^= byte as u64;
-        hash = hash.wrapping_mul(FNV_PRIME);
-    }
-    hash
+/// What one script build consumes: the generated Rust and the generated crate's
+/// `Cargo.toml` with its package name left empty (the name is derived from the
+/// key, so it cannot be part of it).
+pub struct BuildInputs<'a> {
+    pub generated: &'a str,
+    pub manifest: &'a str,
 }
 
-/// The 16-hex-digit cache key for a script. Salted with the crate version, the
-/// codegen revision, a hash of the `doge-runtime` source (from `build.rs`), and a
-/// hash of the embedded script lockfile, so any of those changing rebuilds instead
-/// of running a stale binary.
-fn cache_key(source: &str) -> String {
-    let lock_hash = format!("{:016x}", fnv1a_64(SCRIPT_LOCK.as_bytes()));
+/// The 16-hex-digit cache key for a script build. Salted with the crate version, a
+/// hash of the `doge-runtime` source (from `build.rs`), and a hash of the embedded
+/// script lockfile, then taken over the build inputs themselves, so anything that
+/// changes the binary changes the key.
+fn cache_key(inputs: &BuildInputs) -> String {
     cache_key_from(
         env!("CARGO_PKG_VERSION"),
-        CODEGEN_REV,
         env!("DOGE_RUNTIME_HASH"),
-        &lock_hash,
-        source,
+        &fnv1a_hex(SCRIPT_LOCK.as_bytes()),
+        inputs,
     )
 }
 
@@ -48,18 +36,24 @@ fn cache_key(source: &str) -> String {
 /// depending on the compiled-in constants.
 fn cache_key_from(
     version: &str,
-    codegen_rev: &str,
     runtime_hash: &str,
     lock_hash: &str,
-    source: &str,
+    inputs: &BuildInputs,
 ) -> String {
-    let mut buf = Vec::with_capacity(source.len() + 64);
-    for salt in [version, codegen_rev, runtime_hash, lock_hash] {
-        buf.extend_from_slice(salt.as_bytes());
+    let generated_hash = fnv1a_hex(inputs.generated.as_bytes());
+    let manifest_hash = fnv1a_hex(inputs.manifest.as_bytes());
+    let mut buf = Vec::new();
+    for part in [
+        version,
+        runtime_hash,
+        lock_hash,
+        &generated_hash,
+        &manifest_hash,
+    ] {
+        buf.extend_from_slice(part.as_bytes());
         buf.push(0);
     }
-    buf.extend_from_slice(source.as_bytes());
-    format!("{:016x}", fnv1a_64(&buf))
+    fnv1a_hex(&buf)
 }
 
 /// Where the cache lives: `$DOGE_CACHE_DIR`, else `$XDG_CACHE_HOME/doge`, else
@@ -97,7 +91,7 @@ where
 /// The resolved cache locations for one script. The package name carries the
 /// hash so different scripts never collide inside the shared target dir.
 pub struct CachePaths {
-    /// `<root>/scripts/<hash>/` — holds Cargo.toml, src/main.rs, source.doge.
+    /// `<root>/scripts/<hash>/`: holds Cargo.toml, Cargo.lock, src/main.rs.
     pub entry_dir: PathBuf,
     /// `<root>/target` — shared, so `doge-runtime` compiles once for all scripts.
     pub target_dir: PathBuf,
@@ -107,11 +101,11 @@ pub struct CachePaths {
     pub package: String,
 }
 
-/// Resolve every cache path for `source`, or a rendered error if no cache home
-/// exists.
-pub fn resolve(source: &str) -> Result<CachePaths, String> {
+/// Resolve every cache path for one script build, or a rendered error if no cache
+/// home exists.
+pub fn resolve(inputs: &BuildInputs) -> Result<CachePaths, String> {
     let root = cache_root()?;
-    let hash = cache_key(source);
+    let hash = cache_key(inputs);
     let package = format!("doge_script_{hash}");
     let entry_dir = root.join("scripts").join(&hash);
     let target_dir = root.join("target");
@@ -132,51 +126,100 @@ pub fn deps_root() -> Result<PathBuf, String> {
     Ok(cache_root()?.join("deps"))
 }
 
-/// A cache hit needs both the built binary AND a stored source that reads back
-/// byte-identical — this guards against hash collisions and torn writes.
-pub fn cache_hit(entry_dir: &Path, binary: &Path, source: &str) -> bool {
-    binary.exists()
-        && std::fs::read_to_string(entry_dir.join("source.doge"))
-            .map(|stored| stored == source)
-            .unwrap_or(false)
+/// A cache hit needs both the built binary AND a stored `src/main.rs` and
+/// `Cargo.toml` that read back byte-identical to this build's, which guards
+/// against hash collisions and torn writes.
+pub fn cache_hit(paths: &CachePaths, generated: &str, manifest: &str) -> bool {
+    let stored = |file: &Path, expected: &str| {
+        std::fs::read_to_string(file).is_ok_and(|content| content == expected)
+    };
+    paths.binary.exists()
+        && stored(&paths.entry_dir.join("Cargo.toml"), manifest)
+        && stored(&paths.entry_dir.join("src").join("main.rs"), generated)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn fnv1a_matches_known_vectors() {
-        assert_eq!(fnv1a_64(b""), 0xcbf29ce484222325);
-        assert_eq!(fnv1a_64(b"a"), 0xaf63dc4c8601ec8c);
+    const GENERATED: &str = "fn main() {}\n";
+    const MANIFEST: &str = "[package]\nname = \"\"\n";
+
+    fn key(version: &str, runtime: &str, lock: &str, generated: &str, manifest: &str) -> String {
+        cache_key_from(
+            version,
+            runtime,
+            lock,
+            &BuildInputs {
+                generated,
+                manifest,
+            },
+        )
     }
 
     #[test]
-    fn cache_key_changes_with_source() {
-        assert_ne!(cache_key("such x = 1\n"), cache_key("such x = 2\n"));
+    fn cache_key_is_stable_for_identical_inputs() {
+        assert_eq!(
+            key("0.1.1", "rt", "lock", GENERATED, MANIFEST),
+            key("0.1.1", "rt", "lock", GENERATED, MANIFEST)
+        );
     }
 
     #[test]
-    fn cache_key_changes_with_runtime_hash() {
-        // A doge-runtime change (a different DOGE_RUNTIME_HASH) must invalidate
-        // cached binaries even when the script source is byte-identical.
-        let a = cache_key_from("0.1.1", "m6", "aaaa", "lock", "bark 1\nwow\n");
-        let b = cache_key_from("0.1.1", "m6", "bbbb", "lock", "bark 1\nwow\n");
-        assert_ne!(a, b);
+    fn cache_key_changes_with_the_generated_code() {
+        assert_ne!(
+            key("0.1.1", "rt", "lock", GENERATED, MANIFEST),
+            key("0.1.1", "rt", "lock", "fn main() { }\n", MANIFEST)
+        );
+    }
+
+    #[test]
+    fn cache_key_changes_with_the_manifest() {
+        assert_ne!(
+            key("0.1.1", "rt", "lock", GENERATED, MANIFEST),
+            key(
+                "0.1.1",
+                "rt",
+                "lock",
+                GENERATED,
+                "[package]\nname = \"\"\n\n"
+            )
+        );
+    }
+
+    #[test]
+    fn cache_key_changes_with_the_runtime_hash() {
+        // A doge-runtime change alters behaviour without changing generated code.
+        assert_ne!(
+            key("0.1.1", "aaaa", "lock", GENERATED, MANIFEST),
+            key("0.1.1", "bbbb", "lock", GENERATED, MANIFEST)
+        );
     }
 
     #[test]
     fn cache_key_changes_with_the_script_lockfile() {
         // A dependency bump in the embedded Cargo.lock must rebuild cached binaries
         // so none keeps running against the old pins.
-        let a = cache_key_from("0.1.1", "m6", "runtime", "aaaa", "bark 1\nwow\n");
-        let b = cache_key_from("0.1.1", "m6", "runtime", "bbbb", "bark 1\nwow\n");
-        assert_ne!(a, b);
+        assert_ne!(
+            key("0.1.1", "rt", "aaaa", GENERATED, MANIFEST),
+            key("0.1.1", "rt", "bbbb", GENERATED, MANIFEST)
+        );
+    }
+
+    #[test]
+    fn cache_key_changes_with_the_version() {
+        assert_ne!(
+            key("0.1.1", "rt", "lock", GENERATED, MANIFEST),
+            key("0.1.2", "rt", "lock", GENERATED, MANIFEST)
+        );
     }
 
     #[test]
     fn cache_key_is_sixteen_hex_digits() {
-        let key = cache_key("bark 1\nwow\n");
+        let key = cache_key(&BuildInputs {
+            generated: GENERATED,
+            manifest: MANIFEST,
+        });
         assert_eq!(key.len(), 16);
         assert!(key.chars().all(|c| c.is_ascii_hexdigit()));
     }

@@ -8,15 +8,9 @@
 
 use std::sync::mpsc::RecvError;
 
-use crate::error::{DogeError, DogeResult};
+use crate::error::{DogeError, DogeResult, BIG_STACK_BYTES};
 use crate::pack::{pack_value, unpack_packed, BowlHandle, PackMode, Packed, PackedError, PupEntry};
 use crate::value::{BowlData, PupState, Value};
-
-/// The stack a pup's thread gets. Matches the large stack the CLI runs the
-/// interpreter on: a pup must be able to nest calls up to the same recursion limit
-/// the main thread allows, and that limit — not a stack overflow — is what stops
-/// runaway recursion inside a pup.
-const PUP_STACK_SIZE: usize = 256 * 1024 * 1024;
 
 /// Spawn a job onto a fresh pup thread and hand back the pup value. The job
 /// produces the packed result (or error) the pup's `fetch` will return. Shared by
@@ -28,7 +22,7 @@ where
     F: FnOnce() -> Result<Packed, PackedError> + Send + 'static,
 {
     std::thread::Builder::new()
-        .stack_size(PUP_STACK_SIZE)
+        .stack_size(BIG_STACK_BYTES)
         .spawn(job)
         .map(Value::pup)
         .map_err(|err| DogeError::io_error(format!("cannot start a pup: {err}")))

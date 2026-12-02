@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::cache::{self, CachePaths};
+use crate::cache::{self, BuildInputs, CachePaths};
 use crate::rust_version;
 
 const RUST_MISSING: &str = "\
@@ -26,12 +26,18 @@ const BUILD_LOCK_STALE_AFTER: std::time::Duration = std::time::Duration::from_se
 /// How often to re-check a peer's build lock while waiting for it to finish.
 const BUILD_LOCK_POLL: std::time::Duration = std::time::Duration::from_millis(50);
 
-/// Compile `source` to a cached native binary and return its path, reusing the
-/// cache when the script is unchanged. Every error is a fully rendered,
+/// Build `generated` into a cached native binary and return its path, reusing the
+/// cache when an identical build already exists. Every error is a fully rendered,
 /// doge-flavored message ready to print to stderr.
-pub fn ensure_binary(source: &str, generated: &str) -> Result<PathBuf, String> {
-    let paths = cache::resolve(source)?;
-    if cache::cache_hit(&paths.entry_dir, &paths.binary, source) {
+pub fn ensure_binary(generated: &str) -> Result<PathBuf, String> {
+    let runtime = runtime_path();
+    let manifest_shape = cargo_manifest("", runtime.as_deref());
+    let paths = cache::resolve(&BuildInputs {
+        generated,
+        manifest: &manifest_shape,
+    })?;
+    let manifest = cargo_manifest(&paths.package, runtime.as_deref());
+    if cache::cache_hit(&paths, generated, &manifest) {
         return Ok(paths.binary);
     }
     detect_toolchain()?;
@@ -41,11 +47,11 @@ pub fn ensure_binary(source: &str, generated: &str) -> Result<PathBuf, String> {
     // the other mid-run ("os error 2"). The lock holder builds; late arrivals
     // wait, then reuse the binary it produced.
     let _lock = BuildLock::acquire(&paths.entry_dir)?;
-    if cache::cache_hit(&paths.entry_dir, &paths.binary, source) {
+    if cache::cache_hit(&paths, generated, &manifest) {
         return Ok(paths.binary);
     }
     rust_version::check(&paths.entry_dir)?;
-    write_entry(&paths, source, generated)?;
+    write_entry(&paths, &manifest, generated)?;
     compile(&paths)?;
     Ok(paths.binary)
 }
@@ -168,19 +174,15 @@ fn cargo_manifest(package: &str, runtime: Option<&Path>) -> String {
     )
 }
 
-fn write_entry(paths: &CachePaths, source: &str, generated: &str) -> Result<(), String> {
+fn write_entry(paths: &CachePaths, manifest: &str, generated: &str) -> Result<(), String> {
     let src_dir = paths.entry_dir.join("src");
     std::fs::create_dir_all(&src_dir).map_err(disk_err)?;
 
-    let cargo_toml = cargo_manifest(&paths.package, runtime_path().as_deref());
-    std::fs::write(paths.entry_dir.join("Cargo.toml"), cargo_toml).map_err(disk_err)?;
+    std::fs::write(paths.entry_dir.join("Cargo.toml"), manifest).map_err(disk_err)?;
     // Not `--locked`: cargo prunes the compiler-only packages and may switch the
     // `doge-runtime` source between path and registry, keeping every other pin.
     std::fs::write(paths.entry_dir.join("Cargo.lock"), SCRIPT_LOCK).map_err(disk_err)?;
     std::fs::write(src_dir.join("main.rs"), generated).map_err(disk_err)?;
-    // Written LAST: source.doge is the validity marker `cache_hit` checks, so it
-    // must not exist until Cargo.toml and main.rs are safely on disk.
-    std::fs::write(paths.entry_dir.join("source.doge"), source).map_err(disk_err)?;
     Ok(())
 }
 

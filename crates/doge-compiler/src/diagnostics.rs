@@ -4,7 +4,7 @@
 pub struct Diagnostic {
     /// The meme framing line, e.g. `very error. much confuse.`. A more specific
     /// headline is used when one fits (`very tab. much confuse.`).
-    pub headline: String,
+    pub headline: &'static str,
     /// Path of the source file, shown above the offending line.
     pub path: String,
     /// 1-based line the error points at.
@@ -52,7 +52,7 @@ impl Diagnostic {
         message: impl Into<String>,
     ) -> Diagnostic {
         Diagnostic {
-            headline: DEFAULT_HEADLINE.to_string(),
+            headline: DEFAULT_HEADLINE,
             path: path.into(),
             line,
             col,
@@ -63,8 +63,8 @@ impl Diagnostic {
     }
 
     /// Replace the default headline with a specific meme framing.
-    pub fn with_headline(mut self, headline: impl Into<String>) -> Diagnostic {
-        self.headline = headline.into();
+    pub fn with_headline(mut self, headline: &'static str) -> Diagnostic {
+        self.headline = headline;
         self
     }
 
@@ -90,7 +90,7 @@ impl Diagnostic {
     /// (1-based), so its leading padding is `4 + (col - 1)` spaces.
     pub fn render(&self) -> String {
         let mut out = String::new();
-        out.push_str(&self.headline);
+        out.push_str(self.headline);
         out.push_str("\n\n");
 
         out.push_str(&format!("  {}:{}\n", self.path, self.line));

@@ -150,22 +150,22 @@ starts the server automatically; the `doge.serverPath` setting points it at the
 
 ## Build cache
 
-The key is a hand-rolled FNV-1a 64-bit hash (no hash-crate dependency) salted with
-the compiler version, a codegen-revision constant, a hash of the `doge-runtime`
-source, and a hash of the embedded script lockfile, then taken over the program
-source, so a compiler upgrade, a codegen or runtime change, a dependency update, or
-a source edit all miss the stale entry. When a script imports
-other `.doge` files (sibling modules or resolved dependencies), the key covers every
-imported file's path and source too, so editing any of them rebuilds. Each script
-gets its own tiny Cargo project at
-`<cache>/scripts/<hash>/` (Cargo.toml, Cargo.lock, `src/main.rs`, and `source.doge`)
+The key is a hand-rolled FNV-1a 64-bit hash (no hash-crate dependency) over what
+is actually built: the compiler version, a hash of the `doge-runtime` source, a hash
+of the embedded script lockfile, a hash of the generated Rust, and a hash of the
+generated crate's `Cargo.toml` (with its package name, which is derived from the
+key, left out). The generated Rust embeds every program file's path and source
+lines, including imported modules and resolved dependencies, so a source edit, a
+codegen change, a runtime change, a dependency update, or a compiler upgrade all
+miss the stale entry. Each script gets its own tiny Cargo project at
+`<cache>/scripts/<hash>/` (Cargo.toml, Cargo.lock, and `src/main.rs`)
 depending on `doge-runtime` (by path in a dev checkout, by published version once
 installed). Its Cargo.lock is the lockfile `doge` was built and tested with, embedded
 in the binary, so every script builds with exactly the dependency versions CI tested
 (cargo only drops the packages the script does not use). All scripts share one `<cache>/target` dir so the runtime compiles once. Fetched git
-dependencies live under `<cache>/deps`, shared across projects. A cache hit requires both the built binary and a stored
-`source.doge` that reads back byte-identical, which makes hash collisions and torn
-writes harmless (mismatch means rebuild). Concurrent `doge` runs on the same script
+dependencies live under `<cache>/deps`, shared across projects. A cache hit requires the built binary plus a stored
+`Cargo.toml` and `src/main.rs` that read back byte-identical, which makes hash
+collisions and torn writes harmless (mismatch means rebuild). Concurrent `doge` runs on the same script
 are serialized by a `build.lock` marker in the script's entry dir, so two builds
 never relink one cached binary out from under a run; late arrivals reuse the binary
 the lock holder built. The cache lives at `$DOGE_CACHE_DIR`, else
