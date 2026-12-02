@@ -354,7 +354,9 @@ are an `IOError`. `send_bytes`/`recv_bytes` are the binary counterpart: they car
 raw `Bytes` with no UTF-8 validation, so non-text data is never an error and each
 `recv_bytes` returns bytes exactly as they arrive — the way to handle a binary
 upload or byte-accurate framing (a `Content-Length` body), where `recv`'s
-partial-character buffering would get the count wrong.
+partial-character buffering would get the count wrong. `max_bytes` is an upper
+bound, not a buffer size: one read takes at most 64 KiB whatever `max_bytes` says,
+so read in a loop until the data you expect (or `none`) has arrived.
 
 `recv_line(conn)` reads until a newline however long the line is. A line-based
 server facing untrusted peers should pass a cap: `recv_line(conn, max_bytes)` limits
