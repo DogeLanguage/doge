@@ -178,8 +178,10 @@ fn send_all(stream: &mut TcpStream, bytes: &[u8]) -> DogeResult {
 /// `howl.recv(conn, max_bytes)` — read up to `max_bytes` bytes from a connection
 /// and return them as text, or `none` at end of input. Never splits a multi-byte
 /// character: an incomplete trailing sequence is held for the next read, and a
-/// call always yields at least one whole character (or `none`). `max_bytes` must
-/// be a positive Int. Genuinely invalid bytes are a catchable IOError.
+/// call always yields at least one whole character (or `none`), even when that
+/// character is longer than `max_bytes`. Bytes an earlier `recv_line` buffered
+/// count toward the same cap. `max_bytes` must be a positive Int. Genuinely
+/// invalid bytes are a catchable IOError.
 pub fn howl_recv(conn: &Value, max_bytes: &Value) -> DogeResult {
     let sock = socket_arg("recv", conn)?;
     let max = byte_count("howl.recv", max_bytes)?;
@@ -197,7 +199,8 @@ pub fn howl_recv(conn: &Value, max_bytes: &Value) -> DogeResult {
             }
         };
         if valid_len > 0 {
-            let bytes: Vec<u8> = buf.drain(..valid_len).collect();
+            let end = text_cut(&buf[..valid_len], max);
+            let bytes: Vec<u8> = buf.drain(..end).collect();
             let text =
                 String::from_utf8(bytes).expect("compiler bug: valid_up_to bytes are valid UTF-8");
             return Ok(Value::str(text));
@@ -216,6 +219,21 @@ pub fn howl_recv(conn: &Value, max_bytes: &Value) -> DogeResult {
             Err(err) => return Err(read_error("recv", stream, err)),
         }
     })
+}
+
+/// Where `recv` cuts valid text so it returns at most `max` bytes: the last
+/// character boundary at or before `max`, or the end of the first character when
+/// that character alone is longer than `max`.
+fn text_cut(text: &[u8], max: usize) -> usize {
+    if text.len() <= max {
+        return text.len();
+    }
+    let starts_char = |i: &usize| text[*i] & 0xC0 != 0x80;
+    (1..=max)
+        .rev()
+        .chain(max + 1..text.len())
+        .find(starts_char)
+        .unwrap_or(text.len())
 }
 
 /// `howl.recv_bytes(conn, max_bytes)` — read up to `max_bytes` raw bytes from a
@@ -666,6 +684,26 @@ mod tests {
             "Head: v"
         );
         assert_eq!(recv_bytes(&server, 4).as_deref(), Some(&b"BODY"[..]));
+    }
+
+    #[test]
+    fn recv_caps_text_buffered_by_recv_line_at_a_character_boundary() {
+        let (listener, port) = loopback();
+        let client = howl_connect(&Value::str("127.0.0.1"), &Value::int(port as i64)).unwrap();
+        let server = howl_accept(&listener).unwrap();
+
+        howl_send(&client, &Value::str("head\nabcé€x")).unwrap();
+        howl_close(&client).unwrap();
+        assert_eq!(
+            howl_recv_line(&server, &Value::None).unwrap().to_string(),
+            "head"
+        );
+        assert_eq!(recv_str(&server, 2).as_deref(), Some("ab"));
+        assert_eq!(recv_str(&server, 2).as_deref(), Some("c"));
+        assert_eq!(recv_str(&server, 1).as_deref(), Some("é"));
+        assert_eq!(recv_str(&server, 3).as_deref(), Some("€"));
+        assert_eq!(recv_str(&server, 64).as_deref(), Some("x"));
+        assert_eq!(recv_str(&server, 64), None);
     }
 
     #[test]
