@@ -5,14 +5,14 @@
 
 ## Layout
 
-- `analyze` — program-wide fn ids + closure captures + the flattened class table.
-- `exec` — statements + `Flow`.
-- `expr` — operators via a binop map.
-- `call` — functions / methods / ctors / `super` / `bind_args`.
-- `natives` — builtins + stdlib adapters, driven by the compiler's `BUILTINS`/module tables (not a
-  second copy).
-- `pack.rs` — `pack.zoom` spawns a fresh interp over the `Arc<Program>` on the pup's thread; the one
-  native that needs engine state.
+- `analyze.rs`: program-wide fn ids, closure captures, and the flattened class table.
+- `exec.rs`: statements and `Flow`.
+- `expr.rs`: operators via a binop map.
+- `call.rs`: functions, methods, constructors, `super`, and `bind_args`.
+- `natives.rs`: builtins and stdlib adapters, driven by the compiler's `BUILTINS`/`MODULES` tables
+  (not a second copy).
+- `pack.rs`: `pack.zoom` spawns a fresh interpreter over the `Arc<Program>` on the pup's thread; the
+  one native that needs engine state.
 
 ## Rules specific to this crate
 

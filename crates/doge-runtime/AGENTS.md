@@ -5,21 +5,25 @@ in codegen. Generated Rust is thin glue over this crate (root rule 5).
 
 ## Layout
 
-- `value.rs` / `ordered_map.rs` — the `Value` enum (incl. objects, insertion-ordered dicts, opaque
-  `Socket`/`Pup`/`Bowl` handles).
-- `ops/` — operators split by concern (arith + bits + compare + index), plus `size.rs`, the
-  32 MiB per-number limit every Int/Decimal result is checked against before it is computed. Matches over `Value` are exhaustive on
-  purpose: a new variant is compiler-forced to handle every op.
-- builtins — `bark`, `len`, `str`/`int`/`float`, `range`, `iter_value`.
-- `objects.rs` — object fields + method dispatch.
-- `methods/` — collection methods (`mod` + `list` + `dict`), with shared `expect_int`/`expect_str` arg
-  helpers. Reuse these helpers; don't re-parse args by hand.
-- stdlib — `nerd`/`strings`/`fetch`/`env`/`howl`/`pack`/`json`/`dson`/`nap`. `serialize.rs` holds the
-  shared JSON+DSON emit helpers; `nap.rs` holds clock/sleep/date.
-- `pack.rs` — the concurrency boundary: a `Send`-able `Packed` mirror + `pack_value`/`unpack_packed`
+- `value.rs`: the `Value` enum, its constructors and type names; `ordered_map.rs`: the
+  insertion-ordered map behind Dict; `display.rs`: how every value prints.
+- `ops/`: `mod` + `arith` + `bits` + `compare` + `index` (indexing, slicing, `iter_value`, unpacking)
+  + `size` (the 32 MiB per-number limit every Int/Decimal result is checked against before it is
+  computed). Matches over `Value` are exhaustive on purpose: a new variant is compiler-forced to
+  handle every op.
+- `builtins.rs`: the runtime side of every builtin, plus `bark` and string interpolation.
+- `functions.rs`: closure cells, callee resolution, and the indirect-call arity error.
+- `objects.rs`: object fields, bound-method binding, and method-call errors.
+- `methods/`: `mod` (dispatch, `METHOD_TABLES`, shared `expect_int`/`expect_str` arg helpers) + `list` +
+  `dict` + `bytes` + `str` + `sort` (`List.sort`). Reuse the helpers; don't re-parse args by hand.
+- `codec.rs`: hand-written base64 and hex for the Bytes and Str methods.
+- `stdlib/`: `mod` + one `stdlib/<module>.rs` per [stdlib module](../../docs/STDLIB.md#modules), each
+  member a `{module}_{member}` function, + `serialize` (helpers shared by the JSON and DSON codecs).
+- `pack.rs`: the concurrency boundary: a `Send`-able `Packed` mirror + `pack_value`/`unpack_packed`
   deep-copy + `spawn_pup`, so pups cross threads without sharing `Rc`.
-- error model — `bonk` + recursion guard.
-- `bug.rs` — `report_panics_as_bugs`, the panic hook every generated `main` and the `doge` binary
+- `error.rs`: `DogeError`/`ErrorKind`, the `Error` value's fields, `bonk`/`amaze` errors, and the
+  recursion guard.
+- `bug.rs`: `report_panics_as_bugs`, the panic hook every generated `main` and the `doge` binary
   install first, so a panic prints a doge bug report instead of a raw Rust panic.
 
 ## Rules specific to this crate
