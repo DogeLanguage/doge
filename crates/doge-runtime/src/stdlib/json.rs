@@ -49,12 +49,7 @@ fn decimal_numbers(opts: &Value) -> DogeResult<bool> {
     let entries = match opts {
         Value::None => return Ok(false),
         Value::Dict(entries) => entries.borrow(),
-        other => {
-            return Err(DogeError::type_error(format!(
-                "json.parse options need a Dict, got {}",
-                other.describe()
-            )))
-        }
+        other => return Err(needs("json.parse", "a Dict for its options", other)),
     };
     let mut decimal = false;
     for (key, value) in entries.iter() {
@@ -584,11 +579,11 @@ mod tests {
             ErrorKind::ValueError
         );
         assert_eq!(kind(&[("numbers", Value::int(1))]), ErrorKind::TypeError);
+        let err = json_parse(&Value::str("1"), &Value::int(1)).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::TypeError);
         assert_eq!(
-            json_parse(&Value::str("1"), &Value::int(1))
-                .unwrap_err()
-                .kind,
-            ErrorKind::TypeError
+            err.message,
+            "json.parse needs a Dict for its options, got an Int"
         );
     }
 }

@@ -20,7 +20,7 @@ pub(crate) fn unknown_stdlib_module(
     span: Span,
 ) -> Diagnostic {
     let hint = if name == "math" {
-        "much math? such nerd — write so nerd".to_string()
+        "much math? such nerd: write so nerd".to_string()
     } else {
         format!("modules: {}", stdlib::module_names())
     };
@@ -38,7 +38,7 @@ pub(crate) fn unknown_stdlib_module(
 /// whose `<name>.doge` is not next to the importing file.
 pub(super) fn missing_module_diag(path: &str, source: &str, name: &str, span: Span) -> Diagnostic {
     let hint = if name == "math" {
-        "much math? such nerd — write so nerd".to_string()
+        "much math? such nerd: write so nerd".to_string()
     } else {
         format!(
             "make {name}.doge next to this file, or import a stdlib module ({})",
@@ -67,7 +67,7 @@ pub(super) fn missing_path_module_diag(
     diag(path, source, span, format!("doge found no file at {raw}"))
         .with_headline("very import. much unknown.")
         .with_hint(format!(
-            "paths are relative to this file — doge looked at {}",
+            "paths are relative to this file, so doge looked at {}",
             target.display()
         ))
 }
@@ -83,7 +83,7 @@ pub(super) fn entry_import_diag(path: &str, source: &str, span: Span) -> Diagnos
         "this import points back at the main script, which is not a module",
     )
     .with_headline("very import. much self.")
-    .with_hint("only modules (definitions-only files) can be imported — split the shared code into its own file")
+    .with_hint("only modules (definitions-only files) can be imported, so split the shared code into its own file")
 }
 
 pub(super) fn read_error_diag(
@@ -114,7 +114,7 @@ pub(super) fn shadow_diag(path: &str, source: &str, name: &str, span: Span) -> D
         format!("{name}.doge shadows the built-in module {name}"),
     )
     .with_headline("very shadow. much confuse.")
-    .with_hint(format!("rename your file — {name} is a doge stdlib module"))
+    .with_hint(format!("rename your file: {name} is a doge stdlib module"))
 }
 
 /// A name that is both a declared dependency and a sibling `<name>.doge`: the
@@ -128,7 +128,7 @@ pub(super) fn dep_conflict_diag(path: &str, source: &str, name: &str, span: Span
     )
     .with_headline("very ambiguous. much confuse.")
     .with_hint(format!(
-        "rename one — a dependency and a sibling module can't share the name {name}"
+        "rename one: a dependency and a sibling module can't share the name {name}"
     ))
 }
 
@@ -151,5 +151,5 @@ pub(super) fn cycle_diag(
         format!("import cycle: {}", chain.join(" → ")),
     )
     .with_headline("very loop. much import.")
-    .with_hint("break the loop — one of these imports has to go")
+    .with_hint("break the loop: one of these imports has to go")
 }

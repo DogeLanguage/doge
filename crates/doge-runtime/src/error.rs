@@ -207,7 +207,7 @@ pub fn enter_call(depth: &mut usize) -> DogeResult<()> {
     if *depth >= RECURSION_LIMIT {
         return Err(DogeError::new(
             ErrorKind::RecursionLimit,
-            format!("too much recursion — more than {RECURSION_LIMIT} calls deep"),
+            format!("too much recursion: more than {RECURSION_LIMIT} calls deep"),
         ));
     }
     *depth += 1;

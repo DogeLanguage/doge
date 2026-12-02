@@ -2,7 +2,7 @@
 42
 3
 4.0
-cannot call an Int — it is not a function
+cannot call an Int: it is not a function
 double takes 1 argument, got 2
 <class Shibe>
 kabosu says bork

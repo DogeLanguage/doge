@@ -51,7 +51,7 @@ pub(crate) fn run_test(path: &str) -> ExitCode {
 
     if totals.discovered == 0 && totals.failed == 0 {
         eprintln!(
-            "{EMPTY_HEADLINE}\n\n  no tests found — a test is a top-level function that takes no arguments and whose name starts with `{TEST_PREFIX}`"
+            "{EMPTY_HEADLINE}\n\n  no tests found: a test is a top-level function that takes no arguments and whose name starts with `{TEST_PREFIX}`"
         );
         return ExitCode::from(EXIT_FAILURE);
     }
@@ -132,7 +132,7 @@ fn run_file(path: &Path, totals: &mut Totals) {
     if let Err(err) = interp.prepare(program.clone()) {
         let (_, line) = interp.error_site();
         println!(
-            "  ✗ (setup) — {}: {} ({display}:{line})",
+            "  ✗ (setup): {}: {} ({display}:{line})",
             err.kind.as_str(),
             err.message
         );
@@ -150,7 +150,7 @@ fn run_file(path: &Path, totals: &mut Totals) {
             Err(err) => {
                 let (_, line) = interp.error_site();
                 println!(
-                    "  ✗ {name} — {}: {} ({display}:{line})",
+                    "  ✗ {name}: {}: {} ({display}:{line})",
                     err.kind.as_str(),
                     err.message
                 );

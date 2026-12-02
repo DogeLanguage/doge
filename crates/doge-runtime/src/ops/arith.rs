@@ -61,7 +61,7 @@ fn repetition_shape(unit_len: usize, count: &BigInt) -> DogeResult<(usize, usize
 /// one side explicitly.
 fn mix_float_decimal(sym: &str, a: &Value, b: &Value) -> DogeError {
     DogeError::type_error(format!(
-        "cannot {sym} {} and {} — Decimal is exact and Float is not; convert one with dec() or float()",
+        "cannot {sym} {} and {}: Decimal is exact and Float is not, so convert one with dec() or float()",
         a.describe(),
         b.describe()
     ))
@@ -380,7 +380,7 @@ pub fn pow(a: Value, b: Value) -> DogeResult {
             decimal_pow(base, exp).map(Value::decimal)
         }
         _ if is_decimal(&a) || is_decimal(&b) => Err(DogeError::type_error(format!(
-            "cannot raise {} to {} — a Decimal power needs a non-negative Int exponent",
+            "cannot raise {} to {}: a Decimal power needs a non-negative Int exponent",
             a.describe(),
             b.describe()
         ))),

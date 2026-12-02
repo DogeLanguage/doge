@@ -82,7 +82,7 @@ fn arg_list(args: &Value) -> DogeResult<Vec<String>> {
             Value::Str(s) => out.push(s.to_string()),
             other => {
                 return Err(DogeError::type_error(format!(
-                    "chase.run needs a List of Str for its args, got a {} element",
+                    "chase.run needs a List of Str for its args, got {} element",
                     other.describe()
                 )))
             }
@@ -196,6 +196,10 @@ mod tests {
         let args = Value::list(vec![Value::int(1)]);
         let err = chase_run(&Value::str("echo"), &args, &Value::None).unwrap_err();
         assert_eq!(err.kind, ErrorKind::TypeError);
+        assert_eq!(
+            err.message,
+            "chase.run needs a List of Str for its args, got an Int element"
+        );
     }
 
     #[test]
