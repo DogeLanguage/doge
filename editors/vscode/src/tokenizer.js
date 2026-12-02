@@ -18,7 +18,8 @@
 // themselves NOT rainbow-coloured — the TextMate grammar themes those, so the
 // rainbow stays exclusively doge-speak. The one identifier a universal keyword
 // binds is the exception: a `for` loop variable joins the rainbow so it and its
-// uses in the body read as one colour. Keep this list in sync with keywords.rs.
+// uses in the body read as one colour. The `editor_keywords_match` guard
+// (crates/doge-guards/tests/docs_contract.rs) holds these sets to keywords.rs.
 
 const PALETTE_SIZE = 8;
 

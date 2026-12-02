@@ -34,9 +34,8 @@ Ordered, each independently verifiable.
 
 ## Verify
 Commands Luna must run and expect green:
-- `cargo fmt --all --check`
-- `cargo clippy --workspace --all-targets -- -D warnings`
-- `cargo test --workspace`
+- `scripts/verify.sh --fast` while iterating (fmt, clippy, guards)
+- `scripts/verify.sh` before handing back (every stage CI runs)
 
 ## Out of scope / hand-back conditions
 What NOT to touch, and the conditions under which Luna must stop and return to Sol/the user.

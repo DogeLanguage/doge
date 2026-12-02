@@ -4,49 +4,45 @@
 > compile to native binaries. Keywords come from doge-speak (`such`, `much`, `wow`, `pls`, `bark`).
 > Dynamically typed, indentation-based. `Rc`/`RefCell` runtime — no GC, no `unsafe`.
 
-This is the single source of project instructions. `.claude/CLAUDE.md` imports this file; both Codex
-and Claude Code read the same rules from here. Per-crate detail lives in each crate's own `AGENTS.md`
-(loaded only when you work in that crate) — keep this root file lean.
+This is the single source of project instructions, and `.agents/skills/` holds the project skills.
+Each tool has a thin adapter: Claude Code imports this file from `.claude/CLAUDE.md` and reads the
+skills mirrored into `.claude/skills/`; Gemini reads it through `.gemini/settings.json`; Codex reads it
+directly (its planner/executor runbook is `.codex/README.md`). Per-crate detail lives in each crate's
+own `AGENTS.md`, loaded only when you work in that crate, so keep this root file lean.
+
+## Priorities
+
+When two valid approaches conflict, decide in this order:
+
+1. **Safety (rules 1, 2, 11):** never panic or abort on a user program, never leak Rust, no `unsafe`.
+2. **Honest checks and spec parity:** docs say what the code does, and both engines behave identically.
+3. **Clean architecture:** one home per concern, thin codegen.
+4. **Readability.**
+5. **Implementation effort**, last by a wide margin.
 
 ## Do this first — task routing
 
 | If the task involves… | First… |
 | --- | --- |
 | Feature work — "add/implement/build/create/extend/refactor" | Use the **function-index** skill before reading code |
+| Where new code belongs | `docs/ARCHITECTURE.md` §0, then the crate map below |
 | The language surface — keyword, grammar, operator, type, semantics | Read `docs/SYNTAX.md` + `docs/GRAMMAR.md`; update them in the same change and refresh the **writing-doge** skill if a keyword/stdlib member/CLI behaviour changed |
 | Compiler pipeline / crate boundaries | Read `docs/ARCHITECTURE.md`, then the target crate's `AGENTS.md` |
 | Error messages / diagnostics | Read `docs/ERRORS.md` — meme framing, precise content |
 | Writing a `.doge` program or `examples/*.doge` test | Use the **writing-doge** skill — Python instincts get Doge wrong |
 | Adding/removing a crate or folder | Use the **maintaining-agents** skill afterward |
-| Where new code belongs | Crate map below — every concern has exactly one home |
-| A guard test fails | Read its message — it names the owner file and the fix |
-
-## Planner → executor workflow (Sol plans, Luna executes)
-
-This repo is set up for a two-model Codex flow. Codex profiles are user-level settings, so install
-the tables in `.codex/user-config.template.toml` into `~/.codex/config.toml`; the handoff artifact
-is `.codex/plan.md` (gitignored). See `.codex/README.md` for the full runbook.
-
-- **Sol — planner and orchestrator** (`gpt-5.6-sol`): the default startup model and
-  `codex -p planner "<task>"`. Explores, resolves
-  design decisions, and writes a precise `.codex/plan.md` (files to touch, exact edits, tests, verify
-  commands). **Sol writes only `.codex/plan.md` — no source edits.**
-- **Luna — executor** (`gpt-5.6-luna`, high reasoning): `codex -p executor "execute .codex/plan.md"`. Follows
-  the plan step by step and runs the verify commands. Luna does not re-explore or re-design — if the
-  plan is wrong or incomplete, it stops and hands back to Sol rather than improvising.
-
-The plan is the contract: the frontier model reasons once, the fast model executes against a spec.
-A vague plan wastes both. Fill every section of `.codex/PLAN.template.md`.
+| A guard test fails | Read its message: it names the owner file and the fix |
+| Changing a skill | Edit `.agents/skills/<name>`, then mirror it to `.claude/skills/<name>` |
 
 ## Hard rules — never break, not even while debugging
 
 1. **No `unsafe`** — not in runtime, generated code, or "temporarily".
 2. **The runtime never panics on user-program errors** — every fallible op returns
    `Result<Value, DogeError>` so `pls`/`oh no` can catch it. Panics are for compiler bugs only.
-3. **Language-surface changes update `docs/` in the same change** (`SYNTAX`, `GRAMMAR`, `CLI`) and the
+3. **Language-surface changes update `docs/` in the same change** (`SYNTAX`, `GRAMMAR`, `STDLIB`, `CLI`) and the
    **writing-doge** skill when a keyword/stdlib member/CLI command changes. Never let spec drift.
-4. **One source of truth for keywords** — the single `KEYWORDS` module in `doge-compiler`. Never a
-   second keyword list.
+4. **One source of truth for keywords**: the `KEYWORDS` table in `doge-compiler`, read elsewhere
+   through `keyword_names()`. Never a second keyword list.
 5. **Generated Rust is thin glue** — behaviour lives in `doge-runtime`; codegen only wires calls. If
    codegen emits logic, it belongs in the runtime.
 6. **Every language feature ships an `examples/*.doge`** that runs as an integration test — untested
@@ -55,7 +51,8 @@ A vague plan wastes both. Fill every section of `.codex/PLAN.template.md`.
 8. **Doge errors always carry real info** — file, line, caret, concrete fix hint. Never trade clarity
    for the joke (`docs/ERRORS.md`).
 9. **Compile-time checks stay honest** — a check is fully enforced or not shipped; no warnings that lie.
-10. **Minimal dependencies** — lexer and parser are hand-written. A new crate dep needs a stated reason.
+10. **Minimal dependencies**: lexer and parser are hand-written. A new crate dep needs a stated reason
+    (the list: `docs/ARCHITECTURE.md` §3).
 11. **Rust never leaks to the user** — no rustc output, Rust type names, or Rust panics anywhere a Doge
     user sees. Generated code compiles by construction; a rustc rejection or a panic from generated code
     is a Doge compiler bug, reported as one — never shown raw. The sharp-edges guarantees
@@ -67,16 +64,15 @@ A vague plan wastes both. Fill every section of `.codex/PLAN.template.md`.
 
 ## Domain
 
-- **Keywords:** `pls`/`oh no` (try/catch), `bonk` (raise), `bork` (break), `bark` (print), `wow` (closes
-  function/object defs and ends the script), `such` (variable with `=`, function with `:` — no `def`),
-  `much` (function params, or an object's parent class), `many` (object def; `many Child much Parent:`
-  inherits), `super` (parent method), `so` (import / const), plus universal
-  `if/elif/else/for/while/in/return/continue`.
+- **Keywords:** doge-speak for the statements (`such` declares, `much` introduces parameters, `many`
+  defines objects, `wow` closes definitions and ends the script, `pls`/`oh no` try and catch, `bark`
+  prints), plus the universal `if`/`for`/`while`/`return` family. The complete list, with the reserved
+  words, is `docs/SYNTAX.md` §1.
 - **Pipeline:** lexer (indentation-aware, fuses `oh no`) → recursive-descent parser → AST checks → Rust
-  codegen → `rustc`/`cargo` build → cached native binary in `~/.cache/doge/<hash>/`.
+  codegen → `rustc`/`cargo` build → cached native binary (location: `docs/CLI.md` "Build cache").
 
 Authoritative spec is `docs/` (`README`, `SYNTAX`, `GRAMMAR`, `STDLIB`, `ERRORS`, `ARCHITECTURE`,
-`CLI`). When code and docs disagree, that's a bug — fix the mismatch, don't work around it.
+`CLI`, `PACKAGING`). When code and docs disagree, that's a bug: fix the mismatch, don't work around it.
 
 ## Crate map — one home per concern
 
@@ -86,8 +82,8 @@ internal layout.
 | Path | Owns |
 | --- | --- |
 | `crates/doge-runtime/` | What the language *means at runtime* — `Value`, operators, builtins, objects, collection methods, stdlib, concurrency, errors |
-| `crates/doge-compiler/` | Turning *source into Rust* — keywords, lexer, parser, AST+walker, checks, diagnostics, builtins table, codegen |
-| `crates/doge-interp/` | *Evaluating the checked AST directly* — the tree-walking interpreter behind `doge repl` |
+| `crates/doge-compiler/` | Turning *source into Rust*: keywords, lexer, parser, AST, checks, diagnostics, builtin and module tables, formatter, completion, codegen |
+| `crates/doge-interp/` | *Evaluating the checked AST directly*: the tree-walking interpreter behind `doge repl` and `doge test` |
 | `crates/doge-lsp/` | The *language server* behind `doge lsp` — thin glue over `doge-compiler` |
 | `crates/dogelang/` | The *user's terminal experience* — the `doge` binary, subcommands, build cache |
 | `crates/doge-guards/` | *Keeping the rules honest* — guard tests over sources, manifests, workflows (not published) |
@@ -96,8 +92,8 @@ internal layout.
 | `docs/` | Authoritative language spec |
 | `editors/`, `brand/` | VS Code integration; logo/brand kit |
 
-`check` and `codegen` depend only on `ast`/`builtins`/`symbols`, never each other. A concern never
-lives in two crates.
+`check` and `codegen` never depend on each other; what both need lives in `ast`, `builtins`, or
+`symbols` (guard `check_codegen_isolated`). A concern never lives in two crates.
 
 ## Conventions
 
@@ -107,8 +103,10 @@ lives in two crates.
   (`parse_try_statement`, not `parse_pls`). AST nodes/tokens mirror the keyword they represent.
 - **Tests:** unit tests colocated (`#[cfg(test)]`); every feature also gets an `examples/*.doge`.
 - **No magic values, no dead code, no half-finished features on main.**
-- **Default to zero comments** — names and structure carry meaning. Comment only a genuine *why* the
-  next reader would otherwise get wrong. Never narrate code you just wrote.
+- **Default to zero comments:** names and structure carry meaning. Comment only a genuine *why* the
+  next reader would otherwise get wrong. Never: restate the code or the name, narrate history or what
+  changed, cite a plan, ticket, or review, add section dividers, or write `Args:`/`Returns:`
+  boilerplate.
 
 ## Verify — `scripts/verify.sh` (repo root, bash)
 

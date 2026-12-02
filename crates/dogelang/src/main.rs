@@ -1,8 +1,5 @@
-//! The `doge` command-line tool. Its subcommands: `bark` (compile and run),
-//! `build` (compile to a standalone binary), `check` (parse + check → AST dump),
-//! `fmt` (format in place, or `--check`), `test` (discover and run `test`-prefixed
-//! functions), `lsp` (language server), and `repl` (interactive interpreter, also
-//! the default when run with no arguments).
+//! The `doge` command-line tool: argument dispatch for every subcommand. `USAGE`
+//! below and docs/CLI.md list them; `repl` is also the default with no arguments.
 
 mod build;
 mod cache;
