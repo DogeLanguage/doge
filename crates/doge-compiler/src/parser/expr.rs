@@ -4,6 +4,29 @@ use super::*;
 /// keyword arguments in source order.
 type CallArgs = (Vec<Expr>, Vec<(String, Expr)>);
 
+const LOGIC_LEVELS: &[&[(TokenKind, BinOp)]] = &[
+    &[(TokenKind::Or, BinOp::Or)],
+    &[(TokenKind::And, BinOp::And)],
+];
+
+/// Bitwise binds looser than `+`/`-`: `|`, `^`, `&`, then the shifts.
+const ARITH_LEVELS: &[&[(TokenKind, BinOp)]] = &[
+    &[(TokenKind::Pipe, BinOp::BitOr)],
+    &[(TokenKind::Caret, BinOp::BitXor)],
+    &[(TokenKind::Amp, BinOp::BitAnd)],
+    &[(TokenKind::Shl, BinOp::Shl), (TokenKind::Shr, BinOp::Shr)],
+    &[
+        (TokenKind::Plus, BinOp::Add),
+        (TokenKind::Minus, BinOp::Sub),
+    ],
+    &[
+        (TokenKind::Star, BinOp::Mul),
+        (TokenKind::Slash, BinOp::Div),
+        (TokenKind::SlashSlash, BinOp::FloorDiv),
+        (TokenKind::Percent, BinOp::Rem),
+    ],
+];
+
 impl Parser {
     pub(super) fn parse_expr(&mut self) -> Result<Expr, Diagnostic> {
         self.parse_ternary()
@@ -36,29 +59,31 @@ impl Parser {
     }
 
     pub(super) fn parse_or(&mut self) -> Result<Expr, Diagnostic> {
-        let mut lhs = self.parse_and()?;
-        while self.is(&TokenKind::Or) {
-            let span = self.current_span();
-            self.advance();
-            let rhs = self.parse_and()?;
-            lhs = Expr::Binary {
-                op: BinOp::Or,
-                lhs: Box::new(lhs),
-                rhs: Box::new(rhs),
-                span,
-            };
-        }
-        Ok(lhs)
+        self.parse_binary(LOGIC_LEVELS, Self::parse_not)
     }
 
-    pub(super) fn parse_and(&mut self) -> Result<Expr, Diagnostic> {
-        let mut lhs = self.parse_not()?;
-        while self.is(&TokenKind::And) {
+    /// One left-associative operator level per `levels` entry, loosest first:
+    /// each level's operands are the next level, and the tightest level's
+    /// operands are `operand`.
+    fn parse_binary(
+        &mut self,
+        levels: &[&[(TokenKind, BinOp)]],
+        operand: fn(&mut Parser) -> Result<Expr, Diagnostic>,
+    ) -> Result<Expr, Diagnostic> {
+        let Some((ops, tighter)) = levels.split_first() else {
+            return operand(self);
+        };
+        let mut lhs = self.parse_binary(tighter, operand)?;
+        while let Some(op) = ops
+            .iter()
+            .find(|(kind, _)| self.is(kind))
+            .map(|&(_, op)| op)
+        {
             let span = self.current_span();
             self.advance();
-            let rhs = self.parse_not()?;
+            let rhs = self.parse_binary(tighter, operand)?;
             lhs = Expr::Binary {
-                op: BinOp::And,
+                op,
                 lhs: Box::new(lhs),
                 rhs: Box::new(rhs),
                 span,
@@ -83,13 +108,13 @@ impl Parser {
     }
 
     pub(super) fn parse_comparison(&mut self) -> Result<Expr, Diagnostic> {
-        let lhs = self.parse_bitor()?;
+        let lhs = self.parse_arith()?;
         if let Some((op, tokens)) = self.peek_comparison() {
             let span = self.current_span();
             for _ in 0..tokens {
                 self.advance();
             }
-            let rhs = self.parse_bitor()?;
+            let rhs = self.parse_arith()?;
             // Non-chaining: `1 < x < 10` is a friendly error.
             if self.peek_comparison().is_some() {
                 let bad = self.current_span();
@@ -121,119 +146,8 @@ impl Parser {
         None
     }
 
-    // Bitwise precedence, loosest to tightest (Python order): `|` then `^` then
-    // `&` then the shifts, all between comparison and `+`/`-`.
-    pub(super) fn parse_bitor(&mut self) -> Result<Expr, Diagnostic> {
-        let mut lhs = self.parse_bitxor()?;
-        while self.is(&TokenKind::Pipe) {
-            let span = self.current_span();
-            self.advance();
-            let rhs = self.parse_bitxor()?;
-            lhs = Expr::Binary {
-                op: BinOp::BitOr,
-                lhs: Box::new(lhs),
-                rhs: Box::new(rhs),
-                span,
-            };
-        }
-        Ok(lhs)
-    }
-
-    pub(super) fn parse_bitxor(&mut self) -> Result<Expr, Diagnostic> {
-        let mut lhs = self.parse_bitand()?;
-        while self.is(&TokenKind::Caret) {
-            let span = self.current_span();
-            self.advance();
-            let rhs = self.parse_bitand()?;
-            lhs = Expr::Binary {
-                op: BinOp::BitXor,
-                lhs: Box::new(lhs),
-                rhs: Box::new(rhs),
-                span,
-            };
-        }
-        Ok(lhs)
-    }
-
-    pub(super) fn parse_bitand(&mut self) -> Result<Expr, Diagnostic> {
-        let mut lhs = self.parse_shift()?;
-        while self.is(&TokenKind::Amp) {
-            let span = self.current_span();
-            self.advance();
-            let rhs = self.parse_shift()?;
-            lhs = Expr::Binary {
-                op: BinOp::BitAnd,
-                lhs: Box::new(lhs),
-                rhs: Box::new(rhs),
-                span,
-            };
-        }
-        Ok(lhs)
-    }
-
-    pub(super) fn parse_shift(&mut self) -> Result<Expr, Diagnostic> {
-        let mut lhs = self.parse_add()?;
-        loop {
-            let op = match self.peek() {
-                TokenKind::Shl => BinOp::Shl,
-                TokenKind::Shr => BinOp::Shr,
-                _ => break,
-            };
-            let span = self.current_span();
-            self.advance();
-            let rhs = self.parse_add()?;
-            lhs = Expr::Binary {
-                op,
-                lhs: Box::new(lhs),
-                rhs: Box::new(rhs),
-                span,
-            };
-        }
-        Ok(lhs)
-    }
-
-    pub(super) fn parse_add(&mut self) -> Result<Expr, Diagnostic> {
-        let mut lhs = self.parse_mul()?;
-        loop {
-            let op = match self.peek() {
-                TokenKind::Plus => BinOp::Add,
-                TokenKind::Minus => BinOp::Sub,
-                _ => break,
-            };
-            let span = self.current_span();
-            self.advance();
-            let rhs = self.parse_mul()?;
-            lhs = Expr::Binary {
-                op,
-                lhs: Box::new(lhs),
-                rhs: Box::new(rhs),
-                span,
-            };
-        }
-        Ok(lhs)
-    }
-
-    pub(super) fn parse_mul(&mut self) -> Result<Expr, Diagnostic> {
-        let mut lhs = self.parse_unary()?;
-        loop {
-            let op = match self.peek() {
-                TokenKind::Star => BinOp::Mul,
-                TokenKind::Slash => BinOp::Div,
-                TokenKind::SlashSlash => BinOp::FloorDiv,
-                TokenKind::Percent => BinOp::Rem,
-                _ => break,
-            };
-            let span = self.current_span();
-            self.advance();
-            let rhs = self.parse_unary()?;
-            lhs = Expr::Binary {
-                op,
-                lhs: Box::new(lhs),
-                rhs: Box::new(rhs),
-                span,
-            };
-        }
-        Ok(lhs)
+    pub(super) fn parse_arith(&mut self) -> Result<Expr, Diagnostic> {
+        self.parse_binary(ARITH_LEVELS, Self::parse_unary)
     }
 
     pub(super) fn parse_unary(&mut self) -> Result<Expr, Diagnostic> {
