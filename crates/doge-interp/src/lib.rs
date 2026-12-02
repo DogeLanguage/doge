@@ -433,7 +433,7 @@ impl Interp {
             None => Err(DogeError::new(
                 ErrorKind::ValueError,
                 format!(
-                    "user modules aren't available in the repl yet — run the file instead (doge bark <script>.doge) to use {module}"
+                    "user modules aren't available in the repl yet, so run the file instead (doge bark <script>.doge) to use {module}"
                 ),
             )),
         }

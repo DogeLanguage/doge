@@ -118,7 +118,7 @@ impl Lexer {
             me.diag(ln, esc_col, "this \\x escape is not two hex digits 00–7f")
                 .with_headline("very hex. much confuse.")
                 .with_hint(
-                    "an \\x escape wants two hex digits 00–7f, like \\x0d — for higher code points use \\u{…}",
+                    "an \\x escape wants two hex digits 00–7f, like \\x0d (for higher code points use \\u{…})",
                 )
         };
         let (Some(&hi), Some(&lo)) = (chars.get(x_idx + 1), chars.get(x_idx + 2)) else {

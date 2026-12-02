@@ -381,7 +381,7 @@ fn compiler_bug(path: &str, src_lines: &[String]) -> Diagnostic {
         1,
         1,
         first,
-        "the formatter changed this script's meaning — this is a doge bug, not your code",
+        "the formatter changed this script's meaning: this is a doge bug, not your code",
     )
     .with_headline("very bug. much sorry.")
     .with_hint("pls report it at https://github.com/DogeLanguage/doge/issues")

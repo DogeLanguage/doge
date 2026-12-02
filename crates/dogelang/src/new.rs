@@ -10,7 +10,7 @@ use crate::{EXIT_FAILURE, EXIT_OK};
 pub fn run(name: &str) -> ExitCode {
     if !is_valid_name(name) {
         eprintln!(
-            "very name. much invalid.\n\n  {name:?} is not a valid project name — a project is one\n  path segment of letters, digits, - and _ (so it can't escape the\n  current directory or become an odd package name).\n\nsuch fix: try doge new my_app"
+            "very name. much invalid.\n\n  {name:?} is not a valid project name: a project is one\n  path segment of letters, digits, - and _ (so it can't escape the\n  current directory or become an odd package name).\n\nsuch fix: try doge new my_app"
         );
         return ExitCode::from(EXIT_FAILURE);
     }
@@ -18,7 +18,7 @@ pub fn run(name: &str) -> ExitCode {
     let dir = Path::new(name);
     if dir.exists() {
         eprintln!(
-            "very exists. much occupied.\n\n  {name} already exists — doge won't overwrite it.\n\nsuch fix: pick a new name, or remove {name} first"
+            "very exists. much occupied.\n\n  {name} already exists, and doge won't overwrite it.\n\nsuch fix: pick a new name, or remove {name} first"
         );
         return ExitCode::from(EXIT_FAILURE);
     }
@@ -46,7 +46,7 @@ pub fn run(name: &str) -> ExitCode {
         }
     }
 
-    println!("such new: created {name}/ — cd {name} && doge bark");
+    println!("such new: created {name}/, now cd {name} && doge bark");
     ExitCode::from(EXIT_OK)
 }
 
