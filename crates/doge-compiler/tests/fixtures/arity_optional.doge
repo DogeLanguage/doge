@@ -1,0 +1,5 @@
+such greet much name, mood = "happy":
+    return name + mood
+wow
+bark greet()
+wow

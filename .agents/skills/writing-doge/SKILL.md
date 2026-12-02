@@ -125,7 +125,8 @@ bark s.speak()
 - **Functions are values** (`such g = greet`, then `g(...)`); so are classes and bound methods (`such push = xs.append`).
 - **Keyword arguments** (`greet("k", mood = "sleepy")`) work **only** when Doge knows the function at
   compile time: a top-level function, a constructor, or an imported module function. On a **method, a
-  stored function value, or a builtin, pass positionally** — a keyword there is a compile error.
+  stored function value, a nested function, or a builtin, pass positionally**: a keyword there is a
+  compile error (`doge check` and the REPL report it too).
 - **Errors are structured.** `oh no err!` binds `err` with `.type` `.message` `.file` `.line`. Types:
   `TypeError`, `DivisionByZero`, `Overflow`, `IndexOutOfBounds`, `KeyError`, `ValueError`, `IOError`,
   `AttrError`, `Bonk`, `AssertError`, `RecursionLimit`. Re-raise unchanged with `bonk err`.
@@ -142,7 +143,8 @@ bark s.speak()
 
 Doge transpiles to Rust and caches the binary, so first run pays a compile cost, then it's instant.
 
-- `doge check script.doge`: parse + semantic checks only, no build. **Fastest way to validate syntax.**
+- `doge check script.doge`: parse + semantic checks only, no build; reports every compile error a build
+  would. **Fastest way to validate a script.**
 - `doge bark script.doge [args…]`: compile (cached) and run; `args…` reach the script via `env.args()`.
 - `doge build script.doge`: compile and copy the native binary to `./<name>`.
 - `doge fmt script.doge`: format in place to canonical style (four-space indent); `--check` for CI.

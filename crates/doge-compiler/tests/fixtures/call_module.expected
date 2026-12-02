@@ -1,0 +1,7 @@
+very module. much confuse.
+
+  tests/fixtures/call_module.doge:2
+    nerd(4)
+        ^ nerd is a module, not a function
+
+such fix: call a member — nerd.abs(…)

@@ -65,12 +65,15 @@ fn every_fixture_fails_with_the_expected_diagnostic() {
 
         let source = std::fs::read_to_string(&path).expect("readable fixture");
 
-        // A fixture fails at either the parse or the check stage; run both.
-        let rendered = match doge_compiler::parse(&file, &source) {
+        // Loaded by its crate-relative path, so an import of `modules/…` resolves
+        // and the rendered location in `.expected` is stable. A fixture fails at
+        // the parse/load or the check stage.
+        let rel = format!("tests/fixtures/{file}");
+        let rendered = match doge_compiler::load(&rel, &source) {
             Err(diag) => diag.render(),
-            Ok(script) => match doge_compiler::check(&file, &source, &script) {
+            Ok(program) => match doge_compiler::check_program(&program) {
                 Err(diag) => diag.render(),
-                Ok(()) => panic!("{file} should have failed, but parsed and checked clean"),
+                Ok(()) => panic!("{file} should have failed, but loaded and checked clean"),
             },
         };
 
@@ -78,5 +81,23 @@ fn every_fixture_fails_with_the_expected_diagnostic() {
             rendered.contains(expected),
             "{file}: expected diagnostic to contain {expected:?}, got:\n{rendered}"
         );
+    }
+}
+
+#[test]
+fn check_ok_implies_codegen_ok() {
+    // Codegen raises no user diagnostics: every compile error is the checker's, so
+    // a program that checks clean must generate without a compiler-bug panic.
+    for path in example_files() {
+        let name = path.display().to_string();
+        let source = std::fs::read_to_string(&path).expect("readable example");
+        let program = doge_compiler::load(&name, &source).expect("example loads");
+        if doge_compiler::check_program(&program).is_ok() {
+            let rust = doge_compiler::generate_program(&program);
+            assert!(
+                rust.contains("fn main()"),
+                "{name}: generated Rust has no main"
+            );
+        }
     }
 }

@@ -8,13 +8,7 @@ enum AugTarget<'a> {
 }
 
 impl Codegen {
-    pub(super) fn stmt(
-        &self,
-        stmt: &Stmt,
-        level: usize,
-        emit: &mut Emit,
-        out: &mut String,
-    ) -> Result<(), Diagnostic> {
+    pub(super) fn stmt(&self, stmt: &Stmt, level: usize, emit: &mut Emit, out: &mut String) {
         let pad = "    ".repeat(level);
         out.push_str(&format!("{pad}env.cur_line = {};\n", stmt.span().line));
         if self.multifile {
@@ -22,20 +16,20 @@ impl Codegen {
         }
         match stmt {
             Stmt::ConstDecl { name, expr, .. } => {
-                let value = self.expr(expr, emit)?;
+                let value = self.expr(expr, emit);
                 out.push_str(&format!("{pad}{}\n", self.emit_bind(emit, name, &value)));
             }
             Stmt::Decl {
                 names, rest, expr, ..
             } => {
                 if names.len() == 1 && rest.is_none() {
-                    let value = self.expr(expr, emit)?;
+                    let value = self.expr(expr, emit);
                     out.push_str(&format!(
                         "{pad}{}\n",
                         self.emit_bind(emit, &names[0], &value)
                     ));
                 } else {
-                    let src = self.expr(expr, emit)?;
+                    let src = self.expr(expr, emit);
                     let n = self.emit_unpack(emit, level, &src, names.len(), rest.is_some(), out);
                     for (i, name) in names.iter().enumerate() {
                         let value = format!("vals{n}[{i}].clone()");
@@ -52,7 +46,6 @@ impl Codegen {
                 rest,
                 expr,
                 op,
-                span,
                 ..
             } => {
                 // A destructuring assignment unpacks one right-hand value across
@@ -60,30 +53,27 @@ impl Codegen {
                 // (the parser guarantees an augmented op carries one target and no
                 // collector).
                 if op.is_none() && (targets.len() > 1 || rest.is_some()) {
-                    let src = self.expr(expr, emit)?;
+                    let src = self.expr(expr, emit);
                     let n = self.emit_unpack(emit, level, &src, targets.len(), rest.is_some(), out);
                     for (i, target) in targets.iter().enumerate() {
                         let value = format!("vals{n}[{i}].clone()");
-                        self.emit_store(emit, level, target, &value, *span, out)?;
+                        self.emit_store(emit, level, target, &value, out);
                     }
                     if let Some(rest) = rest {
                         let value = format!("vals{n}[{}].clone()", targets.len());
-                        self.emit_store(emit, level, rest, &value, *span, out)?;
+                        self.emit_store(emit, level, rest, &value, out);
                     }
                 } else {
                     let target = &targets[0];
-                    let rhs = self.expr(expr, emit)?;
+                    let rhs = self.expr(expr, emit);
                     match op {
-                        None => self.emit_store(emit, level, target, &rhs, *span, out)?,
-                        Some(op) => self.emit_aug_assign(emit, level, target, *op, &rhs, out)?,
+                        None => self.emit_store(emit, level, target, &rhs, out),
+                        Some(op) => self.emit_aug_assign(emit, level, target, *op, &rhs, out),
                     }
                 }
             }
             Stmt::Bark { expr, .. } => {
-                out.push_str(&format!(
-                    "{pad}let _ = bark(&{});\n",
-                    self.expr(expr, emit)?
-                ));
+                out.push_str(&format!("{pad}let _ = bark(&{});\n", self.expr(expr, emit)));
             }
             Stmt::If {
                 branches,
@@ -94,16 +84,16 @@ impl Codegen {
                     let head = if i == 0 { "if" } else { "} else if" };
                     out.push_str(&format!(
                         "{pad}{head} ({}).truthy() {{\n",
-                        self.expr(cond, emit)?
+                        self.expr(cond, emit)
                     ));
                     for s in body {
-                        self.stmt(s, level + 1, emit, out)?;
+                        self.stmt(s, level + 1, emit, out);
                     }
                 }
                 if let Some(body) = else_body {
                     out.push_str(&format!("{pad}}} else {{\n"));
                     for s in body {
-                        self.stmt(s, level + 1, emit, out)?;
+                        self.stmt(s, level + 1, emit, out);
                     }
                 }
                 out.push_str(&format!("{pad}}}\n"));
@@ -115,7 +105,7 @@ impl Codegen {
                 body,
                 ..
             } => {
-                let iter_expr = self.expr(iter, emit)?;
+                let iter_expr = self.expr(iter, emit);
                 let iter_call = self.fail(emit, format!("iter_value(&{iter_expr})"));
                 let label = emit.counter;
                 emit.counter += 1;
@@ -140,7 +130,7 @@ impl Codegen {
                     }
                 }
                 for s in body {
-                    self.stmt(s, level + 1, emit, out)?;
+                    self.stmt(s, level + 1, emit, out);
                 }
                 emit.loop_stack.pop();
                 out.push_str(&format!("{pad}}}\n"));
@@ -157,10 +147,10 @@ impl Codegen {
                 }
                 out.push_str(&format!(
                     "{inner}if !({}).truthy() {{ break 'l{label} }}\n",
-                    self.expr(cond, emit)?
+                    self.expr(cond, emit)
                 ));
                 for s in body {
-                    self.stmt(s, level + 1, emit, out)?;
+                    self.stmt(s, level + 1, emit, out);
                 }
                 emit.loop_stack.pop();
                 out.push_str(&format!("{pad}}}\n"));
@@ -179,7 +169,7 @@ impl Codegen {
                 ));
                 emit.try_stack.push(label);
                 for s in body {
-                    self.stmt(s, level + 1, emit, out)?;
+                    self.stmt(s, level + 1, emit, out);
                 }
                 emit.try_stack.pop();
                 out.push_str(&format!("{inner}Ok(())\n"));
@@ -196,19 +186,19 @@ impl Codegen {
                     self.emit_bind(emit, err_name, &error_value)
                 ));
                 for s in handler {
-                    self.stmt(s, level + 1, emit, out)?;
+                    self.stmt(s, level + 1, emit, out);
                 }
                 out.push_str(&format!("{pad}}}\n"));
             }
             Stmt::Return { expr, .. } => {
                 let value = match expr {
-                    Some(expr) => self.expr(expr, emit)?,
+                    Some(expr) => self.expr(expr, emit),
                     None => "Value::None".to_string(),
                 };
                 out.push_str(&format!("{pad}return Ok({value});\n"));
             }
             Stmt::Bonk { expr, .. } => {
-                let value = self.expr(expr, emit)?;
+                let value = self.expr(expr, emit);
                 match emit.try_stack.last() {
                     Some(label) => out.push_str(&format!(
                         "{pad}break 'p{label} Err(bonk_error(&{value}));\n"
@@ -217,11 +207,11 @@ impl Codegen {
                 }
             }
             Stmt::Amaze { cond, message, .. } => {
-                let cond = self.expr(cond, emit)?;
+                let cond = self.expr(cond, emit);
                 // The message lives inside the failure branch, so it is built only
                 // when the assertion fails (matching Python's lazy assert message).
                 let message = match message {
-                    Some(message) => format!("Some(&{})", self.expr(message, emit)?),
+                    Some(message) => format!("Some(&{})", self.expr(message, emit)),
                     None => "None".to_string(),
                 };
                 let raise = match emit.try_stack.last() {
@@ -245,7 +235,7 @@ impl Codegen {
                 out.push_str(&format!("{pad}continue 'l{label};\n"));
             }
             Stmt::ExprStmt { expr } => {
-                out.push_str(&format!("{pad}let _ = {};\n", self.expr(expr, emit)?));
+                out.push_str(&format!("{pad}let _ = {};\n", self.expr(expr, emit)));
             }
             Stmt::FuncDef { name, span, .. } => {
                 let info = self.fn_info(emit, *span);
@@ -268,20 +258,13 @@ impl Codegen {
                 );
                 out.push_str(&format!("{pad}{}\n", self.emit_bind(emit, name, &value)));
             }
-            Stmt::Import { module, span, .. } => {
-                return Err(self
-                    .diag(*span, "so imports live at the top of the script")
-                    .with_headline("very nested. much import.")
-                    .with_hint(format!("move so {module} to the top level")))
+            Stmt::Import { .. } => {
+                unreachable!("compiler bug: the checker rejects an import below the top level")
             }
-            Stmt::ObjDef { name, span, .. } => {
-                return Err(self
-                    .diag(*span, "define this object at the top level")
-                    .with_headline("very nested. much object.")
-                    .with_hint(format!("move many {name} out to the top level")))
+            Stmt::ObjDef { .. } => {
+                unreachable!("compiler bug: the checker rejects an object below the top level")
             }
         }
-        Ok(())
     }
 
     /// Store an already-computed value into a plain (non-augmented) assignment
@@ -293,36 +276,27 @@ impl Codegen {
         level: usize,
         target: &Expr,
         value: &str,
-        span: Span,
         out: &mut String,
-    ) -> Result<(), Diagnostic> {
+    ) {
         let pad = "    ".repeat(level);
         match target {
             Expr::Ident { name, .. } => {
-                self.check_writable(emit, name, span)?;
                 out.push_str(&format!("{pad}{}\n", self.emit_bind(emit, name, value)));
             }
             Expr::Index { obj, index, .. } => {
-                let recv = self.expr(obj, emit)?;
-                let idx = self.expr(index, emit)?;
+                let recv = self.expr(obj, emit);
+                let idx = self.expr(index, emit);
                 let call = format!("index_set(&{recv}, &{idx}, {value})");
                 out.push_str(&format!("{pad}{};\n", self.fail(emit, call)));
             }
-            Expr::Attr {
-                obj,
-                name,
-                span: attr_span,
-                ..
-            } => {
-                self.reject_module_target(emit, obj, *attr_span)?;
-                let recv = self.expr(obj, emit)?;
+            Expr::Attr { obj, name, .. } => {
+                let recv = self.expr(obj, emit);
                 let field = escape_str(name);
                 let call = format!("attr_set(&{recv}, \"{field}\", {value})");
                 out.push_str(&format!("{pad}{};\n", self.fail(emit, call)));
             }
             _ => unreachable!("compiler bug: parser guarantees a valid assign target"),
         }
-        Ok(())
     }
 
     /// `target op= rhs` for a single target: an augmented assignment reads the
@@ -335,32 +309,25 @@ impl Codegen {
         op: BinOp,
         rhs: &str,
         out: &mut String,
-    ) -> Result<(), Diagnostic> {
+    ) {
         let pad = "    ".repeat(level);
         match target {
             Expr::Ident { name, .. } => {
-                self.check_writable(emit, name, target.span())?;
                 let cur = self.resolve_read(emit, name);
                 let value = self.fail(emit, format!("{}({cur}, {rhs})", binop_call(op)));
                 out.push_str(&format!("{pad}{}\n", self.emit_bind(emit, name, &value)));
             }
             Expr::Index { obj, index, .. } => {
-                let recv = self.expr(obj, emit)?;
-                let idx = self.expr(index, emit)?;
+                let recv = self.expr(obj, emit);
+                let idx = self.expr(index, emit);
                 let aug = AugTarget::Index {
                     recv: &recv,
                     idx: &idx,
                 };
                 self.emit_aug(emit, level, aug, op, rhs, out);
             }
-            Expr::Attr {
-                obj,
-                name,
-                span: attr_span,
-                ..
-            } => {
-                self.reject_module_target(emit, obj, *attr_span)?;
-                let recv = self.expr(obj, emit)?;
+            Expr::Attr { obj, name, .. } => {
+                let recv = self.expr(obj, emit);
                 let field = escape_str(name);
                 let aug = AugTarget::Attr {
                     recv: &recv,
@@ -370,21 +337,6 @@ impl Codegen {
             }
             _ => unreachable!("compiler bug: parser guarantees a valid assign target"),
         }
-        Ok(())
-    }
-
-    /// A module's members are read-only, so `nerd.pi = …` (or `nerd.pi += …`) is
-    /// rejected before emitting a store.
-    fn reject_module_target(&self, emit: &Emit, obj: &Expr, span: Span) -> Result<(), Diagnostic> {
-        if let Expr::Ident { name: base, .. } = obj {
-            if emit.module(base).is_some() || emit.user_module(base).is_some() {
-                return Err(self
-                    .diag(span, "cannot assign into a module")
-                    .with_headline("very module. much fixed.")
-                    .with_hint("a module's members are read-only"));
-            }
-        }
-        Ok(())
     }
 
     /// Emit the prologue of a destructuring bind: snapshot the right-hand value
@@ -464,56 +416,6 @@ impl Codegen {
             Some(Local::Plain) => format!("{NAME_PREFIX}{name} = {value};"),
             None => format!("env.{} = {value};", field_name(emit.file_id, name)),
         }
-    }
-
-    /// Verify an assignment target name is writable: a function, class, or module
-    /// name is a fixed binding, not a variable.
-    pub(super) fn check_writable(
-        &self,
-        emit: &Emit,
-        name: &str,
-        span: Span,
-    ) -> Result<(), Diagnostic> {
-        if emit.local_funcs.contains_key(name) {
-            return Err(self
-                .diag(
-                    span,
-                    format!("{name} is a function — it cannot be reassigned"),
-                )
-                .with_headline("very function. much fixed.")
-                .with_hint("pick a different variable name"));
-        }
-        if emit.locals.contains_key(name) {
-            return Ok(());
-        }
-        if emit.table().funcs.contains_key(name) {
-            return Err(self
-                .diag(
-                    span,
-                    format!("{name} is a function — it cannot be reassigned"),
-                )
-                .with_headline("very function. much fixed.")
-                .with_hint("pick a different variable name"));
-        }
-        if emit.class(name).is_some() {
-            return Err(self
-                .diag(
-                    span,
-                    format!("{name} is an object definition — it cannot be reassigned"),
-                )
-                .with_headline("very object. much fixed.")
-                .with_hint("pick a different variable name"));
-        }
-        if emit.module(name).is_some() || emit.user_module(name).is_some() {
-            return Err(self
-                .diag(
-                    span,
-                    format!("{name} is a module — it cannot be reassigned"),
-                )
-                .with_headline("very module. much fixed.")
-                .with_hint("pick a different variable name"));
-        }
-        Ok(())
     }
 
     /// The Rust expression that reads a name currently in scope: a plain local

@@ -53,9 +53,13 @@ static EMPTY_PARAMS: Params = Params {
 
 impl ProgramIndex {
     pub(crate) fn build(program: &Program) -> ProgramIndex {
+        let mut classes = ClassTable::default();
+        for file in &program.files {
+            classes.add_script(file.file_id, &file.script.stmts);
+        }
         ProgramIndex {
             files: program.files.iter().map(file_table).collect(),
-            classes: collect_classes(program),
+            classes: classes.link(),
         }
     }
 
@@ -145,12 +149,26 @@ pub fn walk_ancestry<K: Copy>(
 
 /// Gather one file's top-level names and resolved imports into a [`FileTable`].
 fn file_table(file: &ProgramFile) -> FileTable {
+    file_table_of(
+        &file.script.stmts,
+        file.stdlib_imports.iter().cloned().collect(),
+        file.user_imports.iter().cloned().collect(),
+    )
+}
+
+/// The [`FileTable`] of the top-level statements `stmts`, with its imports
+/// already resolved.
+pub(crate) fn file_table_of(
+    stmts: &[Stmt],
+    stdlib_imports: HashMap<String, &'static Module>,
+    user_imports: HashMap<String, u32>,
+) -> FileTable {
     let mut funcs = HashMap::new();
     let mut consts = HashSet::new();
     let mut func_members = Vec::new();
     let mut class_members = Vec::new();
     let mut const_members = Vec::new();
-    for stmt in &file.script.stmts {
+    for stmt in stmts {
         match stmt {
             Stmt::FuncDef { name, params, .. } => {
                 funcs.insert(name.clone(), params.clone());
@@ -172,21 +190,41 @@ fn file_table(file: &ProgramFile) -> FileTable {
         funcs,
         consts,
         members: func_members,
-        stdlib_imports: file.stdlib_imports.iter().cloned().collect(),
-        user_imports: file.user_imports.iter().cloned().collect(),
+        stdlib_imports,
+        user_imports,
     }
 }
 
-/// Every object in the program, each with a program-wide class id (its position in
-/// this list). The entry (file 0) is walked first, so its ids are unchanged from
-/// the single-file case.
-fn collect_classes(program: &Program) -> Vec<Class> {
-    let mut classes: Vec<Class> = Vec::new();
-    // Parallel to `classes`: parents resolve only once every class has an id,
-    // since a parent may be declared after its child.
-    let mut parent_names: Vec<Option<&String>> = Vec::new();
-    for file in &program.files {
-        for stmt in &file.script.stmts {
+/// Classes gathered in id order, with each one's parent still a name: a parent may
+/// be declared after its child, so parents resolve only in [`ClassTable::link`].
+#[derive(Default)]
+pub(crate) struct ClassTable {
+    classes: Vec<Class>,
+    parent_names: Vec<Option<String>>,
+}
+
+impl ClassTable {
+    /// Add one class to file `file_id`; its id is its position in the table.
+    pub(crate) fn add(
+        &mut self,
+        file_id: u32,
+        name: String,
+        parent: Option<String>,
+        methods: Vec<(String, Params)>,
+    ) {
+        self.classes.push(Class {
+            file_id,
+            name,
+            id: self.classes.len() as u32,
+            parent: None,
+            methods,
+        });
+        self.parent_names.push(parent);
+    }
+
+    /// Add every top-level `many Name:` in `stmts`, in source order.
+    pub(crate) fn add_script(&mut self, file_id: u32, stmts: &[Stmt]) {
+        for stmt in stmts {
             if let Stmt::ObjDef {
                 name,
                 parent,
@@ -199,29 +237,26 @@ fn collect_classes(program: &Program) -> Vec<Class> {
                     .filter_map(FuncDefRef::of)
                     .map(|def| (def.name.to_string(), def.params.clone()))
                     .collect();
-                classes.push(Class {
-                    file_id: file.file_id,
-                    name: name.clone(),
-                    id: classes.len() as u32,
-                    parent: None,
-                    methods,
-                });
-                parent_names.push(parent.as_ref());
+                self.add(file_id, name.clone(), parent.clone(), methods);
             }
         }
     }
-    // A parent is a class of the same file. An unresolved name only survives in an
-    // unchecked program, and simply leaves `parent` as `None`.
-    for id in 0..classes.len() {
-        if let Some(parent) = parent_names[id] {
-            let file_id = classes[id].file_id;
-            classes[id].parent = classes
-                .iter()
-                .find(|c| c.file_id == file_id && &c.name == parent)
-                .map(|c| c.id);
+
+    /// Resolve every parent name to a class of the same file. An unresolved name
+    /// only survives in an unchecked program, and simply leaves `parent` as `None`.
+    pub(crate) fn link(self) -> Vec<Class> {
+        let mut classes = self.classes;
+        for (id, parent) in self.parent_names.iter().enumerate() {
+            if let Some(parent) = parent {
+                let file_id = classes[id].file_id;
+                classes[id].parent = classes
+                    .iter()
+                    .find(|c| c.file_id == file_id && &c.name == parent)
+                    .map(|c| c.id);
+            }
         }
+        classes
     }
-    classes
 }
 
 #[cfg(test)]

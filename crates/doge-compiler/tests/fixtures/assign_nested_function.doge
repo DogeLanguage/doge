@@ -1,0 +1,8 @@
+such outer:
+    such g:
+        return 1
+    wow
+    g = 2
+    return g
+wow
+wow

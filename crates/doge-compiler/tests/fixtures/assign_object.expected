@@ -1,0 +1,7 @@
+very object. much fixed.
+
+  tests/fixtures/assign_object.doge:6
+    A = 1
+    ^ A is an object definition — it cannot be reassigned
+
+such fix: pick a different variable name

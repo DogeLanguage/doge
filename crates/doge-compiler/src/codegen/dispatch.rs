@@ -7,14 +7,10 @@ impl Codegen {
     /// Dict method, or a method on any other value) is forwarded to the runtime's
     /// `builtin_method`, with `call_value` as its way to call a function argument.
     /// Emitted only when the script defines an object or calls a method somewhere.
-    pub(super) fn dispatcher(
-        &self,
-        uses_method_call: bool,
-        emit: &Emit,
-    ) -> Result<String, Diagnostic> {
+    pub(super) fn dispatcher(&self, uses_method_call: bool, emit: &Emit) -> String {
         let index = emit.index;
         if index.classes.is_empty() && !uses_method_call {
-            return Ok(String::new());
+            return String::new();
         }
         let mut out = String::new();
         out.push_str(
@@ -40,7 +36,7 @@ impl Codegen {
                     params.required(),
                     max_repr(params),
                 );
-                out.push_str(&self.dispatch_arg_setup(params, &err, emit)?);
+                out.push_str(&self.dispatch_arg_setup(params, &err, emit));
                 let count = params.params.len() + params.has_vararg() as usize;
                 let mut call_args = vec!["recv".to_string()];
                 for _ in 0..count {
@@ -58,16 +54,16 @@ impl Codegen {
         out.push_str("        _ => Err(no_such_method(&recv, name)),\n");
         out.push_str("    }\n");
         out.push_str("}\n");
-        Ok(out)
+        out
     }
 
     /// The `call_function` dispatcher: one arm per materialized `fn_id`, each
     /// checking arity before calling the target — a user function's
     /// recursion-guarded wrapper, or a builtin/module function directly. Emitted
     /// only when the script calls something through a value.
-    pub(super) fn function_dispatcher(&self, emit: &Emit) -> Result<String, Diagnostic> {
+    pub(super) fn function_dispatcher(&self, emit: &Emit) -> String {
         if !emit.uses_call_function.get() {
-            return Ok(String::new());
+            return String::new();
         }
         let mut ids: Vec<u32> = emit.materialized.borrow().iter().copied().collect();
         ids.sort_unstable();
@@ -79,7 +75,7 @@ impl Codegen {
         out.push_str("    match f.fn_id {\n");
         for id in ids {
             let arm = &emit.analysis.registry[id as usize];
-            out.push_str(&self.function_arm(id, arm, emit)?);
+            out.push_str(&self.function_arm(id, arm, emit));
         }
         // Unreachable for any value the runtime built, since `callee_function`
         // rejects non-functions before dispatch — but keep it non-panicking.
@@ -88,7 +84,7 @@ impl Codegen {
         );
         out.push_str("    }\n");
         out.push_str("}\n");
-        Ok(out)
+        out
     }
 
     /// The `call_value` shim every indirect call goes through: a bound method
@@ -139,12 +135,7 @@ impl Codegen {
     }
 
     /// One arm of the `call_function` dispatcher for a given `fn_id`.
-    pub(super) fn function_arm(
-        &self,
-        id: u32,
-        arm: &ArmSpec,
-        emit: &Emit,
-    ) -> Result<String, Diagnostic> {
+    pub(super) fn function_arm(&self, id: u32, arm: &ArmSpec, emit: &Emit) -> String {
         let mut out = String::new();
         out.push_str(&format!("        {id}u32 => {{\n"));
         match arm {
@@ -159,7 +150,7 @@ impl Codegen {
                     params.required(),
                     max_repr(params),
                 );
-                out.push_str(&self.dispatch_arg_setup(params, &err, emit)?);
+                out.push_str(&self.dispatch_arg_setup(params, &err, emit));
                 let count = params.params.len() + params.has_vararg() as usize;
                 let mut call_args: Vec<String> =
                     (0..count).map(|_| "args.remove(0)".into()).collect();
@@ -182,7 +173,7 @@ impl Codegen {
                     params.required(),
                     max_repr(params),
                 );
-                out.push_str(&self.dispatch_arg_setup(params, &err, emit)?);
+                out.push_str(&self.dispatch_arg_setup(params, &err, emit));
                 let count = params.params.len() + params.has_vararg() as usize;
                 let mut call_args: Vec<String> = (0..*captures)
                     .map(|i| format!("f.captures[{i}].clone()"))
@@ -230,7 +221,7 @@ impl Codegen {
                     params.required(),
                     max_repr(params),
                 );
-                out.push_str(&self.dispatch_arg_setup(params, &err, emit)?);
+                out.push_str(&self.dispatch_arg_setup(params, &err, emit));
                 let count = params.params.len() + params.has_vararg() as usize;
                 let mut call_args: Vec<String> =
                     (0..count).map(|_| "args.remove(0)".into()).collect();
@@ -243,7 +234,7 @@ impl Codegen {
             }
         }
         out.push_str("        }\n");
-        Ok(out)
+        out
     }
 
     /// The statements that open a user-function or method arm: a range arity guard,
@@ -251,12 +242,7 @@ impl Codegen {
     /// surplus arguments into the variadic List. They operate on the arm's `args`
     /// vector so it holds exactly one value per binding slot afterward. `err` is
     /// the runtime error constructor to raise when the count is out of range.
-    pub(super) fn dispatch_arg_setup(
-        &self,
-        params: &Params,
-        err: &str,
-        emit: &Emit,
-    ) -> Result<String, Diagnostic> {
+    pub(super) fn dispatch_arg_setup(&self, params: &Params, err: &str, emit: &Emit) -> String {
         let n = params.params.len();
         let required = params.required();
         let mut out = String::new();
@@ -287,7 +273,7 @@ impl Codegen {
                 .default
                 .as_ref()
                 .expect("compiler bug: optional slot without a default");
-            let rust = self.expr(default, emit)?;
+            let rust = self.expr(default, emit);
             out.push_str(&format!(
                 "            if args.len() < {} {{ args.push({rust}); }}\n",
                 i + 1
@@ -298,7 +284,7 @@ impl Codegen {
                 "            let __rest = args.split_off({n}); args.push(Value::list(__rest));\n"
             ));
         }
-        Ok(out)
+        out
     }
 
     /// The runtime arity check for a fixed-arity target (a builtin or stdlib

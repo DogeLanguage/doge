@@ -38,7 +38,7 @@ impl Interp {
                     return self.call_value(value, args, kwargs);
                 }
                 if let Some(id) = self.builtin_ids.get(name).copied() {
-                    let args = self.eval_positional(args, frame, fid)?;
+                    let args = self.eval_positional(args, kwargs, frame, fid)?;
                     return self.call_id(id, Vec::new(), args, Vec::new(), name);
                 }
                 if let Some(class_id) = self.class_id_in(fid, name) {
@@ -66,7 +66,7 @@ impl Interp {
             // `kabosu.speak(...)` — a method call, dispatched on the receiver.
             dc::Expr::Attr { obj, name, .. } => {
                 let recv = self.eval(obj, frame, fid)?;
-                let args = self.eval_positional(args, frame, fid)?;
+                let args = self.eval_positional(args, kwargs, frame, fid)?;
                 self.call_method(recv, name, args)
             }
             // Any other callee expression is called through its value.
@@ -92,13 +92,21 @@ impl Interp {
         self.call_value(value, Vec::new(), Vec::new())
     }
 
-    /// Evaluate positional arguments only.
+    /// Evaluate the arguments of a call that takes positional arguments only. The
+    /// checker rejects a keyword argument there, so the error is a defensive
+    /// match for the compiled program, which never builds such a call.
     fn eval_positional(
         &mut self,
         args: &[dc::Expr],
+        kwargs: &[(String, dc::Expr)],
         frame: &Scope,
         fid: u32,
     ) -> DogeResult<Vec<Value>> {
+        if !kwargs.is_empty() {
+            return Err(DogeError::type_error(
+                "keyword arguments only work when doge knows the function at compile time",
+            ));
+        }
         let mut out = Vec::with_capacity(args.len());
         for arg in args {
             out.push(self.eval(arg, frame, fid)?);
@@ -114,7 +122,7 @@ impl Interp {
         frame: &Scope,
         fid: u32,
     ) -> DogeResult<EvaluatedArgs> {
-        let positional = self.eval_positional(args, frame, fid)?;
+        let positional = self.eval_positional(args, &[], frame, fid)?;
         let mut keyword = Vec::with_capacity(kwargs.len());
         for (name, value) in kwargs {
             keyword.push((name.clone(), self.eval(value, frame, fid)?));
@@ -362,7 +370,7 @@ impl Interp {
             .expect("a method frame always binds self")
             .borrow()
             .clone();
-        let args = self.eval_positional(args, frame, fid)?;
+        let args = self.eval_positional(args, &[], frame, fid)?;
         let label = format!("{}.{method}", self.classes[def_class as usize].name);
         self.invoke_method(fn_id, self_value, args, &label)
     }
@@ -430,7 +438,7 @@ impl Interp {
     ) -> DogeResult<Value> {
         match module {
             crate::ModuleRef::Stdlib(m) => {
-                let args = self.eval_positional(args, frame, fid)?;
+                let args = self.eval_positional(args, kwargs, frame, fid)?;
                 match self
                     .module_fn_ids
                     .get(&(m.name.to_string(), member.to_string()))

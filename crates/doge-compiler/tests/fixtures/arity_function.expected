@@ -1,0 +1,7 @@
+very args. much wrong.
+
+  tests/fixtures/arity_function.doge:4
+    bark add(1)
+            ^ add takes 2 arguments, got 1
+
+such fix: add(a, b)

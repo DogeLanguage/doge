@@ -1,7 +1,10 @@
 use super::*;
 use crate::parser::parse;
 
-fn check_src(source: &str) -> Result<(), Diagnostic> {
+mod calls;
+mod session;
+
+pub(super) fn check_src(source: &str) -> Result<(), Diagnostic> {
     let script = parse("test.doge", source).expect("parse should succeed");
     check("test.doge", source, &script)
 }
@@ -294,7 +297,7 @@ fn super_to_an_unknown_method_is_an_error() {
     assert_eq!(err.headline, "very super. much unknown.");
 }
 
-fn snippet(source: &str, session: &SessionScope) -> Result<(), Diagnostic> {
+pub(super) fn snippet(source: &str, session: &SessionScope) -> Result<(), Diagnostic> {
     let script = match crate::parser::parse_repl("repl.doge", source) {
         crate::parser::ReplParse::Complete(script) => script,
         _ => panic!("snippet did not parse: {source:?}"),
@@ -305,8 +308,7 @@ fn snippet(source: &str, session: &SessionScope) -> Result<(), Diagnostic> {
 fn session_with_globals(names: &[&str]) -> SessionScope {
     SessionScope {
         globals: names.iter().map(|n| n.to_string()).collect(),
-        consts: Vec::new(),
-        classes: Vec::new(),
+        ..SessionScope::default()
     }
 }
 
@@ -334,7 +336,7 @@ fn reassigning_a_session_constant_stays_an_error() {
     let session = SessionScope {
         globals: vec!["PI".to_string()],
         consts: vec!["PI".to_string()],
-        classes: Vec::new(),
+        ..SessionScope::default()
     };
     let err = snippet("PI = 4\n", &session).unwrap_err();
     assert_eq!(err.headline, "very const. much fixed.");

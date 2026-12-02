@@ -29,17 +29,19 @@ pub fn callee_function(value: &Value) -> DogeResult<Rc<FunctionData>> {
 }
 
 /// The "takes … arguments, got N" phrase shared by the function- and
-/// method-arity errors. `max` is `None` for a variadic header (no upper bound);
-/// when it equals `min` the header is fixed-arity and reads as a single count.
+/// method-arity errors: `2 arguments` when exact, `1 or 2 arguments` when one is
+/// optional, `1 to 3 arguments` for a wider range, and `at least 1 argument` for a
+/// variadic header (`max` is `None`). The compiler's `arity_phrase` reads the same
+/// (guard `arity_wording_parity`).
 pub(crate) fn arity_phrase(subject: &str, min: usize, max: Option<usize>, got: usize) -> String {
     let noun = |count: usize| if count == 1 { "argument" } else { "arguments" };
-    match max {
-        Some(max) if max == min => {
-            format!("{subject} takes {min} {}, got {got}", noun(min))
-        }
-        Some(max) => format!("{subject} takes {min} to {max} arguments, got {got}"),
-        None => format!("{subject} takes at least {min} {}, got {got}", noun(min)),
-    }
+    let accepts = match max {
+        Some(max) if max == min => format!("{min} {}", noun(min)),
+        Some(max) if max == min + 1 => format!("{min} or {max} arguments"),
+        Some(max) => format!("{min} to {max} arguments"),
+        None => format!("at least {min} {}", noun(min)),
+    };
+    format!("{subject} takes {accepts}, got {got}")
 }
 
 /// The error an indirect call raises when the argument count is wrong, worded
@@ -95,6 +97,10 @@ mod tests {
         assert_eq!(
             function_arity_error("greet", 1, Some(3), 4).message,
             "greet takes 1 to 3 arguments, got 4"
+        );
+        assert_eq!(
+            function_arity_error("greet", 1, Some(2), 0).message,
+            "greet takes 1 or 2 arguments, got 0"
         );
         assert_eq!(
             function_arity_error("party", 1, None, 0).message,

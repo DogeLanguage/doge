@@ -3,81 +3,72 @@ use super::*;
 impl Codegen {
     /// Codegen an expression to a Rust expression string. Every fallible runtime
     /// call is routed through [`Codegen::fail`].
-    pub(super) fn expr(&self, expr: &Expr, emit: &Emit) -> Result<String, Diagnostic> {
+    pub(super) fn expr(&self, expr: &Expr, emit: &Emit) -> String {
         match expr {
             // A literal that fits an i64 emits the cheap `Value::int` fast path; one
             // larger than i64 is reconstructed at runtime from its digit string.
-            Expr::Int { value, .. } => Ok(match i64::try_from(value) {
+            Expr::Int { value, .. } => match i64::try_from(value) {
                 Ok(n) => format!("Value::int({n}i64)"),
                 Err(_) => format!("Value::int_lit(\"{value}\")"),
-            }),
-            Expr::Float { value, .. } => Ok(format!("Value::Float({value:?}f64)")),
-            Expr::Str { value, .. } => Ok(format!("Value::str(\"{}\")", escape_str(value))),
-            Expr::Bool { value, .. } => Ok(format!("Value::Bool({value})")),
-            Expr::None { .. } => Ok("Value::None".to_string()),
-            Expr::Ident { name, span } => {
+            },
+            Expr::Float { value, .. } => format!("Value::Float({value:?}f64)"),
+            Expr::Str { value, .. } => format!("Value::str(\"{}\")", escape_str(value)),
+            Expr::Bool { value, .. } => format!("Value::Bool({value})"),
+            Expr::None { .. } => "Value::None".to_string(),
+            Expr::Ident { name, .. } => {
                 if emit.locals.contains_key(name) {
                     // A nested-function name is a `Cell` holding its function
                     // value, so reading it yields that value — no special case.
-                    Ok(self.resolve_read(emit, name))
+                    self.resolve_read(emit, name)
                 } else if let Some(id) = emit.func_value_id(name) {
                     emit.materialized.borrow_mut().insert(id);
-                    Ok(format!(
-                        "Value::function({id}u32, \"{}\", vec![])",
-                        escape_str(name)
-                    ))
+                    format!("Value::function({id}u32, \"{}\", vec![])", escape_str(name))
                 } else if emit.class(name).is_some() {
                     // A class name as a value: a callable that builds an instance,
                     // materialized as a `Value::class` over its constructor arm.
                     let id = emit.analysis.ctor_ids[&(emit.file_id, name.clone())];
                     emit.materialized.borrow_mut().insert(id);
-                    Ok(format!("Value::class({id}u32, \"{}\")", escape_str(name)))
-                } else if let Some(member) = self.module_first_member(emit, name) {
-                    Err(self
-                        .diag(*span, format!("{name} is a module, not a value"))
-                        .with_headline("very module. much confuse.")
-                        .with_hint(format!("use a member — {name}.{member}(…)")))
+                    format!("Value::class({id}u32, \"{}\")", escape_str(name))
+                } else if emit.module(name).is_some() || emit.user_module(name).is_some() {
+                    unreachable!("compiler bug: the checker rejects a module used as a value")
                 } else {
-                    Ok(format!("env.{}.clone()", field_name(emit.file_id, name)))
+                    format!("env.{}.clone()", field_name(emit.file_id, name))
                 }
             }
             Expr::List { items, .. } => {
-                let mut parts = Vec::with_capacity(items.len());
-                for item in items {
-                    parts.push(self.expr(item, emit)?);
-                }
-                Ok(format!("Value::list(vec![{}])", parts.join(", ")))
+                let parts: Vec<String> = items.iter().map(|item| self.expr(item, emit)).collect();
+                format!("Value::list(vec![{}])", parts.join(", "))
             }
             Expr::Dict { entries, .. } => {
                 let mut pairs = Vec::with_capacity(entries.len());
                 for (key, value) in entries {
                     pairs.push(format!(
                         "({}, {})",
-                        self.expr(key, emit)?,
-                        self.expr(value, emit)?
+                        self.expr(key, emit),
+                        self.expr(value, emit)
                     ));
                 }
-                Ok(self.fail(
+                self.fail(
                     emit,
                     format!("Value::dict_from_pairs(vec![{}])", pairs.join(", ")),
-                ))
+                )
             }
             Expr::Binary { op, lhs, rhs, .. } => self.binary(*op, lhs, rhs, emit),
             Expr::Unary { op, operand, .. } => {
-                let inner = self.expr(operand, emit)?;
-                Ok(match op {
+                let inner = self.expr(operand, emit);
+                match op {
                     UnOp::Neg => self.fail(emit, format!("neg({inner})")),
                     UnOp::Not => self.fail(emit, format!("not_({inner})")),
                     UnOp::BitNot => self.fail(emit, format!("bitnot({inner})")),
-                })
+                }
             }
             Expr::Index { obj, index, .. } => {
                 let call = format!(
                     "index_get(&{}, &{})",
-                    self.expr(obj, emit)?,
-                    self.expr(index, emit)?
+                    self.expr(obj, emit),
+                    self.expr(index, emit)
                 );
-                Ok(self.fail(emit, call))
+                self.fail(emit, call)
             }
             Expr::Slice {
                 obj,
@@ -88,16 +79,16 @@ impl Codegen {
             } => {
                 let part = |part: &Option<Box<Expr>>, emit: &Emit| match part {
                     Some(expr) => self.expr(expr, emit),
-                    None => Ok("Value::None".to_string()),
+                    None => "Value::None".to_string(),
                 };
                 let call = format!(
                     "slice_get(&{}, &{}, &{}, &{})",
-                    self.expr(obj, emit)?,
-                    part(start, emit)?,
-                    part(end, emit)?,
-                    part(step, emit)?
+                    self.expr(obj, emit),
+                    part(start, emit),
+                    part(end, emit),
+                    part(step, emit)
                 );
-                Ok(self.fail(emit, call))
+                self.fail(emit, call)
             }
             Expr::Ternary {
                 cond,
@@ -107,33 +98,32 @@ impl Codegen {
             } => {
                 // Only the taken branch is evaluated, so both arms live inside the
                 // `if`, mirroring the short-circuit `and`/`or` shape in `binary`.
-                let c = self.expr(cond, emit)?;
-                let t = self.expr(then, emit)?;
-                let e = self.expr(otherwise, emit)?;
-                Ok(format!("{{ if ({c}).truthy() {{ {t} }} else {{ {e} }} }}"))
+                let c = self.expr(cond, emit);
+                let t = self.expr(then, emit);
+                let e = self.expr(otherwise, emit);
+                format!("{{ if ({c}).truthy() {{ {t} }} else {{ {e} }} }}")
             }
             Expr::Call {
                 callee,
                 args,
                 kwargs,
-                span,
-            } => self.call(callee, args, kwargs, *span, emit),
-            Expr::Attr { obj, name, span } => {
+                ..
+            } => self.call(callee, args, kwargs, emit),
+            Expr::Attr { obj, name, .. } => {
                 // `module.member` as a value: a const inlines, a function becomes
-                // a first-class function value, an unknown member is a real error.
+                // a first-class function value.
                 if let Expr::Ident { name: base, .. } = obj.as_ref() {
                     if let Some(module) = emit.module(base) {
                         if let Some(const_expr) = module.const_expr(name) {
-                            return Ok(const_expr.to_string());
+                            return const_expr.to_string();
                         }
-                        if module.func(name).is_some() {
-                            let id = emit.analysis.module_fn_ids[&(base.clone(), name.clone())];
-                            emit.materialized.borrow_mut().insert(id);
-                            return Ok(format!(
-                                "Value::function({id}u32, \"{base}.{name}\", vec![])"
-                            ));
-                        }
-                        return Err(self.unknown_member(base, name, module, *span));
+                        let id = *emit
+                            .analysis
+                            .module_fn_ids
+                            .get(&(base.clone(), name.clone()))
+                            .expect("compiler bug: the checker rejects an unknown module member");
+                        emit.materialized.borrow_mut().insert(id);
+                        return format!("Value::function({id}u32, \"{base}.{name}\", vec![])");
                     }
                     if let Some(fid) = emit.user_module(base) {
                         if emit.index.class_in(fid, name).is_some() {
@@ -141,20 +131,17 @@ impl Codegen {
                             // sharing its id so it equals the module's own `Shibe`.
                             let id = emit.analysis.ctor_ids[&(fid, name.clone())];
                             emit.materialized.borrow_mut().insert(id);
-                            return Ok(format!("Value::class({id}u32, \"{base}.{name}\")"));
+                            return format!("Value::class({id}u32, \"{base}.{name}\")");
                         }
-                        let table = emit.index.file(fid);
-                        if table.consts.contains(name) {
-                            return Ok(format!("env.{}.clone()", field_name(fid, name)));
+                        if emit.index.file(fid).consts.contains(name) {
+                            return format!("env.{}.clone()", field_name(fid, name));
                         }
-                        if table.funcs.contains_key(name) {
-                            let id = emit.analysis.top_func_ids[&(fid, name.clone())];
-                            emit.materialized.borrow_mut().insert(id);
-                            return Ok(format!(
-                                "Value::function({id}u32, \"{base}.{name}\", vec![])"
-                            ));
-                        }
-                        return Err(self.unknown_user_member(emit, base, fid, name, *span));
+                        let id =
+                            *emit.analysis.top_func_ids.get(&(fid, name.clone())).expect(
+                                "compiler bug: the checker rejects an unknown module member",
+                            );
+                        emit.materialized.borrow_mut().insert(id);
+                        return format!("Value::function({id}u32, \"{base}.{name}\", vec![])");
                     }
                 }
                 // A bare `obj.name` value read binds a method when there is no
@@ -163,78 +150,26 @@ impl Codegen {
                 emit.uses_attr_read.set(true);
                 let call = format!(
                     "attr_get_or_bind(&{}, \"{}\", &class_has_method)",
-                    self.expr(obj, emit)?,
+                    self.expr(obj, emit),
                     escape_str(name)
                 );
-                Ok(self.fail(emit, call))
+                self.fail(emit, call)
             }
-            Expr::SuperCall { method, args, span } => self.super_call(method, args, *span, emit),
+            Expr::SuperCall { method, args, .. } => self.super_call(method, args, emit),
             Expr::StrInterp { parts, .. } => {
-                let mut pieces = Vec::with_capacity(parts.len());
-                for part in parts {
-                    pieces.push(match part {
+                let pieces: Vec<String> = parts
+                    .iter()
+                    .map(|part| match part {
                         InterpPart::Lit(text) => format!("Value::str(\"{}\")", escape_str(text)),
-                        InterpPart::Expr(hole) => self.expr(hole, emit)?,
-                    });
-                }
-                Ok(format!("interp(&[{}])", pieces.join(", ")))
+                        InterpPart::Expr(hole) => self.expr(hole, emit),
+                    })
+                    .collect();
+                format!("interp(&[{}])", pieces.join(", "))
             }
         }
     }
 
-    /// The first member (function then constant) of the module imported as
-    /// `name` in the current file — stdlib or user — or `None` if `name` is not
-    /// a module there. Drives the "module, not a value/function" hints.
-    pub(super) fn module_first_member(&self, emit: &Emit, name: &str) -> Option<String> {
-        if let Some(module) = emit.module(name) {
-            return Some(module.first_member().to_string());
-        }
-        let fid = emit.user_module(name)?;
-        Some(
-            emit.index
-                .file(fid)
-                .members
-                .first()
-                .cloned()
-                .unwrap_or_default(),
-        )
-    }
-
-    /// The "module has no member" diagnostic, listing the members it does have.
-    pub(super) fn unknown_member(
-        &self,
-        module_name: &str,
-        member: &str,
-        module: &Module,
-        span: Span,
-    ) -> Diagnostic {
-        self.diag(span, format!("{module_name} has no member {member}"))
-            .with_headline("very module. much unknown.")
-            .with_hint(format!("{module_name} has: {}", module.members()))
-    }
-
-    /// The "module has no member" diagnostic for a user module.
-    pub(super) fn unknown_user_member(
-        &self,
-        emit: &Emit,
-        module_name: &str,
-        fid: u32,
-        member: &str,
-        span: Span,
-    ) -> Diagnostic {
-        let members = emit.index.file(fid).members.join(", ");
-        self.diag(span, format!("{module_name} has no member {member}"))
-            .with_headline("very module. much unknown.")
-            .with_hint(format!("{module_name} has: {members}"))
-    }
-
-    pub(super) fn binary(
-        &self,
-        op: BinOp,
-        lhs: &Expr,
-        rhs: &Expr,
-        emit: &Emit,
-    ) -> Result<String, Diagnostic> {
+    pub(super) fn binary(&self, op: BinOp, lhs: &Expr, rhs: &Expr, emit: &Emit) -> String {
         // `and`/`or` are Rust block expressions with the right operand INSIDE the
         // guard, so it is evaluated only when the left operand doesn't decide the
         // result. Both always yield a Bool (Doge rule, docs/SYNTAX.md §3).
@@ -243,13 +178,13 @@ impl Codegen {
             BinOp::Or => Some(("l.truthy()", true)),
             _ => None,
         };
-        let l = self.expr(lhs, emit)?;
-        let r = self.expr(rhs, emit)?;
-        Ok(match short_circuit {
+        let l = self.expr(lhs, emit);
+        let r = self.expr(rhs, emit);
+        match short_circuit {
             Some((decided, value)) => format!(
                 "{{ let l = {l}; if {decided} {{ Value::Bool({value}) }} else {{ Value::Bool(({r}).truthy()) }} }}"
             ),
             None => self.fail(emit, format!("{}({l}, {r})", binop_call(op))),
-        })
+        }
     }
 }

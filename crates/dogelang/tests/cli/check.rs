@@ -34,3 +34,37 @@ fn check_on_a_bad_program_prints_a_diagnostic_to_stderr() {
     );
     assert!(output.stdout.is_empty(), "no AST dump on failure");
 }
+
+#[test]
+fn check_reports_the_call_errors_a_build_would() {
+    // Arity and keyword errors once surfaced only when building; `doge check`
+    // reports them too, across files as well as within one.
+    for (fixture, message) in [
+        ("arity_function.doge", "add takes 2 arguments, got 1"),
+        (
+            "arity_user_module.doge",
+            "utils.square takes 1 argument, got 3",
+        ),
+        (
+            "kwargs_method.doge",
+            "keyword arguments only work when doge knows the function at compile time",
+        ),
+    ] {
+        let output = doge()
+            .arg("check")
+            .arg(fixtures_dir().join(fixture))
+            .output()
+            .expect("the doge binary should run");
+
+        assert_eq!(output.status.code(), Some(1), "{fixture}: expected exit 1");
+        let stderr = String::from_utf8(output.stderr).expect("utf-8 stderr");
+        assert!(
+            stderr.contains(message),
+            "{fixture}: expected {message:?}, got:\n{stderr}"
+        );
+        assert!(
+            output.stdout.is_empty(),
+            "{fixture}: no AST dump on failure"
+        );
+    }
+}

@@ -19,7 +19,7 @@ mod pack;
 #[cfg(test)]
 mod tests;
 
-pub use dc::{ClassInfo, ReplParse, SessionScope};
+pub use dc::{ClassInfo, FuncInfo, ReplParse, SessionScope};
 
 /// A shared, mutable binding cell — the interpreter's variables and the compiled
 /// runtime's are the same `Rc<RefCell<Value>>`, so closures capture by sharing.
@@ -353,31 +353,63 @@ impl Interp {
 
     /// The session's accumulated top-level scope, for seeding the checker of the
     /// next snippet. Built from live interpreter state so the checker and runtime
-    /// never disagree about what is in scope.
+    /// never disagree about what is in scope: a function counts only while its
+    /// name still holds it, and a class or import only while no variable of the
+    /// same name shadows it.
     pub fn session_scope(&self) -> SessionScope {
-        let mut globals: Vec<String> = self.file_scopes[0]
-            .globals
-            .borrow()
-            .keys()
-            .cloned()
-            .collect();
-        globals.extend(self.file_scopes[0].imports.keys().cloned());
+        let entry = &self.file_scopes[0];
+        let cells = entry.globals.borrow();
+        let mut globals: Vec<String> = cells.keys().cloned().collect();
+        globals.extend(entry.imports.keys().cloned());
         globals.extend(self.file_class_ids[0].keys().cloned());
+        let funcs = self.file_funcs[0]
+            .iter()
+            .filter(|(name, id)| {
+                cells.get(*name).is_some_and(|cell| {
+                    matches!(&*cell.borrow(), Value::Function(f) if f.fn_id as usize == **id)
+                })
+            })
+            .map(|(name, id)| self.func_info(name, *id))
+            .collect();
         let classes = self.file_class_ids[0]
             .iter()
+            .filter(|(name, _)| !cells.contains_key(*name))
             .map(|(name, id)| {
                 let data = &self.classes[*id as usize];
                 ClassInfo {
                     name: name.clone(),
                     parent: data.parent.map(|p| self.classes[p as usize].name.clone()),
-                    methods: data.methods.keys().cloned().collect(),
+                    methods: data
+                        .methods
+                        .iter()
+                        .map(|(method, fn_id)| self.func_info(method, *fn_id))
+                        .collect(),
                 }
             })
+            .collect();
+        let modules = entry
+            .imports
+            .keys()
+            .filter(|name| !cells.contains_key(*name))
+            .cloned()
             .collect();
         SessionScope {
             globals,
             consts: self.session_consts.clone(),
             classes,
+            funcs,
+            modules,
+        }
+    }
+
+    /// The header of the user function at `fn_id`, named `name` for the checker.
+    fn func_info(&self, name: &str, fn_id: usize) -> FuncInfo {
+        let Callable::User(template) = self.callables[fn_id].as_ref() else {
+            unreachable!("compiler bug: a top-level function or method id points at a native");
+        };
+        FuncInfo {
+            name: name.to_string(),
+            params: template.params.clone(),
         }
     }
 

@@ -1,0 +1,7 @@
+very keyword. much dynamic.
+
+  tests/fixtures/kwargs_local_value.doge:3
+        return f(thing = 1)
+                ^ keyword arguments only work when doge knows the function at compile time
+
+such fix: call this by a known function name to use keyword arguments

@@ -1,0 +1,7 @@
+very args. much wrong.
+
+  tests/fixtures/arity_optional.doge:4
+    bark greet()
+              ^ greet takes 1 or 2 arguments, got 0
+
+such fix: greet(name, mood = …)

@@ -1,0 +1,7 @@
+very keyword. much dynamic.
+
+  tests/fixtures/kwargs_method.doge:2
+    xs.append(x = 2)
+             ^ keyword arguments only work when doge knows the function at compile time
+
+such fix: pass these arguments positionally

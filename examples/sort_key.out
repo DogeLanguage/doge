@@ -10,7 +10,7 @@ TypeError
 List.sort keys must be all numbers, all Strs, all Bytes, or all Lists, but found a Dict
 List.sort needs all numbers, all Strs, all Bytes, or all Lists, but found a Str and an Int at position [1]
 List.sort key must be a function, got an Int
-List.sort takes 0 to 1 arguments, got 2
+List.sort takes 0 or 1 arguments, got 2
 Bonk
 no wow allowed
 [0.10, 1, 2.50]

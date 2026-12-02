@@ -107,11 +107,13 @@ Parameters with defaults, keyword arguments, and variadics ([SYNTAX.md](SYNTAX.m
 §6) each carry their own diagnostic:
 
 - **Arity out of range** — `very args. much wrong.` — a call supplies too few or
-  too many arguments. The message states the accepted span: `greet takes 1 to 2
-  arguments, got 0`, a plain `add2 takes 2 arguments, got 1` for a fixed header, or
-  `party takes at least 1 argument, got 0` when a variadic makes the top unbounded.
-  The hint echoes the call shape (`greet(name, mood = …, many rest)`). A direct
-  call is caught at compile time; a call through a value at run time.
+  too many arguments. The message states what the callee accepts: `add2 takes 2
+  arguments, got 1` for a fixed header, `greet takes 1 or 2 arguments, got 0` with
+  one optional parameter, `pick takes 1 to 3 arguments, got 4` for a wider range,
+  or `party takes at least 1 argument, got 0` when a variadic makes the top
+  unbounded. The hint echoes the call shape (`greet(name, mood = …, many rest)`).
+  A direct call is caught at compile time; a call through a value at run time,
+  with the same wording.
 - **Required after default** — `very order. much default.` — a parameter with no
   default follows one with a default; the hint is to move defaulted parameters to
   the end.

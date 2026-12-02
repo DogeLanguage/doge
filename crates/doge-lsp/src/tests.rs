@@ -105,3 +105,44 @@ fn main_loop_answers_completion_and_publishes_diagnostics() {
         "server should answer the completion request"
     );
 }
+
+#[test]
+fn main_loop_publishes_an_arity_diagnostic() {
+    let (server, client) = Connection::memory();
+    let server_thread = std::thread::spawn(move || main_loop(&server));
+
+    let text = "such add much a, b:\n    return a + b\nwow\nbark add(1)\nwow\n";
+    let messages = [
+        Message::Notification(Notification::new(
+            "textDocument/didOpen".to_string(),
+            json!({ "textDocument": {
+                "uri": uri("file:///tmp/arity.doge"), "languageId": "doge", "version": 1, "text": text
+            } }),
+        )),
+        Message::Request(Request::new(
+            RequestId::from(1),
+            "shutdown".to_string(),
+            json!(null),
+        )),
+        Message::Notification(Notification::new("exit".to_string(), json!(null))),
+    ];
+    for message in messages {
+        client.sender.send(message).unwrap();
+    }
+
+    let mut published = Vec::new();
+    for message in &client.receiver {
+        if let Message::Notification(n) = message {
+            if n.method == "textDocument/publishDiagnostics" {
+                published.push(n.params.to_string());
+            }
+        }
+    }
+    server_thread.join().unwrap().unwrap();
+    assert!(
+        published
+            .iter()
+            .any(|params| params.contains("add takes 2 arguments, got 1")),
+        "server should publish the arity error, got {published:?}"
+    );
+}
