@@ -18,7 +18,9 @@ in codegen. Generated Rust is thin glue over this crate (root rule 5).
   collection methods all use these; never re-parse an argument or hand-write its type error.
 - `methods/` — collection methods (`mod` + `list` + `dict` + `bytes` + `str`, `sort` for `List.sort`).
 - stdlib — `nerd`/`strings`/`fetch`/`env`/`howl`/`pack`/`json`/`dson`/`nap`. `serialize.rs` holds the
-  shared JSON+DSON emit helpers; `nap.rs` holds clock/sleep/date.
+  shared JSON+DSON emit helpers; `nap.rs` holds clock/sleep/date. `howl/` is a directory module:
+  `mod.rs` raw TCP sockets, `http.rs` the HTTP(S) client, `tests.rs` both. `dson/` likewise: `mod.rs`
+  the public API and emitter, `parse.rs` the lexer and parser, `tests.rs`.
 - `pack.rs` — the concurrency boundary: a `Send`-able `Packed` mirror + `pack_value`/`unpack_packed`
   deep-copy + `spawn_pup`, so pups cross threads without sharing `Rc`.
 - error model — `bonk` + recursion guard.
