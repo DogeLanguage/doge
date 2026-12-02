@@ -49,7 +49,7 @@ jobs:
 
   publish-crates:
     name: publish to crates.io
-    needs: verify
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -127,7 +127,7 @@ jobs:
 
   publish:
     name: publish release
-    needs: build
+    needs: [build, publish-crates]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
