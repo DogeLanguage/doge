@@ -35,7 +35,6 @@ const OVERSIZED: &[(&str, usize)] = &[
 const LONG_COMMENTS: &[(&str, usize)] = &[
     ("crates/doge-compiler/src/codegen/calls.rs", 2),
     ("crates/doge-compiler/src/codegen/stmt.rs", 1),
-    ("crates/doge-compiler/tests/check_examples.rs", 1),
     ("crates/doge-interp/src/call.rs", 1),
     ("crates/doge-interp/src/natives.rs", 1),
     ("crates/dogelang/src/build.rs", 1),
