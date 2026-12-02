@@ -3,3 +3,10 @@
 # stdout comparisons.
 *.out text eol=lf
 *.doge text eol=lf
+# Text sources stay LF on every OS: a CRLF shell script does not run.
+*.sh text eol=lf
+*.rs text eol=lf
+*.md text eol=lf
+*.toml text eol=lf
+*.yml text eol=lf
+*.json text eol=lf

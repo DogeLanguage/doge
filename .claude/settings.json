@@ -7,7 +7,18 @@
       "Bash(gh release upload*)",
       "Bash(git push --tags*)",
       "Bash(git push --follow-tags*)",
-      "Bash(cargo publish*)"
+      "Bash(cargo publish*)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * --force*)",
+      "Bash(git push * -f*)",
+      "Bash(git push --force-with-lease*)",
+      "Bash(git push origin main*)",
+      "Bash(git push * --tags*)",
+      "Bash(git push * --delete*)",
+      "Bash(git push * :*)",
+      "Bash(git tag -d*)",
+      "Bash(cargo set-version*)"
     ],
     "ask": [
       "Bash(git tag*)",

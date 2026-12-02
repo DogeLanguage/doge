@@ -19,6 +19,7 @@ and Claude Code read the same rules from here. Per-crate detail lives in each cr
 | Writing a `.doge` program or `examples/*.doge` test | Use the **writing-doge** skill — Python instincts get Doge wrong |
 | Adding/removing a crate or folder | Use the **maintaining-agents** skill afterward |
 | Where new code belongs | Crate map below — every concern has exactly one home |
+| A guard test fails | Read its message — it names the owner file and the fix |
 
 ## Planner → executor workflow (Sol plans, Luna executes)
 
@@ -89,6 +90,8 @@ internal layout.
 | `crates/doge-interp/` | *Evaluating the checked AST directly* — the tree-walking interpreter behind `doge repl` |
 | `crates/doge-lsp/` | The *language server* behind `doge lsp` — thin glue over `doge-compiler` |
 | `crates/dogelang/` | The *user's terminal experience* — the `doge` binary, subcommands, build cache |
+| `crates/doge-guards/` | *Keeping the rules honest* — guard tests over sources, manifests, workflows (not published) |
+| `scripts/` | Dev scripts — `verify.sh` runs what CI runs |
 | `examples/` | `.doge` programs that double as integration tests (`.out` sibling asserts stdout) |
 | `docs/` | Authoritative language spec |
 | `editors/`, `brand/` | VS Code integration; logo/brand kit |
@@ -107,18 +110,18 @@ crates.
 - **Default to zero comments** — names and structure carry meaning. Comment only a genuine *why* the
   next reader would otherwise get wrong. Never narrate code you just wrote.
 
-## Verify — exact commands (repo root, bash)
+## Verify — `scripts/verify.sh` (repo root, bash)
 
-1. `cargo fmt --all --check` — fix with `cargo fmt --all`
-2. `cargo clippy --workspace --all-targets -- -D warnings`
-3. `cargo test --workspace` — includes the `examples/*.doge` suite
-
-Run all three, in that order, before any push. Treat any fmt/clippy/test failure as a failing build —
-fix it in the same change. `Cargo.lock` is committed; commit lockfile updates alongside dep changes.
+Runs what CI runs, in order: fmt → clippy (`-D warnings`) → guards (`cargo test -p doge-guards`) → test
+(`cargo test --workspace`, incl. the `examples/*.doge` suite) → release (`scripts/package-dry-run.sh`
++ actionlint) → msrv (`cargo +<rust-version> check`) → vscode (`node --test`). Use `--fast` (fmt, clippy, guards) while iterating, `--skip a,b` to drop
+stages; `--help` lists them. Run it in full before any push; any failure is a failing build — fix it
+in the same change (`cargo fmt --all` fixes fmt). `Cargo.lock` is committed; commit lockfile updates
+alongside dep changes.
 
 ## Definition of done
 
-- fmt + clippy + tests all green.
+- `scripts/verify.sh` green.
 - Language surface touched? `docs/` updated (rule 3) and an `examples/*.doge` added (rule 6);
   writing-doge skill refreshed if a keyword/stdlib member/CLI command changed.
 - New diagnostics follow `docs/ERRORS.md` style: meme framing, file/line/caret, fix hint.

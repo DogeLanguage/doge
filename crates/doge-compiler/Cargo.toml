@@ -11,6 +11,9 @@ readme.workspace = true
 keywords = ["doge", "language", "compiler", "parser"]
 categories = ["compilers"]
 
+[lints]
+workspace = true
+
 [dependencies]
 # Arbitrary-precision integer literals: `Int` is arbitrary precision, so an integer
 # literal in source may exceed `i64` and must be carried through the token/AST at

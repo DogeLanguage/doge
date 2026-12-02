@@ -1,0 +1,27 @@
+# doge-guards
+
+**Keeping the repo's rules mechanically honest.** Guard tests that read the repo as text — sources,
+manifests, workflows — and fail with the exact fix. No language behaviour here; never published.
+
+## Layout
+
+- `src/repo.rs` — `repo_root`, `read` (CRLF-normalised), `rel` (`/`-separated), `rs_files`,
+  `crate_dirs`.
+- `src/rust_src.rs` — lexical Rust view: code vs comments/literals, production vs `#[cfg(test)]` code,
+  plain `//` blocks, panicking calls with their message.
+- `src/toml_lite.rs` / `src/yaml_lite.rs` — just enough `Cargo.toml` and GitHub-workflow parsing.
+- `src/ratchet.rs` — allowlists and counters that only shrink; failures print the regenerated constant.
+- `tests/architecture.rs` — file sizes, comment blocks, crate dependency matrix, check/codegen
+  isolation, panic messages, codegen diagnostics and emitted control flow, dependency reasons.
+- `tests/workspace.rs` — version/MSRV invariants, release publish set and order, the CI package
+  job running `scripts/package-dry-run.sh`, the CI aggregate job, CI ↔ `scripts/verify.sh` parity.
+
+## Rules specific to this crate
+
+- **Allowlists only shrink.** Fix the offender; never add an entry or raise a ceiling, limit, or counter
+  without the owner's approval. A stale entry fails too — remove or lower it.
+- **Failure messages name the fix** and the file that owns it; ratchets print the full regenerated
+  constant so re-seeding is a paste.
+- Allowlists are sorted, one entry per line, keyed by path (and message) — never by line number.
+- Std only, no dependencies; pure file reading, deterministic (sort everything), Windows-safe (strip
+  `\r`, `Path::join`, compare `/`-normalised paths, no shelling out).

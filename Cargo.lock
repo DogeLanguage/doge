@@ -162,6 +162,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "doge-guards"
+version = "0.3.6"
+dependencies = [
+ "doge-compiler",
+ "doge-runtime",
+]
+
+[[package]]
 name = "doge-interp"
 version = "0.3.6"
 dependencies = [
