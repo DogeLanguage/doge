@@ -11,6 +11,9 @@ readme.workspace = true
 keywords = ["doge", "language", "scripting", "cli", "compiler"]
 categories = ["command-line-utilities", "compilers"]
 
+[lints]
+workspace = true
+
 [[bin]]
 name = "doge"
 path = "src/main.rs"

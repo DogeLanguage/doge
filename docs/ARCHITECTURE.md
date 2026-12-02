@@ -104,6 +104,7 @@ doge/
 │   ├── dogelang/         # `doge` binary: main + build + cache + new (scaffold) +
 │   │                     #   deps (git fetch + doge.lock); build.rs salts the
 │   │                     #   cache key with a hash of the doge-runtime source
+│   │                     #   and embeds the tested Cargo.lock for scripts
 │   ├── doge-compiler/    # each pass is a directory module:
 │   │                     #   lexer/ (mod, scan, strings)
 │   │                     #   parser/ (mod, stmt, expr)
@@ -121,15 +122,23 @@ doge/
 │   ├── doge-interp/      # tree-walking interpreter over the checked AST (doge repl):
 │   │                     #   analyze (fn ids + captures + class table), exec, expr,
 │   │                     #   call, natives — evaluates against doge-runtime directly
-│   └── doge-lsp/         # language server (doge lsp): thin LSP glue over the
-│                         #   doge-compiler front end + completion engine
+│   ├── doge-lsp/         # language server (doge lsp): thin LSP glue over the
+│   │                     #   doge-compiler front end + completion engine
+│   └── doge-guards/      # guard tests (not published): repo rules, manifests,
+│                         #   workflows, and CI parity checked as text
+├── scripts/              # verify.sh (runs what CI runs, locally) and
+│                         #   package-dry-run.sh (crates.io publish rehearsal)
 ├── examples/             # .doge example programs (double as integration tests)
 └── docs/                 # this documentation
 ```
 
 All crates share one version through `[workspace.package]`; the build cache is
-salted with that version, a codegen-revision constant, and a hash of the
-`doge-runtime` source, so a runtime change never serves a stale cached binary. The
+salted with that version, a codegen-revision constant, a hash of the
+`doge-runtime` source, and a hash of the embedded script lockfile, so a runtime or
+dependency change never serves a stale cached binary. Every generated crate gets that
+lockfile (the workspace `Cargo.lock`, or the packaged crate's copy once installed) as
+its `Cargo.lock`, so scripts build with the dependency versions CI tested on the
+workspace `rust-version`. The
 generated per-script crate depends on `doge-runtime` by path in a dev checkout, and
 by the compiler's own published version once `doge` is installed — so a
 `cargo install`ed binary compiles scripts without the source tree beside it.

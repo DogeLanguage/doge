@@ -151,15 +151,18 @@ starts the server automatically; the `doge.serverPath` setting points it at the
 ## Build cache
 
 The key is a hand-rolled FNV-1a 64-bit hash (no hash-crate dependency) salted with
-the compiler version, a codegen-revision constant, and a hash of the `doge-runtime`
-source, then taken over the program source — so a compiler upgrade, a codegen or
-runtime change, or a source edit all miss the stale entry. When a script imports
+the compiler version, a codegen-revision constant, a hash of the `doge-runtime`
+source, and a hash of the embedded script lockfile, then taken over the program
+source, so a compiler upgrade, a codegen or runtime change, a dependency update, or
+a source edit all miss the stale entry. When a script imports
 other `.doge` files (sibling modules or resolved dependencies), the key covers every
 imported file's path and source too, so editing any of them rebuilds. Each script
 gets its own tiny Cargo project at
-`<cache>/scripts/<hash>/` (Cargo.toml, `src/main.rs`, and `source.doge`) depending
-on `doge-runtime` (by path in a dev checkout, by published version once installed);
-all scripts share one `<cache>/target` dir so the runtime compiles once. Fetched git
+`<cache>/scripts/<hash>/` (Cargo.toml, Cargo.lock, `src/main.rs`, and `source.doge`)
+depending on `doge-runtime` (by path in a dev checkout, by published version once
+installed). Its Cargo.lock is the lockfile `doge` was built and tested with, embedded
+in the binary, so every script builds with exactly the dependency versions CI tested
+(cargo only drops the packages the script does not use). All scripts share one `<cache>/target` dir so the runtime compiles once. Fetched git
 dependencies live under `<cache>/deps`, shared across projects. A cache hit requires both the built binary and a stored
 `source.doge` that reads back byte-identical, which makes hash collisions and torn
 writes harmless (mismatch means rebuild). Concurrent `doge` runs on the same script
@@ -171,7 +174,13 @@ the lock holder built. The cache lives at `$DOGE_CACHE_DIR`, else
 
 ## Toolchain handling
 
-Building shells out to `cargo`; its output is captured, never shown. A cargo failure
+Building shells out to `cargo`, which needs Rust 1.86 or newer (the workspace
+`rust-version`, tested in CI against both the compiler and script builds). Before
+a build (never on a cache hit), `doge` runs `rustc -V` (or `$RUSTC -V`) in the
+script's cache entry, so it sees the toolchain cargo will use; an older Rust stops
+with `very rust. much old.` ([ERRORS.md](ERRORS.md)) and exit status 1 before
+cargo starts. A version it cannot read never blocks the build. Cargo's output is
+captured, never shown. A cargo failure
 means the generated Rust didn't compile, which is a Doge bug ("Rust never leaks",
 [ERRORS.md](ERRORS.md)). It is reported as `very bug. much sorry.` with the
 toolchain output saved to `build.log`, never spilled on screen. If no Rust toolchain

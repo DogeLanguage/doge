@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::cache::{self, CachePaths};
+use crate::rust_version;
 
 const RUST_MISSING: &str = "\
 very rust. much missing.
@@ -12,6 +13,10 @@ very rust. much missing.
   doge compiles through Rust's toolchain, but cargo wasn't found.
 
 such fix: install Rust from https://rustup.rs";
+
+/// The `Cargo.lock` this compiler was tested with (embedded by `build.rs`), written into
+/// every generated crate so scripts build with exactly those dependency versions.
+pub const SCRIPT_LOCK: &str = include_str!(concat!(env!("OUT_DIR"), "/script.Cargo.lock"));
 
 /// How long to wait for a peer's in-progress build before assuming its lock is
 /// stale (a crashed process) and taking it over. A single tiny script builds in
@@ -39,6 +44,7 @@ pub fn ensure_binary(source: &str, generated: &str) -> Result<PathBuf, String> {
     if cache::cache_hit(&paths.entry_dir, &paths.binary, source) {
         return Ok(paths.binary);
     }
+    rust_version::check(&paths.entry_dir)?;
     write_entry(&paths, source, generated)?;
     compile(&paths)?;
     Ok(paths.binary)
@@ -168,6 +174,9 @@ fn write_entry(paths: &CachePaths, source: &str, generated: &str) -> Result<(), 
 
     let cargo_toml = cargo_manifest(&paths.package, runtime_path().as_deref());
     std::fs::write(paths.entry_dir.join("Cargo.toml"), cargo_toml).map_err(disk_err)?;
+    // Not `--locked`: cargo prunes the compiler-only packages and may switch the
+    // `doge-runtime` source between path and registry, keeping every other pin.
+    std::fs::write(paths.entry_dir.join("Cargo.lock"), SCRIPT_LOCK).map_err(disk_err)?;
     std::fs::write(src_dir.join("main.rs"), generated).map_err(disk_err)?;
     // Written LAST: source.doge is the validity marker `cache_hit` checks, so it
     // must not exist until Cargo.toml and main.rs are safely on disk.

@@ -39,7 +39,7 @@ wow
 
 ## Installation
 
-Doge needs a [Rust](https://rustup.rs) toolchain to install and to compile scripts.
+Doge needs a [Rust](https://rustup.rs) toolchain, Rust 1.86 or newer, to install and to compile scripts.
 
 ```sh
 cargo install dogelang
