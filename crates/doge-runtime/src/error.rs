@@ -15,10 +15,10 @@ pub enum ErrorKind {
     TypeError,
     /// `/` or `//` or `%` with a zero divisor.
     DivisionByZero,
-    /// A number too large to materialize where a bounded one is unavoidable — a
-    /// `**` exponent too big to compute, sequence repetition too large to
-    /// materialize, or a non-finite Float narrowed to an Int. Ordinary Int
-    /// arithmetic is arbitrary precision and never overflows.
+    /// A number too large to materialize where a bounded one is unavoidable: an
+    /// Int or Decimal result past the size limit for one number, sequence
+    /// repetition too large to materialize, or a non-finite Float narrowed to an
+    /// Int. Int arithmetic below that limit is arbitrary precision and never wraps.
     Overflow,
     /// List/Str index outside the valid range.
     IndexOutOfBounds,

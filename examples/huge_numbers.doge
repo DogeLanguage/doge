@@ -1,0 +1,34 @@
+# One Int or Decimal holds at most 32 MiB. A result past that is refused before
+# it is computed: a catchable Overflow, never a crash or an endless wait.
+
+pls
+    such huge = (2 ** 62) ** 4000000000
+    bark len(str(huge))
+oh no err!
+    bark err.type + ": " + err.message
+
+pls
+    bark 1 << 2 ** 62
+oh no err!
+    bark err.type + ": " + err.message
+
+pls
+    bark dec("1.5") ** 4000000000
+oh no err!
+    bark err.type + ": " + err.message
+
+pls
+    bark dec("1e999999999")
+oh no err!
+    bark err.type + ": " + err.message
+
+# Big numbers under the limit stay exact.
+such big = 2 ** 100000
+bark len(str(big))
+bark len(str(dec("1.5") ** 1000))
+
+# A base of 0 or 1 never grows, so any exponent works.
+bark 1 ** 4000000000
+bark (-1) ** 4000000001
+bark 0 << 2 ** 62
+wow

@@ -4,8 +4,13 @@ use bigdecimal::{BigDecimal, FromPrimitive, RoundingMode, ToPrimitive};
 use num_bigint::BigInt;
 
 use crate::error::{DogeError, DogeResult};
-use crate::ops::try_vec_with_capacity;
+use crate::ops::{
+    check_decimal_digits, check_int_bits, decimal_digits, decimal_text_bits, try_vec_with_capacity,
+};
 use crate::value::Value;
+
+const INT_TEXT_HINT: &str = "use fewer digits";
+const DECIMAL_HINT: &str = "use fewer digits or a smaller exponent";
 
 /// `bark x` — print a value on its own line and evaluate to `none`, so
 /// `bark` can sit anywhere an expression is expected.
@@ -90,9 +95,17 @@ pub fn to_int(v: &Value) -> DogeResult {
             Ok(Value::Int(digits))
         }
         Value::Bool(b) => Ok(Value::int(i64::from(*b))),
-        Value::Str(s) => s.trim().parse::<BigInt>().map(Value::Int).map_err(|_| {
-            crate::error::DogeError::value_error(format!("cannot turn {s:?} into an Int"))
-        }),
+        Value::Str(s) => {
+            let text = s.trim();
+            check_int_bits(
+                decimal_text_bits(text.len()),
+                "int() of this Str",
+                INT_TEXT_HINT,
+            )?;
+            text.parse::<BigInt>()
+                .map(Value::Int)
+                .map_err(|_| DogeError::value_error(format!("cannot turn {s:?} into an Int")))
+        }
         _ => Err(crate::error::DogeError::type_error(format!(
             "cannot turn {} into an Int",
             v.describe()
@@ -133,22 +146,32 @@ pub fn to_float(v: &Value) -> DogeResult {
 pub fn to_decimal(v: &Value) -> DogeResult {
     match v {
         Value::Decimal(_) => Ok(v.clone()),
-        Value::Int(n) => Ok(Value::decimal(BigDecimal::from(n.clone()))),
+        Value::Int(n) => sized_decimal(BigDecimal::from(n.clone()), "dec() of this Int"),
         Value::Bool(b) => Ok(Value::decimal(BigDecimal::from(i64::from(*b)))),
         Value::Float(f) => format!("{f}")
             .parse::<BigDecimal>()
             .map(Value::decimal)
             .map_err(|_| DogeError::value_error(format!("cannot turn {f} into a Decimal"))),
-        Value::Str(s) => s
-            .trim()
-            .parse::<BigDecimal>()
-            .map(Value::decimal)
-            .map_err(|_| DogeError::value_error(format!("cannot turn {s:?} into a Decimal"))),
+        Value::Str(s) => {
+            let text = s.trim();
+            check_decimal_digits(text.len() as u128, "dec() of this Str", DECIMAL_HINT)?;
+            let d = text
+                .parse::<BigDecimal>()
+                .map_err(|_| DogeError::value_error(format!("cannot turn {s:?} into a Decimal")))?;
+            sized_decimal(d, "dec() of this Str")
+        }
         _ => Err(DogeError::type_error(format!(
             "cannot turn {} into a Decimal",
             v.describe()
         ))),
     }
+}
+
+/// `d` as a Decimal value, or a catchable Overflow when writing it out in full
+/// would pass the size limit for one number (`dec("1e999999999")`).
+fn sized_decimal(d: BigDecimal, what: &str) -> DogeResult {
+    check_decimal_digits(decimal_digits(&d), what, DECIMAL_HINT)?;
+    Ok(Value::decimal(d))
 }
 
 /// `bytes(x)` — raw bytes from a value. A Str is UTF-8 encoded; a List of Ints
@@ -227,6 +250,29 @@ mod tests {
     use super::*;
     use crate::error::ErrorKind;
     use crate::ops::values_equal;
+
+    #[test]
+    fn numbers_past_the_size_limit_are_refused_on_conversion() {
+        let digits = Value::str("7".repeat(81_000_000));
+        let err = to_int(&digits).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Overflow);
+        assert!(err
+            .message
+            .starts_with("int() of this Str would be larger than 32 MiB"));
+        assert_eq!(to_decimal(&digits).unwrap_err().kind, ErrorKind::Overflow);
+        let far = to_decimal(&Value::str("1e999999999")).unwrap_err();
+        assert_eq!(far.kind, ErrorKind::Overflow);
+        let tiny = to_decimal(&Value::str("1e-999999999")).unwrap_err();
+        assert_eq!(tiny.kind, ErrorKind::Overflow);
+        assert!(to_decimal(&Value::str("1e1000")).is_ok());
+        assert_eq!(
+            to_int(&Value::str("9".repeat(100_000)))
+                .unwrap()
+                .to_string()
+                .len(),
+            100_000
+        );
+    }
 
     #[test]
     fn range_too_large_for_memory_is_a_catchable_overflow() {

@@ -79,7 +79,7 @@ Dynamic value types (all runtime-checked):
 
 | Type | Literal examples |
 |---|---|
-| Int | `42`, `-7` (arbitrary precision — an Int never overflows, it just grows) |
+| Int | `42`, `-7` (arbitrary precision: an Int never wraps, it just grows, up to 32 MiB per number) |
 | Float | `3.14` (f64) |
 | Decimal | exact base-10 from `dec("19.99")` — no literal; for money and any exact fractional maths (see §3 and [STDLIB.md](STDLIB.md)) |
 | Str | `"much wow"` (double quotes, escapes below, `{expr}` interpolation) |
@@ -112,16 +112,18 @@ raises a catchable `Overflow` instead of panicking.
 (`2 ** 3 ** 2` is `2 ** 9`) and binds tighter than a unary minus on its left, so
 `-2 ** 2` is `-(2 ** 2)` — but its exponent may be a unary expression, so
 `2 ** -1` is `0.5`. `Int ** <non-negative Int>` stays an Int (arbitrary precision,
-so it never overflows); a negative exponent or any Float operand yields a Float, and
-`0 ** <negative>` is a catchable division by zero.
+so it never wraps); a negative exponent or any Float operand yields a Float, and
+`0 ** <negative>` is a catchable division by zero. A power past the size limit for
+one number (see §3, numeric semantics) is a catchable `Overflow`.
 
 The bitwise operators `& | ^ << >>` and unary `~` work on Ints only (anything
 else is a catchable type error). Their precedence follows Python: loosest to
 tightest `|`, `^`, `&`, then the shifts `<< >>`, all sitting between the
 comparisons and `+`/`-`. `>>` is an arithmetic (sign-preserving) shift. Because an
 Int is arbitrary precision, `<<` never drops significant bits — `1 << 70` is a real
-number, not a wraparound. Only a negative shift count, or one too large to
-address, is a catchable error.
+number, not a wraparound. A negative shift count is a catchable `ValueError`, and a
+left shift whose result would pass the size limit for one number (`1 << 2 ** 62`) is a
+catchable `Overflow`.
 
 **Negative indexing and slicing.** An index may be negative, counting from the
 end: `xs[-1]` is the last element and `"kabosu"[-1]` is `"u"`. A slice
@@ -214,9 +216,19 @@ promotion. Comparing an Int with a Float (`==`, `<`, …) is exact, never rounde
 arbitrary precision** — arithmetic never overflows, it just keeps more digits
 (`2 ** 200`, a 60-digit factorial, and a literal larger than a machine word are all
 exact). The one place a whole number must still fit a machine
-int is where the runtime unavoidably needs one — a list/string index, a shift count,
+int is where the runtime unavoidably needs one — a list/string index or
 a `range` bound — and a value too large there is a **catchable** error (`IndexOutOfBounds`
-or `ValueError`), never a crash. String indexing and `len()` count characters, not
+or `ValueError`), never a crash.
+
+**Size limit.** One Int or Decimal holds at most 32 MiB: 2^28 bits for an Int, about
+80 million digits for a Decimal. A Decimal counts every digit it takes to write it out
+in full, integer part and fraction, so `dec("1e999999999")` is past the limit even
+though its text is short. An operation whose result would pass the limit (`**`, `<<`,
+`*`, `+`, `-`, Decimal `/`, `//`, `%`) raises a catchable `Overflow` before it computes
+anything, so `(2 ** 62) ** 4000000000` fails at once instead of exhausting memory or
+running for hours. Reading a number that large with `int()`, `dec()`, `json.parse`, or
+`dson.parse` is a catchable `Overflow` too. Everyday numbers never come close:
+`2 ** 100000`, with 30103 digits, is under a thousandth of the limit. String indexing and `len()` count characters, not
 bytes — `Bytes` is the byte-based counterpart, where indexing and `len()` count bytes.
 
 **Decimal** is the exact base-10 companion to `Float`, for money and any maths that

@@ -1,8 +1,11 @@
-use bigdecimal::Signed;
+use bigdecimal::{Signed, Zero};
 use num_bigint::BigInt;
 
+use super::size::{check_int_bits, shift_bits, too_large};
 use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
+
+const SHIFT_HINT: &str = "use a smaller shift count";
 
 /// The two Int operands of a bitwise binary operator, or a catchable type error
 /// naming both values — bitwise operators are Int-only.
@@ -17,21 +20,14 @@ fn int_pair<'a>(sym: &str, a: &'a Value, b: &'a Value) -> DogeResult<(&'a BigInt
     }
 }
 
-/// A shift count as a `usize`: a negative count is a catchable value error, and a
-/// count too large to address is one too (a left shift by it could never fit in
-/// memory). `Int` is arbitrary precision, so a *left* shift never drops bits —
-/// only the count itself can be out of range.
-fn shift_count(y: &BigInt) -> DogeResult<usize> {
+/// Reject a negative shift count, which has no meaning.
+fn check_shift_count(y: &BigInt) -> DogeResult<()> {
     if y.is_negative() {
         return Err(DogeError::value_error(format!(
             "cannot shift by {y} — the shift count must be 0 or more"
         )));
     }
-    usize::try_from(y).map_err(|_| {
-        DogeError::value_error(format!(
-            "cannot shift by {y} — the shift count is too large"
-        ))
-    })
+    Ok(())
 }
 
 /// `&` — bitwise AND.
@@ -53,10 +49,16 @@ pub fn bitxor(a: Value, b: Value) -> DogeResult {
 }
 
 /// `<<` — left shift. `Int` is arbitrary precision, so this never drops
-/// significant bits; only a negative or too-large shift count is a catchable error.
+/// significant bits; a negative shift count is a catchable ValueError, and a
+/// result past the size limit for one number a catchable Overflow.
 pub fn shl(a: Value, b: Value) -> DogeResult {
     let (x, y) = int_pair("<<", &a, &b)?;
-    let n = shift_count(y)?;
+    check_shift_count(y)?;
+    if x.is_zero() {
+        return Ok(Value::int(0));
+    }
+    check_int_bits(shift_bits(x, y), "the result of <<", SHIFT_HINT)?;
+    let n = usize::try_from(y).map_err(|_| too_large("the result of <<", SHIFT_HINT))?;
     Ok(Value::int(x << n))
 }
 
@@ -65,11 +67,7 @@ pub fn shl(a: Value, b: Value) -> DogeResult {
 /// negative one.
 pub fn shr(a: Value, b: Value) -> DogeResult {
     let (x, y) = int_pair(">>", &a, &b)?;
-    if y.is_negative() {
-        return Err(DogeError::value_error(format!(
-            "cannot shift by {y} — the shift count must be 0 or more"
-        )));
-    }
+    check_shift_count(y)?;
     // A count that doesn't fit a `usize` shifts every bit out; the result is the
     // sign fill without materializing an absurd shift.
     match usize::try_from(y) {
