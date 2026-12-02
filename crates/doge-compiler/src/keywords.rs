@@ -39,6 +39,12 @@ pub const KEYWORDS: &[(&str, TokenKind)] = &[
     ("amaze", TokenKind::Amaze),
 ];
 
+/// Every keyword's bare-word spelling, in table order: the list tools outside the
+/// compiler (the repo guards, editor checks) compare against instead of keeping their own.
+pub fn keyword_names() -> impl Iterator<Item = &'static str> {
+    KEYWORDS.iter().map(|(spelling, _)| *spelling)
+}
+
 /// Map a bare word to its keyword [`TokenKind`], or `None` if it is an ordinary
 /// identifier.
 pub fn lookup(word: &str) -> Option<TokenKind> {
