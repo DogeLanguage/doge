@@ -12,6 +12,7 @@ pub(super) use crate::builtins::{BuiltinFn, BuiltinShape};
 pub(super) use crate::diagnostics::Diagnostic;
 pub(super) use crate::modules::Program;
 pub(super) use crate::stdlib::Module;
+pub(super) use crate::symbols::{Class, FileTable, ProgramIndex};
 pub(super) use crate::token::Span;
 
 mod analysis;
@@ -97,102 +98,13 @@ struct Codegen {
     cur: Cell<u32>,
 }
 
-/// An empty parameter header, for a class whose `init` is absent (it constructs
-/// from zero arguments).
-static EMPTY_PARAMS: Params = Params {
-    params: Vec::new(),
-    vararg: None,
-};
-
-/// A top-level `many Name:` object definition. `id` is its program-wide index —
-/// the class tag stored on every instance and matched by the dispatcher — assigned
-/// across every file so a module's objects and the entry's never collide.
-struct Class {
-    /// The file this class is defined in — selects name-mangling for its member
-    /// calls and scopes name resolution (two files may each define a `Shibe`).
-    file_id: u32,
-    name: String,
-    id: u32,
-    /// The class id this one inherits from, when `many Name much Parent:` gave one.
-    parent: Option<u32>,
-    /// Each method as `(name, params)`; `params` excludes the implicit `self`.
-    methods: Vec<(String, Params)>,
-}
-
-impl Class {
-    /// This class's own `init` parameters, if it defines one directly. Inherited
-    /// `init` is resolved through the ancestry (see [`effective_init`]).
-    fn own_init(&self) -> Option<&Params> {
-        self.methods
-            .iter()
-            .find(|(name, _)| name == "init")
-            .map(|(_, params)| params)
-    }
-}
-
-/// A class's ancestry, nearest first and starting with the class itself: `[self,
-/// parent, grandparent, …]`. A cycle (which the checker rejects) is broken
-/// defensively so codegen never loops.
-fn ancestry<'a>(classes: &'a [Class], class: &'a Class) -> Vec<&'a Class> {
-    let mut chain = Vec::new();
-    let mut seen = HashSet::new();
-    let mut cur = Some(class);
-    while let Some(c) = cur {
-        if !seen.insert(c.id) {
-            break;
-        }
-        chain.push(c);
-        cur = c
-            .parent
-            .and_then(|pid| classes.iter().find(|x| x.id == pid));
-    }
-    chain
-}
-
-/// The nearest `init` in `class`'s ancestry: its defining class and that `init`'s
-/// parameters. `None` when no class in the chain defines one (construction then
-/// takes no arguments).
-fn effective_init<'a>(classes: &'a [Class], class: &'a Class) -> Option<(&'a Class, &'a Params)> {
-    ancestry(classes, class)
-        .into_iter()
-        .find_map(|c| c.own_init().map(|params| (c, params)))
-}
-
-/// The parameters `class` constructs from: its effective `init`'s, or an empty
-/// header when nothing in the chain defines `init`.
-fn init_params<'a>(classes: &'a [Class], class: &'a Class) -> &'a Params {
-    effective_init(classes, class)
-        .map(|(_, params)| params)
-        .unwrap_or(&EMPTY_PARAMS)
-}
-
-/// Every method callable on an instance of `class`, with the class that defines
-/// each (nearest override wins) and its parameters. Drives one dispatcher arm per
-/// method: an inherited method dispatches to its ancestor's `mf_` wrapper.
-fn effective_methods<'a>(
-    classes: &'a [Class],
-    class: &'a Class,
-) -> Vec<(&'a str, &'a Class, &'a Params)> {
-    let mut out: Vec<(&str, &Class, &Params)> = Vec::new();
-    for c in ancestry(classes, class) {
-        for (name, params) in &c.methods {
-            if !out.iter().any(|(seen, _, _)| *seen == name.as_str()) {
-                out.push((name.as_str(), c, params));
-            }
-        }
-    }
-    out
-}
-
 /// The mutable state threaded through one function's (or `run`'s) emission.
 struct Emit<'a> {
-    /// Every file's top-level names, indexed by `file_id`.
-    tables: &'a [FileTable],
+    /// Every file's top-level names and every class across the program.
+    index: &'a ProgramIndex,
     /// The file whose code is currently being emitted — selects name-mangling
     /// and which table resolves bare names, calls, and imports.
     file_id: u32,
-    /// Every object definition across the program, in file-then-source order.
-    classes: &'a [Class],
     /// The class whose method body is currently being emitted, if any — set while
     /// emitting a method so a `super` call can resolve against its parent.
     current_class: Option<u32>,
@@ -232,21 +144,13 @@ struct Emit<'a> {
 impl Emit<'_> {
     /// The current file's table.
     fn table(&self) -> &FileTable {
-        &self.tables[self.file_id as usize]
+        self.index.file(self.file_id)
     }
 
     /// The class named `name` defined in the file currently being emitted, if any.
     /// Resolution is per-file: two files may each define a `Shibe`.
     fn class(&self, name: &str) -> Option<&Class> {
-        self.class_in(self.file_id, name)
-    }
-
-    /// The class named `name` defined in file `file_id`, if any — used to resolve a
-    /// module-qualified constructor `utils.Shibe(…)` against the module's classes.
-    fn class_in(&self, file_id: u32, name: &str) -> Option<&Class> {
-        self.classes
-            .iter()
-            .find(|c| c.file_id == file_id && c.name == name)
+        self.index.class_in(self.file_id, name)
     }
 
     /// The stdlib module imported as `name` in the current file, if any — but a

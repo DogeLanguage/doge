@@ -136,14 +136,14 @@ impl Codegen {
                         return Err(self.unknown_member(base, name, module, *span));
                     }
                     if let Some(fid) = emit.user_module(base) {
-                        if emit.class_in(fid, name).is_some() {
+                        if emit.index.class_in(fid, name).is_some() {
                             // `utils.Shibe` as a value: the module's constructor arm,
                             // sharing its id so it equals the module's own `Shibe`.
                             let id = emit.analysis.ctor_ids[&(fid, name.clone())];
                             emit.materialized.borrow_mut().insert(id);
                             return Ok(format!("Value::class({id}u32, \"{base}.{name}\")"));
                         }
-                        let table = &emit.tables[fid as usize];
+                        let table = emit.index.file(fid);
                         if table.consts.contains(name) {
                             return Ok(format!("env.{}.clone()", field_name(fid, name)));
                         }
@@ -191,7 +191,8 @@ impl Codegen {
         }
         let fid = emit.user_module(name)?;
         Some(
-            emit.tables[fid as usize]
+            emit.index
+                .file(fid)
                 .members
                 .first()
                 .cloned()
@@ -221,7 +222,7 @@ impl Codegen {
         member: &str,
         span: Span,
     ) -> Diagnostic {
-        let members = emit.tables[fid as usize].members.join(", ");
+        let members = emit.index.file(fid).members.join(", ");
         self.diag(span, format!("{module_name} has no member {member}"))
             .with_headline("very module. much unknown.")
             .with_hint(format!("{module_name} has: {members}"))

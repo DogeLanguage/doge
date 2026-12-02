@@ -192,7 +192,7 @@ impl Codegen {
         span: Span,
         emit: &Emit,
     ) -> Result<String, Diagnostic> {
-        let init_params = init_params(emit.classes, class);
+        let init_params = emit.index.init_params(class);
         let (prelude, parts) = self.resolve_args(label, init_params, args, kwargs, span, emit)?;
         let target = format!("{CTOR_PREFIX}{}", class.id);
         Ok(self.finish_call(emit, &prelude, parts, &target))
@@ -285,11 +285,11 @@ impl Codegen {
         emit: &Emit,
     ) -> Result<String, Diagnostic> {
         // `utils.Shibe(…)` — a constructor for one of the module's classes.
-        if let Some(class) = emit.class_in(fid, member) {
+        if let Some(class) = emit.index.class_in(fid, member) {
             let label = format!("{module_name}.{member}");
             return self.emit_constructor_call(&label, class, args, kwargs, span, emit);
         }
-        let table = &emit.tables[fid as usize];
+        let table = emit.index.file(fid);
         let params = match table.funcs.get(member) {
             Some(params) => params,
             None => {
@@ -325,7 +325,7 @@ impl Codegen {
     ) -> Result<String, Diagnostic> {
         let class = emit
             .current_class
-            .and_then(|id| emit.classes.iter().find(|c| c.id == id))
+            .and_then(|id| emit.index.class(id))
             .ok_or_else(|| {
                 self.diag(span, "super only works inside a method")
                     .with_headline("very super. much lost.")
@@ -333,7 +333,7 @@ impl Codegen {
             })?;
         let parent = class
             .parent
-            .and_then(|pid| emit.classes.iter().find(|c| c.id == pid))
+            .and_then(|pid| emit.index.class(pid))
             .ok_or_else(|| {
                 self.diag(
                     span,
@@ -345,18 +345,14 @@ impl Codegen {
                     class.name
                 ))
             })?;
-        let (def, params) = effective_methods(emit.classes, parent)
-            .into_iter()
-            .find(|(name, _, _)| *name == method)
-            .map(|(_, def, params)| (def, params))
-            .ok_or_else(|| {
-                self.diag(
-                    span,
-                    format!("no parent of {} has a method {method}", class.name),
-                )
-                .with_headline("very super. much unknown.")
-                .with_hint(format!("check the method name — super.{method}(…)"))
-            })?;
+        let (def, params) = emit.index.resolve_method(parent, method).ok_or_else(|| {
+            self.diag(
+                span,
+                format!("no parent of {} has a method {method}", class.name),
+            )
+            .with_headline("very super. much unknown.")
+            .with_hint(format!("check the method name — super.{method}(…)"))
+        })?;
 
         let label = format!("{}.{method}", def.name);
         let (prelude, mut parts) = self.resolve_args(&label, params, args, &[], span, emit)?;

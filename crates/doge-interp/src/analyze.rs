@@ -1,7 +1,8 @@
 //! The static pass that turns a file's statements into the interpreter's
 //! callable and class tables. It mirrors the compiler's whole-program analysis:
 //! every function definition gets a program-wide `fn_id`, every closure records
-//! the enclosing names it captures, and every object becomes a `ClassData` with a
+//! the enclosing names it captures (decided by the compiler's `capture_layout`,
+//! so both engines capture identically), and every object becomes a `ClassData` with a
 //! program-wide `class_id` and its parent resolved within its file. Runs
 //! incrementally — a REPL snippet appends new ids without renumbering old ones, so
 //! function values created by earlier snippets keep working.
@@ -20,14 +21,9 @@ impl Interp {
     pub(crate) fn analyze_file(&mut self, stmts: &[dc::Stmt], fid: u32) {
         let empty = HashSet::new();
 
-        for stmt in stmts {
-            if let dc::Stmt::FuncDef {
-                name, params, body, ..
-            } = stmt
-            {
-                let id = self.analyze_fn(name, params, body, fid, None, &empty);
-                self.file_funcs[fid as usize].insert(name.clone(), id);
-            }
+        for def in stmts.iter().filter_map(dc::FuncDefRef::of) {
+            let id = self.analyze_fn(def, fid, None, &empty);
+            self.file_funcs[fid as usize].insert(def.name.to_string(), id);
         }
 
         // Objects: assign class ids first (a parent may be declared later in the
@@ -56,14 +52,9 @@ impl Interp {
         for (class_id, parent, methods) in new_classes {
             let parent_id = parent.and_then(|p| self.class_id_in(fid, &p));
             let mut method_ids = std::collections::HashMap::new();
-            for method in methods {
-                if let dc::Stmt::FuncDef {
-                    name, params, body, ..
-                } = method
-                {
-                    let id = self.analyze_fn(name, params, body, fid, Some(class_id), &empty);
-                    method_ids.insert(name.clone(), id);
-                }
+            for def in methods.iter().filter_map(dc::FuncDefRef::of) {
+                let id = self.analyze_fn(def, fid, Some(class_id), &empty);
+                method_ids.insert(def.name.to_string(), id);
             }
             // Register the constructor as a callable so a class name used as a
             // value dispatches here to build an instance.
@@ -88,8 +79,8 @@ impl Interp {
                     | dc::Stmt::While { .. }
                     | dc::Stmt::Try { .. }
             ) {
-                for (name, params, body, _) in dc::child_funcdefs(std::slice::from_ref(stmt)) {
-                    self.analyze_fn(name, params, body, fid, None, &empty);
+                for def in dc::child_funcdefs(std::slice::from_ref(stmt)) {
+                    self.analyze_fn(def, fid, None, &empty);
                 }
             }
         }
@@ -100,40 +91,30 @@ impl Interp {
     /// into its own nested functions. Returns the assigned `fn_id`.
     fn analyze_fn(
         &mut self,
-        name: &str,
-        params: &dc::Params,
-        body: &[dc::Stmt],
+        def: dc::FuncDefRef,
         fid: u32,
         method_class: Option<u32>,
         enclosing_cells: &HashSet<String>,
     ) -> usize {
-        let mut binding = Vec::new();
-        if method_class.is_some() {
-            binding.push("self".to_string());
-        }
-        binding.extend(params.binding_names());
-
-        let mut capture_names: Vec<String> = dc::free_names(&binding, body)
-            .into_iter()
-            .filter(|n| enclosing_cells.contains(n))
-            .collect();
-        capture_names.sort();
-
-        let mut cell_names = dc::celled_locals(&binding, body);
-        cell_names.extend(capture_names.iter().cloned());
+        let layout = dc::capture_layout(
+            def.params,
+            method_class.is_some(),
+            def.body,
+            enclosing_cells,
+        );
 
         let id = self.callables.len();
         self.callables.push(Rc::new(Callable::User(Template {
-            name: name.to_string(),
+            name: def.name.to_string(),
             file_id: fid,
-            params: params.clone(),
-            body: Rc::from(body.to_vec().into_boxed_slice()),
-            capture_names,
+            params: def.params.clone(),
+            body: Rc::from(def.body.to_vec().into_boxed_slice()),
+            capture_names: layout.captures,
             method_class,
         })));
 
-        for (child_name, child_params, child_body, _) in dc::child_funcdefs(body) {
-            self.analyze_fn(child_name, child_params, child_body, fid, None, &cell_names);
+        for child in dc::child_funcdefs(def.body) {
+            self.analyze_fn(child, fid, None, &layout.cell_names);
         }
         id
     }

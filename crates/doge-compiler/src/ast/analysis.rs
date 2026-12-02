@@ -174,29 +174,47 @@ pub fn free_names(params: &[String], body: &[Stmt]) -> HashSet<String> {
     used
 }
 
+/// A borrowed view of one `such name:` definition.
+#[derive(Clone, Copy)]
+pub struct FuncDefRef<'a> {
+    pub name: &'a str,
+    pub params: &'a Params,
+    pub body: &'a [Stmt],
+    pub span: Span,
+}
+
+impl<'a> FuncDefRef<'a> {
+    /// The definition `stmt` makes, if it is a `such name:` function.
+    pub fn of(stmt: &'a Stmt) -> Option<FuncDefRef<'a>> {
+        match stmt {
+            Stmt::FuncDef {
+                name,
+                params,
+                body,
+                span,
+            } => Some(FuncDefRef {
+                name,
+                params,
+                body,
+                span: *span,
+            }),
+            _ => None,
+        }
+    }
+}
+
 /// The nested functions defined directly in this scope — crossing `if`/`for`/
 /// `while`/`pls` blocks (names leak, Python-style) but never another function's
-/// body. Returns each `(name, params, body, span)`.
-pub fn child_funcdefs(stmts: &[Stmt]) -> Vec<(&str, &Params, &[Stmt], Span)> {
+/// body.
+pub fn child_funcdefs(stmts: &[Stmt]) -> Vec<FuncDefRef<'_>> {
     let mut out = Vec::new();
     collect_child_funcdefs(stmts, &mut out);
     out
 }
 
-pub fn collect_child_funcdefs<'a>(
-    stmts: &'a [Stmt],
-    out: &mut Vec<(&'a str, &'a Params, &'a [Stmt], Span)>,
-) {
+fn collect_child_funcdefs<'a>(stmts: &'a [Stmt], out: &mut Vec<FuncDefRef<'a>>) {
     for stmt in stmts {
-        if let Stmt::FuncDef {
-            name,
-            params,
-            body,
-            span,
-        } = stmt
-        {
-            out.push((name, params, body, *span));
-        }
+        out.extend(FuncDefRef::of(stmt));
         for_each_child_block(stmt, &mut |block| collect_child_funcdefs(block, out));
     }
 }
@@ -208,18 +226,58 @@ pub fn celled_locals(params: &[String], body: &[Stmt]) -> HashSet<String> {
     for name in hoisted_names(body) {
         candidates.insert(name);
     }
+    let children = child_funcdefs(body);
     let mut child_free: HashSet<String> = HashSet::new();
-    for (_, child_params, child_body, _) in child_funcdefs(body) {
-        for name in free_names(&child_params.binding_names(), child_body) {
-            child_free.insert(name);
-        }
+    for child in &children {
+        child_free.extend(free_names(&child.params.binding_names(), child.body));
     }
-    let funcnames: HashSet<&str> = child_funcdefs(body)
-        .iter()
-        .map(|(name, _, _, _)| *name)
-        .collect();
+    let funcnames: HashSet<&str> = children.iter().map(|child| child.name).collect();
     candidates
         .into_iter()
         .filter(|name| funcnames.contains(name.as_str()) || child_free.contains(name))
         .collect()
+}
+
+/// How one function's frame binds names, decided identically by codegen and the
+/// interpreter so both engines share every capture.
+#[derive(Debug, PartialEq)]
+pub struct CaptureLayout {
+    /// The value parameters the frame binds: `self` (methods only), each
+    /// parameter, then the variadic.
+    pub binding: Vec<String>,
+    /// Names taken from the enclosing frame's cells, sorted: the order closure
+    /// values carry them in.
+    pub captures: Vec<String>,
+    /// Every name that is a shared cell in this frame: its captures, its nested
+    /// function names, and the locals a nested closure captures.
+    pub cell_names: HashSet<String>,
+}
+
+/// The [`CaptureLayout`] of a function with `params` and `body`, defined in a
+/// frame whose cells are `enclosing_cells`. A method binds `self` first.
+pub fn capture_layout(
+    params: &Params,
+    is_method: bool,
+    body: &[Stmt],
+    enclosing_cells: &HashSet<String>,
+) -> CaptureLayout {
+    let mut binding = Vec::new();
+    if is_method {
+        binding.push("self".to_string());
+    }
+    binding.extend(params.binding_names());
+
+    let mut captures: Vec<String> = free_names(&binding, body)
+        .into_iter()
+        .filter(|name| enclosing_cells.contains(name))
+        .collect();
+    captures.sort();
+
+    let mut cell_names = celled_locals(&binding, body);
+    cell_names.extend(captures.iter().cloned());
+    CaptureLayout {
+        binding,
+        captures,
+        cell_names,
+    }
 }

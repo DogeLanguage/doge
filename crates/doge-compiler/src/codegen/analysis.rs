@@ -1,27 +1,12 @@
-//! Whole-program function/capture analysis and scope-name collection.
+//! Whole-program function/capture analysis: per-definition capture info and the
+//! dispatcher registry.
 
 use std::collections::{HashMap, HashSet};
 
-use crate::ast::{celled_locals, child_funcdefs, free_names, Params, Stmt};
+use crate::ast::{capture_layout, child_funcdefs, FuncDefRef, Params, Stmt};
 use crate::builtins::BUILTINS;
 use crate::modules::{Program, ProgramFile};
-use crate::stdlib::Module;
 use crate::token::Span;
-
-/// A file's top-level names, gathered once so any file's code can resolve calls,
-/// constants, and members into another file. Indexed program-wide by `file_id`.
-pub(super) struct FileTable {
-    /// Top-level function name → its declared parameters (with defaults/variadic).
-    pub(super) funcs: HashMap<String, Params>,
-    /// Top-level constant names.
-    pub(super) consts: HashSet<String>,
-    /// Public member names (functions then constants) in source order, for hints.
-    pub(super) members: Vec<String>,
-    /// This file's imports: local name → stdlib table entry.
-    pub(super) stdlib_imports: HashMap<String, &'static Module>,
-    /// This file's imports: local name → target file id.
-    pub(super) user_imports: HashMap<String, u32>,
-}
 
 /// The kind of function a [`FnInfo`] describes, which decides how it is emitted
 /// and dispatched.
@@ -113,41 +98,6 @@ pub(super) struct Analysis {
     pub(super) ctor_ids: HashMap<(u32, String), u32>,
 }
 
-/// Gather one file's top-level names and resolved imports into a [`FileTable`].
-pub(super) fn file_table(file: &ProgramFile) -> FileTable {
-    let mut funcs = HashMap::new();
-    let mut consts = HashSet::new();
-    let mut func_members = Vec::new();
-    let mut class_members = Vec::new();
-    let mut const_members = Vec::new();
-    for stmt in &file.script.stmts {
-        match stmt {
-            Stmt::FuncDef { name, params, .. } => {
-                funcs.insert(name.clone(), params.clone());
-                func_members.push(name.clone());
-            }
-            Stmt::ObjDef { name, .. } => {
-                class_members.push(name.clone());
-            }
-            Stmt::ConstDecl { name, .. } => {
-                consts.insert(name.clone());
-                const_members.push(name.clone());
-            }
-            _ => {}
-        }
-    }
-    // Functions, then classes, then constants — the order module member hints show.
-    func_members.extend(class_members);
-    func_members.extend(const_members);
-    FileTable {
-        funcs,
-        consts,
-        members: func_members,
-        stdlib_imports: file.stdlib_imports.iter().cloned().collect(),
-        user_imports: file.user_imports.iter().cloned().collect(),
-    }
-}
-
 /// State threaded through the recursive capture analysis.
 struct Analyzer {
     fn_info: HashMap<(u32, Span), FnInfo>,
@@ -160,35 +110,19 @@ impl Analyzer {
     /// Analyze one function definition in file `file_id`: record its capture
     /// info, assign its dispatcher id, and recurse into its nested functions.
     /// `enclosing_cells` are the cell names available in the enclosing frame.
-    #[allow(clippy::too_many_arguments)]
     fn analyze(
         &mut self,
         file_id: u32,
-        name: &str,
-        params: &Params,
-        body: &[Stmt],
-        span: Span,
+        def: FuncDefRef,
         kind: FnKind,
         enclosing_cells: &HashSet<String>,
     ) {
-        // A method binds `self` ahead of its declared parameters; every kind then
-        // binds each parameter plus the variadic (which arrives as a packed List).
-        let mut binding = Vec::new();
-        if kind == FnKind::Method {
-            binding.push("self".to_string());
-        }
-        binding.extend(params.binding_names());
-
-        let free = free_names(&binding, body);
-        let mut captures: Vec<String> = free
-            .iter()
-            .filter(|n| enclosing_cells.contains(*n))
-            .cloned()
-            .collect();
-        captures.sort();
-
-        let mut cell_names = celled_locals(&binding, body);
-        cell_names.extend(captures.iter().cloned());
+        let layout = capture_layout(
+            def.params,
+            kind == FnKind::Method,
+            def.body,
+            enclosing_cells,
+        );
 
         let fn_id = match kind {
             FnKind::Method => None,
@@ -197,50 +131,42 @@ impl Analyzer {
                 self.next_id += 1;
                 self.registry.push(ArmSpec::TopFunc {
                     file_id,
-                    name: name.to_string(),
-                    params: params.clone(),
+                    name: def.name.to_string(),
+                    params: def.params.clone(),
                 });
-                self.top_func_ids.insert((file_id, name.to_string()), id);
+                self.top_func_ids
+                    .insert((file_id, def.name.to_string()), id);
                 Some(id)
             }
             FnKind::Closure => {
                 let id = self.next_id;
                 self.next_id += 1;
                 self.registry.push(ArmSpec::Closure {
-                    name: name.to_string(),
+                    name: def.name.to_string(),
                     id,
-                    params: params.clone(),
-                    captures: captures.len(),
+                    params: def.params.clone(),
+                    captures: layout.captures.len(),
                 });
                 Some(id)
             }
         };
 
+        for child in child_funcdefs(def.body) {
+            self.analyze(file_id, child, FnKind::Closure, &layout.cell_names);
+        }
         self.fn_info.insert(
-            (file_id, span),
+            (file_id, def.span),
             FnInfo {
                 file_id,
                 fn_id,
-                name: name.to_string(),
-                params: binding,
-                body: body.to_vec(),
-                captures,
-                cell_names: cell_names.clone(),
+                name: def.name.to_string(),
+                params: layout.binding,
+                body: def.body.to_vec(),
+                captures: layout.captures,
+                cell_names: layout.cell_names,
                 kind,
             },
         );
-
-        for (child_name, child_params, child_body, child_span) in child_funcdefs(body) {
-            self.analyze(
-                file_id,
-                child_name,
-                child_params,
-                child_body,
-                child_span,
-                FnKind::Closure,
-                &cell_names,
-            );
-        }
     }
 
     /// Analyze every function in one file: its top-level functions, its object
@@ -250,30 +176,14 @@ impl Analyzer {
         let empty = HashSet::new();
 
         // Direct top-level functions: static, never capture.
-        for stmt in &file.script.stmts {
-            if let Stmt::FuncDef {
-                name,
-                params,
-                body,
-                span,
-            } = stmt
-            {
-                self.analyze(file_id, name, params, body, *span, FnKind::TopLevel, &empty);
-            }
+        for def in file.script.stmts.iter().filter_map(FuncDefRef::of) {
+            self.analyze(file_id, def, FnKind::TopLevel, &empty);
         }
         // Object methods: `self` is a bound local; a nested closure may capture it.
         for stmt in &file.script.stmts {
             if let Stmt::ObjDef { methods, .. } = stmt {
-                for method in methods {
-                    if let Stmt::FuncDef {
-                        name,
-                        params,
-                        body,
-                        span,
-                    } = method
-                    {
-                        self.analyze(file_id, name, params, body, *span, FnKind::Method, &empty);
-                    }
+                for def in methods.iter().filter_map(FuncDefRef::of) {
+                    self.analyze(file_id, def, FnKind::Method, &empty);
                 }
             }
         }
@@ -284,8 +194,8 @@ impl Analyzer {
                 stmt,
                 Stmt::If { .. } | Stmt::For { .. } | Stmt::While { .. } | Stmt::Try { .. }
             ) {
-                for (name, params, body, span) in child_funcdefs(std::slice::from_ref(stmt)) {
-                    self.analyze(file_id, name, params, body, span, FnKind::Closure, &empty);
+                for def in child_funcdefs(std::slice::from_ref(stmt)) {
+                    self.analyze(file_id, def, FnKind::Closure, &empty);
                 }
             }
         }
@@ -344,7 +254,7 @@ pub(super) fn analyze_program(program: &Program) -> Analysis {
     }
 
     // Class constructors as first-class values, one arm per class in file-then-
-    // source order (matching `collect_classes`). Their ids follow every function
+    // source order (matching `ProgramIndex::classes`). Their ids follow every function
     // and module arm so all earlier ids stay stable.
     let mut ctor_ids = HashMap::new();
     for file in &program.files {
