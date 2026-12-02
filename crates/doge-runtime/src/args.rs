@@ -75,12 +75,12 @@ pub(crate) fn seconds_arg(label: impl Display, v: &Value) -> DogeResult<Duration
     };
     if !secs.is_finite() || secs < 0.0 {
         return Err(DogeError::value_error(format!(
-            "{label} cannot wait {secs} seconds — the duration must be finite and not negative"
+            "{label} cannot wait {secs} seconds: the duration must be finite and not negative"
         )));
     }
     Duration::try_from_secs_f64(secs).map_err(|_| {
         DogeError::value_error(format!(
-            "{label} cannot wait that long — the duration is out of range"
+            "{label} cannot wait that long: the duration is out of range"
         ))
     })
 }

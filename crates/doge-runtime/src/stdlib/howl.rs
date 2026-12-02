@@ -334,7 +334,7 @@ pub fn howl_set_timeout(conn: &Value, secs: &Value) -> DogeResult {
             let timeout = seconds_arg("howl.set_timeout", secs)?;
             if timeout.is_zero() {
                 return Err(DogeError::value_error(format!(
-                    "howl.set_timeout needs a positive number of seconds, got {secs} — pass none to clear the timeout"
+                    "howl.set_timeout needs a positive number of seconds (or none to clear the timeout), got {secs}"
                 )));
             }
             Some(timeout)
