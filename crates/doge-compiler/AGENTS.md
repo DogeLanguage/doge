@@ -24,7 +24,8 @@
 
 - **`check` and `codegen` depend only on `ast`/`builtins`, never each other.**
 - **Each big pass is a directory module:** `mod.rs` holds the driver + shared structs, siblings hold
-  impl-method groups (`pub(super)`), `tests.rs` holds its tests. New passes follow this shape.
+  impl-method groups (`pub(super)`), `tests.rs` holds its tests (a `tests/` directory split by
+  concern once it outgrows the test-file limit, as in `codegen/tests/`). New passes follow this shape.
 - **Checks stay honest** (root rule 9): fully enforced or not shipped.
 - **New diagnostics** follow `docs/ERRORS.md`: meme framing, file/line/caret, concrete fix hint.
 - A keyword, grammar rule, or CLI behaviour change updates `docs/` and the **writing-doge** skill in the
