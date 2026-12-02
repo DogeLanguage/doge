@@ -11,6 +11,7 @@ use std::fmt::Write;
 use num_bigint::BigInt;
 
 use crate::error::{DogeError, DogeResult};
+use crate::ops::check_int_bits;
 use crate::ordered_map::OrderedMap;
 use crate::stdlib::serialize::{escape_str, too_deep, unsupported, MAX_DEPTH};
 use crate::stdlib::str_arg;
@@ -377,7 +378,7 @@ impl Lexer<'_> {
         }
 
         if !is_float {
-            return Ok(Tok::Num(Value::Int(octal_to_bigint(&int_digits, neg))));
+            return Ok(Tok::Num(Value::Int(octal_to_bigint(&int_digits, neg)?)));
         }
         Ok(Tok::Num(Value::Float(octal_to_f64(
             &int_digits,
@@ -400,19 +401,16 @@ impl Lexer<'_> {
     }
 }
 
-/// Fold octal digits into a signed `i64`, or `None` if they overflow its range.
-/// Combine octal integer digits into an arbitrary-precision `BigInt` (no overflow
-/// — a bare integer of any size parses exactly).
-fn octal_to_bigint(digits: &[u32], neg: bool) -> BigInt {
-    let mut acc = BigInt::from(0);
-    for &d in digits {
-        acc = acc * 8 + d;
-    }
-    if neg {
-        -acc
-    } else {
-        acc
-    }
+/// Combine octal integer digits into an exact `BigInt`, or a catchable Overflow
+/// past the size limit for one number.
+fn octal_to_bigint(digits: &[u32], neg: bool) -> DogeResult<BigInt> {
+    check_int_bits(
+        digits.len() as u128 * u128::from(8u32.ilog2()),
+        "dson.parse: a number in this DSON",
+        "store it as a string instead",
+    )?;
+    let magnitude = digits.iter().fold(BigInt::from(0), |acc, &d| acc * 8 + d);
+    Ok(if neg { -magnitude } else { magnitude })
 }
 
 /// Combine octal integer digits, octal fraction digits, and a base-8 exponent

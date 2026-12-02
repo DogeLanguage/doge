@@ -5,12 +5,9 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::process::Command;
 
-const SCRIPT: &str = "bark \"much pinned\"\nwow\n";
+use crate::common::cache_dir;
 
-/// The same cache as `cli.rs` and `run_examples.rs`, so the runtime compiles once.
-fn cache_dir() -> PathBuf {
-    PathBuf::from(concat!(env!("CARGO_TARGET_TMPDIR"), "/doge-cache"))
-}
+const SCRIPT: &str = "bark \"much pinned\"\nwow\n";
 
 /// Every `(name, version, source)` locked in a `Cargo.lock`.
 fn locked_packages(lock: &str) -> BTreeSet<(String, String, String)> {

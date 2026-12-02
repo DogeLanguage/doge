@@ -12,10 +12,14 @@ use bigdecimal::BigDecimal;
 use num_bigint::BigInt;
 
 use crate::error::{DogeError, DogeResult};
+use crate::ops::{check_decimal_digits, check_int_bits, decimal_digits, decimal_text_bits};
 use crate::ordered_map::OrderedMap;
 use crate::stdlib::serialize::{escape_str, too_deep, unsupported, MAX_DEPTH};
 use crate::stdlib::str_arg;
 use crate::value::Value;
+
+const NUMBER_WHAT: &str = "json.parse: a number in this JSON";
+const NUMBER_HINT: &str = "store it as a JSON string instead";
 
 /// `json.parse(text, opts)` — the value a JSON document denotes. Leading and
 /// trailing whitespace is ignored; anything after the top-level value is an error.
@@ -373,15 +377,18 @@ impl Parser {
         }
         let literal: String = self.chars[start..self.pos].iter().collect();
         if !is_float {
+            check_int_bits(decimal_text_bits(literal.len()), NUMBER_WHAT, NUMBER_HINT)?;
             if let Ok(n) = literal.parse::<BigInt>() {
                 return Ok(Value::Int(n));
             }
         }
         if self.decimal_numbers {
-            return literal
+            check_decimal_digits(literal.len() as u128, NUMBER_WHAT, NUMBER_HINT)?;
+            let d = literal
                 .parse::<BigDecimal>()
-                .map(Value::decimal)
-                .map_err(|_| self.error("invalid number"));
+                .map_err(|_| self.error("invalid number"))?;
+            check_decimal_digits(decimal_digits(&d), NUMBER_WHAT, NUMBER_HINT)?;
+            return Ok(Value::decimal(d));
         }
         match literal.parse::<f64>() {
             Ok(x) => Ok(Value::Float(x)),
@@ -524,6 +531,20 @@ mod tests {
         );
         assert!(
             matches!(parse_decimal("-1.5e-3").unwrap(), Value::Decimal(d) if d == "-0.0015".parse::<BigDecimal>().unwrap())
+        );
+    }
+
+    #[test]
+    fn a_number_past_the_size_limit_is_a_catchable_overflow() {
+        let err = parse_decimal("[1e999999999]").unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Overflow);
+        assert!(err.message.ends_with("store it as a JSON string instead"));
+        let digits = "1".repeat(81_000_000);
+        assert_eq!(
+            json_parse(&Value::str(digits), &Value::None)
+                .unwrap_err()
+                .kind,
+            ErrorKind::Overflow
         );
     }
 

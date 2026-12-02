@@ -4,7 +4,7 @@ use bigdecimal::BigDecimal;
 use num_bigint::BigInt;
 
 use super::*;
-use crate::error::{DogeError, ErrorKind};
+use crate::error::{DogeError, DogeResult, ErrorKind};
 
 fn int(n: i64) -> Value {
     Value::int(n)
@@ -655,4 +655,114 @@ fn slice_step_zero_and_bad_types_are_catchable() {
         slice_get(&dict, &none, &none, &none).unwrap_err().kind,
         ErrorKind::TypeError
     );
+}
+
+fn big(n: BigInt) -> Value {
+    Value::Int(n)
+}
+
+fn two_to(bits: u64) -> BigInt {
+    BigInt::from(1) << bits
+}
+
+fn is_overflow(result: DogeResult) -> bool {
+    matches!(result, Err(e) if e.kind == ErrorKind::Overflow)
+}
+
+const LIMIT: u64 = size::MAX_INT_BITS;
+
+#[test]
+fn a_power_past_the_size_limit_is_refused_before_computing() {
+    let err = pow(big(two_to(62)), int(4_000_000_000)).unwrap_err();
+    assert_eq!(err.kind, ErrorKind::Overflow);
+    assert_eq!(
+        err.message,
+        "the result of ** would be larger than 32 MiB (about 80 million digits), the size limit for one number; use a smaller exponent, or a Float if an approximate answer is enough"
+    );
+    let just_over = i64::try_from(LIMIT / 2 + 1).unwrap();
+    assert!(is_overflow(pow(int(2), int(just_over))));
+    assert!(is_overflow(pow(int(3), big(two_to(200)))));
+}
+
+#[test]
+fn a_large_power_under_the_size_limit_still_works() {
+    let result = pow(int(2), int(100_000)).unwrap();
+    assert!(values_equal(&result, &big(two_to(100_000))));
+}
+
+#[test]
+fn powers_of_zero_and_one_take_any_exponent() {
+    let huge = big(two_to(70));
+    let huge_odd = big(two_to(70) + 1);
+    assert!(values_equal(&pow(int(1), huge.clone()).unwrap(), &int(1)));
+    assert!(values_equal(&pow(int(0), huge.clone()).unwrap(), &int(0)));
+    assert!(values_equal(&pow(int(0), int(0)).unwrap(), &int(1)));
+    assert!(values_equal(&pow(int(-1), huge.clone()).unwrap(), &int(1)));
+    assert!(values_equal(
+        &pow(int(-1), huge_odd.clone()).unwrap(),
+        &int(-1)
+    ));
+    assert!(values_equal(&pow(dec("1.00"), huge).unwrap(), &int(1)));
+    assert!(values_equal(&pow(dec("-1"), huge_odd).unwrap(), &int(-1)));
+}
+
+#[test]
+fn a_left_shift_past_the_size_limit_is_refused() {
+    let err = shl(int(1), big(two_to(62))).unwrap_err();
+    assert_eq!(err.kind, ErrorKind::Overflow);
+    assert!(err.message.contains("use a smaller shift count"));
+    assert!(is_overflow(shl(int(1), big(BigInt::from(LIMIT)))));
+    assert!(is_overflow(shl(int(1), big(two_to(200)))));
+    assert!(values_equal(
+        &shl(int(1), int(1_000_000)).unwrap(),
+        &big(two_to(1_000_000))
+    ));
+    assert!(values_equal(
+        &shl(int(0), big(two_to(200))).unwrap(),
+        &int(0)
+    ));
+}
+
+#[test]
+fn sums_and_products_past_the_size_limit_are_refused() {
+    let widest = big(two_to(LIMIT - 1));
+    assert!(is_overflow(add(widest.clone(), widest.clone())));
+    assert!(is_overflow(sub(widest.clone(), int(1))));
+    let half = big(two_to(LIMIT / 2));
+    assert!(is_overflow(mul(half.clone(), half)));
+    let wide = big(two_to(1_000_000));
+    assert!(add(wide.clone(), wide.clone()).is_ok());
+    assert!(mul(wide.clone(), wide).is_ok());
+}
+
+#[test]
+fn decimal_results_past_the_size_limit_are_refused() {
+    assert!(is_overflow(pow(dec("1.5"), int(4_000_000_000))));
+    assert!(is_overflow(pow(dec("0.5"), big(two_to(70)))));
+    assert!(is_overflow(add(dec("1e50000000"), dec("1e-50000000"))));
+    assert!(is_overflow(sub(dec("1e50000000"), dec("1e-50000000"))));
+    assert!(is_overflow(mul(dec("1e50000000"), dec("1e50000000"))));
+    assert!(is_overflow(div(dec("1e-50000000"), dec("1e50000000"))));
+    assert!(is_overflow(floordiv(dec("1e50000000"), dec("1e-50000000"))));
+    assert!(is_overflow(rem(dec("1e50000000"), dec("1e-50000000"))));
+}
+
+#[test]
+fn decimal_powers_match_repeated_multiplication_exactly() {
+    for base in [
+        "1.10", "-1.5", "0.0", "0", "1", "1.00", "-1", "2.5", "0.5", "1e3",
+    ] {
+        let exact = BigDecimal::from_str(base).unwrap();
+        for exp in [0u32, 1, 2, 3, 7] {
+            let mut repeated = BigDecimal::from(1);
+            for _ in 0..exp {
+                repeated *= &exact;
+            }
+            let Value::Decimal(got) = pow(dec(base), int(i64::from(exp))).unwrap() else {
+                panic!("expected a Decimal");
+            };
+            assert_eq!(got.as_bigint_and_scale(), repeated.as_bigint_and_scale());
+        }
+    }
+    assert_eq!(pow(dec("1.10"), int(2)).unwrap().to_string(), "1.2100");
 }

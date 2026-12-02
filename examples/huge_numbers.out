@@ -1,0 +1,9 @@
+Overflow: the result of ** would be larger than 32 MiB (about 80 million digits), the size limit for one number; use a smaller exponent, or a Float if an approximate answer is enough
+Overflow: the result of << would be larger than 32 MiB (about 80 million digits), the size limit for one number; use a smaller shift count
+Overflow: the result of ** would be larger than 32 MiB (about 80 million digits), the size limit for one number; use a smaller exponent, or a Float if an approximate answer is enough
+Overflow: dec() of this Str would be larger than 32 MiB (about 80 million digits), the size limit for one number; use fewer digits or a smaller exponent
+30103
+1178
+1
+-1
+0

@@ -1,13 +1,8 @@
+mod common;
+
 use std::path::PathBuf;
 
-/// Absolute path to the repo-root `examples/` directory.
-fn examples_dir() -> PathBuf {
-    // CARGO_MANIFEST_DIR is crates/doge-compiler; examples/ is two levels up.
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("..")
-        .join("examples")
-}
+use common::{example_files, files_with_extension};
 
 fn fixtures_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -17,43 +12,44 @@ fn fixtures_dir() -> PathBuf {
 
 #[test]
 fn every_example_parses_and_checks() {
-    let dir = examples_dir();
-    let mut seen = 0;
-    for entry in std::fs::read_dir(&dir).expect("examples directory should exist") {
-        let path = entry.expect("readable dir entry").path();
-        if path.extension().and_then(|e| e.to_str()) != Some("doge") {
-            continue;
-        }
-        seen += 1;
+    for path in example_files() {
         let name = path.display().to_string();
         let source = std::fs::read_to_string(&path).expect("readable example");
 
-        let script = match doge_compiler::parse(&name, &source) {
-            Ok(script) => script,
-            Err(diag) => panic!("{name} should parse, but:\n{}", diag.render()),
+        let program = match doge_compiler::load(&name, &source) {
+            Ok(program) => program,
+            Err(diag) => panic!("{name} should parse and load, but:\n{}", diag.render()),
         };
-        if let Err(diag) = doge_compiler::check(&name, &source, &script) {
+        if let Err(diag) = doge_compiler::check_program(&program) {
             panic!("{name} should check clean, but:\n{}", diag.render());
         }
     }
-    // Guard against a silently wrong path finding zero files.
-    assert!(seen > 0, "no .doge examples found in {}", dir.display());
 }
 
 #[test]
 fn every_fixture_fails_with_the_expected_diagnostic() {
-    // Each `<name>.doge` fixture is paired with a `<name>.expected` file holding
-    // a substring its rendered diagnostic must contain. Both are auto-discovered,
-    // so a new fixture needs no edit here — and a `.doge` without an `.expected`
-    // (or vice versa) fails rather than being silently skipped.
+    // Each `<name>.doge` fixture pairs with a `<name>.expected` substring its rendered
+    // diagnostic must contain. Both are auto-discovered; an unpaired file on either
+    // side fails instead of being skipped.
     let dir = fixtures_dir();
-    let mut seen = 0;
-    for entry in std::fs::read_dir(&dir).expect("fixtures directory should exist") {
-        let path = entry.expect("readable dir entry").path();
-        if path.extension().and_then(|e| e.to_str()) != Some("doge") {
-            continue;
-        }
-        seen += 1;
+    let orphans: Vec<String> = files_with_extension(&dir, "expected")
+        .iter()
+        .filter(|expected| !expected.with_extension("doge").is_file())
+        .map(|expected| expected.display().to_string())
+        .collect();
+    assert!(
+        orphans.is_empty(),
+        "every .expected file needs a sibling .doge fixture, orphaned: {}",
+        orphans.join(", ")
+    );
+
+    let fixtures = files_with_extension(&dir, "doge");
+    assert!(
+        !fixtures.is_empty(),
+        "no .doge fixtures found in {}",
+        dir.display()
+    );
+    for path in fixtures {
         let file = path.file_name().unwrap().to_string_lossy().into_owned();
 
         let expected_path = path.with_extension("expected");
@@ -83,9 +79,4 @@ fn every_fixture_fails_with_the_expected_diagnostic() {
             "{file}: expected diagnostic to contain {expected:?}, got:\n{rendered}"
         );
     }
-    assert!(
-        seen >= 10,
-        "expected at least the 10 known fixtures, found {seen} in {}",
-        dir.display()
-    );
 }

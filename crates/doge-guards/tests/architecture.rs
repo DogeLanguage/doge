@@ -24,20 +24,17 @@ const OVERSIZED: &[(&str, usize)] = &[
     ("crates/doge-compiler/src/ast/mod.rs", 543),
     ("crates/doge-compiler/src/codegen/calls.rs", 625),
     ("crates/doge-compiler/src/codegen/stmt.rs", 541),
-    ("crates/doge-compiler/src/codegen/tests.rs", 1080),
     ("crates/doge-compiler/src/parser/expr.rs", 580),
     ("crates/doge-compiler/src/parser/stmt.rs", 722),
     ("crates/doge-compiler/src/stdlib.rs", 729),
-    ("crates/doge-runtime/src/stdlib/dson.rs", 543),
+    ("crates/doge-runtime/src/stdlib/dson.rs", 541),
     ("crates/doge-runtime/src/stdlib/howl.rs", 578),
-    ("crates/dogelang/tests/cli.rs", 1019),
 ];
 
 /// Files with plain `//` blocks over `MAX_COMMENT_BLOCK_LINES`, with how many each has.
 const LONG_COMMENTS: &[(&str, usize)] = &[
     ("crates/doge-compiler/src/codegen/calls.rs", 2),
     ("crates/doge-compiler/src/codegen/stmt.rs", 1),
-    ("crates/doge-compiler/tests/check_examples.rs", 1),
     ("crates/doge-interp/src/call.rs", 1),
     ("crates/doge-interp/src/natives.rs", 1),
     ("crates/dogelang/src/build.rs", 1),
