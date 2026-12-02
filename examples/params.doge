@@ -63,6 +63,24 @@ bark c.bump()
 bark c.bump(5)
 bark c.total(1, 2, 3)
 
+# A default before a variadic fills in when no surplus arrives.
+such tally much first, step = 1, many more:
+    return "{first} {step} {len(more)}"
+wow
+
+bark tally(1)
+bark tally(1, 2, 3, 4)
+
+# A keyword argument may read a name the closure captured.
+such cheer much mood:
+    such shout:
+        return greet("kabosu", mood = mood)
+    wow
+    return shout()
+wow
+
+bark cheer("excite")
+
 # A wrong argument count through a value is a catchable runtime error.
 pls
     bark g()
