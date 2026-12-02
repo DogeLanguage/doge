@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="brand/assets/doge-banner.svg" alt="doge, such language, much wow" width="720">
+  <img src="brand/assets/doge-banner.png" alt="doge, such language, much wow" width="720">
 </p>
 
 <p align="center">

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/doge-banner.svg" alt="Doge Language" width="720">
+  <img src="assets/doge-banner.png" alt="Doge Language" width="720">
 </p>
 
 <h1 align="center"><code>.doge</code></h1>
@@ -10,7 +10,7 @@
 
 ## The mark
 
-A rounded, geometric Shiba — built from arcs and circles so it stays friendly at any size, in the classic tan / cream / dark-ink palette.
+A pixel-art portrait of the doge meme head (Kabosu): head turned slightly left, side-eye, raised brow spots and a smirk. It is a 48×48 grid of `<rect>`s with `shape-rendering="crispEdges"`, so it stays sharp at every size and reads as the doge from 32 px up.
 
 <p align="center">
   <img src="assets/doge-mark.svg" alt="Doge mark" width="160">
@@ -22,11 +22,15 @@ A rounded, geometric Shiba — built from arcs and circles so it stays friendly 
 
 | Role | Hex |
 | --- | --- |
-| Amber (fur) | `#E39B3C` |
-| Deep amber (ears / accent) | `#C8842B` |
-| Cream (face) | `#F6ECD8` |
-| Ink (outline / features) | `#2A231C` |
-| Paper (background) | `#FBF6EC` |
+| Fur light / base / shade / outline | `#E8C58A` `#D9A964` `#C28E4B` `#9E6E38` |
+| Cream light / shade / deep shade / outline | `#F6EDD6` `#EADDB9` `#D3C095` `#B49B6B` |
+| Ink (eyes, nose, mouth) | `#1F1C1A` |
+| Lip line / nose top | `#43372D` |
+| Inner ear | `#6B4B2E` |
+| Nose and eye sheen | `#6E675F` |
+| Eye white | `#F2EEE4` |
+| Banner background | `#EBDCBF` |
+| Wordmark dot / word | `#43372D` `#D9A964` |
 
 ## Files
 
@@ -34,19 +38,18 @@ A rounded, geometric Shiba — built from arcs and circles so it stays friendly 
 assets/
 ├── doge-mark.svg                 # primary mark (transparent)
 ├── doge-lockup-horizontal.svg    # mark + ".doge" wordmark
-├── doge-banner.svg               # README / social banner
+├── doge-banner.png               # README / social banner
 └── favicon.svg                   # favicon (vector)
 Icon Exporter.html                # generates every PNG + favicon.ico
 ```
 
 ## Generating the raster icons
 
-Open **`Icon Exporter.html`** in any browser and hit **Download everything**. It renders each icon from the master geometry and gives you:
+Open **`Icon Exporter.html`** in any browser and hit **Download everything**. It renders each icon from the pixel grid of `assets/doge-mark.svg` and gives you:
 
 - `favicon.ico` (16 · 32 · 48) and `favicon-16/32/48/64.png`
 - `apple-touch-icon.png` (180), `icon-192.png`, `icon-512.png`
 - `doge-avatar-512.png` / `doge-avatar-1024.png` — square tile for the GitHub org avatar
-- `doge-banner.png` — raster banner
 - `doge-mark-1024.png` — transparent hi-res mark
 
 ## Favicon setup
@@ -58,9 +61,3 @@ Drop the files at your site root and add:
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 ```
-
-## Usage notes
-
-- Keep clear space around the mark equal to roughly one ear-height.
-- Don't recolor the fur outside the amber / cream / ink palette, rotate the head, or stretch it.
-- Use the transparent mark on light surfaces; use the cream-tile versions where you need an opaque icon (avatars, touch icons).
