@@ -15,7 +15,7 @@ Subcommands, caching, install hints. No language semantics here.
 - `src/script_lock.rs`: finds the tested `Cargo.lock` for `build.rs` to embed (packaged crate root,
   else the workspace root); compiled into the binary only for its tests.
 - `DOGE_TEST_PANIC` — test-only seam, honoured only in debug builds: `main` panics right after
-  installing the panic hook so `tests/cli.rs` can assert the bug report.
+  installing the panic hook so `tests/cli/errors.rs` can assert the bug report.
 
 ## Rules specific to this crate
 

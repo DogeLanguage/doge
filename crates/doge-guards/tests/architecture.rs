@@ -29,7 +29,6 @@ const OVERSIZED: &[(&str, usize)] = &[
     ("crates/doge-compiler/src/stdlib.rs", 729),
     ("crates/doge-runtime/src/stdlib/dson.rs", 543),
     ("crates/doge-runtime/src/stdlib/howl.rs", 578),
-    ("crates/dogelang/tests/cli.rs", 1019),
 ];
 
 /// Files with plain `//` blocks over `MAX_COMMENT_BLOCK_LINES`, with how many each has.
