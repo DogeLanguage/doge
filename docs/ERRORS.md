@@ -67,6 +67,21 @@ Rules:
   failed to build. this is a doge bug, not your script.` and the path of the
   captured `build.log` to attach.
 
+## Toolchain errors
+
+A missing or outdated Rust toolchain is a setup problem, never reported as a doge
+bug. Without `cargo`, `doge` prints `very rust. much missing.` with a link to
+rustup. A `rustc` older than the workspace `rust-version` stops before the build
+(exit status 1) and names both versions:
+
+```text
+very rust. much old.
+
+  doge builds scripts with Rust 1.86 or newer, but found Rust 1.80.0.
+
+such fix: update Rust with `rustup update stable`
+```
+
 ## Import diagnostics
 
 Importing another `.doge` file ([SYNTAX.md](SYNTAX.md) §9) has its own errors,

@@ -10,6 +10,8 @@ Subcommands, caching, install hints. No language semantics here.
 - `cache.rs` — build cache, salted with crate version + codegen rev + a hash of `doge-runtime` source
   (from `build.rs`) + a hash of the embedded script lockfile.
 - `src/build.rs` — cargo build glue; writes the embedded `Cargo.lock` into every generated crate.
+- `src/rust_version.rs`: before a build, refuses a `rustc` older than the workspace
+  `rust-version` (`CARGO_PKG_RUST_VERSION`) with a setup error, never a bug report.
 - `src/script_lock.rs`: finds the tested `Cargo.lock` for `build.rs` to embed (packaged crate root,
   else the workspace root); compiled into the binary only for its tests.
 - `DOGE_TEST_PANIC` — test-only seam, honoured only in debug builds: `main` panics right after

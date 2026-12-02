@@ -9,6 +9,7 @@ mod cache;
 mod deps;
 mod new;
 mod repl;
+mod rust_version;
 #[cfg(test)]
 mod script_lock;
 mod test;

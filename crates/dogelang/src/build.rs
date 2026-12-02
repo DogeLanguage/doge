@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::cache::{self, CachePaths};
+use crate::rust_version;
 
 const RUST_MISSING: &str = "\
 very rust. much missing.
@@ -43,6 +44,7 @@ pub fn ensure_binary(source: &str, generated: &str) -> Result<PathBuf, String> {
     if cache::cache_hit(&paths.entry_dir, &paths.binary, source) {
         return Ok(paths.binary);
     }
+    rust_version::check(&paths.entry_dir)?;
     write_entry(&paths, source, generated)?;
     compile(&paths)?;
     Ok(paths.binary)
