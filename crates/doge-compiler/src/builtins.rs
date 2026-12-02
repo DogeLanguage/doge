@@ -1,10 +1,9 @@
-//! The compiler-side view of the always-in-scope builtins (`len`, `str`, `int`,
-//! `float`, `bytes`, `range`): the runtime function each call wires to, the argument
-//! counts it accepts, and how its call is emitted. Mirrors the runtime `builtins`
-//! (like [`crate::stdlib`] mirrors the runtime `stdlib`) — a builtin here must
-//! have a matching function there. This one table is the single source the
-//! checker (name-in-scope, name-clash) and codegen (call emission, value
-//! dispatcher) both read.
+//! The compiler-side view of the always-in-scope builtins: the runtime function
+//! each call wires to, the argument counts it accepts, and how its call is emitted.
+//! Mirrors the runtime `builtins` (like [`crate::stdlib`] mirrors the runtime
+//! `stdlib`): a builtin here must have a matching function there. This one table is
+//! the single source the checker (name-in-scope, name-clash) and codegen (call
+//! emission, value dispatcher) both read.
 
 /// How a builtin call is emitted and dispatched.
 #[derive(Clone, Copy)]

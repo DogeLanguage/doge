@@ -11,7 +11,8 @@
   <img src="https://img.shields.io/badge/wow-555" alt="wow">
 </p>
 
-Doge is a dynamically typed scripting language that feels like a high-level scripting language and runs like a compiled one. Your script is translated to Rust and built ahead of time, so you write short, readable code and ship a fast native binary.
+Doge is a dynamically typed scripting language that feels like a high-level scripting language and runs like a compiled one.
+Your script is translated to Rust and built ahead of time, so you write short, readable code and ship a fast native binary.
 
 - **Native, cached builds.** A `.doge` script becomes Rust source and then a native executable. Builds are cached by content, so running an unchanged script again starts instantly.
 - **No sharp edges.** There is one string type, indexed by character. Integers never overflow and mix freely with floats. Values are reference counted, so there is no garbage collector, no `unsafe`, and no ownership rules to learn.
@@ -45,19 +46,22 @@ Doge needs a [Rust](https://rustup.rs) toolchain, Rust 1.86 or newer, to install
 cargo install dogelang
 ```
 
-The first run pays the Rust compile time; the binary is then cached in `~/.cache/doge/`, so an unchanged script runs instantly.
+The first run pays the Rust compile time; after that the binary comes from the [build cache](docs/CLI.md#build-cache), so an unchanged script runs instantly.
 
 ## Usage
 
 | Command | Effect |
 |---|---|
-| `doge new <name>` | scaffold a new project (`doge.toml` + `main.doge`) |
+| `doge new <name>` | scaffold a new project (`doge.toml`, `main.doge`, `.gitignore`) |
 | `doge bark script.doge` | compile (cached) and run |
 | `doge build script.doge` | compile and copy the binary to `./<name>` |
 | `doge check script.doge` | parse and check only, no build |
+| `doge fmt script.doge` | format the file in place; `--check` only reports |
+| `doge test <file-or-dir>` | run the `test`-prefixed functions and report pass/fail |
+| `doge lsp` | start the language server for editors |
 | `doge repl` (or bare `doge`) | interactive interpreter, evaluate Doge with no build |
 
-The `examples/` folder tours the language; start with `examples/tour.doge`.
+Every flag and detail is in [CLI.md](docs/CLI.md). The `examples/` folder tours the language; start with `examples/tour.doge`.
 
 ## Documentation
 
@@ -65,11 +69,11 @@ The `examples/` folder tours the language; start with `examples/tour.doge`.
 |---|---|
 | [SYNTAX.md](docs/SYNTAX.md) | Keywords, literals, variables, control flow, functions, error handling, objects, imports |
 | [GRAMMAR.md](docs/GRAMMAR.md) | Grammar sketch (EBNF) and disambiguation rules |
-| [STDLIB.md](docs/STDLIB.md) | Builtins, list/dict methods, and modules |
+| [STDLIB.md](docs/STDLIB.md) | Builtins, collection methods, and stdlib modules |
 | [ERRORS.md](docs/ERRORS.md) | Diagnostic and runtime error message style |
-| [CLI.md](docs/CLI.md) | The `doge` binary and the build cache |
+| [CLI.md](docs/CLI.md) | The `doge` binary: its commands and the build cache |
 | [PACKAGING.md](docs/PACKAGING.md) | Projects, the `doge.toml` manifest, dependencies, install, and sharing |
-| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Compiler pipeline, crate layout, runtime model, codegen |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Where each concern lives in the compiler and runtime, and the rules that keep it there |
 
 ## License
 

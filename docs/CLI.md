@@ -10,7 +10,7 @@ The `doge` binary and its build cache. Internals of the compile pipeline it driv
 | `doge new <name>` | scaffold a new project directory (`doge.toml`, `main.doge`, `.gitignore`) |
 | `doge bark [script.doge] [args…]` | compile (cached) and run, forwarding `args…` to the script (`env.args()`); exits with the script's own code. With no path, runs the current project's entry |
 | `doge build [script.doge]` | compile (cached) and copy the binary to `./<name>` (the project package name, or the script stem; `.exe` on Windows) |
-| `doge check [script.doge]` | parse + checks only, no build |
+| `doge check [script.doge]` | parse + checks only, no build; prints the parsed AST when the script is clean |
 | `doge fmt script.doge` | format the file in place to canonical style; `--check` reports without writing |
 | `doge test <file.doge>` \| `doge test <dir>` | discover and run test functions, reporting aggregate pass/fail |
 | `doge lsp` | start the language server (LSP over stdin/stdout) for editors — diagnostics and completion |
@@ -56,7 +56,7 @@ output through both engines (an enforced test).
   an earlier one (`such` variables, functions, and objects can be redefined, but a
   `so` constant still cannot be reassigned). `so nerd`/`so strings` make the stdlib
   available. Importing your own `.doge` modules (by name or string path) is not
-  supported in the REPL yet — run the file with `doge bark` to use them.
+  supported in the REPL; run the file with `doge bark` to use them.
 - **Errors don't end the session.** A syntax, check, or runtime error is reported in
   the usual doge-flavored form ([ERRORS.md](ERRORS.md)) and the prompt returns with
   state intact.
@@ -141,7 +141,7 @@ append that flag). Editors spawn it to get:
 
 The server reads unsaved buffer text, so diagnostics and completion track edits
 live. It resolves imported modules from disk — sibling files and a project's `path`
-dependencies alike; an unsaved sibling module is not yet seen, and an error in an
+dependencies alike; a sibling module is seen as last saved, and an error in an
 imported file is surfaced on the active file with the real `path:line` named in the
 message. A git dependency that has not been fetched yet is reported as one honest
 diagnostic pointing at `doge bark`, never a false "unknown module". The VS Code extension under `editors/vscode/`
