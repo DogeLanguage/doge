@@ -10,7 +10,7 @@ use doge_runtime::ErrorKind;
 /// `Send` result. `Rc`-based interpreter state never leaves the thread.
 fn on_big_stack<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
     std::thread::Builder::new()
-        .stack_size(256 * 1024 * 1024)
+        .stack_size(doge_runtime::BIG_STACK_BYTES)
         .spawn(f)
         .expect("spawns")
         .join()

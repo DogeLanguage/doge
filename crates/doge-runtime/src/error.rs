@@ -7,6 +7,11 @@ use crate::value::Value;
 /// with a catchable [`ErrorKind::RecursionLimit`] error.
 pub const RECURSION_LIMIT: usize = 1000;
 
+/// The stack every thread that runs Doge code gets (the interpreter thread and
+/// each pup), so [`RECURSION_LIMIT`], not a stack overflow, is what stops
+/// runaway recursion.
+pub const BIG_STACK_BYTES: usize = 256 * 1024 * 1024;
+
 /// The category of a runtime error. Each variant maps to a `pls`/`oh no`
 /// catchable failure a Doge program can hit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -348,9 +348,8 @@ fn cache_source(program: &doge_compiler::Program) -> String {
 /// refuses is reported in plain words; a panic inside it has already been
 /// reported as a doge bug by the panic hook, so it only sets the exit code.
 fn on_big_stack<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T, ExitCode> {
-    const STACK: usize = 256 * 1024 * 1024;
     let worker = std::thread::Builder::new()
-        .stack_size(STACK)
+        .stack_size(doge_runtime::BIG_STACK_BYTES)
         .spawn(f)
         .map_err(|err| {
             eprintln!(
