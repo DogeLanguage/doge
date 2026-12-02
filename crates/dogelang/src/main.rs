@@ -7,6 +7,7 @@
 mod build;
 mod cache;
 mod deps;
+mod fnv;
 mod new;
 mod repl;
 mod rust_version;
@@ -101,11 +102,11 @@ fn run_bark(path: Option<&str>, args: &[String]) -> ExitCode {
         let args = args.to_vec();
         return on_big_stack(move || run_interpreted(located, args)).unwrap_or_else(|code| code);
     }
-    let (source, generated) = match compile_program(&located.entry, located.deps) {
-        Ok(pair) => pair,
+    let generated = match compile_program(&located.entry, located.deps) {
+        Ok(generated) => generated,
         Err(code) => return code,
     };
-    let binary = match build::ensure_binary(&source, &generated) {
+    let binary = match build::ensure_binary(&generated) {
         Ok(binary) => binary,
         Err(message) => {
             eprintln!("{message}");
@@ -132,11 +133,11 @@ fn run_build(path: Option<&str>) -> ExitCode {
         }
     };
     let stem = binary_stem(&located);
-    let (source, generated) = match compile_program(&located.entry, located.deps) {
-        Ok(pair) => pair,
+    let generated = match compile_program(&located.entry, located.deps) {
+        Ok(generated) => generated,
         Err(code) => return code,
     };
-    let binary = match build::ensure_binary(&source, &generated) {
+    let binary = match build::ensure_binary(&generated) {
         Ok(binary) => binary,
         Err(message) => {
             eprintln!("{message}");
@@ -300,10 +301,10 @@ fn run_interpreted(located: Located, args: Vec<String>) -> ExitCode {
 }
 
 /// Load, check, and generate Rust from a program — the shared front half of
-/// `bark` and `build`. Returns the cache-key source (a blob covering every
-/// imported file, so a change to any of them rebuilds) and the generated Rust.
-/// On any failure it prints the diagnostic and returns the exit code.
-fn compile_program(entry: &Path, deps: DependencyMap) -> Result<(String, String), ExitCode> {
+/// `bark` and `build`. Returns the generated Rust, which embeds every file's path
+/// and source lines. On any failure it prints the diagnostic and returns the exit
+/// code.
+fn compile_program(entry: &Path, deps: DependencyMap) -> Result<String, ExitCode> {
     let entry = entry.to_string_lossy().into_owned();
     let source = read_source(&entry)?;
     let program = match doge_compiler::load_program_with_deps(&entry, &source, deps) {
@@ -317,26 +318,10 @@ fn compile_program(entry: &Path, deps: DependencyMap) -> Result<(String, String)
         eprint!("{}", diag.render());
         return Err(ExitCode::from(EXIT_FAILURE));
     }
-    match doge_compiler::generate_program(&program) {
-        Ok(generated) => Ok((cache_source(&program), generated)),
-        Err(diag) => {
-            eprint!("{}", diag.render());
-            Err(ExitCode::from(EXIT_FAILURE))
-        }
-    }
-}
-
-/// The cache-key input for a whole program: every file's path and source, so
-/// editing any imported module produces a different key (and a fresh build).
-fn cache_source(program: &doge_compiler::Program) -> String {
-    let mut blob = String::new();
-    for file in &program.files {
-        blob.push_str(&file.path);
-        blob.push('\0');
-        blob.push_str(&file.source);
-        blob.push('\0');
-    }
-    blob
+    doge_compiler::generate_program(&program).map_err(|diag| {
+        eprint!("{}", diag.render());
+        ExitCode::from(EXIT_FAILURE)
+    })
 }
 
 /// The tree-walking interpreter recurses on the native stack — one Doge call

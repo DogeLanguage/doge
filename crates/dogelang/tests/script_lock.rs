@@ -52,8 +52,8 @@ fn a_built_script_locks_the_workspace_dependency_versions() {
         .expect("the scripts cache exists after a build")
         .map(|entry| entry.expect("readable cache entry").path())
         .find(|entry| {
-            std::fs::read_to_string(entry.join("source.doge"))
-                .is_ok_and(|stored| stored.contains(SCRIPT))
+            std::fs::read_to_string(entry.join("src").join("main.rs"))
+                .is_ok_and(|stored| stored.contains("much pinned"))
         })
         .expect("a cache entry holds the script");
     let script_lock =

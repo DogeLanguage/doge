@@ -103,8 +103,7 @@ doge/
 ├── crates/
 │   ├── dogelang/         # `doge` binary: main + build + cache + new (scaffold) +
 │   │                     #   deps (git fetch + doge.lock); build.rs salts the
-│   │                     #   cache key with a hash of the doge-compiler and
-│   │                     #   doge-runtime source
+│   │                     #   cache key with a hash of the doge-runtime source
 │   │                     #   and embeds the tested Cargo.lock for scripts
 │   ├── doge-compiler/    # each pass is a directory module:
 │   │                     #   lexer/ (mod, scan, strings)
@@ -134,9 +133,9 @@ doge/
 ```
 
 All crates share one version through `[workspace.package]`; the build cache is
-salted with that version, an engine hash of the `doge-compiler` and
-`doge-runtime` source, and a hash of the embedded script lockfile, so a codegen,
-runtime, or dependency change never serves a stale cached binary. Every generated crate gets that
+keyed on that version, a hash of the `doge-runtime` source, a hash of the embedded
+script lockfile, and hashes of the generated Rust and the generated `Cargo.toml`, so
+a codegen, runtime, or dependency change never serves a stale cached binary. Every generated crate gets that
 lockfile (the workspace `Cargo.lock`, or the packaged crate's copy once installed) as
 its `Cargo.lock`, so scripts build with the dependency versions CI tested on the
 workspace `rust-version`. The

@@ -191,7 +191,7 @@ fn git_error(action: &str, subject: &str, output: &std::process::Output) -> Stri
 }
 
 fn url_hash(value: &str) -> String {
-    format!("{:016x}", cache::fnv1a_64(value.as_bytes()))
+    crate::fnv::fnv1a_hex(value.as_bytes())
 }
 
 fn disk_err(err: std::io::Error) -> String {
