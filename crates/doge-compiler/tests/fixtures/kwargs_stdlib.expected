@@ -1,0 +1,7 @@
+very keyword. much dynamic.
+
+  tests/fixtures/kwargs_stdlib.doge:2
+    bark nerd.sqrt(x = 4)
+                  ^ keyword arguments only work when doge knows the function at compile time
+
+such fix: nerd.sqrt takes positional arguments only

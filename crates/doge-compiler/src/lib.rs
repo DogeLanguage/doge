@@ -20,9 +20,9 @@ pub use ast::{
     CaptureLayout, Expr, FuncDefRef, InterpPart, Param, Params, Script, Stmt, UnOp,
 };
 pub use builtins::{builtin, is_builtin, BuiltinFn, BuiltinShape, BUILTINS};
-pub use check::{check_snippet, ClassInfo, SessionScope};
+pub use check::{check_snippet, ClassInfo, FuncInfo, SessionScope};
 pub use complete::{complete, Completion, CompletionKind};
-pub use diagnostics::Diagnostic;
+pub use diagnostics::{arity_phrase, Diagnostic};
 pub use keywords::keyword_names;
 pub use manifest::{Dependency, DependencySource, GitRev, Manifest, MANIFEST_NAME};
 pub use modules::{
@@ -51,11 +51,12 @@ pub fn format(path: &str, source: &str) -> Result<String, Diagnostic> {
     fmt::format(path, source)
 }
 
-/// Generate a complete Rust source file from a checked [`Script`], or a
-/// diagnostic for a construct it cannot compile (a class used as a value).
+/// Check a single-file [`Script`] (stdlib imports only) and generate its complete
+/// Rust source file, or the first diagnostic it fails with.
 pub fn generate(path: &str, source: &str, script: &Script) -> Result<String, Diagnostic> {
     let program = modules::single_file_program(path, source, script.clone())?;
-    codegen::generate_program(&program)
+    check::check_program(&program)?;
+    Ok(codegen::generate_program(&program))
 }
 
 /// Load the entry script and every `.doge` module it transitively imports.
@@ -68,7 +69,9 @@ pub fn check_program(program: &Program) -> Result<(), Diagnostic> {
     check::check_program(program)
 }
 
-/// Generate one Rust source file wiring together every file in a [`Program`].
-pub fn generate_program(program: &Program) -> Result<String, Diagnostic> {
+/// Generate one Rust source file wiring together every file in a [`Program`] that
+/// passed [`check_program`]. Every compile error is the checker's: generating an
+/// unchecked program that has one panics as a compiler bug.
+pub fn generate_program(program: &Program) -> String {
     codegen::generate_program(program)
 }

@@ -20,15 +20,11 @@ const CHECK_DIR: &str = "crates/doge-compiler/src/check/";
 
 /// Files over the line limits, with the ceiling each may not exceed. `#tests` keys measure a
 /// source file's inline `#[cfg(test)]` code.
-const OVERSIZED: &[(&str, usize)] = &[
-    ("crates/doge-compiler/src/codegen/calls.rs", 621),
-    ("crates/doge-compiler/src/codegen/stmt.rs", 541),
-    ("crates/doge-compiler/src/stdlib.rs", 729),
-];
+const OVERSIZED: &[(&str, usize)] = &[("crates/doge-compiler/src/stdlib.rs", 729)];
 
 /// Files with plain `//` blocks over `MAX_COMMENT_BLOCK_LINES`, with how many each has.
 const LONG_COMMENTS: &[(&str, usize)] = &[
-    ("crates/doge-compiler/src/codegen/calls.rs", 2),
+    ("crates/doge-compiler/src/codegen/calls.rs", 1),
     ("crates/doge-compiler/src/codegen/stmt.rs", 1),
     ("crates/doge-interp/src/call.rs", 1),
     ("crates/doge-interp/src/natives.rs", 1),
@@ -47,7 +43,7 @@ const PANIC_ALLOWLIST: &[&str] = &[
     "crates/doge-interp/src/call.rs:interp bug: a method id points at a native",
 ];
 
-const CODEGEN_USER_DIAGNOSTICS: usize = 22;
+const CODEGEN_USER_DIAGNOSTICS: usize = 0;
 
 const CODEGEN_EMITTED_CONTROL_FLOW: usize = 14;
 

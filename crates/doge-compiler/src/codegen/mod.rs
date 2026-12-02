@@ -6,10 +6,9 @@ pub(super) use std::cell::{Cell, RefCell};
 pub(super) use std::collections::{HashMap, HashSet};
 
 pub(super) use crate::ast::{
-    child_funcdefs, hoisted_names, toplevel_hoisted, BinOp, Expr, InterpPart, Params, Stmt, UnOp,
+    hoisted_names, toplevel_hoisted, BinOp, Expr, InterpPart, Params, Stmt, UnOp,
 };
-pub(super) use crate::builtins::{BuiltinFn, BuiltinShape};
-pub(super) use crate::diagnostics::Diagnostic;
+pub(super) use crate::builtins::BuiltinShape;
 pub(super) use crate::modules::Program;
 pub(super) use crate::stdlib::Module;
 pub(super) use crate::symbols::{Class, FileTable, ProgramIndex};
@@ -29,11 +28,11 @@ mod tests;
 use analysis::*;
 use names::*;
 
-/// Turn a checked [`Program`] into a complete Rust source file, or a diagnostic
-/// pointing at the first feature the current milestone cannot run yet. A
-/// single-file program keeps the exact output shape it always had; a program
-/// with modules threads a per-file source table for cross-file error locations.
-pub fn generate_program(program: &Program) -> Result<String, Diagnostic> {
+/// Turn a [`Program`] that passed `check_program` into a complete Rust source
+/// file. Every user-facing error is the checker's; codegen only panics, as a
+/// compiler bug, when that contract is broken. A program with modules threads a
+/// per-file source table for cross-file error locations.
+pub fn generate_program(program: &Program) -> String {
     let files = program
         .files
         .iter()
@@ -45,7 +44,6 @@ pub fn generate_program(program: &Program) -> Result<String, Diagnostic> {
     let codegen = Codegen {
         files,
         multifile: program.files.len() > 1,
-        cur: Cell::new(0),
     };
     codegen.program(program)
 }
@@ -93,9 +91,6 @@ struct Codegen {
     /// True when the program has more than one file, so error reporting must
     /// carry the file id at runtime (a single-file program keeps its old shape).
     multifile: bool,
-    /// The file whose text `diag`/`self.path()`/`self.line()` currently render
-    /// against — set alongside `Emit::file_id` whenever emission switches files.
-    cur: Cell<u32>,
 }
 
 /// The mutable state threaded through one function's (or `run`'s) emission.
@@ -128,9 +123,6 @@ struct Emit<'a> {
     /// Names local to the code being emitted → how they are stored. Empty while
     /// emitting `run`, where every bound name is an `Env` field.
     locals: HashMap<String, Local>,
-    /// Nested-function names in scope → their declared parameters, for
-    /// compile-time arity checks on direct calls. Reset per callable.
-    local_funcs: HashMap<String, Params>,
     /// Monotonic per-file counter naming `'pN` try labels, `attemptN` binders,
     /// and `'lN` loop labels.
     counter: u32,
@@ -194,10 +186,9 @@ enum Local {
 }
 
 impl Codegen {
-    /// Move emission to `file_id`: switch the file `diag`/error-reporting renders
-    /// against, and the file whose scope/name-mangling `emit` uses.
+    /// Move emission to `file_id`: the file whose scope and name-mangling `emit`
+    /// uses.
     fn enter_file(&self, emit: &mut Emit, file_id: u32) {
-        self.cur.set(file_id);
         emit.file_id = file_id;
     }
 
@@ -299,15 +290,5 @@ impl Codegen {
             captures: info.captures.clone(),
             cell_names: info.cell_names.clone(),
         }
-    }
-
-    fn diag(&self, span: Span, message: impl Into<String>) -> Diagnostic {
-        let file = &self.files[self.cur.get() as usize];
-        let source_line = file
-            .lines
-            .get((span.line as usize).saturating_sub(1))
-            .cloned()
-            .unwrap_or_default();
-        Diagnostic::new(&file.path, span.line, span.col, source_line, message)
     }
 }

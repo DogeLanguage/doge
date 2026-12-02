@@ -40,20 +40,11 @@ impl BuiltinFn {
     }
 
     /// The accepted-argument phrase for an arity diagnostic, e.g. `1 argument` or
-    /// `1 or 2 arguments`.
+    /// `1 or 2 arguments`, worded by the shared [`crate::diagnostics::arity_phrase`].
     pub fn arity_phrase(&self) -> String {
-        let counts = self
-            .arities
-            .iter()
-            .map(|n| n.to_string())
-            .collect::<Vec<_>>()
-            .join(" or ");
-        let noun = if self.arities == [1] {
-            "argument"
-        } else {
-            "arguments"
-        };
-        format!("{counts} {noun}")
+        let min = self.arities.iter().copied().min().unwrap_or(0);
+        let max = self.arities.iter().copied().max().unwrap_or(0);
+        crate::diagnostics::arity_phrase(min, Some(max))
     }
 }
 

@@ -49,6 +49,17 @@ fn repl_recovers_after_an_error() {
 }
 
 #[test]
+fn repl_rejects_a_keyword_argument_on_a_method_before_running_it() {
+    // A build rejects `xs.append(x = 1)`; the REPL's check does too, so the append
+    // never runs and the list keeps one item.
+    let stdout = repl_session("such xs = [1]\nxs.append(x = 2)\nbark len(xs)\nwow\n");
+    assert!(
+        stdout.contains('1') && !stdout.contains('2'),
+        "the rejected append must not run, got:\n{stdout}"
+    );
+}
+
+#[test]
 fn a_bare_doge_starts_the_repl() {
     use std::io::Write;
     use std::process::Stdio;

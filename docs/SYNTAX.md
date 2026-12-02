@@ -365,14 +365,18 @@ Parameters, defaults, keyword arguments, and variadics:
   where doge knows the function at compile time — a top-level function, a
   constructor (`Shibe(name = "doge")`), or an imported module function
   (`utils.pad(s, width = 4)`). On a method call, a call through a stored function
-  value, or a builtin, pass arguments positionally.
+  value, a nested function, or a builtin, pass arguments positionally: a keyword
+  there is a compile error, reported by `doge check`, the editor, and the REPL as
+  well as by a build.
 - A trailing `many rest` parameter is **variadic**: it gathers every surplus
   positional argument into a List (empty when there are none). It comes last, takes
   no default, and cannot be filled by keyword. Defaults and variadics apply to every
   call form — direct, method, or through a function value.
-- A call that supplies too few or too many arguments is an arity error, worded as a
-  range: `greet takes 1 to 2 arguments, got 0`, or `party takes at least 1
-  argument, got 0` for a variadic function.
+- A call that supplies too few or too many arguments is an arity error that names
+  what the function accepts: `add2 takes 2 arguments, got 1` when exact,
+  `greet takes 1 or 2 arguments, got 0` when one is optional, `pick takes 1 to 3
+  arguments, got 4` for a wider range, or `party takes at least 1 argument, got 0`
+  for a variadic function.
 
 Scope and calling rules:
 

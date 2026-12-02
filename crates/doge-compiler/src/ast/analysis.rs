@@ -30,9 +30,14 @@ pub fn expr_idents(expr: &Expr, out: &mut HashSet<String>) {
             expr_idents(rhs, out);
         }
         Expr::Unary { operand, .. } => expr_idents(operand, out),
-        Expr::Call { callee, args, .. } => {
+        Expr::Call {
+            callee,
+            args,
+            kwargs,
+            ..
+        } => {
             expr_idents(callee, out);
-            for arg in args {
+            for arg in args.iter().chain(kwargs.iter().map(|(_, value)| value)) {
                 expr_idents(arg, out);
             }
         }

@@ -1,0 +1,7 @@
+very keyword. much dynamic.
+
+  tests/fixtures/kwargs_builtin.doge:1
+    bark len(thing = [1])
+            ^ keyword arguments only work when doge knows the function at compile time
+
+such fix: len takes positional arguments only

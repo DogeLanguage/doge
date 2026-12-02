@@ -1,0 +1,7 @@
+very args. much wrong.
+
+  tests/fixtures/arity_local_function.doge:5
+        return inner(1, 2)
+                    ^ inner takes 1 argument, got 2
+
+such fix: inner(a)

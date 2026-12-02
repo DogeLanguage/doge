@@ -16,8 +16,9 @@ value *means* belongs in `doge-runtime`, not here.
   the interpreter.
 - `symbols.rs`: `ProgramIndex` (per-file `FileTable`, every class with its parent, methods, and
   effective `init`), built once per `Program`, and `walk_ancestry`, which the interpreter reuses.
-- `check/`: `mod` + `stmt` + `scopes`; `check_snippet` + `SessionScope` for the REPL. Every
-  user-facing diagnostic belongs here (docs/ARCHITECTURE.md §0).
+- `check/`: `mod` + `stmt` + `scopes` (names), `resolve` + `calls` (uses and calls against the
+  `ProgramIndex`), `headlines`, `session` (`SessionScope`). Every user diagnostic lives here
+  (docs/ARCHITECTURE.md §0).
 - `modules/`: `mod` + `diag`. The import loader: stdlib, dependency, sibling, and string-path
   imports into one `Program`, with cycle detection.
 - `manifest.rs` parses `doge.toml`; `project.rs` resolves the dependency graph (git sources go
@@ -27,9 +28,9 @@ value *means* belongs in `doge-runtime`, not here.
 - `codegen/`: `mod` + `program` + `names` + `analysis` + `callable` + `stmt` + `expr` + `calls` +
   `dispatch`. Rust codegen.
 - `fmt/`: `mod`, the token-stream formatter behind `doge fmt`.
-- `complete.rs`: the completion engine (position → candidates) for the LSP, reusing the keyword,
-  builtin, and module tables plus AST scope facts.
-- `diagnostics.rs`: `Diagnostic` + the `source_line`/`split_source_lines` helpers.
+- `complete.rs`: LSP completion, reusing the keyword, builtin, and module tables plus
+  AST scope facts.
+- `diagnostics.rs`: `Diagnostic`, `arity_phrase`, `source_line`, `split_source_lines`.
 
 ## Rules specific to this crate
 

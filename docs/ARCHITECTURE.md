@@ -28,7 +28,7 @@ Every row has one owner. Putting it anywhere else is a contract violation (§7);
 | A stdlib module or member | `crates/doge-runtime/src/stdlib/<module>.rs` (a `{module}_{member}` function) + `MODULES` in `crates/doge-compiler/src/stdlib.rs` | STDLIB.md: its `## Modules` row and its own section, `references/stdlib.md`, the VS Code grammar for a new module | `stdlib_modules`, `skill_stdlib_mirror`, `editor_keywords_match` |
 | A collection method | `crates/doge-runtime/src/methods/<type>.rs`: its dispatch arm and the type's method list, which `METHOD_TABLES` reads | STDLIB.md `### <Type> methods`, `references/stdlib.md` | `methods`, `skill_stdlib_mirror` |
 | A keyword | `KEYWORDS` in `crates/doge-compiler/src/keywords.rs`, then lexer and parser | SYNTAX.md §1, GRAMMAR.md, the writing-doge skill, the VS Code grammar and tokenizer | `keywords`, `editor_keywords_match` |
-| A user-facing diagnostic | `crates/doge-compiler/src/check/` only, plus a `crates/doge-compiler/tests/fixtures/<case>.doge` with its `.expected` | ERRORS.md when it sets a new pattern | `codegen_user_diagnostics` counts the ones still in codegen; that count only goes down |
+| A user-facing diagnostic | `crates/doge-compiler/src/check/` only, plus a `crates/doge-compiler/tests/fixtures/<case>.doge` with its `.expected` | ERRORS.md when it sets a new pattern | `codegen_user_diagnostics` keeps codegen at zero |
 | A `Value` variant | `crates/doge-runtime/src/value.rs`; the exhaustive matches in `ops/` lead to every other site | SYNTAX.md §3 type table | `value_variants` |
 | An error category | `ErrorKind` in `crates/doge-runtime/src/error.rs` | SYNTAX.md §7 `err.type`, the writing-doge skill | `error_kinds` |
 | A CLI subcommand | `USAGE` and the dispatch in `crates/dogelang/src/main.rs`, its own module beside it | CLI.md `## Commands` (the owner), the README usage table, the writing-doge CLI list | `cli_commands` |
@@ -51,7 +51,7 @@ AST
    │  loader       (follow `so` imports; load user `.doge` modules; cycle detection)
    ▼
 Program (entry + modules)
-   │  checks       (scopes, constants, control flow, module rules)
+   │  checks       (scopes, constants, control flow, module rules, every call site)
    ▼
    │  codegen      (emit one Rust source wiring every file together, using doge-runtime)
    ▼

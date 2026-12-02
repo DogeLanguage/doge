@@ -1,0 +1,7 @@
+very nested. much object.
+
+  tests/fixtures/nested_object.doge:2
+        many A:
+        ^ define this object at the top level
+
+such fix: move many A out to the top level

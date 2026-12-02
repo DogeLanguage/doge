@@ -142,7 +142,7 @@ mod tests {
             take_opt::<1>("Bytes", "find", vec![Value::int(1), Value::int(2)]).unwrap();
         assert!(extra.is_some());
         let err = take_opt::<1>("Bytes", "find", vec![]).unwrap_err();
-        assert_eq!(err.message, "Bytes.find takes 1 to 2 arguments, got 0");
+        assert_eq!(err.message, "Bytes.find takes 1 or 2 arguments, got 0");
     }
 
     #[test]

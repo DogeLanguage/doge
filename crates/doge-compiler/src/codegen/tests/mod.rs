@@ -9,10 +9,20 @@ mod modules;
 mod objects;
 mod stmt;
 
-fn gen(source: &str) -> Result<String, Diagnostic> {
+/// Check and generate a single-file program that must compile.
+fn gen(source: &str) -> String {
     let script = parse("examples/hello.doge", source).expect("parse should succeed");
-    let program = crate::modules::single_file_program("examples/hello.doge", source, script)?;
-    generate_program(&program)
+    let program = crate::modules::single_file_program("examples/hello.doge", source, script)
+        .expect("stdlib imports resolve");
+    gen_program(&program)
+}
+
+/// Check and generate a hand-built program that must compile.
+fn gen_program(program: &Program) -> String {
+    if let Err(diag) = crate::check_program(program) {
+        panic!("test program should check clean:\n{}", diag.render());
+    }
+    generate_program(program)
 }
 
 /// A two-file program built by hand (no filesystem): `app.doge` (file 0) imports

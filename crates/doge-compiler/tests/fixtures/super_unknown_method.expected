@@ -1,0 +1,7 @@
+very super. much unknown.
+
+  tests/fixtures/super_unknown_method.doge:8
+            return super.run()
+                   ^ no parent of B has a method run
+
+such fix: check the method name — super.run(…)

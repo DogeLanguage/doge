@@ -1,0 +1,7 @@
+very module. much fixed.
+
+  tests/fixtures/assign_module_member.doge:2
+    nerd.pi = 3
+        ^ cannot assign into a module
+
+such fix: a module's members are read-only

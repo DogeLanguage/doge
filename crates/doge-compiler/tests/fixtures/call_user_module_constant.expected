@@ -1,0 +1,7 @@
+very module. much confuse.
+
+  tests/fixtures/call_user_module_constant.doge:2
+    bark utils.ANSWER()
+                     ^ utils.ANSWER is a constant, not a function
+
+such fix: use it as a value — bark utils.ANSWER

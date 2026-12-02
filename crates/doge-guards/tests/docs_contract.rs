@@ -668,7 +668,6 @@ fn compile_error(source: &str) -> Option<String> {
         Err(diagnostic) => return Some(diagnostic.message),
     };
     doge_compiler::check_program(&program)
-        .and_then(|()| doge_compiler::generate_program(&program).map(drop))
         .err()
         .map(|diagnostic| diagnostic.message)
 }
@@ -678,7 +677,6 @@ fn args(count: usize) -> String {
 }
 
 #[test]
-#[ignore = "enabled by Phase 3c"]
 fn arity_wording_parity() {
     let mut problems = Vec::new();
     for (min, max) in [
@@ -707,6 +705,34 @@ fn arity_wording_parity() {
                     problems.push(format!("{engine}: {said:?}, expected {expected:?}"));
                 }
             }
+        }
+    }
+    for min in 0..=3usize {
+        for max in [None, Some(min), Some(min + 1), Some(min + 2)] {
+            for got in 0..=5 {
+                let compiler = format!(
+                    "f takes {}, got {got}",
+                    doge_compiler::arity_phrase(min, max)
+                );
+                let runtime = doge_runtime::function_arity_error("f", min, max, got).message;
+                if compiler != runtime {
+                    problems.push(format!("compiler {compiler:?} != runtime {runtime:?}"));
+                }
+            }
+        }
+    }
+    for min in 1..=2usize {
+        let required: Vec<String> = (0..min).map(|i| format!("p{i}")).collect();
+        let source = format!(
+            "such f much {}, many rest:\n    return 0\nwow\nf({})\nwow\n",
+            required.join(", "),
+            args(min - 1)
+        );
+        let noun = if min == 1 { "argument" } else { "arguments" };
+        let expected = format!("f takes at least {min} {noun}, got {}", min - 1);
+        let said = compile_error(&source).unwrap_or_default();
+        if said != expected {
+            problems.push(format!("compiler: {said:?}, expected {expected:?}"));
         }
     }
     for builtin in doge_compiler::BUILTINS {
@@ -746,6 +772,7 @@ fn arity_wording_parity() {
         problems,
         "Arity errors read the same in the checker and the runtime: `takes 2 arguments` when \
          exact, `takes 1 or 2 arguments` when one is optional, `takes 1 to 3 arguments` for a \
-         wider range. Share one phrase function instead of formatting it per call site.",
+         wider range, `takes at least 1 argument` for a variadic. Word them through \
+         `doge_compiler::arity_phrase` and the runtime's `arity_phrase`, kept equal.",
     );
 }

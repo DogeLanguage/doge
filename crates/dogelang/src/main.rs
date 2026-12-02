@@ -315,10 +315,7 @@ fn compile_program(entry: &Path, deps: DependencyMap) -> Result<String, ExitCode
         eprint!("{}", diag.render());
         return Err(ExitCode::from(EXIT_FAILURE));
     }
-    doge_compiler::generate_program(&program).map_err(|diag| {
-        eprint!("{}", diag.render());
-        ExitCode::from(EXIT_FAILURE)
-    })
+    Ok(doge_compiler::generate_program(&program))
 }
 
 /// The tree-walking interpreter recurses on the native stack — one Doge call

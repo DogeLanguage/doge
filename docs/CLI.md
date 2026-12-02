@@ -10,7 +10,7 @@ The `doge` binary and its build cache. Internals of the compile pipeline it driv
 | `doge new <name>` | scaffold a new project directory (`doge.toml`, `main.doge`, `.gitignore`) |
 | `doge bark [script.doge] [args…]` | compile (cached) and run, forwarding `args…` to the script (`env.args()`); exits with the script's own code. With no path, runs the current project's entry |
 | `doge build [script.doge]` | compile (cached) and copy the binary to `./<name>` (the project package name, or the script stem; `.exe` on Windows) |
-| `doge check [script.doge]` | parse + checks only, no build; prints the parsed AST when the script is clean |
+| `doge check [script.doge]` | parse + checks only, no build: reports every compile error a build would; prints the parsed AST when the script is clean |
 | `doge fmt script.doge` | format the file in place to canonical style; `--check` reports without writing |
 | `doge test <file.doge>` \| `doge test <dir>` | discover and run test functions, reporting aggregate pass/fail |
 | `doge lsp` | start the language server (LSP over stdin/stdout) for editors — diagnostics and completion |
@@ -57,6 +57,9 @@ output through both engines (an enforced test).
   `so` constant still cannot be reassigned). `so nerd`/`so strings` make the stdlib
   available. Importing your own `.doge` modules (by name or string path) is not
   supported in the REPL; run the file with `doge bark` to use them.
+- **Checked like a build.** A line is checked against everything the session
+  defined so far, so a call to an earlier function, object, or module gets the
+  same arity and keyword-argument errors a build reports.
 - **Errors don't end the session.** A syntax, check, or runtime error is reported in
   the usual doge-flavored form ([ERRORS.md](ERRORS.md)) and the prompt returns with
   state intact.

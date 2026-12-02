@@ -442,3 +442,65 @@ fn a_bowl_passes_a_value_between_pups_in_the_interpreter() {
     run("so pack\nsuch feed much b:\n    pack.drop(b, 7)\n    return 0\nwow\nsuch b = pack.bowl()\nsuch p = pack.zoom(feed, [b])\namaze pack.sniff(b) == 7\nsuch done = pack.fetch(p)\nwow\n")
         .expect("a value dropped in a pup is sniffed on the main thread");
 }
+
+/// Check `next` against the scope a session leaves after running each of `earlier`,
+/// as the REPL does before evaluating a snippet.
+fn check_after(earlier: &'static [&'static str], next: &'static str) -> Result<(), String> {
+    on_big_stack(move || {
+        let mut interp = Interp::new();
+        for source in earlier {
+            let dc::ReplParse::Complete(script) = dc::parse_repl("repl.doge", source) else {
+                panic!("snippet did not parse: {source:?}");
+            };
+            dc::check_snippet("repl.doge", source, &script, &interp.session_scope())
+                .expect("earlier snippet checks");
+            interp.eval_snippet("repl.doge", &script).expect("runs");
+        }
+        let dc::ReplParse::Complete(script) = dc::parse_repl("repl.doge", next) else {
+            panic!("snippet did not parse: {next:?}");
+        };
+        dc::check_snippet("repl.doge", next, &script, &interp.session_scope())
+            .map_err(|diag| diag.message)
+    })
+}
+
+#[test]
+fn a_repl_keyword_on_a_method_is_a_compile_error() {
+    let err = check_after(&["such xs = [1]\n"], "xs.append(x = 1)\n").unwrap_err();
+    assert_eq!(
+        err,
+        "keyword arguments only work when doge knows the function at compile time"
+    );
+}
+
+const DEFINE_F: &str = "such f much a:\n    return a\nwow\n";
+
+#[test]
+fn a_repl_call_is_checked_against_earlier_snippets() {
+    let err = check_after(&[DEFINE_F], "f(1, 2)\n").unwrap_err();
+    assert_eq!(err, "f takes 1 argument, got 2");
+    let class =
+        &["many Shibe:\n    such init much name:\n        self.name = name\n    wow\nwow\n"];
+    let err = check_after(class, "Shibe()\n").unwrap_err();
+    assert_eq!(err, "Shibe takes 1 argument, got 0");
+    let err = check_after(&["so nerd\n"], "nerd.sqrt(1, 2)\n").unwrap_err();
+    assert_eq!(err, "nerd.sqrt takes 1 argument, got 2");
+}
+
+#[test]
+fn a_rebound_repl_function_is_no_longer_arity_checked() {
+    assert!(check_after(&[DEFINE_F, "such f = len\n"], "f(1, 2)\n").is_ok());
+}
+
+#[test]
+fn an_unchecked_keyword_on_a_method_is_a_catchable_type_error() {
+    let kind = on_big_stack(|| {
+        let source = "such xs = [1]\nxs.append(x = 1)\nwow\n";
+        let program = dc::load_program("test.doge", source).expect("parses and loads");
+        Interp::new()
+            .run(std::sync::Arc::new(program))
+            .expect_err("keyword arguments on a method are rejected")
+            .kind
+    });
+    assert_eq!(kind, ErrorKind::TypeError);
+}

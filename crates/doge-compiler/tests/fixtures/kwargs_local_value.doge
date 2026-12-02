@@ -1,0 +1,5 @@
+such outer:
+    such f = len
+    return f(thing = 1)
+wow
+wow

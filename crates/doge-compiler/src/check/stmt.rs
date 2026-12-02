@@ -1,7 +1,7 @@
 use super::scopes::*;
 use super::*;
 
-impl Checker {
+impl Checker<'_> {
     pub(super) fn check_stmts(&mut self, stmts: &[Stmt], ctx: &mut Ctx) -> Result<(), Diagnostic> {
         for stmt in stmts {
             self.check_stmt(stmt, ctx)?;
@@ -101,13 +101,13 @@ impl Checker {
                 } else {
                     HashSet::new()
                 };
-                self.check_function(params, body, None, &enclosing)?;
+                self.check_function(params, body, false, &enclosing)?;
             }
             Stmt::ObjDef { name, methods, .. } => {
                 ctx.locals.insert(name.clone());
                 for method in methods {
                     if let Stmt::FuncDef { params, body, .. } = method {
-                        self.check_function(params, body, Some(name), &HashSet::new())?;
+                        self.check_function(params, body, true, &HashSet::new())?;
                     }
                 }
             }
@@ -214,13 +214,14 @@ impl Checker {
 
     /// Check a function or method body. Its scope starts from the enclosing
     /// function's locals (empty for a top-level function or method, which only
-    /// see globals), plus `self`, its parameters, and every nested-function name
-    /// it defines — the last so siblings can call each other regardless of order.
+    /// see globals), plus `self` for a method, its parameters, and every
+    /// nested-function name it defines, the last so siblings can call each other
+    /// regardless of order.
     pub(super) fn check_function(
         &mut self,
         params: &Params,
         body: &[Stmt],
-        class: Option<&str>,
+        is_method: bool,
         enclosing: &HashSet<String>,
     ) -> Result<(), Diagnostic> {
         self.check_duplicate_params(params)?;
@@ -228,7 +229,7 @@ impl Checker {
         self.check_scope_collisions(&binding, body)?;
 
         let mut locals = enclosing.clone();
-        if class.is_some() {
+        if is_method {
             locals.insert("self".to_string());
         }
         for param in &binding {
@@ -240,7 +241,6 @@ impl Checker {
         let mut ctx = Ctx {
             locals,
             in_function: true,
-            class: class.map(str::to_string),
             loop_depth: 0,
         };
         self.check_stmts(body, &mut ctx)
@@ -422,8 +422,7 @@ impl Checker {
             }
             // Attribute names are dynamic — only the object is a name to resolve.
             Expr::Attr { obj, .. } => self.check_expr(obj, ctx),
-            Expr::SuperCall { method, args, span } => {
-                self.check_super(method, ctx, *span)?;
+            Expr::SuperCall { args, .. } => {
                 for arg in args {
                     self.check_expr(arg, ctx)?;
                 }

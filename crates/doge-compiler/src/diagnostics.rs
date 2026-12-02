@@ -42,6 +42,20 @@ pub(crate) fn source_line(lines: &[String], line: u32) -> String {
         .unwrap_or_default()
 }
 
+/// How many arguments a callee accepts, as every arity message phrases it: `2 arguments`
+/// when exact, `1 or 2 arguments` when one is optional, `1 to 3 arguments` for a wider
+/// range, and `at least 1 argument` when a variadic leaves it unbounded. The runtime's
+/// arity errors use the same wording (guard `arity_wording_parity`).
+pub fn arity_phrase(min: usize, max: Option<usize>) -> String {
+    let noun = |count: usize| if count == 1 { "argument" } else { "arguments" };
+    match max {
+        Some(max) if max == min => format!("{min} {}", noun(min)),
+        Some(max) if max == min + 1 => format!("{min} or {max} arguments"),
+        Some(max) => format!("{min} to {max} arguments"),
+        None => format!("at least {min} {}", noun(min)),
+    }
+}
+
 impl Diagnostic {
     /// Build a diagnostic with the default headline.
     pub fn new(
@@ -136,6 +150,16 @@ very error. much confuse.
 such fix: turn the Int into a Str first, e.g. str(5)
 ";
         assert_eq!(diag.render(), expected);
+    }
+
+    #[test]
+    fn arity_phrase_reads_exact_optional_range_and_variadic() {
+        assert_eq!(arity_phrase(1, Some(1)), "1 argument");
+        assert_eq!(arity_phrase(2, Some(2)), "2 arguments");
+        assert_eq!(arity_phrase(1, Some(2)), "1 or 2 arguments");
+        assert_eq!(arity_phrase(1, Some(3)), "1 to 3 arguments");
+        assert_eq!(arity_phrase(1, None), "at least 1 argument");
+        assert_eq!(arity_phrase(0, None), "at least 0 arguments");
     }
 
     #[test]

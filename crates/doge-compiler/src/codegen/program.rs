@@ -4,7 +4,7 @@ impl Codegen {
     /// The driver that assembles the whole Rust source: gather per-file analysis,
     /// then emit each section (run body, functions, objects, closures, source
     /// tables, `Env`/`main`, dispatchers) and concatenate them in a fixed order.
-    pub(super) fn program(&self, program: &Program) -> Result<String, Diagnostic> {
+    pub(super) fn program(&self, program: &Program) -> String {
         let index = ProgramIndex::build(program);
         let analysis = analyze_program(program);
         let env_fields = self.env_fields(program, &index);
@@ -20,18 +20,17 @@ impl Codegen {
             uses_pup_entry: Cell::new(false),
             materialized: RefCell::new(HashSet::new()),
             locals: HashMap::new(),
-            local_funcs: HashMap::new(),
             counter: 0,
             try_stack: Vec::new(),
             loop_stack: Vec::new(),
         };
 
-        let run_body = self.emit_run_body(program, &mut emit)?;
+        let run_body = self.emit_run_body(program, &mut emit);
 
         let mut funcs_src = String::new();
-        self.emit_toplevel_funcs(program, &mut emit, &mut funcs_src)?;
-        self.emit_objects(program, &mut emit, &mut funcs_src)?;
-        self.emit_closures(&analysis, &mut emit, &mut funcs_src)?;
+        self.emit_toplevel_funcs(program, &mut emit, &mut funcs_src);
+        self.emit_objects(program, &mut emit, &mut funcs_src);
+        self.emit_closures(&analysis, &mut emit, &mut funcs_src);
 
         // Dispatcher arms emit parameter defaults, which are self-contained
         // literals: clear any leftover try/loop context so a fallible default
@@ -45,8 +44,8 @@ impl Codegen {
             || emit.uses_call_function.get()
             || !index.classes.is_empty();
         emit.uses_call_function.set(needs_dispatcher);
-        let dispatcher = self.dispatcher(needs_dispatcher, &emit)?;
-        let fn_dispatcher = self.function_dispatcher(&emit)?;
+        let dispatcher = self.dispatcher(needs_dispatcher, &emit);
+        let fn_dispatcher = self.function_dispatcher(&emit);
         let call_value = self.call_value_fn(&emit);
         let class_has_method = self.class_has_method_fn(&emit);
         let pup_support = self.emit_pup_support(&env_fields, &emit);
@@ -69,7 +68,7 @@ impl Codegen {
         out.push_str(&call_value);
         out.push_str(&class_has_method);
         out.push_str(&pup_support);
-        Ok(out)
+        out
     }
 
     /// The pup trampoline, emitted only when the program calls `pack.zoom`.
@@ -139,13 +138,13 @@ impl Codegen {
     /// The body of `run`: first every module's constants in dependency order (so a
     /// module referencing another's constant sees it ready), then the entry's own
     /// top-level statements (skipping definitions and imports).
-    fn emit_run_body(&self, program: &Program, emit: &mut Emit) -> Result<String, Diagnostic> {
+    fn emit_run_body(&self, program: &Program, emit: &mut Emit) -> String {
         let mut run_body = String::new();
         for &fid in &program.init_order {
             self.enter_file(emit, fid);
             for stmt in &program.files[fid as usize].script.stmts {
                 if matches!(stmt, Stmt::ConstDecl { .. }) {
-                    self.stmt(stmt, 1, emit, &mut run_body)?;
+                    self.stmt(stmt, 1, emit, &mut run_body);
                 }
             }
         }
@@ -157,39 +156,28 @@ impl Codegen {
             ) {
                 continue;
             }
-            self.stmt(stmt, 1, emit, &mut run_body)?;
+            self.stmt(stmt, 1, emit, &mut run_body);
         }
-        Ok(run_body)
+        run_body
     }
 
     /// Every file's top-level functions, mangled by file id.
-    fn emit_toplevel_funcs(
-        &self,
-        program: &Program,
-        emit: &mut Emit,
-        out: &mut String,
-    ) -> Result<(), Diagnostic> {
+    fn emit_toplevel_funcs(&self, program: &Program, emit: &mut Emit, out: &mut String) {
         for file in &program.files {
             self.enter_file(emit, file.file_id);
             for stmt in &file.script.stmts {
                 if let Stmt::FuncDef { span, .. } = stmt {
-                    self.function(*span, emit, out)?;
+                    self.function(*span, emit, out);
                 }
             }
         }
-        Ok(())
     }
 
     /// Each object contributes a constructor plus a wrapper/body pair per method,
     /// mangled by its program-wide class id. Objects from every file are emitted;
     /// The index lists classes in file-then-source order, matching each file's
     /// `ObjDef` order.
-    fn emit_objects(
-        &self,
-        program: &Program,
-        emit: &mut Emit,
-        out: &mut String,
-    ) -> Result<(), Diagnostic> {
+    fn emit_objects(&self, program: &Program, emit: &mut Emit, out: &mut String) {
         let index = emit.index;
         for file in &program.files {
             self.enter_file(emit, file.file_id);
@@ -207,23 +195,17 @@ impl Codegen {
                 emit.current_class = Some(class.id);
                 for method in methods {
                     if let Stmt::FuncDef { span, .. } = method {
-                        self.method(class, *span, emit, out)?;
+                        self.method(class, *span, emit, out);
                     }
                 }
                 emit.current_class = None;
             }
         }
-        Ok(())
     }
 
     /// Every closure — nested functions, at any depth, in any file — emitted as a
     /// `c_`/`cb_` pair, ordered by id for stable output.
-    fn emit_closures(
-        &self,
-        analysis: &Analysis,
-        emit: &mut Emit,
-        out: &mut String,
-    ) -> Result<(), Diagnostic> {
+    fn emit_closures(&self, analysis: &Analysis, emit: &mut Emit, out: &mut String) {
         let mut closures: Vec<&FnInfo> = analysis
             .fn_info
             .values()
@@ -232,8 +214,7 @@ impl Codegen {
         closures.sort_by_key(|info| info.fn_id);
         for info in closures {
             self.enter_file(emit, info.file_id);
-            self.closure(info, emit, out)?;
+            self.closure(info, emit, out);
         }
-        Ok(())
     }
 }

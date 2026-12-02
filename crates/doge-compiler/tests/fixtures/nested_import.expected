@@ -1,0 +1,7 @@
+very nested. much import.
+
+  tests/fixtures/nested_import.doge:2
+        so nerd
+        ^ so imports live at the top of the script
+
+such fix: move so nerd to the top level

@@ -2,7 +2,7 @@ use super::gen;
 
 #[test]
 fn golden_hello_output() {
-    let out = gen("such age = 7\nbark \"age is \" + str(age)\nwow\n").unwrap();
+    let out = gen("such age = 7\nbark \"age is \" + str(age)\nwow\n");
     let expected = "\
 #![allow(warnings)]
 #![forbid(unsafe_code)]
@@ -52,8 +52,7 @@ fn run(env: &mut Env) -> DogeResult<()> {
 
 #[test]
 fn golden_function_shape() {
-    let out =
-        gen("such greet much name:\n    return name\nwow\nbark greet(\"kabosu\")\nwow\n").unwrap();
+    let out = gen("such greet much name:\n    return name\nwow\nbark greet(\"kabosu\")\nwow\n");
     let expected = "\
 #![allow(warnings)]
 #![forbid(unsafe_code)]
@@ -115,7 +114,7 @@ fn b_greet(mut v_name: Value, env: &mut Env) -> DogeResult<Value> {
 #[test]
 fn object_golden_shape() {
     let src = "many Shibe:\n    such init much name, age:\n        self.name = name\n        self.age = age\n    wow\n\n    such speak:\n        bark self.name + \" says bork\"\n    wow\nwow\n\nsuch kabosu = Shibe(\"kabosu\", 18)\nkabosu.speak()\nwow\n";
-    let out = gen(src).unwrap();
+    let out = gen(src);
     let expected = r#"#![allow(warnings)]
 #![forbid(unsafe_code)]
 use doge_runtime::*;
@@ -240,7 +239,7 @@ fn class_has_method(class_id: u32, name: &str) -> bool { matches!((class_id, nam
 
 #[test]
 fn lines_static_escapes_quotes() {
-    let out = gen("bark \"hi\"\nwow\n").unwrap();
+    let out = gen("bark \"hi\"\nwow\n");
     assert!(out.contains("static LINES: &[&str] = &["));
     assert!(out.contains(r#"    "bark \"hi\"","#));
 }

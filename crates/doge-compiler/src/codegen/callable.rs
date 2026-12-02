@@ -2,12 +2,7 @@ use super::*;
 
 impl Codegen {
     /// Emit a top-level function as a wrapper + body pair, mangled by its file id.
-    pub(super) fn function(
-        &self,
-        span: Span,
-        emit: &mut Emit,
-        out: &mut String,
-    ) -> Result<(), Diagnostic> {
+    pub(super) fn function(&self, span: Span, emit: &mut Emit, out: &mut String) {
         let info = self.fn_info(emit, span);
         self.emit_callable(
             &func_wrapper(emit.file_id, &info.name),
@@ -23,13 +18,7 @@ impl Codegen {
 
     /// Emit an object method as an `mf_`/`mb_` pair. A method is an ordinary
     /// callable whose first parameter is the implicit `self` receiver.
-    pub(super) fn method(
-        &self,
-        class: &Class,
-        span: Span,
-        emit: &mut Emit,
-        out: &mut String,
-    ) -> Result<(), Diagnostic> {
+    pub(super) fn method(&self, class: &Class, span: Span, emit: &mut Emit, out: &mut String) {
         let info = self.fn_info(emit, span);
         self.emit_callable(
             &format!("{METHOD_PREFIX}{}_{}", class.id, info.name),
@@ -45,12 +34,7 @@ impl Codegen {
 
     /// Emit a nested function as a `c_`/`cb_` pair, taking its captured cells as
     /// leading parameters.
-    pub(super) fn closure(
-        &self,
-        info: &FnInfo,
-        emit: &mut Emit,
-        out: &mut String,
-    ) -> Result<(), Diagnostic> {
+    pub(super) fn closure(&self, info: &FnInfo, emit: &mut Emit, out: &mut String) {
         let id = info.fn_id.expect("compiler bug: closure without an id");
         self.emit_callable(
             &format!("{CLOSURE_PREFIX}{id}"),
@@ -79,7 +63,7 @@ impl Codegen {
         cell_names: &HashSet<String>,
         emit: &mut Emit,
         out: &mut String,
-    ) -> Result<(), Diagnostic> {
+    ) {
         let wrapper_params = signature(captures, params, false);
         out.push_str(&format!(
             "\nfn {wrapper_name}({wrapper_params}) -> DogeResult<Value> {{\n"
@@ -140,18 +124,13 @@ impl Codegen {
         }
 
         emit.locals = locals;
-        emit.local_funcs = child_funcdefs(body)
-            .into_iter()
-            .map(|def| (def.name.to_string(), def.params.clone()))
-            .collect();
         emit.try_stack.clear();
         emit.loop_stack.clear();
         for stmt in body {
-            self.stmt(stmt, 1, emit, out)?;
+            self.stmt(stmt, 1, emit, out);
         }
         out.push_str("    Ok(Value::None)\n");
         out.push_str("}\n");
-        Ok(())
     }
 
     /// Emit a constructor `n_<id>`: build a fresh instance tagged with this class,

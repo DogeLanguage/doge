@@ -1,0 +1,7 @@
+very args. much wrong.
+
+  tests/fixtures/arity_user_module_constructor.doge:2
+    such s = utils.Shibe()
+                        ^ utils.Shibe takes 1 argument, got 0
+
+such fix: utils.Shibe(name)

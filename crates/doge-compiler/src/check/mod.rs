@@ -5,22 +5,48 @@ pub(super) use crate::diagnostics::Diagnostic;
 pub(super) use crate::modules::Program;
 pub(super) use crate::token::Span;
 
-use crate::symbols::walk_ancestry;
+use crate::symbols::{walk_ancestry, ProgramIndex};
 
+mod calls;
+mod headlines;
+mod resolve;
 mod scopes;
+mod session;
 mod stmt;
 #[cfg(test)]
 mod tests;
 
-/// Check every file in a program. Each file is checked in its own scope (a
+use calls::CallSite;
+use headlines::NAME_TWICE;
+use resolve::Resolver;
+pub use session::{ClassInfo, FuncInfo, SessionScope};
+
+/// Check every file in a program. Each file is first checked in its own scope (a
 /// module's functions see only that module's names), and a non-entry module gets
-/// the extra "defines things only" rule on top.
+/// the extra "defines things only" rule on top. Then every file's names and calls
+/// resolve against one index of the whole program, so a call into another file
+/// is checked like a local one.
 pub fn check_program(program: &Program) -> Result<(), Diagnostic> {
-    for file in &program.files {
-        check(&file.path, &file.source, &file.script)?;
+    let lines: Vec<Vec<String>> = program
+        .files
+        .iter()
+        .map(|file| crate::diagnostics::split_source_lines(&file.source))
+        .collect();
+    for (file, lines) in program.files.iter().zip(&lines) {
+        check_scopes(&file.path, lines, &file.script, &SessionScope::empty())?;
         if !file.is_entry {
-            check_module_defs_only(&file.path, &file.source, &file.script)?;
+            check_module_defs_only(&file.path, lines, &file.script)?;
         }
+    }
+    let index = ProgramIndex::build(program);
+    for (file, lines) in program.files.iter().zip(&lines) {
+        let resolver = Resolver {
+            index: &index,
+            file_id: file.file_id,
+            path: &file.path,
+            lines,
+        };
+        resolver.file(&file.script)?;
     }
     Ok(())
 }
@@ -28,10 +54,9 @@ pub fn check_program(program: &Program) -> Result<(), Diagnostic> {
 /// A module file may only *define* things — functions, objects, constants, and
 /// imports. A loose statement would have to run at import time, which doge modules
 /// never do.
-fn check_module_defs_only(path: &str, source: &str, script: &Script) -> Result<(), Diagnostic> {
-    let lines = crate::diagnostics::split_source_lines(source);
+fn check_module_defs_only(path: &str, lines: &[String], script: &Script) -> Result<(), Diagnostic> {
     let make = |span: Span, message: String| {
-        let source_line = crate::diagnostics::source_line(&lines, span.line);
+        let source_line = crate::diagnostics::source_line(lines, span.line);
         Diagnostic::new(path, span.line, span.col, source_line, message)
     };
 
@@ -54,45 +79,19 @@ fn check_module_defs_only(path: &str, source: &str, script: &Script) -> Result<(
     Ok(())
 }
 
-/// The accumulated top-level scope of a REPL session: every name in scope, the
-/// subset that are constants, and the object definitions (for inheritance and
-/// `super` checks). A snippet is checked as if these were already declared, so it
-/// can reference — and redefine — anything earlier snippets introduced. Built by
-/// the interpreter from its live session state, so the checker and the runtime
-/// always agree on what exists.
-#[derive(Default)]
-pub struct SessionScope {
-    pub globals: Vec<String>,
-    pub consts: Vec<String>,
-    pub classes: Vec<ClassInfo>,
-}
-
-/// One class already defined in a REPL session: its name, the parent it inherits
-/// from (if any), and its method names.
-pub struct ClassInfo {
-    pub name: String,
-    pub parent: Option<String>,
-    pub methods: Vec<String>,
-}
-
-impl SessionScope {
-    /// An empty session — no prior declarations. Used by the batch [`check`].
-    pub fn empty() -> SessionScope {
-        SessionScope::default()
-    }
-}
-
-/// Run every semantic check over `script`. `path`/`source` are only used to
-/// render diagnostics against the original text.
+/// Run every semantic check over a single `script`. `path`/`source` are only used
+/// to render diagnostics against the original text. With no loader, only its
+/// stdlib imports name modules; use [`check_program`] for a loaded program.
 pub fn check(path: &str, source: &str, script: &Script) -> Result<(), Diagnostic> {
     check_snippet(path, source, script, &SessionScope::empty())
 }
 
 /// Check a REPL snippet against a session's accumulated scope. Identical to
 /// [`check`] but with `session`'s names pre-declared: top-level references to
-/// earlier snippets resolve, and a snippet may redefine a name an earlier one
-/// introduced (only the current snippet is checked for duplicate definitions).
-/// Constant reassignment and undeclared-name use stay errors.
+/// earlier snippets resolve, calls to their functions and objects are checked like
+/// any other, and a snippet may redefine a name an earlier one introduced (only
+/// the current snippet is checked for duplicate definitions). Constant
+/// reassignment and undeclared-name use stay errors.
 pub fn check_snippet(
     path: &str,
     source: &str,
@@ -100,8 +99,27 @@ pub fn check_snippet(
     session: &SessionScope,
 ) -> Result<(), Diagnostic> {
     let lines = crate::diagnostics::split_source_lines(source);
+    check_scopes(path, &lines, script, session)?;
+    let index = session::snippet_index(script, session);
+    let resolver = Resolver {
+        index: &index,
+        file_id: 0,
+        path,
+        lines: &lines,
+    };
+    resolver.file(script)
+}
+
+/// The scope checks over one file: names declared before use, unique
+/// definitions, constants, control flow, and the inheritance graph.
+fn check_scopes(
+    path: &str,
+    lines: &[String],
+    script: &Script,
+    session: &SessionScope,
+) -> Result<(), Diagnostic> {
     let mut checker = Checker {
-        path: path.to_string(),
+        path,
         lines,
         globals: session.globals.iter().cloned().collect(),
         consts: session.consts.iter().cloned().collect(),
@@ -113,7 +131,6 @@ pub fn check_snippet(
                     c.name.clone(),
                     ClassSig {
                         parent: c.parent.clone(),
-                        methods: c.methods.iter().cloned().collect(),
                         // A prior snippet's class carries no span in this source;
                         // it was validated when first entered, so an inheritance
                         // error can only originate from a class in this snippet.
@@ -131,24 +148,13 @@ pub fn check_snippet(
                 checker.globals.insert(name.clone());
             }
             Stmt::ObjDef {
-                name,
-                parent,
-                methods,
-                span,
+                name, parent, span, ..
             } => {
                 checker.globals.insert(name.clone());
-                let method_names = methods
-                    .iter()
-                    .filter_map(|m| match m {
-                        Stmt::FuncDef { name, .. } => Some(name.clone()),
-                        _ => None,
-                    })
-                    .collect();
                 checker.classes.insert(
                     name.clone(),
                     ClassSig {
                         parent: parent.clone(),
-                        methods: method_names,
                         span: *span,
                     },
                 );
@@ -194,29 +200,26 @@ pub fn check_snippet(
         // preserving declare-before-use *within* the snippet.
         locals: session.globals.iter().cloned().collect(),
         in_function: false,
-        class: None,
         loop_depth: 0,
     };
     checker.check_stmts(&script.stmts, &mut ctx)
 }
 
-struct Checker {
-    path: String,
-    lines: Vec<String>,
+struct Checker<'a> {
+    path: &'a str,
+    lines: &'a [String],
     /// All top-level names — visible from inside any function body.
     globals: HashSet<String>,
     /// Names bound with `so … =` — reassigning any of them is an error.
     consts: HashSet<String>,
-    /// Object definitions in this file, by name — their parent and method names,
-    /// for validating the inheritance graph and `super` calls.
+    /// Object definitions in this file, by name, with their parent, for validating
+    /// the inheritance graph.
     classes: HashMap<String, ClassSig>,
 }
 
-/// One class's inheritance-relevant signature: the parent it names (if any) and
-/// the method names it defines directly.
+/// One class's inheritance-relevant signature: the parent it names (if any).
 struct ClassSig {
     parent: Option<String>,
-    methods: HashSet<String>,
     span: Span,
 }
 
@@ -227,22 +230,19 @@ struct Ctx {
     /// Names declared so far in this scope (params, then local declarations).
     locals: HashSet<String>,
     in_function: bool,
-    /// The class whose method body is being checked, if any — set only for a
-    /// direct method body, so `super` is rejected in a plain function or a closure.
-    class: Option<String>,
     loop_depth: usize,
 }
 
-impl Checker {
+impl Checker<'_> {
     fn name_clash(&self, span: Span, message: String) -> Diagnostic {
         self.diag(span, message)
-            .with_headline("very twice. much name.")
+            .with_headline(NAME_TWICE)
             .with_hint("pick a different name")
     }
 
     fn method_clash(&self, span: Span, message: String) -> Diagnostic {
         self.diag(span, message)
-            .with_headline("very twice. much name.")
+            .with_headline(NAME_TWICE)
             .with_hint("pick a different name for the method")
     }
 
@@ -291,39 +291,6 @@ impl Checker {
         Ok(())
     }
 
-    /// Validate a `super.method(…)` call: it must be inside a method whose class
-    /// has a parent, and some ancestor must define `method`.
-    fn check_super(&self, method: &str, ctx: &Ctx, span: Span) -> Result<(), Diagnostic> {
-        let Some(class) = &ctx.class else {
-            return Err(self
-                .diag(span, "super only works inside a method")
-                .with_headline("very super. much lost.")
-                .with_hint("use super inside a method of a class with a parent"));
-        };
-        let sig = self
-            .classes
-            .get(class)
-            .expect("compiler bug: a method's class is always known");
-        let Some(parent) = &sig.parent else {
-            return Err(self
-                .diag(span, format!("{class} has no parent to call super on"))
-                .with_headline("very super. much orphan.")
-                .with_hint(format!("give it a parent — many {class} much Parent:")));
-        };
-        let parent_of = |c: &str| self.classes.get(c).and_then(|s| s.parent.as_deref());
-        if walk_ancestry(parent.as_str(), parent_of, self.classes.len()).any(|c| {
-            self.classes
-                .get(c)
-                .is_some_and(|s| s.methods.contains(method))
-        }) {
-            return Ok(());
-        }
-        Err(self
-            .diag(span, format!("no parent of {class} has a method {method}"))
-            .with_headline("very super. much unknown.")
-            .with_hint(format!("check the method name — super.{method}(…)")))
-    }
-
     /// Is `name` usable at this point? Locals (declared so far) and builtins are
     /// always fine; top-level names are additionally visible inside functions.
     fn in_scope(&self, name: &str, ctx: &Ctx) -> bool {
@@ -342,7 +309,7 @@ impl Checker {
     }
 
     fn diag(&self, span: Span, message: impl Into<String>) -> Diagnostic {
-        let source_line = crate::diagnostics::source_line(&self.lines, span.line);
-        Diagnostic::new(&self.path, span.line, span.col, source_line, message)
+        let source_line = crate::diagnostics::source_line(self.lines, span.line);
+        Diagnostic::new(self.path, span.line, span.col, source_line, message)
     }
 }

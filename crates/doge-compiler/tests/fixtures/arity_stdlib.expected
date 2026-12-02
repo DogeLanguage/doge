@@ -1,0 +1,7 @@
+very args. much wrong.
+
+  tests/fixtures/arity_stdlib.doge:2
+    bark nerd.sqrt(1, 2)
+                  ^ nerd.sqrt takes 1 argument, got 2
+
+such fix: nerd.sqrt(x)
