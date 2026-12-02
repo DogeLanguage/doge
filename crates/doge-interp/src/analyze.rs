@@ -183,7 +183,9 @@ impl Interp {
                 Callable::User(t) if t.name == name && t.file_id == fid => Some(id),
                 _ => None,
             })
-            .expect("interp bug: function definition was not analyzed")
+            .expect(
+                "compiler bug: analysis registers every nested function before its definition runs",
+            )
     }
 
     /// The captured cells a closure value carries: one per capture name, read from

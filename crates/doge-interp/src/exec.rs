@@ -195,7 +195,7 @@ impl Interp {
         if let Some(rest) = rest {
             let collector = values
                 .pop()
-                .expect("unpack_value returns the collector last");
+                .expect("compiler bug: unpack_value with a rest target returns the rest list last");
             self.bind_name(frame, rest, collector);
         }
         for (name, value) in names.iter().zip(values) {
@@ -228,7 +228,7 @@ impl Interp {
         if let Some(rest) = rest {
             let collector = values
                 .pop()
-                .expect("unpack_value returns the collector last");
+                .expect("compiler bug: unpack_value with a rest target returns the rest list last");
             self.assign_target(rest, collector, frame, fid)?;
         }
         for (target, value) in targets.iter().zip(values) {

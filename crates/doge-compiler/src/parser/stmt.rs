@@ -145,8 +145,7 @@ impl Parser {
     /// that is a valid identifier (which becomes the module's binding name).
     fn parse_path_import(&mut self, span: Span) -> Result<Stmt, Diagnostic> {
         let str_span = self.current_span();
-        if let TokenKind::StrInterp(_) = self.peek() {
-            self.advance();
+        let TokenKind::Str(raw) = self.advance().kind else {
             return Err(self
                 .diag(
                     str_span,
@@ -154,9 +153,6 @@ impl Parser {
                 )
                 .with_headline("very import. much confuse.")
                 .with_hint("write a fixed path — so \"lib/utils.doge\""));
-        }
-        let TokenKind::Str(raw) = self.advance().kind else {
-            unreachable!("parse_path_import entered only on a string token");
         };
         self.eat(TokenKind::Newline)?;
 
