@@ -8,8 +8,10 @@ Subcommands, caching, install hints. No language semantics here.
 - hand-rolled args; `bark`/`build`/`check`/`fmt`/`lsp`/`repl` subcommands. `repl.rs` is the interactive
   loop; `lsp` calls `doge-lsp`; the `DOGE_INTERP` env runs a file through `doge-interp`.
 - `cache.rs` — build cache, salted with crate version + codegen rev + a hash of `doge-runtime` source
-  (from `build.rs`).
-- `src/build.rs` — cargo build glue.
+  (from `build.rs`) + a hash of the embedded script lockfile.
+- `src/build.rs` — cargo build glue; writes the embedded `Cargo.lock` into every generated crate.
+- `src/script_lock.rs`: finds the tested `Cargo.lock` for `build.rs` to embed (packaged crate root,
+  else the workspace root); compiled into the binary only for its tests.
 - `DOGE_TEST_PANIC` — test-only seam, honoured only in debug builds: `main` panics right after
   installing the panic hook so `tests/cli.rs` can assert the bug report.
 

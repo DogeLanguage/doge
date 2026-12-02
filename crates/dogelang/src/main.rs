@@ -9,6 +9,8 @@ mod cache;
 mod deps;
 mod new;
 mod repl;
+#[cfg(test)]
+mod script_lock;
 mod test;
 
 use std::path::Path;
