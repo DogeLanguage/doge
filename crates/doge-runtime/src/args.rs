@@ -32,12 +32,7 @@ pub(crate) fn bytes_arg(label: impl Display, v: &Value) -> DogeResult<&[u8]> {
 
 /// An Int as `i64`; one past the `i64` range is a `ValueError`.
 pub(crate) fn int_arg(label: impl Display, v: &Value) -> DogeResult<i64> {
-    match v {
-        Value::Int(n) => n
-            .to_i64()
-            .ok_or_else(|| DogeError::value_error(format!("{label}: {n} is too large"))),
-        _ => Err(needs(label, "an Int", v)),
-    }
+    index_arg(label, "an Int", v)
 }
 
 /// An Int used as a position. `expected` names its role (`an Int index`), and
@@ -148,6 +143,22 @@ mod tests {
         assert!(extra.is_some());
         let err = take_opt::<1>("Bytes", "find", vec![]).unwrap_err();
         assert_eq!(err.message, "Bytes.find takes 1 to 2 arguments, got 0");
+    }
+
+    #[test]
+    fn a_too_large_int_names_what_was_needed() {
+        let huge = Value::int(1u128 << 70);
+        let err = int_arg("roll.seed", &huge).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::ValueError);
+        assert_eq!(
+            err.message,
+            "roll.seed needs an Int, but 1180591620717411303424 is too large"
+        );
+        let err = index_arg("List.insert", "an Int index", &huge).unwrap_err();
+        assert_eq!(
+            err.message,
+            "List.insert needs an Int index, but 1180591620717411303424 is too large"
+        );
     }
 
     #[test]

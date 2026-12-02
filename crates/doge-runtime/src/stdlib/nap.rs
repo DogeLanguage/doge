@@ -96,7 +96,7 @@ fn zone_offset(fname: &str, secs: i64, zone: &Value) -> DogeResult<i32> {
     let name = str_arg(format_args!("nap.{fname}"), zone)?;
     let tz = jiff::tz::db().get(name).map_err(|_| {
         DogeError::value_error(format!(
-            "nap.{fname}: unknown time zone \"{name}\" — expected an IANA name like \"Europe/Amsterdam\" or \"UTC\""
+            "nap.{fname}: unknown time zone \"{name}\", expected an IANA name like \"Europe/Amsterdam\" or \"UTC\""
         ))
     })?;
     let instant = Timestamp::from_second(secs).map_err(|_| out_of_range())?;
@@ -135,7 +135,7 @@ pub fn nap_parse(text: &Value) -> DogeResult {
     let text = str_arg("nap.parse", text)?;
     let secs = parse_iso8601(text).ok_or_else(|| {
         DogeError::value_error(format!(
-            "cannot read \"{text}\" as a timestamp — expected \"YYYY-MM-DDTHH:MM:SSZ\""
+            "cannot read \"{text}\" as a timestamp, expected \"YYYY-MM-DDTHH:MM:SSZ\""
         ))
     })?;
     Ok(Value::Float(secs as f64))

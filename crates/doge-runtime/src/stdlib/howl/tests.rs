@@ -687,6 +687,24 @@ fn http_request_rejects_a_non_text_body() {
 }
 
 #[test]
+fn http_request_rejects_non_dict_options_and_headers() {
+    let url = Value::str("http://x/");
+    let err = howl_request(&Value::str("GET"), &url, &Value::int(1)).unwrap_err();
+    assert_eq!(err.kind, ErrorKind::TypeError);
+    assert_eq!(
+        err.message,
+        "howl.request needs a Dict for its options, got an Int"
+    );
+    let opts = dict_of(&[("headers", Value::int(1))]);
+    let err = howl_request(&Value::str("GET"), &url, &opts).unwrap_err();
+    assert_eq!(err.kind, ErrorKind::TypeError);
+    assert_eq!(
+        err.message,
+        "howl.request needs a Dict for its headers, got an Int"
+    );
+}
+
+#[test]
 fn http_request_rejects_a_non_str_header_value() {
     let opts = dict_of(&[("headers", dict_of(&[("X-Count", Value::int(3))]))]);
     let err = howl_request(&Value::str("GET"), &Value::str("http://x/"), &opts).unwrap_err();

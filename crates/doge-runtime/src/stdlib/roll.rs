@@ -135,7 +135,7 @@ pub fn roll_int(low: &Value, high: &Value) -> DogeResult {
     let high = int_arg("roll.int", high)?;
     if low > high {
         return Err(DogeError::value_error(format!(
-            "roll.int needs low <= high, but {low} > {high} — swap the bounds"
+            "roll.int needs low <= high, but {low} > {high} (swap the bounds)"
         )));
     }
     let span = (high as i128 - low as i128 + 1) as u128;
@@ -158,7 +158,7 @@ pub fn roll_choice(list: &Value) -> DogeResult {
     let items = list_arg("choice", list)?.borrow();
     if items.is_empty() {
         return Err(DogeError::value_error(
-            "roll.choice needs a non-empty List — there is nothing to choose from",
+            "roll.choice needs a non-empty List: there is nothing to choose from",
         ));
     }
     let index = with_rng(|rng| rng.below(items.len() as u64)) as usize;

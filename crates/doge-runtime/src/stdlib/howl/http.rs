@@ -99,10 +99,7 @@ fn opts_dict(opts: &Value) -> DogeResult<Option<Rc<RefCell<OrderedMap>>>> {
     match opts {
         Value::None => Ok(None),
         Value::Dict(entries) => Ok(Some(Rc::clone(entries))),
-        _ => Err(DogeError::type_error(format!(
-            "howl.request options need a Dict, got {}",
-            opts.describe()
-        ))),
+        _ => Err(needs("howl.request", "a Dict for its options", opts)),
     }
 }
 
@@ -110,10 +107,7 @@ fn opts_dict(opts: &Value) -> DogeResult<Option<Rc<RefCell<OrderedMap>>>> {
 fn headers_dict(value: &Value) -> DogeResult<&Rc<RefCell<OrderedMap>>> {
     match value {
         Value::Dict(entries) => Ok(entries),
-        _ => Err(DogeError::type_error(format!(
-            "howl.request headers need a Dict, got {}",
-            value.describe()
-        ))),
+        _ => Err(needs("howl.request", "a Dict for its headers", value)),
     }
 }
 
