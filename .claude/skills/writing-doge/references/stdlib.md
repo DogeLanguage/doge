@@ -15,7 +15,7 @@ below is a **catchable** error (`pls`/`oh no`), never a crash.
 | `float(x)` | Float |
 | `dec(x)` | exact Decimal from Str/Int; from Float via its shortest decimal form |
 | `bytes(x)` | Bytes: UTF-8-encode a Str, or a List of Ints 0–255 |
-| `range(n)` / `range(a, b)` | List of Ints `0…n-1` or `a…b-1` (bounds must be Ints) |
+| `range(n)` / `range(a, b)` | List of Ints `0…n-1` or `a…b-1` (bounds must be Ints; a span too big for memory → `Overflow`) |
 | `gib()` / `gib("prompt")` | read one input line as Str (prompt printed first, no newline); `none` at EOF |
 
 ## List methods (call on the value: `xs.append(1)`)
@@ -133,4 +133,4 @@ Seeding is per-pup; `shuffle`/`sample` return new lists (don't mutate).
 ### `crypto` — hashing, HMAC, secure random, constant-time compare
 `sha256(data)`→Bytes (32) · `hmac_sha256(key, data)`→Bytes (32) · `token(n)`→Bytes (n secure random) ·
 `same(a, b)`→Bool (constant-time). `data`/`key`/`a`/`b` are Str (hashed as UTF-8) or Bytes.
-Render a digest with `.hex()`. `token(n)` uses the OS CSPRNG (not `roll`); `n <= 0` → `ValueError`. Wrong types → `TypeError`.
+Render a digest with `.hex()`. `token(n)` uses the OS CSPRNG (not `roll`); `n <= 0` or `n > 1048576` (1 MiB) → `ValueError`. Wrong types → `TypeError`.
