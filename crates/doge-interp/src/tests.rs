@@ -42,7 +42,7 @@ fn run_err(source: &str) -> ErrorKind {
     on_big_stack(move || {
         let program = dc::load_program("test.doge", &source).expect("parses and loads");
         dc::check_program(&program).expect("checks");
-        run_program(std::sync::Arc::new(program))
+        Interp::new().run(std::sync::Arc::new(program))
             .expect_err("expected a runtime error")
             .kind
     })
@@ -418,7 +418,7 @@ fn run(source: &str) -> Result<(), ErrorKind> {
     on_big_stack(move || {
         let program = dc::load_program("test.doge", &source).expect("parses and loads");
         dc::check_program(&program).expect("checks");
-        run_program(std::sync::Arc::new(program)).map_err(|err| err.kind)
+        Interp::new().run(std::sync::Arc::new(program)).map_err(|err| err.kind)
     })
 }
 
