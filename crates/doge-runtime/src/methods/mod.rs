@@ -64,18 +64,22 @@ pub fn builtin_method(
     }
 }
 
-/// Whether a List or Dict has a built-in method named `name` — the gate a bound
-/// method read (`such f = xs.append`) checks before capturing the receiver. The
-/// method-name sets live beside each collection's dispatch (`list::LIST_METHODS`,
-/// `dict::DICT_METHODS`), so binding and dispatch never disagree.
+/// The built-in methods of every value type that has them, keyed by the type's
+/// user-facing name. Each method-name set lives beside its type's dispatch, so
+/// binding, dispatch, and the docs guard all read the same names.
+pub const METHOD_TABLES: &[(&str, &[&str])] = &[
+    ("List", list::LIST_METHODS),
+    ("Dict", dict::DICT_METHODS),
+    ("Bytes", bytes::BYTES_METHODS),
+    ("Str", str::STR_METHODS),
+];
+
+/// Whether `recv`'s type has a built-in method named `name` (per [`METHOD_TABLES`]).
+/// A bound method read (`such f = xs.append`) checks this before capturing the receiver.
 pub fn has_builtin_method(recv: &Value, name: &str) -> bool {
-    match recv {
-        Value::List(_) => list::LIST_METHODS.contains(&name),
-        Value::Dict(_) => dict::DICT_METHODS.contains(&name),
-        Value::Bytes(_) => bytes::BYTES_METHODS.contains(&name),
-        Value::Str(_) => str::STR_METHODS.contains(&name),
-        _ => false,
-    }
+    METHOD_TABLES
+        .iter()
+        .any(|(type_name, methods)| *type_name == recv.type_name() && methods.contains(&name))
 }
 
 /// The arity gate every method runs first: reuses the object-method wording so a
