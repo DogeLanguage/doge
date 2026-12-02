@@ -29,7 +29,6 @@ pub fn diagnostics_for(uri: &Url, text: &str) -> Vec<Diagnostic> {
 /// project. The server never fetches: path dependencies resolve from disk, and a
 /// git dependency that hasn't been fetched yet surfaces as one honest diagnostic
 /// pointing the user at `doge bark` (rather than a false "unknown module").
-#[allow(clippy::result_large_err)]
 fn load_document(
     path: &str,
     text: &str,
