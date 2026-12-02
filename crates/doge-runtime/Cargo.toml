@@ -11,6 +11,9 @@ readme.workspace = true
 keywords = ["doge", "language", "runtime", "scripting"]
 categories = ["compilers"]
 
+[lints]
+workspace = true
+
 [dependencies]
 # Regex engine for the `hunt` module. A correct regex engine is large and
 # security-sensitive (catastrophic backtracking / ReDoS); `regex` is pure-Rust and
@@ -27,7 +30,7 @@ ureq = { version = "2", default-features = false, features = ["tls"] }
 # type (money/crypto). Both are pure-Rust and correctness-sensitive; hand-rolling a
 # correct bignum/decimal would be far more code and risk. Same rationale as `regex`.
 num-bigint = "0.4"
-bigdecimal = "0.4"
+bigdecimal = "0.4" # Decimal — exact base-10 arithmetic
 # Security primitives for the `crypto` module. These must be correct and
 # side-channel-resistant — hand-rolling SHA-256, HMAC, an OS CSPRNG, or a
 # constant-time compare is exactly where subtle, dangerous bugs live, so unlike the

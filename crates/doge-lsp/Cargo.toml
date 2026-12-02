@@ -11,11 +11,14 @@ readme.workspace = true
 keywords = ["doge", "language", "lsp", "language-server"]
 categories = ["compilers", "development-tools"]
 
-# The project's first third-party dependencies (Hard Rule 10): hand-rolling the
-# LSP JSON-RPC protocol is far more code and risk than a focused, well-scoped set.
-# `lsp-server` is synchronous (no async runtime) so the footprint stays small.
+[lints]
+workspace = true
+
 [dependencies]
 doge-compiler.workspace = true
+# Hand-rolling the LSP JSON-RPC protocol is far more code and risk than a focused,
+# well-scoped set. `lsp-server` is synchronous (no async runtime) so the footprint
+# stays small.
 lsp-server = "0.7"
-lsp-types = "0.95"
-serde_json = "1"
+lsp-types = "0.95" # typed LSP request/response/notification structs
+serde_json = "1"   # lsp-server carries params as serde_json values
