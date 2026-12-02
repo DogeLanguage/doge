@@ -1,3 +1,4 @@
+mod bug;
 mod builtins;
 mod codec;
 mod display;
@@ -11,6 +12,7 @@ mod pack;
 mod stdlib;
 mod value;
 
+pub use bug::{bug_report, report_panics_as_bugs};
 pub use builtins::{bark, gib, interp, len, range, to_bytes, to_decimal, to_float, to_int, to_str};
 pub use error::{
     assert_error, bonk_error, enter_call, error_field, error_value, exit_call, DogeError,

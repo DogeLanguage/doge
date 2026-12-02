@@ -3,16 +3,22 @@
 //! 32-byte `Bytes` digest, `token` draws cryptographically secure random `Bytes`
 //! from the OS CSPRNG (independent of the clock-seeded `roll` PRNG), and `same`
 //! compares two `Str`/`Bytes` in constant time so secrets never leak via timing.
-//! Wrong types are a catchable TypeError and a non-positive `token` length a
-//! catchable ValueError — never a panic.
+//! Wrong types are a catchable TypeError and a `token` length that is not
+//! positive or exceeds 1 MiB a catchable ValueError — never a panic.
 
 use hmac::{Hmac, Mac};
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 
 use crate::error::{DogeError, DogeResult};
+use crate::ops::try_vec_with_capacity;
 use crate::stdlib::int_arg;
 use crate::value::Value;
+
+/// The most bytes one `crypto.token` call draws. A token is a key or a nonce, so
+/// anything near this is already far past any real need; the cap keeps a typo'd
+/// length from asking the OS for gigabytes of randomness.
+const MAX_TOKEN_BYTES: i64 = 1 << 20;
 
 /// A `Str` (its UTF-8 bytes) or `Bytes` argument as `&[u8]`, or a catchable type
 /// error naming the member. Hashing treats text and raw bytes uniformly.
@@ -48,7 +54,17 @@ pub fn crypto_token(n: &Value) -> DogeResult {
             "crypto.token needs a positive length, got {n}"
         )));
     }
-    let mut buf = vec![0u8; n as usize];
+    if n > MAX_TOKEN_BYTES {
+        return Err(DogeError::value_error(format!(
+            "crypto.token draws at most {MAX_TOKEN_BYTES} bytes (1 MiB) at once, got {n}; \
+             for more, draw several tokens and join them with +"
+        )));
+    }
+    let len = n as usize;
+    let mut buf = try_vec_with_capacity(len, || {
+        format!("crypto.token({n}) needs more memory than is available")
+    })?;
+    buf.resize(len, 0u8);
     getrandom::getrandom(&mut buf)
         .map_err(|_| DogeError::io_error("crypto.token could not read the OS random source"))?;
     Ok(Value::bytes(buf))
@@ -139,6 +155,19 @@ mod tests {
             crypto_token(&Value::int(-1)).unwrap_err().kind,
             ErrorKind::ValueError
         );
+    }
+
+    #[test]
+    fn token_draws_up_to_the_cap_and_rejects_more() {
+        match crypto_token(&Value::int(MAX_TOKEN_BYTES)).unwrap() {
+            Value::Bytes(b) => assert_eq!(b.len(), 1 << 20),
+            _ => panic!("expected Bytes"),
+        }
+        for n in [MAX_TOKEN_BYTES + 1, 1 << 62] {
+            let err = crypto_token(&Value::int(n)).unwrap_err();
+            assert_eq!(err.kind, ErrorKind::ValueError);
+            assert!(err.message.contains("at most 1048576 bytes"), "{err}");
+        }
     }
 
     #[test]

@@ -14,6 +14,7 @@ mod index;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use arith::try_vec_with_capacity;
 pub use arith::{add, div, floordiv, mul, neg, not_, pow, rem, sub};
 pub use bits::{bitand, bitnot, bitor, bitxor, shl, shr};
 pub use compare::{eq, ge, gt, in_, le, lt, ne, not_in, values_equal};

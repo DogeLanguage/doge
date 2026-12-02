@@ -28,6 +28,10 @@ const HTTP_METHODS: &[&str] = &["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD",
 /// The chunk size `recv_line` reads with while scanning for a newline.
 const LINE_CHUNK: usize = 1024;
 
+/// The most bytes one `recv`/`recv_bytes` read asks the OS for. `max_bytes` is
+/// only an upper bound, so a huge one must never become a huge buffer.
+const READ_CHUNK: usize = 64 * 1024;
+
 /// A Socket argument as its shared handle, or a catchable type error. Every raw
 /// TCP member takes a socket as its first argument.
 fn socket_arg<'a>(fname: &str, v: &'a Value) -> DogeResult<&'a Rc<SocketData>> {
@@ -217,7 +221,7 @@ pub fn howl_recv(conn: &Value, max_bytes: &Value) -> DogeResult {
                         .expect("compiler bug: valid_up_to bytes are valid UTF-8");
                     return Ok(Value::str(text));
                 }
-                let mut chunk = vec![0u8; max];
+                let mut chunk = vec![0u8; max.min(READ_CHUNK)];
                 match stream.read(&mut chunk) {
                     Ok(0) => {
                         if buf.is_empty() {
@@ -263,7 +267,7 @@ pub fn howl_recv_bytes(conn: &Value, max_bytes: &Value) -> DogeResult {
                 let bytes: Vec<u8> = buf.drain(..take).collect();
                 return Ok(Value::bytes(bytes));
             }
-            let mut chunk = vec![0u8; max];
+            let mut chunk = vec![0u8; max.min(READ_CHUNK)];
             match stream.read(&mut chunk) {
                 Ok(0) => Ok(Value::None),
                 Ok(got) => Ok(Value::bytes(&chunk[..got])),
@@ -728,6 +732,18 @@ mod tests {
             "Head: v"
         );
         assert_eq!(recv_bytes(&server, 4).as_deref(), Some(&b"BODY"[..]));
+    }
+
+    #[test]
+    fn a_huge_max_bytes_reads_without_a_huge_buffer() {
+        let (listener, port) = loopback();
+        let client = howl_connect(&Value::str("127.0.0.1"), &Value::int(port as i64)).unwrap();
+        let server = howl_accept(&listener).unwrap();
+        let huge = 1i64 << 62;
+        howl_send(&client, &Value::str("much data")).unwrap();
+        assert_eq!(recv_str(&server, huge).as_deref(), Some("much data"));
+        howl_send_bytes(&client, &Value::bytes(b"wow")).unwrap();
+        assert_eq!(recv_bytes(&server, huge).as_deref(), Some(&b"wow"[..]));
     }
 
     fn recv_line_capped(conn: &Value, cap: i64) -> DogeResult {

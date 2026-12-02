@@ -18,7 +18,9 @@ implemented in Rust inside `doge-runtime`.
 | `gib()` / `gib("prompt")` | read one line from standard input as a Str, or `none` at end of input |
 
 `range` bounds must be Ints, and the List is empty when the end is not past the
-start.
+start. A bound outside the 64-bit range is a catchable `ValueError`; a List too
+large to fit in memory (`range(0, 2**62)`) is a catchable `Overflow`, raised before
+any Int is built — count with a `while` loop instead.
 
 `gib` reads a single line of user input. An optional prompt (which must be a Str)
 is printed first, without a trailing newline, so the user types on the same line;
@@ -354,7 +356,9 @@ are an `IOError`. `send_bytes`/`recv_bytes` are the binary counterpart: they car
 raw `Bytes` with no UTF-8 validation, so non-text data is never an error and each
 `recv_bytes` returns bytes exactly as they arrive — the way to handle a binary
 upload or byte-accurate framing (a `Content-Length` body), where `recv`'s
-partial-character buffering would get the count wrong.
+partial-character buffering would get the count wrong. `max_bytes` is an upper
+bound, not a buffer size: one read takes at most 64 KiB whatever `max_bytes` says,
+so read in a loop until the data you expect (or `none`) has arrived.
 
 `recv_line(conn)` reads until a newline however long the line is. A line-based
 server facing untrusted peers should pass a cap: `recv_line(conn, max_bytes)` limits
@@ -751,14 +755,15 @@ and a `Bytes` renders for storage or display with its `.hex()` method. `sha256` 
 |---|---|---|
 | `sha256(data)` | `Bytes` | the 32-byte SHA-256 digest of a `Str` or `Bytes` |
 | `hmac_sha256(key, data)` | `Bytes` | the 32-byte HMAC-SHA-256 of `data` under `key`; each is a `Str` or `Bytes` |
-| `token(n)` | `Bytes` | `n` cryptographically secure random bytes from the operating system |
+| `token(n)` | `Bytes` | `n` cryptographically secure random bytes from the operating system, at most 1 MiB (1048576) per call |
 | `same(a, b)` | `Bool` | whether two `Str`/`Bytes` are equal, compared in constant time |
 
 `token` draws from the operating system's cryptographically secure random source,
 so its bytes are unpredictable and independent of `roll` (which is a fast,
 clock-seeded generator meant for dice and shuffles, **not** for secrets). A length
-`n` that is zero or negative is a catchable `ValueError`; a wrong type for any
-argument is a catchable `TypeError`.
+`n` that is zero or negative, or above 1 MiB (1048576 bytes), is a catchable
+`ValueError` — a key or nonce is tens of bytes, so for more, draw several tokens and
+join them with `+`. A wrong type for any argument is a catchable `TypeError`.
 
 `same` returns a `Bool` like `==`, but its running time does not depend on *where*
 two equal-length secrets first differ, so it does not leak a secret one byte at a

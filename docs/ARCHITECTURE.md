@@ -176,12 +176,15 @@ by the compiler's own published version once `doge` is installed — so a
 
 Top-level state lives in a generated `Env` struct (the line tracker, the recursion
 depth, and one field per top-level bound name), threaded by `&mut` through `run` and
-every function, so a function can read and reassign top-level names. `main` builds the
-`Env`, calls `run`, and turns an uncaught error into a doge-flavored message.
+every function, so a function can read and reassign top-level names. `main` first
+installs the runtime's panic hook (a panic is a doge bug, reported as one — never a
+raw Rust panic), then builds the `Env`, calls `run`, and turns an uncaught error into
+a doge-flavored message. The program forbids `unsafe` code.
 Generated from `such age = 7` / `bark "age is " + str(age)`:
 
 ```rust
 #![allow(warnings)]
+#![forbid(unsafe_code)]
 use doge_runtime::*;
 
 struct Env {
@@ -191,6 +194,7 @@ struct Env {
 }
 
 fn main() -> std::process::ExitCode {
+    report_panics_as_bugs();
     let mut env = Env { cur_line: 0, depth: 0, v_age: Value::None };
     match run(&mut env) {
         Ok(()) => std::process::ExitCode::SUCCESS,

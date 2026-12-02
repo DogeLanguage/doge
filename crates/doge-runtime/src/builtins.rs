@@ -4,6 +4,7 @@ use bigdecimal::{BigDecimal, FromPrimitive, RoundingMode, ToPrimitive};
 use num_bigint::BigInt;
 
 use crate::error::{DogeError, DogeResult};
+use crate::ops::try_vec_with_capacity;
 use crate::value::Value;
 
 /// `bark x` — print a value on its own line and evaluate to `none`, so
@@ -191,15 +192,24 @@ pub fn to_bytes(v: &Value) -> DogeResult {
 /// `range(start, end)` — the Ints `start, start+1, …, end-1` as an eager List.
 /// When `end <= start` the List is naturally empty. Both arguments must be Int;
 /// anything else is a catchable type error. A bound too large to be a machine
-/// index is a catchable value error (the List could never fit in memory anyway).
-/// The one-argument Doge form `range(n)` is compiled as `range(0, n)`, so the
-/// runtime has one signature.
+/// index is a catchable value error, and a span too large to fit in memory a
+/// catchable Overflow, checked before any Int is built. The one-argument Doge
+/// form `range(n)` is compiled as `range(0, n)`, so the runtime has one signature.
 pub fn range(start: &Value, end: &Value) -> DogeResult {
     match (start, end) {
         (Value::Int(a), Value::Int(b)) => {
             let a = a.to_i64().ok_or_else(|| range_bound_too_large(a))?;
             let b = b.to_i64().ok_or_else(|| range_bound_too_large(b))?;
-            Ok(Value::list((a..b).map(Value::int).collect()))
+            let span = (i128::from(b) - i128::from(a)).max(0);
+            let len = usize::try_from(span).unwrap_or(usize::MAX);
+            let mut items = try_vec_with_capacity(len, || {
+                format!(
+                    "range({a}, {b}) would hold {span} Ints, more than fits in memory; \
+                     count with a while loop instead"
+                )
+            })?;
+            items.extend((a..b).map(Value::int));
+            Ok(Value::list(items))
         }
         (Value::Int(_), other) | (other, _) => Err(crate::error::DogeError::type_error(format!(
             "range needs Int bounds, got {}",
@@ -217,6 +227,19 @@ mod tests {
     use super::*;
     use crate::error::ErrorKind;
     use crate::ops::values_equal;
+
+    #[test]
+    fn range_too_large_for_memory_is_a_catchable_overflow() {
+        let huge = Value::int(1i64 << 62);
+        let err = range(&Value::int(0), &huge).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Overflow);
+        assert!(err.message.contains("more than fits in memory"), "{err}");
+        let widest = range(&Value::int(i64::MIN), &Value::int(i64::MAX)).unwrap_err();
+        assert_eq!(widest.kind, ErrorKind::Overflow);
+        assert!(
+            matches!(range(&huge, &Value::int(0)).unwrap(), Value::List(l) if l.borrow().is_empty())
+        );
+    }
 
     #[test]
     fn bark_returns_none() {

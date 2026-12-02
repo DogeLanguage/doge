@@ -38,8 +38,23 @@ const DEFAULT_BINARY_STEM: &str = "doge_program";
 /// instead of compiling it — the harness the examples parity suite drives to
 /// prove the two engines agree. Not a user-facing flag.
 const INTERP_ENV: &str = "DOGE_INTERP";
+/// Debug builds only: when set, `doge` panics on its worker thread right after
+/// installing the bug-report hook, so a test can see exactly what a user would.
+#[cfg(debug_assertions)]
+const TEST_PANIC_ENV: &str = "DOGE_TEST_PANIC";
+/// The exit code of a process that panicked — kept when the panic happens on a
+/// worker thread, whose bug report the hook has already printed.
+const EXIT_PANIC: u8 = 101;
+/// Headline when the OS refuses the interpreter its worker thread.
+const NO_THREAD_HEADLINE: &str = "very thread. much refuse.";
 
 fn main() -> ExitCode {
+    doge_runtime::report_panics_as_bugs();
+    #[cfg(debug_assertions)]
+    if std::env::var_os(TEST_PANIC_ENV).is_some() {
+        return on_big_stack(|| -> ExitCode { panic!("compiler bug: forced by {TEST_PANIC_ENV}") })
+            .unwrap_or_else(|code| code);
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.as_slice() {
         [cmd, name] if cmd == "new" => new::run(name),
@@ -53,14 +68,14 @@ fn main() -> ExitCode {
         [cmd, flag, path] if cmd == "fmt" && flag == "--check" => run_fmt(path, true),
         [cmd, path] if cmd == "test" => {
             let path = path.to_string();
-            on_big_stack(move || test::run_test(&path))
+            on_big_stack(move || test::run_test(&path)).unwrap_or_else(|code| code)
         }
         [cmd] if cmd == "lsp" => run_lsp(),
         // LSP clients append `--stdio` when they spawn a server over stdio — the
         // VS Code extension's client always does.
         [cmd, flag] if cmd == "lsp" && flag == "--stdio" => run_lsp(),
-        [cmd] if cmd == "repl" => on_big_stack(repl::run),
-        [] => on_big_stack(repl::run),
+        [cmd] if cmd == "repl" => on_big_stack(repl::run).unwrap_or_else(|code| code),
+        [] => on_big_stack(repl::run).unwrap_or_else(|code| code),
         _ => {
             eprintln!("{USAGE}");
             ExitCode::from(EXIT_USAGE)
@@ -81,7 +96,7 @@ fn run_bark(path: Option<&str>, args: &[String]) -> ExitCode {
     };
     if std::env::var_os(INTERP_ENV).is_some() {
         let args = args.to_vec();
-        return on_big_stack(move || run_interpreted(located, args));
+        return on_big_stack(move || run_interpreted(located, args)).unwrap_or_else(|code| code);
     }
     let (source, generated) = match compile_program(&located.entry, located.deps) {
         Ok(pair) => pair,
@@ -326,15 +341,23 @@ fn cache_source(program: &doge_compiler::Program) -> String {
 /// far more stack than a thread's default. Run interpreter work on a thread with a
 /// generous stack so the catchable recursion limit is what stops runaway recursion,
 /// never a stack overflow. Only `Send` results cross back; the `Rc`-based
-/// interpreter is created and dropped entirely inside the thread.
-fn on_big_stack<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+/// interpreter is created and dropped entirely inside the thread. A thread the OS
+/// refuses is reported in plain words; a panic inside it has already been
+/// reported as a doge bug by the panic hook, so it only sets the exit code.
+fn on_big_stack<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T, ExitCode> {
     const STACK: usize = 256 * 1024 * 1024;
-    std::thread::Builder::new()
+    let worker = std::thread::Builder::new()
         .stack_size(STACK)
         .spawn(f)
-        .expect("spawning the interpreter thread")
-        .join()
-        .expect("the interpreter thread panicked")
+        .map_err(|err| {
+            eprintln!(
+                "{NO_THREAD_HEADLINE}\n\n  \
+                 doge could not start its interpreter thread: {err}\n\n\
+                 such fix: free some memory or raise the process/thread limit (ulimit -u), then try again"
+            );
+            ExitCode::from(EXIT_FAILURE)
+        })?;
+    worker.join().map_err(|_| ExitCode::from(EXIT_PANIC))
 }
 
 /// Read a script file, reporting a missing or unreadable file in plain words —

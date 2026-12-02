@@ -18,7 +18,6 @@ updates:
         update-types: [minor, patch]
     ignore:
       # A major bump is a breaking API change: take it deliberately, not from a weekly bot PR.
-      # Minor bumps can still raise a dependency's MSRV — the msrv CI job catches that.
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
   - package-ecosystem: npm

@@ -18,6 +18,8 @@ in codegen. Generated Rust is thin glue over this crate (root rule 5).
 - `pack.rs` — the concurrency boundary: a `Send`-able `Packed` mirror + `pack_value`/`unpack_packed`
   deep-copy + `spawn_pup`, so pups cross threads without sharing `Rc`.
 - error model — `bonk` + recursion guard.
+- `bug.rs` — `report_panics_as_bugs`, the panic hook every generated `main` and the `doge` binary
+  install first, so a panic prints a doge bug report instead of a raw Rust panic.
 
 ## Rules specific to this crate
 
@@ -43,5 +45,6 @@ The user must never meet Rust's rough edges. Each row has integration tests:
 | `.clone()`, `&`, `*`, `let mut` | Invisible — `such x = y` and calls just work |
 | Semicolons, expr-vs-stmt rules | Newlines end statements; no semicolons |
 
-If generated code ever panics or `rustc` rejects it, that's a compiler bug reported as
-`"very bug. much sorry. pls report: <url>"` plus the internal log — never raw Rust.
+If generated code ever panics or `rustc` rejects it, that's a compiler bug reported as one
+(`very bug. much sorry.` + issue URL + internal log; `bug.rs` holds the panic hook, exact text in
+`docs/ERRORS.md`) — never raw Rust.
