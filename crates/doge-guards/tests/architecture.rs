@@ -24,7 +24,6 @@ const OVERSIZED: &[(&str, usize)] = &[
     ("crates/doge-compiler/src/ast/mod.rs", 543),
     ("crates/doge-compiler/src/codegen/calls.rs", 625),
     ("crates/doge-compiler/src/codegen/stmt.rs", 541),
-    ("crates/doge-compiler/src/codegen/tests.rs", 1080),
     ("crates/doge-compiler/src/parser/expr.rs", 580),
     ("crates/doge-compiler/src/parser/stmt.rs", 726),
     ("crates/doge-compiler/src/stdlib.rs", 729),
