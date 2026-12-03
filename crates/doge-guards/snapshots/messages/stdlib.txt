@@ -1200,9 +1200,16 @@ roll.int(3, {a: 1}) TypeError: roll.int needs an Int, got a Dict
 roll.int(3, Shibe()) TypeError: roll.int needs an Int, got an Object
 roll.int(3, 0) ValueError: roll.int needs low <= high, but 3 > 0 (swap the bounds)
 roll.int(3, -1) ValueError: roll.int needs low <= high, but 3 > -1 (swap the bounds)
-roll.int(3, 2 ** 70) ValueError: roll.int needs an Int, but 1180591620717411303424 is too large
-roll.int(3, 10 ** 400) ValueError: roll.int needs an Int, but 1000000000…0000000000 (401 digits) is too large
 roll.int(0, -1) ValueError: roll.int needs low <= high, but 0 > -1 (swap the bounds)
+roll.int(2 ** 70, 3) ValueError: roll.int needs low <= high, but 1180591620717411303424 > 3 (swap the bounds)
+roll.int(2 ** 70, 0) ValueError: roll.int needs low <= high, but 1180591620717411303424 > 0 (swap the bounds)
+roll.int(2 ** 70, -1) ValueError: roll.int needs low <= high, but 1180591620717411303424 > -1 (swap the bounds)
+roll.int(2 ** 70, 253402300800) ValueError: roll.int needs low <= high, but 1180591620717411303424 > 253402300800 (swap the bounds)
+roll.int(10 ** 400, 3) ValueError: roll.int needs low <= high, but 1000000000…0000000000 (401 digits) > 3 (swap the bounds)
+roll.int(10 ** 400, 0) ValueError: roll.int needs low <= high, but 1000000000…0000000000 (401 digits) > 0 (swap the bounds)
+roll.int(10 ** 400, -1) ValueError: roll.int needs low <= high, but 1000000000…0000000000 (401 digits) > -1 (swap the bounds)
+roll.int(10 ** 400, 2 ** 70) ValueError: roll.int needs low <= high, but 1000000000…0000000000 (401 digits) > 1180591620717411303424 (swap the bounds)
+roll.int(10 ** 400, 253402300800) ValueError: roll.int needs low <= high, but 1000000000…0000000000 (401 digits) > 253402300800 (swap the bounds)
 roll.int(253402300800, 3) ValueError: roll.int needs low <= high, but 253402300800 > 3 (swap the bounds)
 roll.int(253402300800, 0) ValueError: roll.int needs low <= high, but 253402300800 > 0 (swap the bounds)
 roll.int(253402300800, -1) ValueError: roll.int needs low <= high, but 253402300800 > -1 (swap the bounds)

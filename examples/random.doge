@@ -20,6 +20,11 @@ bark "two distinct picks:"
 such picks = roll.sample([10, 20, 30, 40, 50], 2)
 bark len(picks)
 
+# The bounds may be Ints of any size.
+such low = 10 ** 30
+such big = roll.int(low, low + 5)
+bark big >= low and big <= low + 5
+
 # Every bad draw is catchable, never a crash.
 pls
     roll.choice([])

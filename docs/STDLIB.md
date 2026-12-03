@@ -759,13 +759,17 @@ oh no err!
 ### `roll` — random numbers and sampling
 
 Rolling dice, picking, shuffling, and drawing samples. The generator is seeded
-from the clock on first use, so every run differs; call `seed` to fix the sequence
-and make a run reproducible.
+from the operating system's random source on first use (the clock if there is
+none), so every run differs; call `seed` to fix the sequence and make a run
+reproducible. It is a fast statistical generator (`xoshiro256**`), and its output
+can be predicted from earlier draws: it is **not for secrets**. Use
+[`crypto.token`](#crypto--hashing-hmac-and-secure-randomness) for keys, tokens,
+and passwords.
 
 | Member | Returns | Meaning |
 |---|---|---|
 | `seed(n)` | `none` | seed the generator with an Int, so the following draws repeat next run |
-| `int(low, high)` | `Int` | a uniform Int in the **inclusive** range `[low, high]` |
+| `int(low, high)` | `Int` | a uniform Int in the **inclusive** range `[low, high]`; the bounds may be Ints of any size |
 | `float()` | `Float` | a uniform Float in `0.0 <= x < 1.0` |
 | `choice(list)` | element | one random element of a non-empty List |
 | `shuffle(list)` | `List` | a new List with the same elements in random order |
@@ -781,7 +785,7 @@ range), `choice` of an empty List is a `ValueError`, and `sample` needs
 `0 <= k <= len(list)` or it is a `ValueError` too — never a crash.
 
 Seeding is per **pup**: `seed` fixes only the calling thread's generator, and a pup
-spawned by `pack.zoom` starts from its own clock-seeded stream. A single-threaded
+spawned by `pack.zoom` starts from its own freshly seeded stream. A single-threaded
 script is fully reproducible after `seed`.
 
 ```doge
@@ -860,7 +864,7 @@ and a `Bytes` renders for storage or display with its `.hex()` method. `sha256` 
 
 `token` draws from the operating system's cryptographically secure random source,
 so its bytes are unpredictable and independent of `roll` (which is a fast,
-clock-seeded generator meant for dice and shuffles, **not** for secrets). A length
+predictable generator meant for dice and shuffles, **not** for secrets). A length
 `n` that is zero or negative, or above 1 MiB (1048576 bytes), is a catchable
 `ValueError` — a key or nonce is tens of bytes, so for more, draw several tokens and
 join them with `+`. A wrong type for any argument is a catchable `TypeError`.
