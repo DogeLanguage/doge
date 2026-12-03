@@ -22,15 +22,15 @@ struct Env {
 }
 
 fn main() -> std::process::ExitCode {
-    report_panics_as_bugs();
-    set_script_args(std::env::args().skip(1).collect());
-    let mut env = Env {
-        cur_line: 0,
-        depth: 0,
-        v_age: Value::None,
-    };
-    let result = run(&mut env);
-    finish_run(result, \"examples/hello.doge\", LINES, env.cur_line)
+    run_main(|| {
+        let mut env = Env {
+            cur_line: 0,
+            depth: 0,
+            v_age: Value::None,
+        };
+        let result = run(&mut env);
+        finish_run(result, \"examples/hello.doge\", LINES, env.cur_line)
+    })
 }
 
 fn run(env: &mut Env) -> DogeResult<()> {
@@ -67,14 +67,14 @@ struct Env {
 }
 
 fn main() -> std::process::ExitCode {
-    report_panics_as_bugs();
-    set_script_args(std::env::args().skip(1).collect());
-    let mut env = Env {
-        cur_line: 0,
-        depth: 0,
-    };
-    let result = run(&mut env);
-    finish_run(result, \"examples/hello.doge\", LINES, env.cur_line)
+    run_main(|| {
+        let mut env = Env {
+            cur_line: 0,
+            depth: 0,
+        };
+        let result = run(&mut env);
+        finish_run(result, \"examples/hello.doge\", LINES, env.cur_line)
+    })
 }
 
 fn run(env: &mut Env) -> DogeResult<()> {
@@ -132,15 +132,15 @@ struct Env {
 }
 
 fn main() -> std::process::ExitCode {
-    report_panics_as_bugs();
-    set_script_args(std::env::args().skip(1).collect());
-    let mut env = Env {
-        cur_line: 0,
-        depth: 0,
-        v_kabosu: Value::None,
-    };
-    let result = run(&mut env);
-    finish_run(result, "examples/hello.doge", LINES, env.cur_line)
+    run_main(|| {
+        let mut env = Env {
+            cur_line: 0,
+            depth: 0,
+            v_kabosu: Value::None,
+        };
+        let result = run(&mut env);
+        finish_run(result, "examples/hello.doge", LINES, env.cur_line)
+    })
 }
 
 fn run(env: &mut Env) -> DogeResult<()> {

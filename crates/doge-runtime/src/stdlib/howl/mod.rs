@@ -11,6 +11,10 @@ use crate::error::{DogeError, DogeResult};
 use crate::ordered_map::OrderedMap;
 use crate::value::{SocketData, SocketState, Value};
 
+#[cfg(feature = "http")]
+mod http;
+#[cfg(not(feature = "http"))]
+#[path = "no_http.rs"]
 mod http;
 
 pub use http::{howl_get, howl_post, howl_request};

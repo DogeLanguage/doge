@@ -183,9 +183,10 @@ dependency needs a stated reason (root rule 10) next to it in `Cargo.toml`.
 
 Top-level state lives in a generated `Env` struct (the line tracker, the recursion depth, and one
 field per top-level bound name), threaded by `&mut` through `run` and every function, so a function
-can read and reassign top-level names. `main` first installs the runtime's panic hook (a panic is a
-doge bug, reported as one, never a raw Rust panic), then builds the `Env`, calls `run`, and turns an
-uncaught error into a doge-flavored message. The program forbids `unsafe` code. Generated from
+can read and reassign top-level names. `main` hands a closure to the runtime's `run_main`, which
+installs the panic hook (a panic is a doge bug, reported as one, never a raw Rust panic), reads the
+arguments, and runs the closure on a big-stack thread like the interpreter's; the closure builds the
+`Env`, calls `run`, and turns an uncaught error into a doge-flavored message. The program forbids `unsafe` code. Generated from
 `such age = 7` / `bark "age is " + str(age)`:
 
 ```rust
@@ -207,15 +208,15 @@ struct Env {
 }
 
 fn main() -> std::process::ExitCode {
-    report_panics_as_bugs();
-    set_script_args(std::env::args().skip(1).collect());
-    let mut env = Env {
-        cur_line: 0,
-        depth: 0,
-        v_age: Value::None,
-    };
-    let result = run(&mut env);
-    finish_run(result, "examples/hello.doge", LINES, env.cur_line)
+    run_main(|| {
+        let mut env = Env {
+            cur_line: 0,
+            depth: 0,
+            v_age: Value::None,
+        };
+        let result = run(&mut env);
+        finish_run(result, "examples/hello.doge", LINES, env.cur_line)
+    })
 }
 
 fn run(env: &mut Env) -> DogeResult<()> {

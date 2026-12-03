@@ -211,7 +211,8 @@ impl Codegen {
         out.push_str("];\n\n");
     }
 
-    /// The `Env` struct and `main`, which hands the run's result to the runtime's
+    /// The `Env` struct and `main`, which runs the program through the runtime's
+    /// `run_main` (panic hook, arguments, big stack) and hands its result to
     /// `finish_run`. The single-file form embeds the one path; the multi-file
     /// form carries `cur_file` and looks the offending file up in `FILES`.
     fn emit_env_and_main(&self, env_fields: &[String], out: &mut String) {
@@ -227,28 +228,28 @@ impl Codegen {
         out.push_str("}\n\n");
 
         out.push_str("fn main() -> std::process::ExitCode {\n");
-        out.push_str("    report_panics_as_bugs();\n");
-        out.push_str("    set_script_args(std::env::args().skip(1).collect());\n");
-        out.push_str("    let mut env = Env {\n");
-        out.push_str("        cur_line: 0,\n");
+        out.push_str("    run_main(|| {\n");
+        out.push_str("        let mut env = Env {\n");
+        out.push_str("            cur_line: 0,\n");
         if self.multifile {
-            out.push_str("        cur_file: 0,\n");
+            out.push_str("            cur_file: 0,\n");
         }
-        out.push_str("        depth: 0,\n");
+        out.push_str("            depth: 0,\n");
         for field in env_fields {
-            out.push_str(&format!("        {field}: Value::None,\n"));
+            out.push_str(&format!("            {field}: Value::None,\n"));
         }
-        out.push_str("    };\n");
-        out.push_str("    let result = run(&mut env);\n");
+        out.push_str("        };\n");
+        out.push_str("        let result = run(&mut env);\n");
         if self.multifile {
-            out.push_str("    let (path, lines) = FILES[env.cur_file as usize];\n");
-            out.push_str("    finish_run(result, path, lines, env.cur_line)\n");
+            out.push_str("        let (path, lines) = FILES[env.cur_file as usize];\n");
+            out.push_str("        finish_run(result, path, lines, env.cur_line)\n");
         } else {
             out.push_str(&format!(
-                "    finish_run(result, \"{}\", LINES, env.cur_line)\n",
+                "        finish_run(result, \"{}\", LINES, env.cur_line)\n",
                 escape_str(&self.files[0].path)
             ));
         }
+        out.push_str("    })\n");
         out.push_str("}\n\n");
     }
 
