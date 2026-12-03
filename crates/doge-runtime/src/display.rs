@@ -1,5 +1,8 @@
 use std::fmt;
 
+use bigdecimal::Signed;
+use num_bigint::BigInt;
+
 use crate::value::Value;
 
 /// An instance shows its class (`<method Shibe.speak>`), a collection its type
@@ -81,9 +84,61 @@ impl fmt::Display for Value {
     }
 }
 
+/// Past this many digits an Int in an error message is abbreviated.
+const BRIEF_INT_DIGITS: usize = 40;
+
+/// Digits kept at each end of an abbreviated Int.
+const BRIEF_INT_EDGE: usize = 10;
+
+/// An Int as an error message shows it: up to 40 digits in full, a longer one
+/// as its first and last ten digits and its digit count,
+/// `1000000000…0000000000 (401 digits)`.
+pub(crate) fn brief_int(n: &BigInt) -> String {
+    let digits = n.magnitude().to_string();
+    if digits.len() <= BRIEF_INT_DIGITS {
+        return n.to_string();
+    }
+    let sign = if n.is_negative() { "-" } else { "" };
+    format!(
+        "{sign}{}…{} ({} digits)",
+        &digits[..BRIEF_INT_EDGE],
+        &digits[digits.len() - BRIEF_INT_EDGE..],
+        digits.len()
+    )
+}
+
+/// A value as an error message shows it: [`brief_int`] for an Int, otherwise
+/// as `bark` prints it.
+pub(crate) fn brief(v: &Value) -> String {
+    match v {
+        Value::Int(n) => brief_int(n),
+        other => other.to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_int_in_a_message_is_abbreviated() {
+        let ten_to = |exp: u32| -> BigInt { BigInt::from(10).pow(exp) };
+        assert_eq!(
+            brief_int(&ten_to(400)),
+            "1000000000…0000000000 (401 digits)"
+        );
+        assert_eq!(
+            brief_int(&-(ten_to(400) + BigInt::from(7))),
+            "-1000000000…0000000007 (401 digits)"
+        );
+        let forty = ten_to(40) - 1;
+        assert_eq!(brief_int(&forty), forty.to_string());
+        assert_eq!(brief_int(&-forty.clone()), format!("-{forty}"));
+        assert_eq!(brief_int(&ten_to(40)), "1000000000…0000000000 (41 digits)");
+        assert_eq!(brief(&Value::Int(ten_to(400))), brief_int(&ten_to(400)));
+        assert_eq!(brief(&Value::Float(2.5)), "2.5");
+        assert_eq!(Value::Int(ten_to(400)).to_string(), ten_to(400).to_string());
+    }
 
     #[test]
     fn scalars_format_python_style() {

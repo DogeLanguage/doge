@@ -17,7 +17,7 @@
 [1, "a"].insert({a: 1}, none) TypeError: List.insert needs an Int index, got a Dict
 [1, "a"].insert(Shibe(), none) TypeError: List.insert needs an Int index, got an Object
 [1, "a"].insert(2 ** 70, none) ValueError: List.insert needs an Int index, but 1180591620717411303424 is too large
-[1, "a"].insert(10 ** 400, none) ValueError: List.insert needs an Int index, but 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 is too large
+[1, "a"].insert(10 ** 400, none) ValueError: List.insert needs an Int index, but 1000000000…0000000000 (401 digits) is too large
 [1, "a"].insert(253402300800, none) IndexOutOfBounds: index 253402300800 is out of bounds for length 2
 [1, "a"].insert(none, none, none) TypeError: List.insert takes 2 arguments, got 3
 [1, "a"].remove() TypeError: List.remove takes 1 argument, got 0
@@ -74,7 +74,7 @@
 [].insert(Shibe(), none) TypeError: List.insert needs an Int index, got an Object
 [].insert(-1, none) IndexOutOfBounds: index -1 is out of bounds for length 0
 [].insert(2 ** 70, none) ValueError: List.insert needs an Int index, but 1180591620717411303424 is too large
-[].insert(10 ** 400, none) ValueError: List.insert needs an Int index, but 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 is too large
+[].insert(10 ** 400, none) ValueError: List.insert needs an Int index, but 1000000000…0000000000 (401 digits) is too large
 [].insert(253402300800, none) IndexOutOfBounds: index 253402300800 is out of bounds for length 0
 [].insert(none, none, none) TypeError: List.insert takes 2 arguments, got 3
 [].remove() TypeError: List.remove takes 1 argument, got 0
@@ -242,7 +242,7 @@ bytes([97, 98]).find(bytes([255]), [1]) TypeError: Bytes.find needs an Int start
 bytes([97, 98]).find(bytes([255]), {a: 1}) TypeError: Bytes.find needs an Int start, got a Dict
 bytes([97, 98]).find(bytes([255]), Shibe()) TypeError: Bytes.find needs an Int start, got an Object
 bytes([97, 98]).find(bytes([255]), 2 ** 70) ValueError: Bytes.find needs an Int start, but 1180591620717411303424 is too large
-bytes([97, 98]).find(bytes([255]), 10 ** 400) ValueError: Bytes.find needs an Int start, but 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 is too large
+bytes([97, 98]).find(bytes([255]), 10 ** 400) ValueError: Bytes.find needs an Int start, but 1000000000…0000000000 (401 digits) is too large
 bytes([97, 98]).find(none, none, none) TypeError: Bytes.find takes 1 or 2 arguments, got 3
 bytes([97, 98]).split() TypeError: Bytes.split takes 1 argument, got 0
 bytes([97, 98]).split(none) TypeError: Bytes.split needs a Bytes separator, got a None
@@ -312,7 +312,7 @@ bytes([]).find(bytes([255]), [1]) TypeError: Bytes.find needs an Int start, got 
 bytes([]).find(bytes([255]), {a: 1}) TypeError: Bytes.find needs an Int start, got a Dict
 bytes([]).find(bytes([255]), Shibe()) TypeError: Bytes.find needs an Int start, got an Object
 bytes([]).find(bytes([255]), 2 ** 70) ValueError: Bytes.find needs an Int start, but 1180591620717411303424 is too large
-bytes([]).find(bytes([255]), 10 ** 400) ValueError: Bytes.find needs an Int start, but 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 is too large
+bytes([]).find(bytes([255]), 10 ** 400) ValueError: Bytes.find needs an Int start, but 1000000000…0000000000 (401 digits) is too large
 bytes([]).find(none, none, none) TypeError: Bytes.find takes 1 or 2 arguments, got 3
 bytes([]).split() TypeError: Bytes.split takes 1 argument, got 0
 bytes([]).split(none) TypeError: Bytes.split needs a Bytes separator, got a None

@@ -7,6 +7,7 @@ use super::size::{
     decimal_product_digits, decimal_sum_digits, power_bits, product_bits, sum_bits, too_large,
 };
 use super::{as_decimal, is_decimal, is_float, is_numeric};
+use crate::display::brief_int;
 use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
 
@@ -27,7 +28,8 @@ fn div_by_zero(sym: &str) -> DogeError {
 
 fn repetition_overflow(count: &BigInt) -> DogeError {
     DogeError::overflow(format!(
-        "repeat count {count} produces a sequence that is too large"
+        "repeat count {} produces a sequence that is too large",
+        brief_int(count)
     ))
 }
 

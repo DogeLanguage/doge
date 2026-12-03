@@ -10,3 +10,5 @@ Overflow: nap.rest needs a number a Float can hold, but this Int is past the lar
 1
 -1
 0
+IndexOutOfBounds: index 1000000000…0000000000 (401 digits) is out of bounds for length 1
+401

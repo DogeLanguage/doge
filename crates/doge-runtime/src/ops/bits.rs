@@ -2,6 +2,7 @@ use bigdecimal::{Signed, Zero};
 use num_bigint::BigInt;
 
 use super::size::{check_int_bits, shift_bits, too_large};
+use crate::display::brief_int;
 use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
 
@@ -21,7 +22,8 @@ fn int_pair<'a>(sym: &str, a: &'a Value, b: &'a Value) -> DogeResult<(&'a BigInt
 fn check_shift_count(y: &BigInt) -> DogeResult<()> {
     if y.is_negative() {
         return Err(DogeError::value_error(format!(
-            "cannot shift by {y}: the shift count must be 0 or more"
+            "cannot shift by {}: the shift count must be 0 or more",
+            brief_int(y)
         )));
     }
     Ok(())

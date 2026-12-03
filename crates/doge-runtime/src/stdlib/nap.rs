@@ -8,6 +8,7 @@ use jiff::tz::TimeZone;
 use jiff::Timestamp;
 
 use crate::args::{number_arg, seconds_arg, str_arg};
+use crate::display::brief;
 use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
 
@@ -85,7 +86,10 @@ fn stamp_out_of_range(secs: &Value, zone: Option<&str>) -> DogeError {
         ),
         Some(name) => format!("whose local time in \"{name}\" falls in the years 0000 to 9999"),
     };
-    DogeError::value_error(format!("nap.stamp needs a timestamp {span}, got {secs}"))
+    DogeError::value_error(format!(
+        "nap.stamp needs a timestamp {span}, got {}",
+        brief(secs)
+    ))
 }
 
 pub fn nap_offset(secs: &Value, zone: &Value) -> DogeResult {
@@ -606,6 +610,15 @@ mod tests {
                 .unwrap_err()
                 .kind,
             ErrorKind::ValueError
+        );
+    }
+
+    #[test]
+    fn a_huge_timestamp_in_a_message_is_abbreviated() {
+        let huge = Value::Int(num_bigint::BigInt::from(10).pow(300));
+        assert_eq!(
+            nap_stamp(&huge, &Value::None).unwrap_err().message,
+            "nap.stamp needs a timestamp from -62167219200 to 253402300799 (the years 0000 to 9999, which nap.parse reads back), got 1000000000…0000000000 (301 digits)"
         );
     }
 

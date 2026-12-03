@@ -4,6 +4,7 @@ use bigdecimal::{BigDecimal, FromPrimitive, RoundingMode, ToPrimitive};
 use num_bigint::BigInt;
 
 use crate::args::{finite_float, needs};
+use crate::display::brief_int;
 use crate::error::{DogeError, DogeResult};
 use crate::ops::{
     check_decimal_digits, check_int_bits, decimal_digits, decimal_text_bits, try_vec_with_capacity,
@@ -173,7 +174,8 @@ pub fn to_bytes(v: &Value) -> DogeResult {
                     Value::Int(n) => {
                         let byte = n.to_u8().ok_or_else(|| {
                             crate::error::DogeError::value_error(format!(
-                                "bytes needs each Int in 0..=255, got {n}"
+                                "bytes needs each Int in 0..=255, got {}",
+                                brief_int(n)
                             ))
                         })?;
                         out.push(byte);
@@ -219,7 +221,7 @@ pub fn range(start: &Value, end: &Value) -> DogeResult {
 }
 
 fn range_bound_too_large(n: &BigInt) -> DogeError {
-    DogeError::value_error(format!("range bound {n} is too large"))
+    DogeError::value_error(format!("range bound {} is too large", brief_int(n)))
 }
 
 #[cfg(test)]
@@ -442,6 +444,19 @@ mod tests {
         );
         let huge_dec = to_decimal(&Value::str("-1e400")).unwrap();
         assert_eq!(to_float(&huge_dec).unwrap_err().kind, ErrorKind::Overflow);
+    }
+
+    #[test]
+    fn a_huge_int_in_a_builtin_message_is_abbreviated() {
+        let huge = num_bigint::BigInt::from(10).pow(400);
+        let short = "1000000000…0000000000 (401 digits)";
+        let err = to_bytes(&Value::list(vec![Value::Int(-huge.clone())])).unwrap_err();
+        assert_eq!(
+            err.message,
+            format!("bytes needs each Int in 0..=255, got -{short}")
+        );
+        let err = range(&Value::int(0), &Value::Int(huge)).unwrap_err();
+        assert_eq!(err.message, format!("range bound {short} is too large"));
     }
 
     #[test]

@@ -48,6 +48,9 @@ Rules:
 - One issue at a time, never a wall of errors.
 - Always file, line, and caret pointing at the offending spot.
 - A concrete fix hint (`such fix: …`) whenever one exists.
+- An Int longer than 40 digits in a runtime error message shows its first and last
+  ten digits and its digit count, `1000000000…0000000000 (401 digits)`; `bark` and
+  `str()` still print it in full.
 - Compile errors get friendly memed framing, e.g. a missing `wow` is
   `"very incomplete. such missing wow. (did the script end early?)"` and a tab in
   leading whitespace is `"very tab. much confuse."`.

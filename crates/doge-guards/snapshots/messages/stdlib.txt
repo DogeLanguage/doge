@@ -676,7 +676,7 @@ howl.listen("x", {a: 1}) TypeError: howl.listen needs an Int, got a Dict
 howl.listen("x", Shibe()) TypeError: howl.listen needs an Int, got an Object
 howl.listen("x", -1) ValueError: a port must be between 0 and 65535, got -1
 howl.listen("x", 2 ** 70) ValueError: howl.listen needs an Int, but 1180591620717411303424 is too large
-howl.listen("x", 10 ** 400) ValueError: howl.listen needs an Int, but 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 is too large
+howl.listen("x", 10 ** 400) ValueError: howl.listen needs an Int, but 1000000000…0000000000 (401 digits) is too large
 howl.listen("x", 253402300800) ValueError: a port must be between 0 and 65535, got 253402300800
 howl.listen(bytes([255]), none) TypeError: howl.listen needs a Str, got a Bytes
 howl.listen([1], none) TypeError: howl.listen needs a Str, got a List
@@ -700,7 +700,7 @@ howl.connect("x", {a: 1}) TypeError: howl.connect needs an Int, got a Dict
 howl.connect("x", Shibe()) TypeError: howl.connect needs an Int, got an Object
 howl.connect("x", -1) ValueError: a port must be between 0 and 65535, got -1
 howl.connect("x", 2 ** 70) ValueError: howl.connect needs an Int, but 1180591620717411303424 is too large
-howl.connect("x", 10 ** 400) ValueError: howl.connect needs an Int, but 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 is too large
+howl.connect("x", 10 ** 400) ValueError: howl.connect needs an Int, but 1000000000…0000000000 (401 digits) is too large
 howl.connect("x", 253402300800) ValueError: a port must be between 0 and 65535, got 253402300800
 howl.connect(bytes([255]), none) TypeError: howl.connect needs a Str, got a Bytes
 howl.connect([1], none) TypeError: howl.connect needs a Str, got a List
@@ -1160,7 +1160,7 @@ roll.seed(Shibe().wag) TypeError: roll.seed needs an Int, got a Method
 roll.seed(err) TypeError: roll.seed needs an Int, got an Error
 roll.seed(pack.bowl()) TypeError: roll.seed needs an Int, got a Bowl
 roll.seed(2 ** 70) ValueError: roll.seed needs an Int, but 1180591620717411303424 is too large
-roll.seed(10 ** 400) ValueError: roll.seed needs an Int, but 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 is too large
+roll.seed(10 ** 400) ValueError: roll.seed needs an Int, but 1000000000…0000000000 (401 digits) is too large
 roll.int(none) TypeError: roll.int takes 2 arguments, got 1
 roll.int(none, none, none) TypeError: roll.int takes 2 arguments, got 3
 roll.int(none, none) TypeError: roll.int needs an Int, got a None
@@ -1175,7 +1175,7 @@ roll.int(3, Shibe()) TypeError: roll.int needs an Int, got an Object
 roll.int(3, 0) ValueError: roll.int needs low <= high, but 3 > 0 (swap the bounds)
 roll.int(3, -1) ValueError: roll.int needs low <= high, but 3 > -1 (swap the bounds)
 roll.int(3, 2 ** 70) ValueError: roll.int needs an Int, but 1180591620717411303424 is too large
-roll.int(3, 10 ** 400) ValueError: roll.int needs an Int, but 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 is too large
+roll.int(3, 10 ** 400) ValueError: roll.int needs an Int, but 1000000000…0000000000 (401 digits) is too large
 roll.int(0, -1) ValueError: roll.int needs low <= high, but 0 > -1 (swap the bounds)
 roll.int(253402300800, 3) ValueError: roll.int needs low <= high, but 253402300800 > 3 (swap the bounds)
 roll.int(253402300800, 0) ValueError: roll.int needs low <= high, but 253402300800 > 0 (swap the bounds)
@@ -1235,7 +1235,7 @@ roll.sample([1], {a: 1}) TypeError: roll.sample needs an Int, got a Dict
 roll.sample([1], Shibe()) TypeError: roll.sample needs an Int, got an Object
 roll.sample([1], -1) ValueError: roll.sample needs 0 <= k <= 1, got -1
 roll.sample([1], 2 ** 70) ValueError: roll.sample needs an Int, but 1180591620717411303424 is too large
-roll.sample([1], 10 ** 400) ValueError: roll.sample needs an Int, but 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 is too large
+roll.sample([1], 10 ** 400) ValueError: roll.sample needs an Int, but 1000000000…0000000000 (401 digits) is too large
 roll.sample([1], 253402300800) ValueError: roll.sample needs 0 <= k <= 1, got 253402300800
 roll.sample({a: 1}, none) TypeError: roll.sample needs a List, got a Dict
 roll.sample(Shibe(), none) TypeError: roll.sample needs a List, got an Object
@@ -1286,7 +1286,7 @@ crypto.token(pack.bowl()) TypeError: crypto.token needs an Int, got a Bowl
 crypto.token(0) ValueError: crypto.token needs a positive length, got 0
 crypto.token(-1) ValueError: crypto.token needs a positive length, got -1
 crypto.token(2 ** 70) ValueError: crypto.token needs an Int, but 1180591620717411303424 is too large
-crypto.token(10 ** 400) ValueError: crypto.token needs an Int, but 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 is too large
+crypto.token(10 ** 400) ValueError: crypto.token needs an Int, but 1000000000…0000000000 (401 digits) is too large
 crypto.token(253402300800) ValueError: crypto.token draws at most 1048576 bytes (1 MiB) at once, got 253402300800; for more, draw several tokens and join them with +
 crypto.same(none) TypeError: crypto.same takes 2 arguments, got 1
 crypto.same(none, none, none) TypeError: crypto.same takes 2 arguments, got 3
