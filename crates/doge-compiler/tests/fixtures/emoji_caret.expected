@@ -1,0 +1,7 @@
+very unknown. much name. (error E0301)
+
+  tests/fixtures/emoji_caret.doge:1:18
+  1 | bark "🐶 犬 wow" + nmae
+    |                    ^^^^ doge does not know the name nmae
+
+such fix: declare it first: such nmae = …

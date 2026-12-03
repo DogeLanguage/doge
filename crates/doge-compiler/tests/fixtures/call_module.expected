@@ -1,7 +1,7 @@
-very module. much confuse.
+very module. much confuse. (error E0612)
 
-  tests/fixtures/call_module.doge:2
-    nerd(4)
-        ^ nerd is a module, not a function
+  tests/fixtures/call_module.doge:2:1
+  2 | nerd(4)
+    | ^^^^^^^ nerd is a module, not a function
 
 such fix: call a member: nerd.abs(…)

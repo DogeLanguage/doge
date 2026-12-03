@@ -66,7 +66,7 @@ fn repl_reports_a_runtime_error_like_an_uncaught_one() {
 fn repl_rejects_a_float_literal_past_the_float_range() {
     let (_, stderr) = repl_output(&format!("bark {}.0\nbark 7\nwow\n", "9".repeat(400)));
     assert!(
-        stderr.starts_with("very float. much big.\n\n  <repl>:1\n"),
+        stderr.starts_with("very float. much big. (error E0111)\n\n  <repl>:1:6\n"),
         "a Float literal past the Float range should be a diagnostic, got:\n{stderr}"
     );
     assert!(

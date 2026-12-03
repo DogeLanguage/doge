@@ -90,7 +90,12 @@ pub fn doc_files() -> io::Result<Vec<String>> {
     for dir in crate_dirs()? {
         found.push(dir.join("AGENTS.md"));
     }
-    for single in ["README.md", "AGENTS.md", ".claude/CLAUDE.md"] {
+    for single in [
+        "README.md",
+        "AGENTS.md",
+        ".claude/CLAUDE.md",
+        "crates/doge-compiler/ERROR_INDEX.md",
+    ] {
         found.push(path(single));
     }
     let mut rels: Vec<String> = found

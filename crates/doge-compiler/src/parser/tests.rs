@@ -60,19 +60,19 @@ fn params_carry_defaults_and_a_variadic() {
 #[test]
 fn required_param_after_default_is_an_error() {
     let err = parse_err("such f much a = 1, b:\n    bark a\nwow\nwow\n");
-    assert_eq!(err.headline, "very order. much default.");
+    assert_eq!(err.headline(), "very order. much default.");
 }
 
 #[test]
 fn variadic_must_come_last() {
     let err = parse_err("such f much many rest, a:\n    bark a\nwow\nwow\n");
-    assert_eq!(err.headline, "very rest. much greedy.");
+    assert_eq!(err.headline(), "very rest. much greedy.");
 }
 
 #[test]
 fn non_literal_default_is_an_error() {
     let err = parse_err("such f much a = len:\n    bark a\nwow\nwow\n");
-    assert_eq!(err.headline, "very default. much dynamic.");
+    assert_eq!(err.headline(), "very default. much dynamic.");
 }
 
 #[test]
@@ -93,13 +93,13 @@ fn call_collects_positional_and_keyword_args() {
 #[test]
 fn positional_after_keyword_is_an_error() {
     let err = parse_err("f(a = 1, 2)\nwow\n");
-    assert_eq!(err.headline, "very order. much muddle.");
+    assert_eq!(err.headline(), "very order. much muddle.");
 }
 
 #[test]
 fn repeated_keyword_arg_is_an_error() {
     let err = parse_err("f(a = 1, a = 2)\nwow\n");
-    assert_eq!(err.headline, "very keyword. much repeat.");
+    assert_eq!(err.headline(), "very keyword. much repeat.");
 }
 
 #[test]
@@ -125,32 +125,32 @@ fn so_string_is_a_path_import_binding_the_stem() {
 #[test]
 fn a_path_import_must_end_in_doge() {
     let err = parse_err("so \"lib/utils\"\nwow\n");
-    assert_eq!(err.headline, "very path. much confuse.");
+    assert_eq!(err.headline(), "very path. much confuse.");
     assert!(err.message.contains(".doge"));
 }
 
 #[test]
 fn a_path_import_rejects_backslashes() {
     let err = parse_err("so \"lib\\\\utils.doge\"\nwow\n");
-    assert_eq!(err.headline, "very path. much confuse.");
+    assert_eq!(err.headline(), "very path. much confuse.");
 }
 
 #[test]
 fn a_path_import_must_be_relative() {
     let err = parse_err("so \"/lib/utils.doge\"\nwow\n");
-    assert_eq!(err.headline, "very path. much confuse.");
+    assert_eq!(err.headline(), "very path. much confuse.");
 }
 
 #[test]
 fn a_path_import_stem_must_be_a_plain_name() {
     let err = parse_err("so \"lib/my-utils.doge\"\nwow\n");
-    assert_eq!(err.headline, "very path. much confuse.");
+    assert_eq!(err.headline(), "very path. much confuse.");
 }
 
 #[test]
 fn a_path_import_rejects_interpolation() {
     let err = parse_err("so \"lib/{x}.doge\"\nwow\n");
-    assert_eq!(err.headline, "very import. much confuse.");
+    assert_eq!(err.headline(), "very import. much confuse.");
 }
 
 #[test]
@@ -192,7 +192,7 @@ fn objects_hold_methods() {
 #[test]
 fn object_body_rejects_non_methods() {
     let err = parse_err("many Shibe:\n    such x = 1\nwow\nwow\n");
-    assert_eq!(err.headline, "very object. much confuse.");
+    assert_eq!(err.headline(), "very object. much confuse.");
 }
 
 #[test]
@@ -223,7 +223,7 @@ fn super_parses_as_a_method_call() {
 #[test]
 fn bare_super_is_a_friendly_error() {
     let err = parse_err("many A much B:\n    such go:\n        return super\n    wow\nwow\nwow\n");
-    assert_eq!(err.headline, "very super. much confuse.");
+    assert_eq!(err.headline(), "very super. much confuse.");
 }
 
 #[test]
@@ -245,19 +245,19 @@ fn if_elif_else() {
 #[test]
 fn missing_wow_after_function_is_an_error() {
     let err = parse_err("such f:\n    bark 1\n");
-    assert_eq!(err.headline, "very incomplete. such missing wow.");
+    assert_eq!(err.headline(), "very incomplete. such missing wow.");
 }
 
 #[test]
 fn missing_script_wow_is_an_error() {
     let err = parse_err("such x = 1\n");
-    assert_eq!(err.headline, "very incomplete. such missing wow.");
+    assert_eq!(err.headline(), "very incomplete. such missing wow.");
 }
 
 #[test]
 fn extra_after_wow_is_an_error() {
     let err = parse_err("such x = 1\nwow\nbark x\nwow\n");
-    assert_eq!(err.headline, "very extra. much after wow.");
+    assert_eq!(err.headline(), "very extra. much after wow.");
 }
 
 #[test]
@@ -304,7 +304,7 @@ fn membership_does_not_chain() {
 #[test]
 fn def_gets_the_python_hint() {
     let err = parse_err("def greet():\n    bark 1\nwow\n");
-    assert_eq!(err.headline, "very python. much habit.");
+    assert_eq!(err.headline(), "very python. much habit.");
 }
 
 #[test]
@@ -409,7 +409,7 @@ Script
 #[test]
 fn ternary_else_is_required() {
     let err = parse_err("such x = 1 if true\nwow\n");
-    assert_eq!(err.headline, "very half. much ternary.");
+    assert_eq!(err.headline(), "very half. much ternary.");
 }
 
 #[test]
@@ -627,4 +627,99 @@ fn repl_stops_at_a_top_level_wow() {
             matches!(other, ReplParse::Complete(_))
         ),
     }
+}
+
+/// Parse on a front-end-sized stack, as every command does, so deep input is
+/// limited by `MAX_NESTING` rather than the test thread's stack.
+fn parse_deep(source: String) -> Result<Script, Diagnostic> {
+    std::thread::Builder::new()
+        .stack_size(FRONT_END_STACK_BYTES)
+        .spawn(move || parse("test.doge", &source))
+        .expect("spawn a parser thread")
+        .join()
+        .expect("the parser thread finishes")
+}
+
+#[test]
+fn nesting_past_the_limit_is_a_diagnostic_at_the_first_level_too_deep() {
+    let parens = |depth: usize| format!("bark {}1{}\nwow\n", "(".repeat(depth), ")".repeat(depth));
+    assert!(parse_deep(parens(MAX_NESTING - 1)).is_ok());
+    let err = parse_deep(parens(MAX_NESTING + 50)).expect_err("too deep");
+    assert_eq!(err.code, codes::NESTED_TOO_DEEP);
+    assert_eq!(err.message, "this nests more than 200 levels deep");
+    assert_eq!(err.span.col, 6 + MAX_NESTING as u32);
+
+    let negations = format!("bark {}1\nwow\n", "- ".repeat(MAX_NESTING + 1));
+    assert_eq!(
+        parse_deep(negations).unwrap_err().code,
+        codes::NESTED_TOO_DEEP
+    );
+    let nots = format!("bark {}true\nwow\n", "not ".repeat(MAX_NESTING + 1));
+    assert_eq!(parse_deep(nots).unwrap_err().code, codes::NESTED_TOO_DEEP);
+    let powers = format!("bark {}2\nwow\n", "2 ** ".repeat(MAX_NESTING + 1));
+    assert_eq!(parse_deep(powers).unwrap_err().code, codes::NESTED_TOO_DEEP);
+
+    let mut blocks = String::new();
+    for level in 0..=MAX_NESTING {
+        blocks.push_str(&format!("{}if true:\n", "    ".repeat(level)));
+    }
+    blocks.push_str(&format!("{}bark 1\nwow\n", "    ".repeat(MAX_NESTING + 1)));
+    assert_eq!(parse_deep(blocks).unwrap_err().code, codes::NESTED_TOO_DEEP);
+}
+
+#[test]
+fn an_interpolation_hole_counts_toward_the_nesting_of_its_string() {
+    let inner = format!("{}x{}", "(".repeat(MAX_NESTING), ")".repeat(MAX_NESTING));
+    let err = parse_deep(format!("such x = 1\nbark \"{{{inner}}}\"\nwow\n")).unwrap_err();
+    assert_eq!(err.code, codes::NESTED_TOO_DEEP);
+}
+
+#[test]
+fn an_expression_span_covers_the_whole_expression() {
+    let source = "bark nerd.max(1, 2) + xs[0]\nwow\n";
+    let script = parse_ok(source);
+    let Stmt::Bark { expr, .. } = &script.stmts[0] else {
+        panic!("expected bark");
+    };
+    let text = |span: Span| &source[span.start as usize..span.end as usize];
+    assert_eq!(text(expr.span()), "nerd.max(1, 2) + xs[0]");
+    let Expr::Binary { lhs, rhs, .. } = expr else {
+        panic!("expected a binary expression");
+    };
+    assert_eq!(text(lhs.span()), "nerd.max(1, 2)");
+    assert_eq!(text(rhs.span()), "xs[0]");
+    let Expr::Call { callee, .. } = lhs.as_ref() else {
+        panic!("expected a call");
+    };
+    assert_eq!(text(callee.span()), "nerd.max");
+    assert_eq!((expr.span().line, expr.span().col), (1, 6));
+}
+
+#[test]
+fn repl_input_is_incomplete_only_when_it_ends_inside_a_construct() {
+    assert!(matches!(repl("bark \"hi\n\n"), ReplParse::Incomplete(_)));
+    assert!(matches!(repl("bark \"{1 + \n"), ReplParse::Incomplete(_)));
+    assert!(matches!(repl("bark \"hi\nbark 2\n"), ReplParse::Error(_)));
+    assert!(matches!(repl("bark \"{(1}\"\n"), ReplParse::Error(_)));
+}
+
+#[test]
+fn parse_time_grows_linearly_with_interpolation_holes() {
+    let script = |lines: usize| "bark \"{1} and {2}\"\n".repeat(lines) + "wow\n";
+    let time = |source: &str| {
+        (0..3)
+            .map(|_| {
+                let start = std::time::Instant::now();
+                parse_ok(source);
+                start.elapsed()
+            })
+            .min()
+            .expect("three runs")
+    };
+    let (small, large) = (script(1_000), script(8_000));
+    let ratio = time(&large).as_secs_f64() / time(&small).as_secs_f64().max(1e-9);
+    assert!(
+        ratio < 24.0,
+        "8x the holes took {ratio:.1}x as long; linear is about 8x, quadratic about 64x"
+    );
 }

@@ -10,13 +10,32 @@ The `doge` binary and its build cache. Internals of the compile pipeline it driv
 | `doge new <name>` | scaffold a new project directory (`doge.toml`, `main.doge`, `.gitignore`) |
 | `doge bark [--locked] [script.doge] [args…]` | compile (cached) and run, forwarding `args…` to the script (`env.args()`); exits with the script's own code. With no path, runs the current project's entry. Options go before the path |
 | `doge build [--locked] [-o <path>] [--target <triple>] [script.doge]` | compile (cached) and write the binary to `./<name>` (the package name, or the script stem; `.exe` for Windows), to `<path>`, or into `<path>` when it is a directory. `--target` builds for an installed Rust target (`rustup target add <triple>`) |
-| `doge check [--locked] [script.doge]` | parse + checks only, no build: reports every compile error a build would; prints the parsed AST when the script is clean |
+| `doge check [--locked] [--format json] [script.doge]` | parse + checks only, no build: reports the first compile error a build would; prints the parsed AST when the script is clean. With `--format json`, prints each diagnostic as a JSON line on stdout instead ([Diagnostics](#diagnostics)) |
 | `doge fmt script.doge` | format the file in place to canonical style; `--check` reports without writing |
 | `doge test [--locked] <file.doge>` \| `doge test <dir>` | discover and run test functions, reporting aggregate pass/fail |
 | `doge update [alias]` | resolve the project's git dependencies again (all, or the one named `alias`) and rewrite `doge.lock` |
 | `doge cache clean` \| `doge cache dir` | empty the build cache, or print where it is |
+| `doge explain <code>` | print the [error index](../crates/doge-compiler/ERROR_INDEX.md) entry for a diagnostic code (`E0301`) or a runtime error kind (`ValueError`) |
 | `doge lsp` | start the language server (LSP over stdin/stdout) for editors — diagnostics and completion |
 | `doge repl` (or bare `doge`) | start the interactive interpreter — evaluate Doge without a build |
+
+## Diagnostics
+
+A compile error prints in the [ERRORS.md](ERRORS.md) shape, and the command exits 1. Colour marks
+the headline, underlines, and hint when stderr is a terminal; a non-empty `NO_COLOR` turns it off,
+else `CLICOLOR_FORCE` other than `0` turns it on.
+
+`doge check --format json` (or `--format=json`) writes each diagnostic to stdout as one JSON line,
+nothing for a clean script:
+
+```json
+{"code":"E0301","severity":"error","headline":"very unknown. much name.","message":"doge does not know the name x","hint":null,"file":"a.doge","range":{"start":{"line":1,"column":6,"offset":5},"end":{"line":1,"column":7,"offset":6}},"labels":[]}
+```
+
+`severity` is `error` or `warning`. Lines and columns are 1-based (columns count characters),
+`offset` is in bytes, `end` is just past the range, and each label has a `message` and `range`.
+`range` is `null` for a whole-file problem. A `doge.toml` problem found while locating the project
+still prints as text.
 
 ## Script arguments and input
 
@@ -141,7 +160,9 @@ append that flag). Editors spawn it to get:
 - **Diagnostics** — the same front end `doge check` runs (`load` + checks), so an
   editor squiggle matches exactly what the CLI reports. The front end stops at the
   first problem, so a file shows at most one diagnostic at a time, cleared as soon
-  as it compiles. Errors carry the meme headline and `such fix` hint.
+  as it compiles. Each carries its code, the meme headline, and the `such fix` hint;
+  a secondary label (such as `first defined here`) is related information. Ranges
+  are in UTF-16 code units, the protocol's default encoding.
 - **Completion** — Doge keywords, the always-in-scope builtins, `so`-imported
   module members (after `nerd.`), module names (after `so `), and the names in
   scope at the cursor (top-level bindings plus the enclosing function's

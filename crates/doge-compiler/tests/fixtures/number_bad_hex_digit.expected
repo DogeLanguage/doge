@@ -1,0 +1,7 @@
+very number. much confuse. (error E0112)
+
+  tests/fixtures/number_bad_hex_digit.doge:1:6
+  1 | bark 0xfg
+    |      ^^^^ `0xfg` is not a number
+
+such fix: a 0x number holds the digits 0 to 9 and a to f, like 0xff

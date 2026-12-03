@@ -1,0 +1,7 @@
+very exponent. much empty. (error E0113)
+
+  tests/fixtures/exponent_without_digits.doge:1:6
+  1 | bark 1e
+    |      ^^ `1e` has an exponent with no digits
+
+such fix: write digits after the e, like 1e5 or 2.5e-3

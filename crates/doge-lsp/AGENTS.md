@@ -5,7 +5,7 @@
 ## Layout
 
 - `lib.rs`: the protocol loop and the open-buffer map.
-- `convert.rs`: `Diagnostic`/`Completion` → `lsp-types`.
+- `convert.rs`: `Diagnostic`/`Completion` → `lsp-types` (UTF-16 positions), analysed on a big stack.
 
 ## Rules specific to this crate
 

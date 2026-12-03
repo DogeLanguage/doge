@@ -1,0 +1,7 @@
+very flat. much empty. (error E0207)
+
+  tests/fixtures/missing_block.doge:2:1
+  2 | bark 1
+    | ^^^^ doge expected an indented block here
+
+such fix: indent the body with spaces

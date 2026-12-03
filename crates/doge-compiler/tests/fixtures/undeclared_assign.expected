@@ -1,0 +1,7 @@
+very undeclared. much assign. (error E0303)
+
+  tests/fixtures/undeclared_assign.doge:1:1
+  1 | x = 1
+    | ^ cannot assign to x before it is declared
+
+such fix: declare it first: such x = …

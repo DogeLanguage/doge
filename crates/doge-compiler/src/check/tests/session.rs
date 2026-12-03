@@ -10,7 +10,7 @@ fn params(names: &[&str]) -> Params {
             .map(|name| Param {
                 name: name.to_string(),
                 default: None,
-                span: Span { line: 1, col: 1 },
+                span: Span::default(),
             })
             .collect(),
         vararg: None,
@@ -43,7 +43,7 @@ fn session() -> SessionScope {
 #[test]
 fn a_session_function_call_is_arity_checked() {
     let diag = snippet("f(1, 2)\n", &session()).unwrap_err();
-    assert_eq!(diag.headline, "very args. much wrong.");
+    assert_eq!(diag.headline(), "very args. much wrong.");
     assert_eq!(diag.message, "f takes 1 argument, got 2");
     assert!(snippet("f(a = 1)\n", &session()).is_ok());
 }
@@ -51,7 +51,7 @@ fn a_session_function_call_is_arity_checked() {
 #[test]
 fn a_keyword_on_a_session_value_method_is_rejected() {
     let diag = snippet("xs.append(x = 1)\n", &session()).unwrap_err();
-    assert_eq!(diag.headline, "very keyword. much dynamic.");
+    assert_eq!(diag.headline(), "very keyword. much dynamic.");
 }
 
 #[test]

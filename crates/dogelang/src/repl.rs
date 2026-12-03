@@ -75,14 +75,14 @@ fn evaluate(interp: &mut Interp, source: &str, force: bool) -> bool {
         }
         ReplParse::Incomplete(diag) => {
             if force {
-                eprint!("{}", diag.render());
+                crate::eprint_diagnostic(&diag);
                 true
             } else {
                 false
             }
         }
         ReplParse::Error(diag) => {
-            eprint!("{}", diag.render());
+            crate::eprint_diagnostic(&diag);
             true
         }
     }
@@ -91,7 +91,7 @@ fn evaluate(interp: &mut Interp, source: &str, force: bool) -> bool {
 fn run_checked(interp: &mut Interp, source: &str, script: &doge_compiler::Script) {
     let session = interp.session_scope();
     if let Err(diag) = doge_compiler::check_snippet(REPL_PATH, source, script, &session) {
-        eprint!("{}", diag.render());
+        crate::eprint_diagnostic(&diag);
         return;
     }
     match interp.eval_snippet(REPL_PATH, script) {

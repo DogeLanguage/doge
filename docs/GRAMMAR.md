@@ -93,6 +93,7 @@ when the other operand is an Int; both operand orders use the same grammar.
   argument must follow all positional ones
 - inside `[ … ]`, a `:` switches a subscript from a plain index to a slice; each
   of the slice's three parts is optional (`xs[:2]`, `xs[::-1]`)
+- brackets, blocks, and chains like `- - x` nest at most 200 levels (`E0212`)
 
 ## Lexer notes
 
@@ -101,11 +102,22 @@ when the other operand is an Int; both operand orders use the same grammar.
 - Operators lex longest-match first, so `**=` beats `**` beats `*`, and `<<`/`>>`
   beat `<`/`>`. Every arithmetic and bitwise operator has an `op=` augmented form.
 - `oh no` is a compound keyword: the lexer fuses adjacent `oh` + `no` tokens.
-- A number is `digits , [ "." , digits ] , [ ( "e" | "E" ) , [ "+" | "-" ] , digits ]`
-  (`digits` is one or more ASCII digits). A fraction or an exponent makes it a Float,
-  otherwise it is an Int. A `.` with no digit after it is not a fraction (`1.foo` is
-  `1`, `.`, `foo`), and an `e` with no digits after it is not an exponent (`1else` is
-  `1`, `else`). A leading `-` is the unary operator, never part of the number.
+- A number is one of:
+
+  ```
+  int      = digits(DEC) | "0" , ( "x" | "X" ) , [ "_" ] , digits(HEX)
+           | "0" , ( "o" | "O" ) , [ "_" ] , digits(OCT)
+           | "0" , ( "b" | "B" ) , [ "_" ] , digits(BIN) ;
+  float    = digits(DEC) , ( "." , digits(DEC) , [ exponent ] | exponent ) ;
+  exponent = ( "e" | "E" ) , [ "+" | "-" ] , digits(DEC) ;
+  digits(D) = D , { [ "_" ] , D } ;
+  ```
+
+  A `.` with no digit after it is not a fraction (`1.foo` is `1`, `.`, `foo`). Name
+  characters glued to a number make one malformed literal (`9lives`, `1_`, `0b12`),
+  unless they spell a keyword (`1else` is `1`, `else`); `1e` with no exponent digits
+  is an error too. A leading `-`
+  is the unary operator, never part of the number.
 - Newlines end statements, except inside an unclosed `(`, `[`, or `{`, where lines
   join implicitly.
 - A double-quoted string with `{expr}` holes lexes to an interpolated string

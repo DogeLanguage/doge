@@ -1,7 +1,7 @@
-very module. much unknown.
+very module. much unknown. (error E0611)
 
-  tests/fixtures/module_unknown_member.doge:2
-    bark nerd.cube(2)
-                  ^ nerd has no member cube
+  tests/fixtures/module_unknown_member.doge:2:6
+  2 | bark nerd.cube(2)
+    |      ^^^^^^^^^^^^ nerd has no member cube
 
 such fix: nerd has: abs, sqrt, floor, ceil, round, min, max, pow, pi, e

@@ -1,1 +1,7 @@
-the many collector must be the last target
+very rest. much greedy. (error E0403)
+
+  tests/fixtures/collector_not_last.doge:2:18
+  2 | such a, many rest, c = xs
+    |                  ^ the many collector must be the last target
+
+such fix: put many rest at the end of the target list

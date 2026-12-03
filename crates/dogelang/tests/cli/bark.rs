@@ -239,13 +239,19 @@ fn a_script_killed_by_a_signal_exits_with_128_plus_the_signal() {
     }
 }
 
-/// Waits (through a possible first build) for `parent`'s child process.
+/// Waits (through a possible first build) for `parent`'s child process, which
+/// any of its threads may have spawned.
 #[cfg(target_os = "linux")]
 fn child_of(parent: u32) -> u32 {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(600);
     while std::time::Instant::now() < deadline {
-        let children = std::fs::read_to_string(format!("/proc/{parent}/task/{parent}/children"))
-            .unwrap_or_default();
+        let children: String = std::fs::read_dir(format!("/proc/{parent}/task"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|task| std::fs::read_to_string(task.path().join("children")).ok())
+            .collect::<Vec<_>>()
+            .join(" ");
         let script = children
             .split_whitespace()
             .filter_map(|pid| pid.parse::<u32>().ok())

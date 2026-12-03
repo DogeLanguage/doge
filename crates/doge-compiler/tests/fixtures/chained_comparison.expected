@@ -1,1 +1,7 @@
-chain comparisons
+very chain. much compare. (error E0205)
+
+  tests/fixtures/chained_comparison.doge:1:12
+  1 | bark 1 < x < 10
+    |            ^ doge does not chain comparisons like this
+
+such fix: use and: 1 < x and x < 10

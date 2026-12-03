@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use doge_compiler::{DependencyMap, DependencySource, FetchError, GitRev};
+use doge_compiler::{codes, DependencyMap, DependencySource, FetchError, GitRev};
 
 use crate::git::{self, Repo};
 use crate::lockfile::{Lock, LOCK_NAME};
@@ -21,7 +21,6 @@ very project. much missing.
 
 such fix: run doge new <name>, or pass a script path";
 
-const STALE_LOCK: &str = "very lock. much stale.";
 const LOCKED_FIX: &str = "run doge update (or build without --locked), then commit doge.lock";
 
 /// Set by `--locked`: any change `doge.lock` would need is an error instead.
@@ -149,9 +148,11 @@ fn resolve_at(
     if locked {
         if let Some(stale) = pruned.first() {
             return Err(format!(
-                "{STALE_LOCK}\n\n  doge.lock pins {} ({}), which the project does not use, \
+                "{}\n\n  doge.lock pins {} ({}), which the project does not use, \
                  and --locked forbids removing it.\n\nsuch fix: {LOCKED_FIX}",
-                stale.url, stale.spec
+                codes::LOCK_STALE.headline,
+                stale.url,
+                stale.spec
             ));
         }
     }
@@ -193,7 +194,7 @@ impl Session<'_> {
         let pinned = self.lock.get(url, spec).map(str::to_string);
         if pinned.is_none() && self.locked {
             return Err(FetchError {
-                headline: STALE_LOCK,
+                code: codes::LOCK_STALE,
                 message: format!(
                     "doge.lock has no commit for {url} ({spec}), and --locked forbids adding one"
                 ),
@@ -222,7 +223,7 @@ impl Session<'_> {
             }
         };
         repo.checkout(&sha)?.ok_or_else(|| FetchError {
-            headline: STALE_LOCK,
+            code: codes::LOCK_STALE,
             message: format!(
                 "doge.lock pins {url} at {sha}, but the repository does not have that commit"
             ),
@@ -251,7 +252,7 @@ impl Session<'_> {
             Some(dir) => dir.clone(),
             None => {
                 let dir = cache::deps_root().map_err(|rendered| FetchError {
-                    headline: "very cache. much trouble.",
+                    code: codes::DEPENDENCY_CACHE_UNAVAILABLE,
                     message: rendered
                         .lines()
                         .map(str::trim)

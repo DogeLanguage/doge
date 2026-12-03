@@ -1,4 +1,4 @@
-pub(super) use crate::diagnostics::Diagnostic;
+pub(super) use crate::diagnostics::{codes, Code, Diagnostic};
 use crate::keywords;
 pub(super) use crate::token::{Span, StrSegment, Token, TokenKind};
 
@@ -36,6 +36,13 @@ struct Lexer {
     path: String,
     /// Physical lines, `\r` stripped, indexed 0-based (line N is `lines[N-1]`).
     lines: Vec<String>,
+    /// Byte offset in the source where each physical line starts.
+    line_starts: Vec<usize>,
+    /// For the line being lexed: the source byte offset of each character, plus
+    /// one past the last, so a character range maps to a byte range.
+    char_bytes: Vec<usize>,
+    /// The empty span at the end of the source, where the end-of-input tokens sit.
+    end: Span,
     /// Indentation widths of currently open blocks; always starts with `0`.
     indent_stack: Vec<usize>,
     /// Spans of the currently open `(` `[` `{`; its length is the bracket depth.
@@ -51,9 +58,15 @@ struct Lexer {
 impl Lexer {
     fn new(path: &str, source: &str) -> Lexer {
         let lines = crate::diagnostics::split_source_lines(source);
+        let line_starts = std::iter::once(0)
+            .chain(source.match_indices('\n').map(|(at, _)| at + 1))
+            .collect();
         Lexer {
             path: path.to_string(),
             lines,
+            line_starts,
+            char_bytes: Vec::new(),
+            end: Span::end_of(source),
             indent_stack: vec![0],
             bracket_stack: Vec::new(),
             tokens: Vec::new(),
@@ -69,6 +82,13 @@ impl Lexer {
         for (idx, text) in lines.iter().enumerate() {
             let ln = (idx + 1) as u32;
             let chars: Vec<char> = text.chars().collect();
+            self.char_bytes.clear();
+            let mut at = self.line_starts[idx];
+            for c in &chars {
+                self.char_bytes.push(at);
+                at += c.len_utf8();
+            }
+            self.char_bytes.push(at);
 
             let start = if self.bracket_stack.is_empty() {
                 match self.begin_logical_line(&chars, ln)? {
@@ -95,18 +115,15 @@ impl Lexer {
 
             // A logical line ends only when no bracket is open (implicit joining).
             if self.bracket_stack.is_empty() {
-                self.push(TokenKind::Newline, ln, (chars.len() + 1) as u32);
+                let end = self.span(ln, chars.len(), chars.len());
+                self.push(TokenKind::Newline, end);
             }
         }
 
-        let last_line = self.lines.len() as u32;
         if let Some(open) = self.bracket_stack.first() {
-            let span = *open;
-            return Err(self
-                .diag(span.line, span.col, "this bracket was never closed")
-                .with_headline("very open. much bracket.")
-                .with_hint("add the matching closing bracket"));
+            return Err(self.unclosed_bracket(*open).at_end_of_input());
         }
+        let end = self.end;
         while *self
             .indent_stack
             .last()
@@ -114,9 +131,9 @@ impl Lexer {
             > 0
         {
             self.indent_stack.pop();
-            self.push(TokenKind::Dedent, last_line, 1);
+            self.push(TokenKind::Dedent, end);
         }
-        self.push(TokenKind::Eof, last_line, 1);
+        self.push(TokenKind::Eof, end);
         Ok((self.tokens, self.comments))
     }
 
@@ -125,10 +142,10 @@ impl Lexer {
     /// with the index of the first content character.
     fn begin_logical_line(&mut self, chars: &[char], ln: u32) -> Result<Option<usize>, Diagnostic> {
         let mut i = 0;
-        let mut tab_col: Option<u32> = None;
+        let mut tab_at: Option<usize> = None;
         while i < chars.len() && (chars[i] == ' ' || chars[i] == '\t') {
-            if chars[i] == '\t' && tab_col.is_none() {
-                tab_col = Some((i + 1) as u32);
+            if chars[i] == '\t' && tab_at.is_none() {
+                tab_at = Some(i);
             }
             i += 1;
         }
@@ -143,10 +160,13 @@ impl Lexer {
             return Ok(None);
         }
 
-        if let Some(col) = tab_col {
+        if let Some(tab) = tab_at {
             return Err(self
-                .diag(ln, col, "tabs cannot be used to indent")
-                .with_headline("very tab. much confuse.")
+                .diag(
+                    codes::TAB_INDENT,
+                    self.span(ln, tab, tab + 1),
+                    "tabs cannot be used to indent",
+                )
                 .with_hint("indent with spaces"));
         }
 
@@ -155,9 +175,10 @@ impl Lexer {
             .indent_stack
             .last()
             .expect("compiler bug: indent stack keeps its base 0");
+        let indent = self.span(ln, 0, count);
         if count > top {
             self.indent_stack.push(count);
-            self.push(TokenKind::Indent, ln, (count + 1) as u32);
+            self.push(TokenKind::Indent, indent);
         } else if count < top {
             while *self
                 .indent_stack
@@ -166,7 +187,7 @@ impl Lexer {
                 > count
             {
                 self.indent_stack.pop();
-                self.push(TokenKind::Dedent, ln, (count + 1) as u32);
+                self.push(TokenKind::Dedent, indent);
             }
             if *self
                 .indent_stack
@@ -176,11 +197,10 @@ impl Lexer {
             {
                 return Err(self
                     .diag(
-                        ln,
-                        (count + 1) as u32,
+                        codes::INDENT_MISMATCH,
+                        indent,
                         "this line does not line up with any block",
                     )
-                    .with_headline("very indent. much confuse.")
                     .with_hint("match the indentation of an outer block"));
             }
         }
@@ -206,7 +226,6 @@ impl Lexer {
         let mut i = start;
         while i < end {
             let c = chars[i];
-            let col = (i + 1) as u32;
 
             if c == ' ' || c == '\t' {
                 i += 1;
@@ -234,16 +253,28 @@ impl Lexer {
                 continue;
             }
 
-            i = self.lex_operator(chars, ln, i, col)?;
+            i = self.lex_operator(chars, ln, i)?;
         }
         Ok(())
     }
 
-    fn push(&mut self, kind: TokenKind, line: u32, col: u32) {
-        self.tokens.push(Token {
-            kind,
-            span: Span { line, col },
-        });
+    fn push(&mut self, kind: TokenKind, span: Span) {
+        self.tokens.push(Token { kind, span });
+    }
+
+    /// The span of characters `[from, to)` of line `ln`, the line being lexed.
+    fn span(&self, ln: u32, from: usize, to: usize) -> Span {
+        let start = self.char_bytes[from];
+        Span::on_line(ln, from + 1, start, to - from, self.char_bytes[to] - start)
+    }
+
+    fn unclosed_bracket(&self, open: Span) -> Diagnostic {
+        self.diag(
+            codes::UNCLOSED_BRACKET,
+            open,
+            "this bracket was never closed",
+        )
+        .with_hint("add the matching closing bracket")
     }
 
     /// Record a `#` comment starting at `hash_index` (its text runs to the end of
@@ -258,8 +289,7 @@ impl Lexer {
         });
     }
 
-    fn diag(&self, line: u32, col: u32, message: impl Into<String>) -> Diagnostic {
-        let source_line = crate::diagnostics::source_line(&self.lines, line);
-        Diagnostic::new(&self.path, line, col, source_line, message)
+    fn diag(&self, code: Code, span: Span, message: impl Into<String>) -> Diagnostic {
+        Diagnostic::at(code, &self.path, &self.lines, span, message)
     }
 }

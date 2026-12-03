@@ -3,9 +3,9 @@
 //! net re-lexes the result and refuses any output whose token stream or comments
 //! differ from the input, so formatting can never change what a script means.
 
-use crate::diagnostics::{split_source_lines, Diagnostic};
+use crate::diagnostics::{codes, split_source_lines, Diagnostic};
 use crate::lexer::{self, Comment};
-use crate::token::{StrSegment, Token, TokenKind};
+use crate::token::{Span, StrSegment, Token, TokenKind};
 
 #[cfg(test)]
 mod tests;
@@ -36,7 +36,7 @@ pub(crate) fn format(path: &str, source: &str) -> Result<String, Diagnostic> {
             return Ok(formatted);
         }
     }
-    Err(compiler_bug(path, &src_lines))
+    Err(compiler_bug(path))
 }
 
 /// One physical output line built from code tokens (a logical statement split
@@ -362,15 +362,13 @@ fn same_segment(a: &StrSegment, b: &StrSegment) -> bool {
     }
 }
 
-fn compiler_bug(path: &str, src_lines: &[String]) -> Diagnostic {
-    let first = src_lines.first().cloned().unwrap_or_default();
+fn compiler_bug(path: &str) -> Diagnostic {
     Diagnostic::new(
+        codes::FORMATTER_BUG,
         path,
-        1,
-        1,
-        first,
+        Span::default(),
+        "",
         "the formatter changed this script's meaning: this is a doge bug, not your code",
     )
-    .with_headline("very bug. much sorry.")
     .with_hint("pls report it at https://github.com/DogeLanguage/doge/issues")
 }

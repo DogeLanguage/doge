@@ -1,7 +1,7 @@
-very nested. much object.
+very nested. much object. (error E0508)
 
-  tests/fixtures/nested_object.doge:2
-        many A:
-        ^ define this object at the top level
+  tests/fixtures/nested_object.doge:2:5
+  2 |     many A:
+    |     ^^^^^^ define this object at the top level
 
 such fix: move many A out to the top level

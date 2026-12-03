@@ -43,7 +43,7 @@ fn rejected(entry: &str) -> Diagnostic {
 }
 
 fn assert_import_cycle(err: &Diagnostic) {
-    assert_eq!(err.headline, "very loop. much import.");
+    assert_eq!(err.headline(), "very loop. much import.");
     assert!(err.message.contains("import cycle"));
 }
 
@@ -104,7 +104,7 @@ fn a_missing_user_module_is_unknown() {
     let dir = TempDir::new("missing");
     let entry = dir.write("app.doge", "so nope\nbark nope.x(1)\nwow\n");
     let err = rejected(&entry);
-    assert_eq!(err.headline, "very import. much unknown.");
+    assert_eq!(err.headline(), "very import. much unknown.");
     assert_eq!(err.message, "doge has no module named nope");
 }
 
@@ -193,7 +193,7 @@ fn a_missing_path_module_names_the_path() {
     let dir = TempDir::new("path-missing");
     let entry = dir.write("app.doge", "so \"lib/nope.doge\"\nbark 1\nwow\n");
     let err = rejected(&entry);
-    assert_eq!(err.headline, "very import. much unknown.");
+    assert_eq!(err.headline(), "very import. much unknown.");
     assert!(err.message.contains("lib/nope.doge"));
 }
 
@@ -202,7 +202,7 @@ fn importing_the_entry_script_is_rejected() {
     let dir = TempDir::new("path-self");
     let entry = dir.write("app.doge", "so \"app.doge\"\nbark 1\nwow\n");
     let err = rejected(&entry);
-    assert_eq!(err.headline, "very import. much self.");
+    assert_eq!(err.headline(), "very import. much self.");
 }
 
 #[test]
@@ -211,7 +211,7 @@ fn a_path_import_stem_may_not_shadow_a_stdlib_module() {
     dir.write("lib/nerd.doge", "so K = 1\nwow\n");
     let entry = dir.write("app.doge", "so \"lib/nerd.doge\"\nbark 1\nwow\n");
     let err = rejected(&entry);
-    assert_eq!(err.headline, "very shadow. much confuse.");
+    assert_eq!(err.headline(), "very shadow. much confuse.");
 }
 
 #[test]
@@ -273,7 +273,7 @@ fn a_dependency_colliding_with_a_sibling_is_ambiguous() {
         Err(e) => e,
         Ok(_) => panic!("a dependency/sibling collision should fail"),
     };
-    assert_eq!(err.headline, "very ambiguous. much confuse.");
+    assert_eq!(err.headline(), "very ambiguous. much confuse.");
 }
 
 #[test]
@@ -283,6 +283,6 @@ fn single_file_program_rejects_an_unknown_stdlib_module() {
         Err(e) => e,
         Ok(_) => panic!("unknown module should fail"),
     };
-    assert_eq!(err.headline, "very import. much unknown.");
+    assert_eq!(err.headline(), "very import. much unknown.");
     assert!(err.hint.as_deref().unwrap_or_default().contains("nerd"));
 }

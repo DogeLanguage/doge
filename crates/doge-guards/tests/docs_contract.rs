@@ -20,6 +20,8 @@ const SKILL_STDLIB: &str = ".agents/skills/writing-doge/references/stdlib.md";
 const MAIN_RS: &str = "crates/dogelang/src/main.rs";
 const VALUE_RS: &str = "crates/doge-runtime/src/value.rs";
 const ERROR_RS: &str = "crates/doge-runtime/src/error.rs";
+const ERROR_INDEX: &str = "crates/doge-compiler/ERROR_INDEX.md";
+const CODES_RS: &str = "crates/doge-compiler/src/diagnostics/codes.rs";
 const TM_GRAMMAR: &str = "editors/vscode/syntaxes/doge.tmLanguage.json";
 const TOKENIZER: &str = "editors/vscode/src/tokenizer.js";
 const FUSED_KEYWORD: &str = "oh no";
@@ -591,6 +593,33 @@ fn error_kinds() {
 }
 
 #[test]
+fn error_index() {
+    let entries: BTreeSet<String> = read(ERROR_INDEX)
+        .lines()
+        .filter_map(|line| line.strip_prefix("### "))
+        .map(|title| title.split(':').next().unwrap_or(title).to_string())
+        .collect();
+    let kinds = names(enum_variants(&read(ERROR_RS), "ErrorKind"));
+    let codes = names(doge_compiler::codes::ALL.iter().map(|code| code.id));
+    let indexed_codes = entries.difference(&kinds).cloned().collect();
+    let problems = [
+        set_diff("error index codes", &indexed_codes, &codes),
+        set_diff(
+            "error index kinds",
+            &entries.intersection(&kinds).cloned().collect(),
+            &kinds,
+        ),
+    ];
+    fail_unless(
+        problems.into_iter().flatten().collect(),
+        &format!(
+            "{ERROR_INDEX} has one `### <key>` entry per code in {CODES_RS} and per `ErrorKind` \
+             in {ERROR_RS}, and no other: add the missing entries (cause, example, fix), drop stale ones."
+        ),
+    );
+}
+
+#[test]
 fn deps_table() {
     let doc = read(ARCHITECTURE);
     let section = required_section(&doc, ARCHITECTURE, 3, "Dependencies");
@@ -665,11 +694,11 @@ fn owner_arity(min: usize, max: usize) -> String {
 fn compile_error(source: &str) -> Option<String> {
     let program = match doge_compiler::load("parity.doge", source) {
         Ok(program) => program,
-        Err(diagnostic) => return Some(diagnostic.message),
+        Err(diagnostic) => return Some(diagnostic.message.clone()),
     };
     doge_compiler::check_program(&program)
         .err()
-        .map(|diagnostic| diagnostic.message)
+        .map(|diagnostic| diagnostic.message.clone())
 }
 
 fn args(count: usize) -> String {

@@ -1,4 +1,5 @@
 use super::*;
+use crate::diagnostics::codes;
 
 fn kinds(source: &str) -> Vec<TokenKind> {
     lex("test.doge", source)
@@ -44,16 +45,16 @@ fn oh_alone_is_an_identifier() {
 #[test]
 fn tab_indent_is_an_error() {
     let err = lex("test.doge", "if x:\n\tbark y\n").unwrap_err();
-    assert_eq!(err.headline, "very tab. much confuse.");
-    assert_eq!(err.line, 2);
-    assert_eq!(err.col, 1);
+    assert_eq!(err.headline(), "very tab. much confuse.");
+    assert_eq!(err.span.line, 2);
+    assert_eq!(err.span.col, 1);
 }
 
 #[test]
 fn inconsistent_dedent_is_an_error() {
     // Dedent to a column that never opened a block.
     let err = lex("test.doge", "if x:\n        bark y\n    bark z\n").unwrap_err();
-    assert_eq!(err.headline, "very indent. much confuse.");
+    assert_eq!(err.headline(), "very indent. much confuse.");
 }
 
 #[test]
@@ -100,29 +101,112 @@ fn an_exponent_makes_a_float() {
 }
 
 #[test]
-fn an_e_without_exponent_digits_is_a_name() {
+fn an_exponent_needs_digits_but_a_glued_keyword_still_splits() {
+    for (source, text) in [
+        ("1e", "1e"),
+        ("1e+", "1e+"),
+        ("1E-x", "1E-"),
+        ("1.5e-x", "1.5e-"),
+    ] {
+        let err = lex("test.doge", source).unwrap_err();
+        assert_eq!(err.code, codes::EXPONENT_WITHOUT_DIGITS, "{source}");
+        assert_eq!(
+            err.message,
+            format!("`{text}` has an exponent with no digits")
+        );
+        assert_eq!((err.span.col, err.span.end_col), (1, 1 + text.len() as u32));
+    }
     let one = || TokenKind::Int(num_bigint::BigInt::from(1));
-    assert_eq!(kinds("1e")[..2], [one(), TokenKind::Ident("e".into())]);
-    assert_eq!(
-        kinds("1e+")[..3],
-        [one(), TokenKind::Ident("e".into()), TokenKind::Plus]
-    );
     assert_eq!(kinds("1else")[..2], [one(), TokenKind::Else]);
+    assert_eq!(kinds("1if")[..2], [one(), TokenKind::If]);
     assert_eq!(
-        kinds("1.5e-x")[..3],
-        [
-            TokenKind::Float(1.5),
-            TokenKind::Ident("e".into()),
-            TokenKind::Minus
-        ]
+        kinds("1.5else")[..2],
+        [TokenKind::Float(1.5), TokenKind::Else]
     );
+}
+
+#[test]
+fn digits_glued_to_a_name_are_one_malformed_number() {
+    for (source, text, hint) in [
+        ("9lives", "9lives", "start a name"),
+        ("bark 1elsewhere", "1elsewhere", "start a name"),
+        ("1.5x", "1.5x", "start a name"),
+        ("1e5x", "1e5x", "start a name"),
+        ("1_", "1_", "put a single _"),
+        ("1__0", "1__0", "put a single _"),
+        ("1_000_", "1_000_", "put a single _"),
+        ("1e_5", "1e_5", "start a name"),
+        ("0x", "0x", "a 0x number"),
+        ("0xg", "0xg", "a 0x number"),
+        ("0x_", "0x_", "a 0x number"),
+        ("0b102", "0b102", "a 0b number"),
+        ("0o8", "0o8", "a 0o number"),
+        ("0xff_", "0xff_", "put a single _"),
+    ] {
+        let err = lex("test.doge", source).unwrap_err();
+        assert_eq!(err.code, codes::MALFORMED_NUMBER, "{source}");
+        assert_eq!(err.message, format!("`{text}` is not a number"), "{source}");
+        assert!(
+            err.hint.as_deref().is_some_and(|h| h.starts_with(hint)),
+            "{source}: {:?}",
+            err.hint
+        );
+        let start = source.find(text).unwrap() as u32;
+        assert_eq!(
+            (err.span.start, err.span.end),
+            (start, start + text.len() as u32)
+        );
+    }
+}
+
+#[test]
+fn based_and_underscored_literals_read_their_value() {
+    let int = |n: i64| TokenKind::Int(num_bigint::BigInt::from(n));
+    for (source, value) in [
+        ("0xff", int(255)),
+        ("0XFF", int(255)),
+        ("0x_dead_beef", int(0xdead_beef)),
+        ("0o755", int(0o755)),
+        ("0O17", int(15)),
+        ("0b1010", int(10)),
+        ("0B1_0", int(2)),
+        ("1_000_000", int(1_000_000)),
+        ("007", int(7)),
+        ("1_000.000_5", TokenKind::Float(1000.0005)),
+        ("1e1_0", TokenKind::Float(1e10)),
+        ("2_5e-1", TokenKind::Float(2.5)),
+    ] {
+        assert_eq!(kinds(source)[0], value, "{source}");
+    }
+    let huge = format!("0x{}", "f".repeat(40));
+    let TokenKind::Int(value) = &kinds(&huge)[0] else {
+        panic!("expected an Int");
+    };
+    assert_eq!(value.bits(), 160);
+    assert_eq!(kinds("0x1for")[..2], [int(31), TokenKind::Or]);
+    assert_eq!(
+        kinds("1._5")[..3],
+        [int(1), TokenKind::Dot, TokenKind::Ident("_5".into())]
+    );
+}
+
+#[test]
+fn a_long_float_literal_past_the_range_is_quoted_short() {
+    let digits = "9".repeat(400);
+    let err = lex("test.doge", &format!("bark {digits}e9\n")).unwrap_err();
+    assert_eq!(err.code, codes::FLOAT_TOO_BIG);
+    assert_eq!(
+        err.hint.as_deref(),
+        Some("write dec(\"9999999999…99999999e9\") with all 402 characters for an exact Decimal")
+    );
+    assert_eq!((err.span.col, err.span.end_col), (6, 408));
 }
 
 #[test]
 fn an_exponent_literal_past_the_largest_float_is_an_error() {
     let err = lex("test.doge", "bark 1.5e400\n").unwrap_err();
-    assert_eq!(err.headline, "very float. much big.");
-    assert_eq!((err.line, err.col), (1, 6));
+    assert_eq!(err.headline(), "very float. much big.");
+    assert_eq!((err.span.line, err.span.col), (1, 6));
     assert_eq!(
         err.hint.as_deref(),
         Some("write dec(\"1.5e400\") for an exact Decimal")
@@ -133,8 +217,8 @@ fn an_exponent_literal_past_the_largest_float_is_an_error() {
 fn a_float_literal_past_the_largest_float_is_an_error() {
     let huge = format!("bark {}.5\n", "9".repeat(400));
     let err = lex("test.doge", &huge).unwrap_err();
-    assert_eq!(err.headline, "very float. much big.");
-    assert_eq!((err.line, err.col), (1, 6));
+    assert_eq!(err.headline(), "very float. much big.");
+    assert_eq!((err.span.line, err.span.col), (1, 6));
     assert_eq!(
         err.message,
         "this Float is past the largest Float (about 1.8e308)"
@@ -155,7 +239,7 @@ fn string_escapes_and_unterminated() {
     assert_eq!(toks[1], TokenKind::Str("a\nb\t\"c".into()));
 
     let err = lex("test.doge", "bark \"open\n").unwrap_err();
-    assert_eq!(err.headline, "very string. much unfinished.");
+    assert_eq!(err.headline(), "very string. much unfinished.");
 
     let bad = lex("test.doge", "bark \"a\\qb\"\n").unwrap_err();
     assert!(bad.message.contains("not an escape"));
@@ -178,11 +262,11 @@ fn hex_escape_decodes_ascii() {
 #[test]
 fn bad_hex_escapes_are_errors() {
     let short = lex("test.doge", "bark \"\\x4\"\n").unwrap_err();
-    assert_eq!(short.headline, "very hex. much confuse.");
+    assert_eq!(short.headline(), "very hex. much confuse.");
     let nonhex = lex("test.doge", "bark \"\\xzz\"\n").unwrap_err();
-    assert_eq!(nonhex.headline, "very hex. much confuse.");
+    assert_eq!(nonhex.headline(), "very hex. much confuse.");
     let high = lex("test.doge", "bark \"\\x80\"\n").unwrap_err();
-    assert_eq!(high.headline, "very hex. much confuse.");
+    assert_eq!(high.headline(), "very hex. much confuse.");
 }
 
 #[test]
@@ -203,7 +287,7 @@ fn bad_unicode_escapes_are_errors() {
         "bark \"\\u{1234567}\"\n", // too many digits
     ] {
         let err = lex("test.doge", src).unwrap_err();
-        assert_eq!(err.headline, "very unicode. much confuse.", "src: {src}");
+        assert_eq!(err.headline(), "very unicode. much confuse.", "src: {src}");
     }
 }
 
@@ -274,15 +358,15 @@ fn bare_close_brace_is_literal() {
 #[test]
 fn unclosed_hole_is_an_error() {
     let err = lex("test.doge", "bark \"oops {1 + 2\"\n").unwrap_err();
-    assert_eq!(err.headline, "very hole. much open.");
+    assert_eq!(err.headline(), "very hole. much open.");
 }
 
 #[test]
 fn empty_hole_is_an_error() {
     let err = lex("test.doge", "bark \"empty {}\"\n").unwrap_err();
-    assert_eq!(err.headline, "very empty. much hole.");
+    assert_eq!(err.headline(), "very empty. much hole.");
     let err = lex("test.doge", "bark \"empty {   }\"\n").unwrap_err();
-    assert_eq!(err.headline, "very empty. much hole.");
+    assert_eq!(err.headline(), "very empty. much hole.");
 }
 
 #[test]
@@ -329,5 +413,5 @@ fn augmented_assignment_operators_lex() {
 #[test]
 fn unclosed_bracket_is_an_error() {
     let err = lex("test.doge", "such xs = [1, 2\n").unwrap_err();
-    assert_eq!(err.headline, "very open. much bracket.");
+    assert_eq!(err.headline(), "very open. much bracket.");
 }

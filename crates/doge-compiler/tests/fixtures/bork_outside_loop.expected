@@ -1,1 +1,7 @@
-very bork. much nowhere.
+very bork. much nowhere. (error E0309)
+
+  tests/fixtures/bork_outside_loop.doge:1:1
+  1 | bork
+    | ^^^^ bork can only break out of a loop
+
+such fix: use bork inside a for or while loop

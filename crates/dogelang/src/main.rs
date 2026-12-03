@@ -19,6 +19,7 @@ mod signal;
 mod test;
 
 use std::ffi::OsString;
+use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -30,10 +31,12 @@ const EXIT_OK: u8 = 0;
 const EXIT_FAILURE: u8 = 1;
 const EXIT_USAGE: u8 = 2;
 
-const USAGE: &str = "such usage: doge <new|bark|build|check|fmt|test|lsp|repl|update|cache> [args]";
+#[rustfmt::skip]
+const USAGE: &str = "such usage: doge <new|bark|build|check|fmt|test|lsp|repl|update|cache|explain> [args]";
 const LSP_ERROR_HEADLINE: &str = "very server. much broken.";
 const MISSING_FILE_HEADLINE: &str = "very missing. much file.";
 const UNFORMATTED_HEADLINE: &str = "very messy. much unformatted.";
+const UNKNOWN_CODE_HEADLINE: &str = "very code. much unknown.";
 /// For a script path with no usable stem, such as `.doge`.
 const DEFAULT_BINARY_STEM: &str = "doge_program";
 /// When set, `doge bark` runs the script through the tree-walking interpreter
@@ -58,10 +61,15 @@ fn main() -> ExitCode {
         [cmd, rest @ ..] if cmd == "bark" => run_bark(rest),
         [cmd, rest @ ..] if cmd == "build" => run_build(rest),
         [cmd, rest @ ..] if cmd == "check" => run_check(rest),
-        [cmd, path] if cmd == "fmt" => run_fmt(&path.to_string_lossy(), false),
-        [cmd, flag, path] if cmd == "fmt" && flag == "--check" => {
-            run_fmt(&path.to_string_lossy(), true)
+        [cmd, path] if cmd == "fmt" => {
+            let path = path.to_string_lossy().into_owned();
+            front_end(move || run_fmt(&path, false))
         }
+        [cmd, flag, path] if cmd == "fmt" && flag == "--check" => {
+            let path = path.to_string_lossy().into_owned();
+            front_end(move || run_fmt(&path, true))
+        }
+        [cmd, code] if cmd == "explain" => Ok(run_explain(&code.to_string_lossy())),
         [cmd, rest @ ..] if cmd == "test" => run_test(rest),
         [cmd] if cmd == "lsp" => Ok(run_lsp()),
         // LSP clients append `--stdio` when they spawn a server over stdio; the VS
@@ -85,23 +93,35 @@ fn usage(problem: Option<String>) -> ExitCode {
     ExitCode::from(EXIT_USAGE)
 }
 
+/// Every command that reads Doge source runs on a big stack, so input nested up
+/// to the parser's limit is reported, never a stack overflow.
+fn front_end(
+    run: impl FnOnce() -> Result<ExitCode, ExitCode> + Send + 'static,
+) -> Result<ExitCode, ExitCode> {
+    on_big_stack(run)?
+}
+
 const LOCKED: &str = "--locked";
 const OUTPUT: &str = "-o";
 const TARGET: &str = "--target";
+const FORMAT: &str = "--format";
 
 /// A command's options and its script path.
 #[derive(Default)]
 struct Options {
     output: Option<PathBuf>,
     target: Option<String>,
+    /// `--format json`: diagnostics print as JSON lines on stdout.
+    json: bool,
     path: Option<PathBuf>,
     /// After the script path, for `bark`: the script's own arguments.
     rest: Vec<OsString>,
 }
 
 /// Reads the options `allowed` lists, in any order, around at most one script
-/// path. With `forward`, everything after the path is the script's (so `bark`
-/// options go before the path). `--locked` takes effect for the whole run.
+/// path. A long option's value follows it or an `=` (`--format=json`). With
+/// `forward`, everything after the path is the script's (so `bark` options go
+/// before the path). `--locked` takes effect for the whole run.
 fn parse_options(
     command: &str,
     args: &[OsString],
@@ -111,40 +131,63 @@ fn parse_options(
     let mut options = Options::default();
     let mut args = args.iter();
     while let Some(arg) = args.next() {
-        let flag = arg
+        let Some(text) = arg
             .to_str()
-            .filter(|text| text.starts_with('-') && text.len() > 1);
-        match flag {
-            Some(flag) if !allowed.contains(&flag) => {
-                return Err(usage(Some(format!("doge {command} has no option {flag}"))));
-            }
-            Some(LOCKED) => deps::require_locked(),
-            Some(flag) => {
-                let value = args
-                    .next()
-                    .ok_or_else(|| usage(Some(format!("doge {command} {flag} needs a value"))))?;
-                if flag == OUTPUT {
-                    options.output = Some(PathBuf::from(value));
-                } else {
-                    let triple = value.to_str().ok_or_else(|| {
-                        usage(Some(format!("doge {command} {TARGET} needs a target name")))
-                    })?;
-                    options.target = Some(triple.to_string());
-                }
-            }
-            None if options.path.is_none() => {
-                options.path = Some(PathBuf::from(arg));
-                if forward {
-                    options.rest = args.cloned().collect();
-                    break;
-                }
-            }
-            None => {
+            .filter(|text| text.starts_with('-') && text.len() > 1)
+        else {
+            if options.path.is_some() {
                 return Err(usage(Some(format!(
                     "doge {command} takes one script path, got a second: {}",
                     arg.to_string_lossy()
                 ))));
             }
+            options.path = Some(PathBuf::from(arg));
+            if forward {
+                options.rest = args.cloned().collect();
+                break;
+            }
+            continue;
+        };
+        let (flag, inline) = match text.split_once('=') {
+            Some((flag, value)) if flag.starts_with("--") => (flag, Some(value)),
+            _ => (text, None),
+        };
+        if !allowed.contains(&flag) {
+            return Err(usage(Some(format!("doge {command} has no option {flag}"))));
+        }
+        if flag == LOCKED {
+            if inline.is_some() {
+                return Err(usage(Some(format!(
+                    "doge {command} {LOCKED} takes no value"
+                ))));
+            }
+            deps::require_locked();
+            continue;
+        }
+        let value = match inline {
+            Some(value) => OsString::from(value),
+            None => args
+                .next()
+                .cloned()
+                .ok_or_else(|| usage(Some(format!("doge {command} {flag} needs a value"))))?,
+        };
+        if flag == OUTPUT {
+            options.output = Some(PathBuf::from(value));
+        } else if flag == TARGET {
+            let triple = value.to_str().ok_or_else(|| {
+                usage(Some(format!("doge {command} {TARGET} needs a target name")))
+            })?;
+            options.target = Some(triple.to_string());
+        } else {
+            options.json = match value.to_str() {
+                Some("json") => true,
+                Some("text") => false,
+                _ => {
+                    return Err(usage(Some(format!(
+                        "doge {command} {FORMAT} takes text or json"
+                    ))))
+                }
+            };
         }
     }
     Ok(options)
@@ -152,6 +195,10 @@ fn parse_options(
 
 fn run_bark(args: &[OsString]) -> Result<ExitCode, ExitCode> {
     let options = parse_options("bark", args, &[LOCKED], true)?;
+    front_end(move || bark_script(options))
+}
+
+fn bark_script(options: Options) -> Result<ExitCode, ExitCode> {
     let located = reported(deps::locate(options.path.as_deref()))?;
     if std::env::var_os(INTERP_ENV).is_some() {
         let args = options.rest;
@@ -164,6 +211,10 @@ fn run_bark(args: &[OsString]) -> Result<ExitCode, ExitCode> {
 
 fn run_build(args: &[OsString]) -> Result<ExitCode, ExitCode> {
     let options = parse_options("build", args, &[LOCKED, OUTPUT, TARGET], false)?;
+    front_end(move || build_script(options))
+}
+
+fn build_script(options: Options) -> Result<ExitCode, ExitCode> {
     let located = reported(deps::locate(options.path.as_deref()))?;
     let target = options.target.as_deref();
     let name = format!("{}{}", binary_stem(&located), cache::exe_suffix(target));
@@ -216,11 +267,47 @@ fn binary_stem(located: &Located) -> String {
 }
 
 fn run_check(args: &[OsString]) -> Result<ExitCode, ExitCode> {
-    let options = parse_options("check", args, &[LOCKED], false)?;
+    let options = parse_options("check", args, &[LOCKED, FORMAT], false)?;
+    front_end(move || check_script(options))
+}
+
+fn check_script(options: Options) -> Result<ExitCode, ExitCode> {
     let located = reported(deps::locate(options.path.as_deref()))?;
-    let program = load_checked(&located.entry, located.deps)?;
-    print!("{}", doge_compiler::dump(&program.files[0].script));
-    Ok(ExitCode::from(EXIT_OK))
+    if !options.json {
+        let program = load_checked(&located.entry, located.deps)?;
+        print!("{}", doge_compiler::dump(&program.files[0].script));
+        return Ok(ExitCode::from(EXIT_OK));
+    }
+    let entry = located.entry.to_string_lossy().into_owned();
+    let source = read_source(&entry)?;
+    let checked = doge_compiler::load_program_with_deps(&entry, &source, located.deps)
+        .and_then(|program| doge_compiler::check_program(&program));
+    match checked {
+        Ok(()) => Ok(ExitCode::from(EXIT_OK)),
+        Err(diag) => {
+            println!("{}", diag.to_json());
+            Ok(ExitCode::from(EXIT_FAILURE))
+        }
+    }
+}
+
+/// `doge explain <code>`: the error index entry for a diagnostic code (`E0301`)
+/// or a runtime error kind (`ValueError`).
+fn run_explain(code: &str) -> ExitCode {
+    match doge_compiler::explain(code) {
+        Some(entry) => {
+            print!("{entry}");
+            ExitCode::from(EXIT_OK)
+        }
+        None => {
+            eprintln!(
+                "{UNKNOWN_CODE_HEADLINE}\n\n  doge has no error code or kind named {code}\n\n\
+                 such fix: copy the code from the error's first line, like doge explain E0301, \
+                 or name a runtime kind, like doge explain ValueError"
+            );
+            ExitCode::from(EXIT_FAILURE)
+        }
+    }
 }
 
 fn run_fmt(path: &str, check: bool) -> Result<ExitCode, ExitCode> {
@@ -310,9 +397,15 @@ fn checked_program(entry: &str, source: &str, deps: DependencyMap) -> Result<Pro
 
 fn rendered<T>(result: Result<T, Diagnostic>) -> Result<T, ExitCode> {
     result.map_err(|diag| {
-        eprint!("{}", diag.render());
+        eprint_diagnostic(&diag);
         ExitCode::from(EXIT_FAILURE)
     })
+}
+
+/// Coloured when stderr is a terminal (see [`doge_compiler::use_color`]).
+fn eprint_diagnostic(diag: &Diagnostic) {
+    let color = doge_compiler::use_color(std::io::stderr().is_terminal());
+    eprint!("{}", diag.render_styled(color));
 }
 
 fn reported<T>(result: Result<T, String>) -> Result<T, ExitCode> {

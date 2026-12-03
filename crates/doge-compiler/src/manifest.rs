@@ -4,15 +4,10 @@
 
 use std::collections::HashSet;
 
-use crate::diagnostics::{source_line, split_source_lines, Diagnostic};
+use crate::diagnostics::{codes, line_span, split_source_lines, Code, Diagnostic};
 use crate::semver;
 
 pub const MANIFEST_NAME: &str = "doge.toml";
-
-pub(crate) const MANIFEST_HEADLINE: &str = "very manifest. much confuse.";
-
-const TOO_OLD_HEADLINE: &str = "very doge. much old.";
-const TOO_NEW_HEADLINE: &str = "very doge. much new.";
 
 /// The compiler this manifest is checked against; every crate shares one version.
 const RUNNING_DOGE: &str = env!("CARGO_PKG_VERSION");
@@ -86,11 +81,11 @@ pub fn parse(path: &str, source: &str) -> Result<Manifest, Diagnostic> {
 /// [`parse`] against an explicit compiler version, so the `doge` check is testable.
 fn parse_for(path: &str, source: &str, running: &str) -> Result<Manifest, Diagnostic> {
     let lines = split_source_lines(source);
-    let err = |line: u32, message: &str, hint: &str| {
-        Diagnostic::new(path, line, 1, source_line(&lines, line), message)
-            .with_headline(MANIFEST_HEADLINE)
-            .with_hint(hint)
+    let diag = |code: Code, line: u32, message: &str, hint: &str| {
+        Diagnostic::at(code, path, &lines, line_span(source, line), message).with_hint(hint)
     };
+    let err =
+        |line: u32, message: &str, hint: &str| diag(codes::MANIFEST_INVALID, line, message, hint);
 
     let mut section = Section::None;
     let mut name: Option<(String, u32)> = None;
@@ -189,9 +184,8 @@ fn parse_for(path: &str, source: &str, running: &str) -> Result<Manifest, Diagno
                     }
                     "entry" => entry = Some(string),
                     "doge" => {
-                        check_doge(&string, running).map_err(|(headline, why, hint)| {
-                            err(line_no, &why, &hint).with_headline(headline)
-                        })?;
+                        check_doge(&string, running)
+                            .map_err(|(code, why, hint)| diag(code, line_no, &why, &hint))?;
                         doge = Some(string);
                     }
                     other => {
@@ -222,14 +216,13 @@ fn parse_for(path: &str, source: &str, running: &str) -> Result<Manifest, Diagno
     }
 
     let (name, _) = name.ok_or_else(|| {
-        Diagnostic::new(
+        Diagnostic::at(
+            codes::MANIFEST_INVALID,
             path,
-            1,
-            1,
-            source_line(&lines, 1),
+            &lines,
+            line_span(source, 1),
             "a manifest needs a package name",
         )
-        .with_headline(MANIFEST_HEADLINE)
         .with_hint("add [package] with name = \"my_app\"")
     })?;
 
@@ -277,19 +270,19 @@ fn check_alias(alias: &str) -> Result<(), String> {
     ))
 }
 
-/// `(headline, message, hint)` when the requirement is malformed or `running`
-/// does not meet it.
-fn check_doge(requirement: &str, running: &str) -> Result<(), (&'static str, String, String)> {
+/// `(code, message, hint)` when the requirement is malformed or `running` does
+/// not meet it.
+fn check_doge(requirement: &str, running: &str) -> Result<(), (Code, String, String)> {
     let parsed = semver::parse_requirement(requirement).map_err(|why| {
         (
-            MANIFEST_HEADLINE,
+            codes::MANIFEST_INVALID,
             format!("doge = {requirement:?} is not a version requirement: {why}"),
             "write the oldest doge this project needs, e.g. doge = \">=0.3\"".to_string(),
         )
     })?;
     let version = semver::parse_version(running).map_err(|why| {
         (
-            MANIFEST_HEADLINE,
+            codes::MANIFEST_INVALID,
             format!("this doge has an unreadable version {running:?}: {why}"),
             "reinstall doge".to_string(),
         )
@@ -300,13 +293,13 @@ fn check_doge(requirement: &str, running: &str) -> Result<(), (&'static str, Str
     let message = format!("this project needs doge {requirement}, but this is doge {running}");
     if parsed.is_above(&version) {
         return Err((
-            TOO_OLD_HEADLINE,
+            codes::DOGE_TOO_OLD,
             message,
             "update doge: cargo install dogelang --locked".to_string(),
         ));
     }
     Err((
-        TOO_NEW_HEADLINE,
+        codes::DOGE_TOO_NEW,
         message,
         format!(
             "install a doge that matches {requirement}, or widen the project's doge requirement"
@@ -548,7 +541,7 @@ mod tests {
     #[test]
     fn a_missing_name_is_an_error() {
         let err = parse("doge.toml", "[package]\nversion = \"1.0.0\"\n").unwrap_err();
-        assert_eq!(err.headline, MANIFEST_HEADLINE);
+        assert_eq!(err.code, codes::MANIFEST_INVALID);
         assert!(err.message.contains("package name"));
     }
 
@@ -596,7 +589,7 @@ mod tests {
         ] {
             let err = parse_err(&format!("[package]\nname = \"{name}\"\n"));
             assert!(err.message.contains("not valid"), "{name}: {}", err.message);
-            assert_eq!(err.line, 2);
+            assert_eq!(err.span.line, 2);
         }
         for name in ["app", "my-app", "My_App2"] {
             assert_eq!(
@@ -610,7 +603,7 @@ mod tests {
     fn duplicate_keys_and_sections_are_rejected() {
         let err = parse_err("[package]\nname = \"a\"\nname = \"b\"\n");
         assert!(err.message.contains("name is set twice in [package]"));
-        assert_eq!(err.line, 3);
+        assert_eq!(err.span.line, 3);
         let err = parse_err("[package]\nname = \"a\"\n[package]\nversion = \"1.0.0\"\n");
         assert!(err.message.contains("[package] appears twice"));
         let err = parse_err(
@@ -674,21 +667,21 @@ mod tests {
         let ok = parse_for("doge.toml", manifest, "0.4.1").expect("0.4.1 meets >=0.4");
         assert_eq!(ok.doge.as_deref(), Some(">=0.4"));
         let err = parse_for("doge.toml", manifest, "0.3.6").expect_err("0.3.6 is too old");
-        assert_eq!(err.headline, TOO_OLD_HEADLINE);
+        assert_eq!(err.code, codes::DOGE_TOO_OLD);
         assert_eq!(
             err.message,
             "this project needs doge >=0.4, but this is doge 0.3.6"
         );
-        assert_eq!(err.line, 3);
+        assert_eq!(err.span.line, 3);
         let err = parse_for(
             "doge.toml",
             "[package]\nname = \"a\"\ndoge = \"0.2\"\n",
             "0.3.6",
         )
         .expect_err("0.3.6 is past ^0.2");
-        assert_eq!(err.headline, TOO_NEW_HEADLINE);
+        assert_eq!(err.code, codes::DOGE_TOO_NEW);
         let err = parse_err("[package]\nname = \"a\"\ndoge = \"soon\"\n");
-        assert_eq!(err.headline, MANIFEST_HEADLINE);
+        assert_eq!(err.code, codes::MANIFEST_INVALID);
         assert!(err.message.contains("not a version requirement"));
     }
 

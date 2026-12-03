@@ -1,6 +1,6 @@
 use super::*;
 
-impl Parser {
+impl Parser<'_> {
     pub(super) fn parse_statement(&mut self) -> Result<Stmt, Diagnostic> {
         match self.peek() {
             TokenKind::Such => self.parse_such(),
@@ -38,9 +38,10 @@ impl Parser {
     /// `such` is contextual: `such NAME =` is a variable, `such NAME :` or
     /// `such NAME much …:` is a function definition (docs/GRAMMAR.md).
     pub(super) fn parse_such(&mut self) -> Result<Stmt, Diagnostic> {
-        let span = self.current_span();
+        let start = self.current_span();
         self.eat(TokenKind::Such)?;
-        let (name, _) = self.eat_ident("a name after such")?;
+        let (name, name_span) = self.eat_ident("a name after such")?;
+        let span = start.to(name_span);
 
         // A name list is always a destructuring declaration (a function has a
         // single name), so `=` and values follow.
@@ -78,7 +79,7 @@ impl Parser {
                 self.eat(TokenKind::Colon)?;
                 let body = self.parse_block()?;
                 if !self.is(&TokenKind::Wow) {
-                    return Err(self.missing_wow(self.current_span(), "function"));
+                    return Err(self.missing_wow("function"));
                 }
                 self.advance(); // wow
                 self.eat(TokenKind::Newline)?;
@@ -89,15 +90,13 @@ impl Parser {
                     span,
                 })
             }
-            _ => {
-                let bad = self.current_span();
-                Err(self
-                    .diag(
-                        bad,
-                        format!("after such {name}, doge expects = (a variable) or : (a function)"),
-                    )
-                    .with_hint("such x = 1, or such greet much name:"))
-            }
+            _ => Err(self
+                .diag(
+                    codes::UNEXPECTED_TOKEN,
+                    self.current_span(),
+                    format!("after such {name}, doge expects = (a variable) or : (a function)"),
+                )
+                .with_hint("such x = 1, or such greet much name:")),
         }
     }
 
@@ -105,14 +104,15 @@ impl Parser {
     /// import, and `so "path/to/mod.doge"` is a string-path import
     /// (docs/GRAMMAR.md).
     pub(super) fn parse_so(&mut self) -> Result<Stmt, Diagnostic> {
-        let span = self.current_span();
+        let start = self.current_span();
         self.eat(TokenKind::So)?;
 
         if let TokenKind::Str(_) | TokenKind::StrInterp(_) = self.peek() {
-            return self.parse_path_import(span);
+            return self.parse_path_import(start);
         }
 
-        let (name, _) = self.eat_ident("a name after so")?;
+        let (name, name_span) = self.eat_ident("a name after so")?;
+        let span = start.to(name_span);
         match self.peek() {
             TokenKind::Eq => {
                 self.advance();
@@ -128,29 +128,30 @@ impl Parser {
                     span,
                 })
             }
-            _ => {
-                let bad = self.current_span();
-                Err(self
-                    .diag(
-                        bad,
-                        format!("after so {name}, doge expects = (a constant) or a line end (an import)"),
-                    )
-                    .with_hint("so PI = 3.14, so math, or so \"lib/utils.doge\""))
-            }
+            _ => Err(self
+                .diag(
+                    codes::UNEXPECTED_TOKEN,
+                    self.current_span(),
+                    format!(
+                        "after so {name}, doge expects = (a constant) or a line end (an import)"
+                    ),
+                )
+                .with_hint("so PI = 3.14, so math, or so \"lib/utils.doge\"")),
         }
     }
 
     /// `so "path/to/mod.doge"`: the path is relative to the importing file, and
     /// its stem becomes the module's binding name.
-    fn parse_path_import(&mut self, span: Span) -> Result<Stmt, Diagnostic> {
+    fn parse_path_import(&mut self, start: Span) -> Result<Stmt, Diagnostic> {
         let str_span = self.current_span();
+        let span = start.to(str_span);
         let TokenKind::Str(raw) = self.advance().kind else {
             return Err(self
                 .diag(
+                    codes::IMPORT_INTERPOLATED,
                     str_span,
                     "an import path is a plain string, not an interpolated one",
                 )
-                .with_headline("very import. much confuse.")
                 .with_hint("write a fixed path: so \"lib/utils.doge\""));
         };
         self.eat(TokenKind::Newline)?;
@@ -168,8 +169,7 @@ impl Parser {
     /// ends in `.doge`, and a stem that is a legal identifier.
     fn import_path_stem(&self, raw: &str, span: Span) -> Result<String, Diagnostic> {
         let bad = |message: &str, hint: &str| {
-            self.diag(span, message.to_string())
-                .with_headline("very path. much confuse.")
+            self.diag(codes::IMPORT_PATH, span, message.to_string())
                 .with_hint(hint.to_string())
         };
 
@@ -209,9 +209,10 @@ impl Parser {
     /// `many NAME [much PARENT]: … wow`, an object definition whose body is only
     /// functions.
     pub(super) fn parse_many(&mut self) -> Result<Stmt, Diagnostic> {
-        let span = self.current_span();
+        let start = self.current_span();
         self.eat(TokenKind::Many)?;
-        let (name, _) = self.eat_ident("an object name after many")?;
+        let (name, name_span) = self.eat_ident("an object name after many")?;
+        let span = start.to(name_span);
         let parent = if self.is(&TokenKind::Much) {
             self.advance();
             let (parent, _) = self.eat_ident("a parent object name after much")?;
@@ -226,16 +227,18 @@ impl Parser {
             match stmt {
                 Stmt::FuncDef { .. } => methods.push(stmt),
                 other => {
-                    let bad = other.span();
                     return Err(self
-                        .diag(bad, "an object body may only hold methods (such …:)")
-                        .with_headline("very object. much confuse.")
+                        .diag(
+                            codes::OBJECT_BODY,
+                            other.span(),
+                            "an object body may only hold methods (such …:)",
+                        )
                         .with_hint("move this out of the object, or make it a method"));
                 }
             }
         }
         if !self.is(&TokenKind::Wow) {
-            return Err(self.missing_wow(self.current_span(), "object"));
+            return Err(self.missing_wow("object"));
         }
         self.advance(); // wow
         self.eat(TokenKind::Newline)?;
@@ -260,6 +263,7 @@ impl Parser {
             _ => {
                 return Err(self
                     .diag(
+                        codes::UNEXPECTED_TOKEN,
                         first.span(),
                         "very always reassigns, so doge expects = after the target",
                     )
@@ -444,22 +448,26 @@ impl Parser {
     pub(super) fn parse_block(&mut self) -> Result<Vec<Stmt>, Diagnostic> {
         self.eat(TokenKind::Newline)?;
         self.eat(TokenKind::Indent).map_err(|_| {
-            let span = self.current_span();
-            self.diag(span, "doge expected an indented block here")
-                .with_headline("very flat. much empty.")
-                .with_hint("indent the body with spaces")
+            self.diag(
+                codes::MISSING_BLOCK,
+                self.current_span(),
+                "doge expected an indented block here",
+            )
+            .with_hint("indent the body with spaces")
         })?;
-        let mut stmts = Vec::new();
-        while !self.is(&TokenKind::Dedent) {
-            if self.is(&TokenKind::Eof) {
-                // The lexer balances every Indent with a Dedent, so this only
-                // fires on a genuinely truncated stream; treat it as end early.
-                return Err(self.missing_wow(self.current_span(), "block"));
+        self.nested(|parser| {
+            let mut stmts = Vec::new();
+            while !parser.is(&TokenKind::Dedent) {
+                if parser.is(&TokenKind::Eof) {
+                    // The lexer balances every Indent with a Dedent, so this only
+                    // fires on a genuinely truncated stream; treat it as end early.
+                    return Err(parser.missing_wow("block"));
+                }
+                stmts.push(parser.parse_statement()?);
             }
-            stmts.push(self.parse_statement()?);
-        }
-        self.eat(TokenKind::Dedent)?;
-        Ok(stmts)
+            parser.eat(TokenKind::Dedent)?;
+            Ok(stmts)
+        })
     }
 }
 

@@ -65,6 +65,7 @@ verify a download.
 | `doge test <file-or-dir>` | run the `test`-prefixed functions and report pass/fail |
 | `doge update [alias]` | re-resolve git dependencies into `doge.lock` |
 | `doge cache clean` | empty the build cache (`doge cache dir` shows where it is) |
+| `doge explain <code>` | explain an error code such as `E0301` |
 | `doge lsp` | start the language server for editors |
 | `doge repl` (or bare `doge`) | interactive interpreter, evaluate Doge with no build |
 

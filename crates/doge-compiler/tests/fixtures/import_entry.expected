@@ -1,0 +1,7 @@
+very import. much self. (error E0602)
+
+  tests/fixtures/import_entry.doge:1:1
+  1 | so "import_entry.doge"
+    | ^^^^^^^^^^^^^^^^^^^^^^ this import points back at the main script, which is not a module
+
+such fix: only modules (definitions-only files) can be imported, so split the shared code into its own file

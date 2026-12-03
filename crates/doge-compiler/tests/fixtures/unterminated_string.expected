@@ -1,0 +1,7 @@
+very string. much unfinished. (error E0105)
+
+  tests/fixtures/unterminated_string.doge:1:6
+  1 | bark "hello
+    |      ^^^^^^ this string never closes
+
+such fix: add a closing " on this line

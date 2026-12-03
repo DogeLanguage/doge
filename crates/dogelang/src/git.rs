@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use doge_compiler::{FetchError, GitRev};
+use doge_compiler::{codes, FetchError, GitRev};
 
 use crate::file_lock;
 
@@ -16,7 +16,7 @@ const WAITING: &str = "such wait. another doge is fetching this dependency.";
 
 pub fn missing() -> FetchError {
     FetchError {
-        headline: "very git. much missing.",
+        code: codes::GIT_MISSING,
         message: "a git dependency needs git, but it wasn't found".to_string(),
         hint: "install git from https://git-scm.com".to_string(),
     }
@@ -24,7 +24,7 @@ pub fn missing() -> FetchError {
 
 fn failed(message: String, hint: &str) -> FetchError {
     FetchError {
-        headline: "very git. much fail.",
+        code: codes::GIT_FAILED,
         message,
         hint: hint.to_string(),
     }
@@ -32,7 +32,7 @@ fn failed(message: String, hint: &str) -> FetchError {
 
 fn disk(err: std::io::Error) -> FetchError {
     FetchError {
-        headline: "very disk. much sad.",
+        code: codes::DEPENDENCY_CACHE_UNWRITABLE,
         message: format!("doge could not write its dependency cache: {err}"),
         hint: "free some disk space, or set DOGE_CACHE_DIR to a writable directory".to_string(),
     }

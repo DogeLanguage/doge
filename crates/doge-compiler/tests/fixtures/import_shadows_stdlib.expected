@@ -1,0 +1,7 @@
+very shadow. much confuse. (error E0604)
+
+  tests/fixtures/import_shadows_stdlib.doge:1:1
+  1 | so "modules/nerd.doge"
+    | ^^^^^^^^^^^^^^^^^^^^^^ nerd.doge shadows the built-in module nerd
+
+such fix: rename your file: nerd is a doge stdlib module

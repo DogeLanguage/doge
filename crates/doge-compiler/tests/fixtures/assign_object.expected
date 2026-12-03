@@ -1,7 +1,7 @@
-very object. much fixed.
+very object. much fixed. (error E0306)
 
-  tests/fixtures/assign_object.doge:6
-    A = 1
-    ^ A is an object definition, so it cannot be reassigned
+  tests/fixtures/assign_object.doge:6:1
+  6 | A = 1
+    | ^ A is an object definition, so it cannot be reassigned
 
 such fix: pick a different variable name

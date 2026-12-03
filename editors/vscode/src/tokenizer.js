@@ -52,27 +52,54 @@ function isIdentPart(ch) {
   return isIdentStart(ch) || isDigit(ch);
 }
 
-function digitsEnd(line, i) {
-  while (i < line.length && isDigit(line[i])) i++;
-  return i;
-}
-
-// Just past the number starting at `i`, as the compiler's `lex_number` reads it:
-// digits, a fraction only when a digit follows the `.`, and an exponent only when
-// digits follow the `e`/`E` and its optional sign (`1else` is `1` then `else`).
-function numberEnd(line, i) {
-  i = digitsEnd(line, i);
-  if (line[i] === '.' && isDigit(line[i + 1] || '')) {
-    i = digitsEnd(line, i + 1);
-  }
-  if (line[i] === 'e' || line[i] === 'E') {
-    const signed = line[i + 1] === '+' || line[i + 1] === '-';
-    const digitsAt = signed ? i + 2 : i + 1;
-    if (isDigit(line[digitsAt] || '')) {
-      i = digitsEnd(line, digitsAt);
+// Just past `digit { [ "_" ] digit }` from `i`, for `isDigitOf` one base's digits.
+function digitsEnd(line, i, isDigitOf) {
+  while (i < line.length) {
+    if (isDigitOf(line[i])) {
+      i++;
+    } else if (line[i] === '_' && isDigitOf(line[i + 1] || '')) {
+      i += 2;
+    } else {
+      break;
     }
   }
   return i;
+}
+
+const BASE_DIGITS = {
+  x: (ch) => /^[0-9a-fA-F]$/.test(ch),
+  o: (ch) => ch >= '0' && ch <= '7',
+  b: (ch) => ch === '0' || ch === '1',
+};
+
+// Just past the number starting at `i`, as the compiler's `lex_number` reads it:
+// `0x`/`0o`/`0b` and digits of that base, or digits with a fraction (only when a
+// digit follows the `.`) and an exponent (only when digits follow the `e`/`E` and
+// its sign), `_` between digits. Name characters glued on stay in the token, as
+// the compiler reads them as one malformed literal, unless they spell a keyword
+// (`1else` is `1` then `else`).
+function numberEnd(line, i) {
+  const base = line[i] === '0' && BASE_DIGITS[(line[i + 1] || '').toLowerCase()];
+  if (base) {
+    const first = line[i + 2] === '_' ? i + 3 : i + 2;
+    i = base(line[first] || '') ? digitsEnd(line, first, base) : i + 2;
+  } else {
+    i = digitsEnd(line, i, isDigit);
+    if (line[i] === '.' && isDigit(line[i + 1] || '')) {
+      i = digitsEnd(line, i + 1, isDigit);
+    }
+    if (line[i] === 'e' || line[i] === 'E') {
+      const signed = line[i + 1] === '+' || line[i + 1] === '-';
+      const digitsAt = signed ? i + 2 : i + 1;
+      if (isDigit(line[digitsAt] || '')) {
+        i = digitsEnd(line, digitsAt, isDigit);
+      }
+    }
+  }
+  let end = i;
+  while (end < line.length && isIdentPart(line[end])) end++;
+  const glued = line.slice(i, end);
+  return glued && !(RESERVED.has(glued) && glued !== 'oh' && glued !== 'no') ? end : i;
 }
 
 // Scan one line into tokens, skipping comments and string literals (their

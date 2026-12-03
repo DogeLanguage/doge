@@ -8,6 +8,7 @@ mod check;
 mod common;
 #[cfg(unix)]
 mod deps;
+mod diagnostics;
 mod errors;
 mod fmt;
 mod lsp;

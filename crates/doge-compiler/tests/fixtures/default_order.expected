@@ -1,0 +1,7 @@
+very order. much default. (error E0402)
+
+  tests/fixtures/default_order.doge:1:20
+  1 | such f much a = 1, b:
+    |                    ^ a parameter with no default cannot follow one with a default
+
+such fix: move defaulted parameters to the end of the list

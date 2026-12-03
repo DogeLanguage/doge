@@ -1,1 +1,7 @@
-very python. much habit.
+very python. much habit. (error E0204)
+
+  tests/fixtures/python_def.doge:1:1
+  1 | def greet():
+    | ^^^ no def here
+
+such fix: such greet much name: is the way

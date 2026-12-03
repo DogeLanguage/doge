@@ -1,0 +1,7 @@
+very loose. much module. (error E0607)
+
+  tests/fixtures/modules/loose.doge:1:1
+  1 | bark "loose"
+    | ^^^^ a module only defines things, but this statement would have to run
+
+such fix: wrap it in a such …: function, or move it to your main script

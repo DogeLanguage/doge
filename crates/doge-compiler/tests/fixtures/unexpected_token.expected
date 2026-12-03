@@ -1,0 +1,7 @@
+very error. much confuse. (error E0201)
+
+  tests/fixtures/unexpected_token.doge:1:6
+  1 | bark )
+    |      ^ doge expected a value here, but found )
+
+such fix: a value is a number, string, name, list, or dict

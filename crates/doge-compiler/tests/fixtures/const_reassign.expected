@@ -1,1 +1,7 @@
-very const. much fixed.
+very const. much fixed. (error E0304)
+
+  tests/fixtures/const_reassign.doge:2:1
+  2 | PI = 4
+    | ^^ cannot reassign so PI: it is a constant
+
+such fix: pick a new name, or declare PI with such

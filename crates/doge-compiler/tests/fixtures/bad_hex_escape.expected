@@ -1,0 +1,7 @@
+very hex. much confuse. (error E0107)
+
+  tests/fixtures/bad_hex_escape.doge:1:7
+  1 | bark "\xzz"
+    |       ^^^^ this \x escape is not two hex digits 00–7f
+
+such fix: an \x escape wants two hex digits 00–7f, like \x0d (for higher code points use \u{…})

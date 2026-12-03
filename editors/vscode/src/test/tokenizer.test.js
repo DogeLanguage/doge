@@ -173,8 +173,14 @@ test('a number is one token, so an exponent is never a name', () => {
   );
   assert.deepEqual(
     scanLine('1.foo 1else 1e+').map((t) => t.text),
-    ['1', '.', 'foo', '1', 'else', '1', 'e', '+'],
+    ['1', '.', 'foo', '1', 'else', '1e', '+'],
   );
+  assert.deepEqual(
+    scanLine('bark 0xff + 0O17 + 0b1_0 + 1_000.5e1_0 + 0x').map((t) => t.text),
+    ['bark', '0xff', '+', '0O17', '+', '0b1_0', '+', '1_000.5e1_0', '+', '0x'],
+  );
+  const glued = coloursByText('such lives = 1\nbark 9lives + lives\nwow');
+  assert.equal(glued.get('lives').length, 2, 'the malformed 9lives paints no name');
   const c = coloursByText('such e5 = 1\nbark 1e5 + e5\nwow');
   assert.equal(c.get('e5').length, 2, 'only the name e5 is painted, not the 1e5 exponent');
 });
