@@ -5,7 +5,10 @@ use std::path::Path;
 use doge_guards::contract::{fail_unless, names};
 use doge_guards::md::{anchors, backticked, links, prose_lines, section_starting, table_rows};
 use doge_guards::ratchet::Ratchet;
-use doge_guards::repo::{self, crate_dirs, doc_files, files_with_extension, read_rel, rel};
+use doge_guards::repo::{
+    self, crate_dirs, doc_files, files_with_extension, read_rel, rel, rs_files,
+};
+use doge_guards::rust_src;
 use doge_guards::toml_lite;
 
 const HOME: &str = "crates/doge-guards/tests/docs_hygiene.rs";
@@ -340,6 +343,43 @@ fn history_words() {
     {
         panic!("{message}");
     }
+}
+
+#[test]
+fn history_words_in_rust_comments() {
+    let mut problems = Vec::new();
+    for file in rs_files().expect("list Rust files") {
+        let text = repo::read(&file).expect("read a Rust file");
+        for (line, comment) in comment_texts(&text) {
+            let lower = comment.to_lowercase();
+            if let Some(phrase) = HISTORY_PHRASES.iter().find(|p| lower.contains(*p)) {
+                problems.push(format!("{}:{line}: \"{phrase}\"", rel(&file)));
+            }
+        }
+    }
+    fail_unless(
+        problems,
+        &format!(
+            "Comments describe the code as it is: drop history and roadmap phrasing ({}); an \
+             open plan is a GitHub issue",
+            HISTORY_PHRASES.join(", ")
+        ),
+    );
+}
+
+/// Each `//` comment's text with its line number, read from where the code on its line ends.
+fn comment_texts(text: &str) -> Vec<(usize, String)> {
+    let scan = rust_src::scan(text);
+    let code: Vec<&str> = scan.code.lines().collect();
+    let lines: Vec<&str> = text.lines().collect();
+    scan.line_comments
+        .iter()
+        .filter_map(|comment| {
+            let index = comment.line.checked_sub(1)?;
+            let start = code.get(index)?.trim_end().len();
+            Some((comment.line, lines.get(index)?.get(start..)?.to_string()))
+        })
+        .collect()
 }
 
 fn imports(file: &Path) -> Vec<std::path::PathBuf> {

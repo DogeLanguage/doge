@@ -20,7 +20,7 @@ manifests, workflows — and fail with the exact fix. No language behaviour here
 - `tests/docs_contract.rs`: docs and editor files against the code: stdlib modules, builtins,
   methods, keywords, CLI subcommands, value types, error kinds, dependencies, arity wording.
 - `tests/docs_hygiene.rs`: crate layouts, paths and links, lists outside their owner doc, history
-  phrasing, examples that run as tests, the docs index copy, bug-report URLs.
+  phrasing (docs and Rust comments), examples that run as tests, the docs index copy, bug-report URLs.
 - `tests/natives.rs`: the runtime `natives` registry against the compiler's `BUILTINS`/`MODULES`:
   every function and constant resolves, every wrapper takes exactly its table's arity range.
 - `tests/agents_contract.rs`: skill mirrors, tool adapters, doc size caps, prose line length, a

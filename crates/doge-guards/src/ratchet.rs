@@ -16,7 +16,7 @@ pub struct Ratchet<'a> {
 
 impl Ratchet<'_> {
     /// Compares `(key, ceiling)` entries with the measured offenders (`key → value`). An entry
-    /// whose value fell must be lowered to it; one no longer offending must be removed.
+    /// whose value fell must be lowered to it; one that is clean must be removed.
     pub fn ceilings(
         &self,
         unit: &str,

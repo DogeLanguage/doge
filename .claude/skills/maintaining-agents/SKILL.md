@@ -32,7 +32,7 @@ nested files at 32 KiB, and Gemini loads nested files too), so crate detail goes
 | `.agents/skills/<name>/` | Task playbooks, self-contained | Rules that belong in `AGENTS.md` |
 
 Everywhere: one short sentence per fact, saying where it lives and what it is for. Describe the
-current state only; the `history_words` guard rejects history and roadmap phrasing.
+current state only; the `history_words` guards reject history and roadmap phrasing in docs and Rust comments.
 
 ## Workflow
 
