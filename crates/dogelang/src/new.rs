@@ -1,12 +1,8 @@
-//! `doge new <name>`: scaffold a fresh project — a directory with a `doge.toml`
-//! manifest, a runnable `main.doge`, and a `.gitignore` for the built binary.
-
 use std::path::Path;
 use std::process::ExitCode;
 
 use crate::{EXIT_FAILURE, EXIT_OK};
 
-/// Create a new project directory named `name`, or report why it could not.
 pub fn run(name: &str) -> ExitCode {
     if !is_valid_name(name) {
         eprintln!(
@@ -50,9 +46,8 @@ pub fn run(name: &str) -> ExitCode {
     ExitCode::from(EXIT_OK)
 }
 
-/// A project name is a single path segment of letters, digits, `-`, and `_`. This
-/// blocks path traversal (`../evil`, `/etc/x`), nested paths (`a/b`), and names
-/// that would make an odd package name or `doge.toml` value.
+/// Blocks path traversal (`../evil`, `/etc/x`), nested paths (`a/b`), and names that
+/// would make an odd package name or `doge.toml` value.
 fn is_valid_name(name: &str) -> bool {
     !name.is_empty()
         && name

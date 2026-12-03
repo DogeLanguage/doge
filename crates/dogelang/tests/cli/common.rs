@@ -24,7 +24,6 @@ pub fn examples_dir() -> PathBuf {
         .join("examples")
 }
 
-/// The compiler's check fixtures, reused for the `check` diagnostic test.
 pub fn fixtures_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("..")
@@ -33,7 +32,6 @@ pub fn fixtures_dir() -> PathBuf {
         .join("fixtures")
 }
 
-/// This crate's own test fixtures (the runtime-error script).
 pub fn cli_fixtures_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("tests")

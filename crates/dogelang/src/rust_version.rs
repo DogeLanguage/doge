@@ -1,19 +1,13 @@
-//! Refusing to build scripts with a Rust older than the workspace `rust-version`,
-//! so an outdated toolchain reads as a setup problem instead of a doge bug.
-
 use std::path::Path;
 use std::process::Command;
 
-/// The oldest Rust that builds `doge-runtime` with the pinned script lockfile:
-/// cargo sets this from `rust-version` in the workspace `Cargo.toml`.
+/// The oldest Rust that builds `doge-runtime` with the pinned script lockfile.
 const REQUIRED: &str = env!("CARGO_PKG_RUST_VERSION");
 
-/// A `major.minor.patch` Rust version.
 type Version = (u64, u64, u64);
 
-/// Fail with a rendered message when the `rustc` a script build would use in
-/// `build_dir` is older than `REQUIRED`. A `rustc` that cannot be run or whose
-/// version cannot be read never blocks the build.
+/// A `rustc` that cannot be run or whose version cannot be read never blocks the
+/// build.
 pub fn check(build_dir: &Path) -> Result<(), String> {
     let rustc = std::env::var_os("RUSTC")
         .filter(|value| !value.is_empty())
@@ -34,8 +28,7 @@ pub fn check(build_dir: &Path) -> Result<(), String> {
     }
 }
 
-/// The rendered error when the `rustc -V` line names a version below `required`,
-/// or `None` when it is new enough or either version cannot be parsed.
+/// `None` also when either version cannot be parsed.
 fn too_old(rustc_version: &str, required: &str) -> Option<String> {
     let found = rustc_version
         .strip_prefix("rustc ")?

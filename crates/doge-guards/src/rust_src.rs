@@ -1,6 +1,3 @@
-//! A lexical view of Rust source: enough to tell code from comments and string literals, and
-//! production code from test code, without a full parser.
-
 use std::collections::BTreeSet;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

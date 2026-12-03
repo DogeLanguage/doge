@@ -4,7 +4,6 @@ use crate::common::{doge, doge_cached};
 
 #[test]
 fn new_scaffolds_a_project_that_runs() {
-    // `doge new` creates a project; a bare `doge bark` inside it runs the entry.
     let workdir = PathBuf::from(concat!(env!("CARGO_TARGET_TMPDIR"), "/new-project"));
     let _ = std::fs::remove_dir_all(&workdir);
     std::fs::create_dir_all(&workdir).expect("scratch dir");
@@ -59,7 +58,6 @@ fn new_refuses_to_overwrite_an_existing_directory() {
 
 #[test]
 fn new_rejects_a_path_traversal_name() {
-    // A name with path separators must not create dirs outside the working dir.
     let workdir = PathBuf::from(concat!(env!("CARGO_TARGET_TMPDIR"), "/new-traversal"));
     let _ = std::fs::remove_dir_all(&workdir);
     std::fs::create_dir_all(&workdir).expect("scratch dir");

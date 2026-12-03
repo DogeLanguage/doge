@@ -1,7 +1,3 @@
-//! Registration of the runtime natives: the always-in-scope builtins and the
-//! stdlib module functions, each named and sized by the compiler's `BUILTINS` and
-//! `MODULES` tables and called through the runtime's `natives` registry.
-
 use std::rc::Rc;
 
 use doge_compiler as dc;
@@ -11,8 +7,6 @@ use doge_runtime::{DogeError, DogeResult, Value};
 use crate::{Callable, Interp, Native};
 
 impl Interp {
-    /// Register every builtin and stdlib module function as a native callable with
-    /// a stable `fn_id`, so it can be called directly or used as a function value.
     pub(crate) fn register_natives(&mut self) {
         for builtin in dc::BUILTINS {
             let id = self.push_native(
@@ -48,8 +42,7 @@ impl Interp {
     }
 }
 
-/// Invoke a native the way a compiled function value does: one runtime
-/// `call_native` that checks the arity and calls the wrapper.
+/// The same arity check and call a compiled function value makes.
 pub(crate) fn call_native(native: &Native, args: Vec<Value>) -> DogeResult<Value> {
     let wrapper = native.wrapper.ok_or_else(|| {
         DogeError::type_error(format!(
@@ -61,7 +54,6 @@ pub(crate) fn call_native(native: &Native, args: Vec<Value>) -> DogeResult<Value
     doge_runtime::call_native(&native.name, min, max, &args, wrapper)
 }
 
-/// The value of a stdlib module constant (`nerd.pi`), if `member` names one.
 pub(crate) fn module_const(module: &dc::Module, member: &str) -> Option<Value> {
     module.const_fn(member).and_then(rt_natives::module_const)
 }

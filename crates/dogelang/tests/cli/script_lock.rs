@@ -9,7 +9,6 @@ use crate::common::cache_dir;
 
 const SCRIPT: &str = "bark \"much pinned\"\nwow\n";
 
-/// Every `(name, version, source)` locked in a `Cargo.lock`.
 fn locked_packages(lock: &str) -> BTreeSet<(String, String, String)> {
     lock.split("[[package]]")
         .skip(1)

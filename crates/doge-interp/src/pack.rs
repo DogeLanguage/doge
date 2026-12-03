@@ -1,10 +1,6 @@
-//! The interpreter's side of `pack.zoom`. Unlike the other pack members, which are
-//! plain runtime calls the natives table reaches, spawning a pup needs interpreter
-//! state: the pup runs a *fresh* interpreter over the same program on its own
-//! thread. This mirrors the compiled trampoline — the callee, its arguments, and a
-//! snapshot of the entry file's globals are deep-copied across, and the result (or
-//! error) is packed back — so an interpreted `pack.zoom` behaves exactly like a
-//! compiled one.
+//! Mirrors the compiled `pack.zoom` trampoline: the callee, its arguments, and a
+//! snapshot of the entry file's globals are deep-copied to the pup's thread, and
+//! the result (or error) is packed back.
 
 use std::sync::Arc;
 
@@ -19,10 +15,7 @@ use crate::{cell, Interp};
 const NONE: &Value = &Value::None;
 
 impl Interp {
-    /// `pack.zoom(f, args)` in the interpreter, its argument count already checked
-    /// against the `MODULES` table: validate the callee and argument list, deep-copy them plus a snapshot of the entry globals, then spawn a pup
-    /// that runs a fresh interpreter over the same program. A REPL session has no
-    /// whole-program handle, so `pack.zoom` is not available there yet.
+    /// The argument count is already checked against the `MODULES` table.
     pub(crate) fn interp_zoom(&mut self, args: &[Value]) -> DogeResult<Value> {
         let callee = args.first().unwrap_or(NONE);
         let job = args.get(1).unwrap_or(NONE);
@@ -64,9 +57,8 @@ impl Interp {
         spawn_pup(move || run_pup(program, globals, packed_callee, packed_args))
     }
 
-    /// Snapshot the entry file's globals as a name→value map, so the pup can restore
-    /// them by name into its own fresh scope. A binding that cannot be snapshotted
-    /// (a live pup, say) arrives as `none`, exactly as the compiled snapshot does.
+    /// A binding that cannot be snapshotted (a live pup, say) arrives as `none`,
+    /// exactly as the compiled snapshot does.
     fn snapshot_globals(&self) -> Packed {
         let globals = self.globals(0);
         let globals = globals.borrow();
@@ -77,8 +69,6 @@ impl Interp {
         Packed::Dict(pairs)
     }
 
-    /// Overwrite the entry file's globals with a snapshot taken on the spawning
-    /// thread, so the pup starts from the same top-level state.
     fn restore_globals(&mut self, globals: Packed) {
         let Packed::Dict(pairs) = globals else {
             return;
@@ -97,9 +87,6 @@ impl Interp {
     }
 }
 
-/// Run one pup on its own thread: build a fresh interpreter over the same program,
-/// restore the spawning thread's globals, unpack the callee and its arguments, run
-/// the call, and pack the result (or error) for the trip back to `pack.fetch`.
 fn run_pup(
     program: Arc<dc::Program>,
     globals: Packed,

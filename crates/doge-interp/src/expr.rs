@@ -1,6 +1,5 @@
-//! Expression evaluation. Every operator and access routes to the same
-//! `doge-runtime` function the generated Rust would call, so results match the
-//! compiled program exactly.
+//! Every operator and access routes to the same `doge-runtime` function the
+//! generated Rust would call, so results match the compiled program exactly.
 
 use doge_compiler as dc;
 use doge_runtime::{
@@ -13,7 +12,6 @@ use crate::Interp;
 use crate::{natives, Ctx, ModuleRef};
 
 impl Interp {
-    /// Evaluate an expression to a value in `cx`.
     pub(crate) fn eval(&mut self, expr: &dc::Expr, cx: Ctx) -> DogeResult<Value> {
         match expr {
             dc::Expr::Int { value, .. } => Ok(Value::Int(value.clone())),
@@ -98,8 +96,6 @@ impl Interp {
         }
     }
 
-    /// An optional slice bound: an omitted bound reads as `none`, matching the
-    /// runtime's slice semantics.
     fn eval_opt(&mut self, expr: &Option<Box<dc::Expr>>, cx: Ctx) -> DogeResult<Value> {
         match expr {
             Some(expr) => self.eval(expr, cx),
@@ -107,8 +103,6 @@ impl Interp {
         }
     }
 
-    /// Resolve a bare name to a value: a variable/function binding, or a builtin
-    /// used as a first-class function value.
     fn eval_ident(&self, name: &str, cx: Ctx) -> DogeResult<Value> {
         if let Some(cell) = self.lookup(cx, name) {
             return Ok(cell.borrow().clone());
@@ -116,29 +110,23 @@ impl Interp {
         if let Some(id) = self.builtin_ids.get(name) {
             return Ok(Value::function(*id as u32, name, Vec::new()));
         }
-        // A class name as a value: a callable that builds an instance, carrying its
-        // constructor's `fn_id` so a call dispatches to `construct`.
         if let Some(cid) = self.class_id_in(cx.fid, name) {
             let ctor = self.classes[cid as usize].ctor_fn_id;
             return Ok(Value::class(ctor as u32, name));
         }
-        // A module name used as a value is rejected by the compiler, so a checked,
-        // runnable program never reaches here; report it without panicking.
+        // The checker rejects a module name used as a value; still no panic here.
         Err(DogeError::type_error(format!(
             "cannot use {name} as a value"
         )))
     }
 
-    /// Read the current value of an already-declared variable (an augmented
-    /// assignment target).
     pub(crate) fn read_name(&self, cx: Ctx, name: &str) -> DogeResult<Value> {
         self.lookup(cx, name)
             .map(|c| c.borrow().clone())
             .ok_or_else(|| DogeError::type_error(format!("doge does not know the name {name}")))
     }
 
-    /// `a and b` / `a or b` short-circuit and yield a Bool, matching the compiler;
-    /// every other binary operator maps to its runtime function.
+    /// `and`/`or` short-circuit and yield a Bool, matching the compiler.
     fn eval_binary(
         &mut self,
         op: dc::BinOp,
@@ -171,8 +159,6 @@ impl Interp {
         }
     }
 
-    /// Apply a non-short-circuit binary operator by dispatching to its runtime
-    /// function. Shared with augmented assignment.
     pub(crate) fn binop(&self, op: dc::BinOp, l: Value, r: Value) -> DogeResult<Value> {
         match op {
             dc::BinOp::Add => add(l, r),
@@ -200,20 +186,16 @@ impl Interp {
         }
     }
 
-    /// `obj.name`: a stdlib constant or module member value when `obj` is an
-    /// imported module name; otherwise a field/method read on the value.
     fn eval_attr(&mut self, obj: &dc::Expr, name: &str, cx: Ctx) -> DogeResult<Value> {
         if let Some((module, base)) = self.module_base(obj, cx) {
             return self.eval_module_member(module, base, name);
         }
         let recv = self.eval(obj, cx)?;
-        // A bare `obj.name` read binds a method when there is no such field —
-        // the same rule the compiled `attr_get_or_bind` follows.
+        // A bare `obj.name` read binds a method when there is no such field.
         attr_get_or_bind(&recv, name, &|cid, n| self.resolve_method(cid, n).is_some())
     }
 
-    /// The imported module `obj` names, when it is a bare name no local or global
-    /// variable shadows.
+    /// `obj` names a module only when no local or global variable shadows it.
     pub(crate) fn module_base<'e>(
         &self,
         obj: &'e dc::Expr,
@@ -228,8 +210,6 @@ impl Interp {
         Some((self.import_ref(cx.fid, name)?, name))
     }
 
-    /// A module member read as a value: a stdlib constant or function, or a user
-    /// module's constant or function.
     fn eval_module_member(&self, module: ModuleRef, base: &str, member: &str) -> DogeResult<Value> {
         match module {
             ModuleRef::Stdlib(m) => {
@@ -251,8 +231,7 @@ impl Interp {
                 )))
             }
             ModuleRef::User(mfid) => {
-                // `utils.Shibe` as a value: the module's class as a callable, named
-                // for the qualified path but sharing the class's constructor id.
+                // Named for the qualified path but sharing the class's constructor id.
                 if let Some(cid) = self.class_id_in(mfid, member) {
                     let ctor = self.classes[cid as usize].ctor_fn_id;
                     return Ok(Value::class(ctor as u32, &format!("{base}.{member}")));

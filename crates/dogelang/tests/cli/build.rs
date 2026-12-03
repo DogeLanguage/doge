@@ -6,8 +6,8 @@ use crate::common::{cli_fixtures_dir, doge_cached};
 #[test]
 fn build_produces_standalone_binary() {
     // Its own fixture, not hello.doge: the cache is keyed by source, and another
-    // test builds hello.doge concurrently — sharing a source would race two
-    // parallel builds on the same cached binary.
+    // test builds hello.doge concurrently, which would race two builds on the same
+    // cached binary.
     let script = cli_fixtures_dir()
         .join("standalone.doge")
         .canonicalize()
@@ -33,7 +33,6 @@ fn build_produces_standalone_binary() {
         "build should drop ./standalone in the work dir"
     );
 
-    // The dropped binary runs standalone, with no doge involvement.
     let run = Command::new(&dropped)
         .output()
         .expect("the built binary should run");

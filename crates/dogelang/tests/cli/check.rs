@@ -37,8 +37,6 @@ fn check_on_a_bad_program_prints_a_diagnostic_to_stderr() {
 
 #[test]
 fn check_reports_the_call_errors_a_build_would() {
-    // Arity and keyword errors once surfaced only when building; `doge check`
-    // reports them too, across files as well as within one.
     for (fixture, message) in [
         ("arity_function.doge", "add takes 2 arguments, got 1"),
         (

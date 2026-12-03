@@ -1,7 +1,7 @@
 //! Every `examples/*.doge` with a `.out`, and every project example, runs under
-//! both engines: the compiled binary and the tree-walking interpreter (the
-//! `DOGE_INTERP` harness on `doge bark`). Each stdout must match the committed
-//! output byte for byte, so the two engines never drift apart.
+//! both engines (the interpreter through the `DOGE_INTERP` harness). Each stdout
+//! must match the committed output byte for byte, so the two engines never drift
+//! apart.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -13,9 +13,8 @@ enum Engine {
 }
 
 impl Engine {
-    /// A scratch working directory for the examples, so one that touches files
-    /// (`io.doge`) does so on a relative path here instead of the source tree. Named
-    /// per engine so the compiled and interpreted suites never collide on a file.
+    /// So an example that touches files (`io.doge`) stays out of the source tree.
+    /// Per engine, so the two suites never collide on a file.
     fn run_cwd(self) -> PathBuf {
         match self {
             Engine::Compiled => {
@@ -108,9 +107,8 @@ fn run_suite(engine: Engine) {
     assert!(ran > 0, "no runnable examples with .out files were found");
 }
 
-/// Project examples: a subdirectory with a `doge.toml` and an `expected.out`.
-/// Each is run via a bare `doge bark` from inside the project, so its manifest
-/// entry and declared dependencies are resolved exactly as a user's would be.
+/// A bare `doge bark` from inside each project, so its manifest entry and
+/// dependencies resolve exactly as a user's would.
 fn run_projects(engine: Engine) {
     let mut ran = 0;
     for entry in std::fs::read_dir(examples_dir()).expect("examples directory should exist") {

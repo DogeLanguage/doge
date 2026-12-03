@@ -1,6 +1,6 @@
-//! Ratchets: allowlists and counters that may only shrink. Every comparison is two-way — a new
-//! offender fails, and so does a stale entry — and every failure prints the regenerated constant,
-//! ready to paste once the offenders are fixed (or a raise is approved by the owner).
+//! Every comparison is two-way: a new offender fails, and so does a stale entry. Every failure
+//! prints the regenerated constant, ready to paste once the offenders are fixed (or a raise is
+//! approved by the owner).
 
 use std::collections::BTreeMap;
 use std::fmt::Write;

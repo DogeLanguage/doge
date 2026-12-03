@@ -3,7 +3,6 @@ use std::path::{Path, PathBuf};
 use crate::build::SCRIPT_LOCK;
 use crate::fnv::fnv1a_hex;
 
-/// The message shown when no writable cache location can be found.
 const NO_CACHE_HOME: &str = "\
 very homeless. much confuse.
 
@@ -11,17 +10,15 @@ very homeless. much confuse.
 
 such fix: set DOGE_CACHE_DIR to a writable directory";
 
-/// What one script build consumes: the generated Rust and the generated crate's
-/// `Cargo.toml` with its package name left empty (the name is derived from the
-/// key, so it cannot be part of it).
+/// `manifest` has its package name left empty: the name is derived from the key,
+/// so it cannot be part of it.
 pub struct BuildInputs<'a> {
     pub generated: &'a str,
     pub manifest: &'a str,
 }
 
-/// The 16-hex-digit cache key for a script build. Salted with the crate version, a
-/// hash of the `doge-runtime` source (from `build.rs`), and a hash of the embedded
-/// script lockfile, then taken over the build inputs themselves, so anything that
+/// Salted with the crate version, the `doge-runtime` source hash, and the embedded
+/// script lockfile hash, then taken over the build inputs, so anything that
 /// changes the binary changes the key.
 fn cache_key(inputs: &BuildInputs) -> String {
     cache_key_from(
@@ -32,8 +29,7 @@ fn cache_key(inputs: &BuildInputs) -> String {
     )
 }
 
-/// The cache key from its explicit inputs, so the salting can be tested without
-/// depending on the compiled-in constants.
+/// Explicit inputs, so the salting is testable without the compiled-in constants.
 fn cache_key_from(
     version: &str,
     runtime_hash: &str,
@@ -56,17 +52,13 @@ fn cache_key_from(
     fnv1a_hex(&buf)
 }
 
-/// Where the cache lives: `$DOGE_CACHE_DIR`, else `$XDG_CACHE_HOME/doge`, else
-/// `$HOME/.cache/doge`, else `%LOCALAPPDATA%\doge` (the default Windows location).
-/// Tests set `DOGE_CACHE_DIR` to stay out of the real cache.
 fn cache_root() -> Result<PathBuf, String> {
     cache_root_from(|var| std::env::var(var).ok().filter(|value| !value.is_empty()))
 }
 
-/// The cache root from an explicit variable lookup, so the resolution chain can be
-/// tested without mutating process-global env. `lookup` returns a variable's value,
-/// or `None` when it is unset or empty. `LOCALAPPDATA` is last so it is a pure
-/// fallback: a Unix shell on Windows that exports `HOME` still gets `$HOME/.cache/doge`.
+/// An explicit lookup, so the chain is testable without mutating process env.
+/// `LOCALAPPDATA` is last so a Unix shell on Windows that exports `HOME` still gets
+/// `$HOME/.cache/doge`.
 fn cache_root_from<F>(lookup: F) -> Result<PathBuf, String>
 where
     F: Fn(&str) -> Option<String>,
@@ -88,21 +80,16 @@ where
     Err(NO_CACHE_HOME.to_string())
 }
 
-/// The resolved cache locations for one script. The package name carries the
-/// hash so different scripts never collide inside the shared target dir.
 pub struct CachePaths {
-    /// `<root>/scripts/<hash>/`: holds Cargo.toml, Cargo.lock, src/main.rs.
+    /// Holds this script's Cargo.toml, Cargo.lock, and src/main.rs.
     pub entry_dir: PathBuf,
-    /// `<root>/target` — shared, so `doge-runtime` compiles once for all scripts.
+    /// Shared by every script.
     pub target_dir: PathBuf,
-    /// `<root>/target/release/doge_script_<hash>` (plus `.exe` on Windows).
     pub binary: PathBuf,
-    /// `doge_script_<hash>` — the Cargo package and binary name.
+    /// Carries the hash, so scripts never collide inside the shared target dir.
     pub package: String,
 }
 
-/// Resolve every cache path for one script build, or a rendered error if no cache
-/// home exists.
 pub fn resolve(inputs: &BuildInputs) -> Result<CachePaths, String> {
     let root = cache_root()?;
     let hash = cache_key(inputs);
@@ -120,15 +107,13 @@ pub fn resolve(inputs: &BuildInputs) -> Result<CachePaths, String> {
     })
 }
 
-/// Where fetched git dependencies are cached: `<root>/deps`. Shared across
-/// projects, so a given repository is cloned once per machine.
+/// Shared across projects, so a given repository is cloned once per machine.
 pub fn deps_root() -> Result<PathBuf, String> {
     Ok(cache_root()?.join("deps"))
 }
 
-/// A cache hit needs both the built binary AND a stored `src/main.rs` and
-/// `Cargo.toml` that read back byte-identical to this build's, which guards
-/// against hash collisions and torn writes.
+/// The byte-identical stored sources guard against hash collisions and torn
+/// writes.
 pub fn cache_hit(paths: &CachePaths, generated: &str, manifest: &str) -> bool {
     let stored = |file: &Path, expected: &str| {
         std::fs::read_to_string(file).is_ok_and(|content| content == expected)
@@ -198,8 +183,7 @@ mod tests {
 
     #[test]
     fn cache_key_changes_with_the_script_lockfile() {
-        // A dependency bump in the embedded Cargo.lock must rebuild cached binaries
-        // so none keeps running against the old pins.
+        // So no cached binary keeps running against old dependency pins.
         assert_ne!(
             key("0.1.1", "rt", "aaaa", GENERATED, MANIFEST),
             key("0.1.1", "rt", "bbbb", GENERATED, MANIFEST)
@@ -224,7 +208,6 @@ mod tests {
         assert!(key.chars().all(|c| c.is_ascii_hexdigit()));
     }
 
-    /// A lookup over a fixed `(var, value)` table, standing in for process env.
     fn fake_lookup<'a>(vars: &'a [(&str, &str)]) -> impl Fn(&str) -> Option<String> + 'a {
         move |var| {
             vars.iter()
