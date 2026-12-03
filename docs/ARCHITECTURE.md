@@ -68,8 +68,8 @@ pipeline works on that.
 Codegen keeps every file's top-level names in one flat Rust namespace by mangling with a per-file id:
 the entry (file 0) uses the plain `f_`/`v_` scheme, and a module (file N) carries its id right after
 the prefix (`f1_square`, `g1_ANSWER`). A digit can't start a doge identifier, so these never collide
-with the entry's names. A multi-file program also embeds a per-file source table so an uncaught
-runtime error reports the module and line it actually came from.
+with the entry's names. Every program embeds a per-file source table, so an uncaught runtime error
+reports the module and line it actually came from.
 
 The formatter (`fmt/`) works on the token stream, not the AST, so it keeps every comment; a check
 that the result lexes to the same tokens turns any difference into a compiler-bug report.
@@ -148,7 +148,7 @@ dependency needs a stated reason (root rule 10) next to it in `Cargo.toml`.
 | Crate | Internal dependencies | Third-party dependencies | Why |
 | --- | --- | --- | --- |
 | `doge-compiler` | none | `num-bigint`, `unicode-width` | integer literals of any size are carried at full width; a caret lines up under emoji and CJK text |
-| `doge-runtime` | none | `regex`, `regex-syntax`, `ureq`, `num-bigint`, `bigdecimal`, `sha2`, `hmac`, `subtle`, `getrandom`, `argon2`, `jiff` | linear-time regex for `hunt` (and its parser, to describe a bad pattern), HTTP(S) for `howl` (the `http` feature, on only for a script importing `howl`), the Int and Decimal types, the `crypto` primitives and password hashing, IANA time zones for `nap` |
+| `doge-runtime` | none | `regex`, `regex-syntax`, `ureq`, `num-bigint`, `bigdecimal`, `sha2`, `hmac`, `subtle`, `getrandom`, `argon2`, `unicode-width`, `jiff` | linear-time regex for `hunt` (and its parser, to describe a bad pattern), HTTP(S) for `howl` (the `http` feature, on only for a script importing `howl`), the Int and Decimal types, the `crypto` primitives and password hashing, an uncaught error's caret under emoji and CJK text, IANA time zones for `nap` |
 | `doge-interp` | `doge-compiler`, `doge-runtime` | none | |
 | `doge-lsp` | `doge-compiler` | `lsp-server`, `lsp-types`, `serde_json` | the LSP JSON-RPC transport and its types, synchronous and small |
 | `dogelang` | `doge-compiler`, `doge-interp`, `doge-lsp`, `doge-runtime` | `ctrlc`, `fd-lock`, `rustyline` | `ctrlc`: Ctrl-C stops a REPL snippet (a signal handler needs `unsafe`); `fd-lock`: the build and fetch locks, an OS lock dies with its holder (std's needs Rust 1.89); `rustyline`: the REPL line editor (editing, history, completion, paste) |
@@ -190,8 +190,8 @@ dependency needs a stated reason (root rule 10) next to it in `Cargo.toml`.
 
 ## 5. Codegen
 
-Top-level state lives in a generated `Env` struct (the line tracker, the recursion depth, and one
-field per top-level bound name), threaded by `&mut` through `run` and every function, so a function
+Top-level state lives in a generated `Env` struct (the recursion depth and one field per top-level
+bound name), threaded by `&mut` through `run` and every function, so a function
 can read and reassign top-level names. `main` hands a closure to the runtime's `run_main`, which
 installs the panic hook (a panic is a doge bug, reported as one, never a raw Rust panic), reads the
 arguments, and runs the closure on a big-stack thread like the interpreter's; the closure builds the
@@ -203,15 +203,21 @@ arguments, and runs the closure on a big-stack thread like the interpreter's; th
 #![forbid(unsafe_code)]
 use doge_runtime::*;
 
-static LINES: &[&str] = &[
+static SITES: [Frame; 2] = [
+    site(0, 2, 6, 2, 26, ""),
+    site(0, 2, 1, 2, 26, ""),
+];
+static L0: &[&str] = &[
     "such age = 7",
     "bark \"age is \" + str(age)",
     "wow",
     "",
 ];
+static FILES: &[(&str, &[&str])] = &[
+    ("examples/hello.doge", L0),
+];
 
 struct Env {
-    cur_line: u32,
     depth: usize,
     v_age: Value,
 }
@@ -219,20 +225,17 @@ struct Env {
 fn main() -> std::process::ExitCode {
     run_main(|| {
         let mut env = Env {
-            cur_line: 0,
             depth: 0,
             v_age: Value::None,
         };
         let result = run(&mut env);
-        finish_run(result, "examples/hello.doge", LINES, env.cur_line)
+        finish_run(result, FILES)
     })
 }
 
 fn run(env: &mut Env) -> DogeResult<()> {
-    env.cur_line = 1;
     env.v_age = Value::int(7i64);
-    env.cur_line = 2;
-    let _ = bark(&add(&Value::str("age is "), &to_str(&env.v_age))?)?;
+    let _ = bark(&add(&Value::str("age is "), &to_str(&env.v_age)).at(&SITES[0])?).at(&SITES[1])?;
     Ok(())
 }
 ```
@@ -245,9 +248,13 @@ Rules that make the generated Rust compile by construction (the "Rust never leak
   Value::None;` inside the function that owns it. A binding never executed holds `none`.
 - Every identifier carries a `v_` prefix, so a Doge name that is a Rust keyword (`match`, `loop`,
   `type`) can never collide. The prefix is invisible to the user.
-- `env.cur_line` is set before each statement, giving an uncaught error a precise Doge source line
-  without any Rust backtrace; the script's source lines are embedded as `static LINES` so the error
-  prints the offending line under `path:line`.
+- Every fallible call carries its static site: `.at(&SITES[n])` names the file, the range of the
+  failing expression or statement, and the function it is in. The site is attached only when the
+  call fails, so the path that succeeds pays one branch it already had; each call that an error
+  leaves through adds its own site, which builds the stack an uncaught error reports. The interpreter
+  locates the same operations at the same ranges. Each file's source lines are embedded in `FILES`,
+  so the report shows them without any Rust backtrace, and `error_value` reads `err.file` and
+  `err.line` from the raise site. A parameter default fails at the call that needed it.
 - Each function is a wrapper + body pair. `f_<name>` counts the call against the recursion limit
   (`enter_call`), calls `b_<name>`, then `exit_call`s on every exit path, so the depth is always
   restored, even when the body returns via `?`. User arguments are passed before the shared `&mut env`

@@ -69,13 +69,41 @@ fn test_reports_a_failing_assertion_with_location() {
     );
     assert!(
         stdout.contains("---- test_broken (")
-            && stdout.contains("AssertError: one is not two\n")
-            && stdout.contains("tests_fail.doge:6\n  6 |     amaze 1 == 2, \"one is not two\"\n    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"),
+            && stdout.contains("very error. much broken. (AssertError)\n")
+            && stdout.contains("tests_fail.doge:6:5 in test_broken\n  6 |     amaze 1 == 2, \"one is not two\"\n    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ one is not two\n"),
         "should show the failure with its location and a caret, got:\n{stdout}"
     );
     assert!(
         stdout.contains("1 passed, 1 failed"),
         "should aggregate pass/fail counts, got:\n{stdout}"
+    );
+}
+
+#[test]
+fn a_failure_inside_an_imported_module_points_at_the_module() {
+    let fixture = cli_fixtures_dir()
+        .join("module_error_test")
+        .join("test_module_error.doge");
+    let output = doge()
+        .arg("test")
+        .arg(&fixture)
+        .output()
+        .expect("the doge binary should run");
+
+    assert_eq!(output.status.code(), Some(1), "a failing test exits 1");
+    let stdout = String::from_utf8(output.stdout).expect("utf-8 stdout");
+    assert!(
+        stdout.contains("---- test_share_among_nobody (")
+            && stdout.contains("very error. much broken. (DivisionByZero)\n"),
+        "should name the failing test and its error, got:\n{stdout}"
+    );
+    assert!(
+        stdout.contains(
+            "crumbs.doge:2:12 in share\n  2 |     return treats // pups\n    |            ^^^^^^^^^^^^^^ cannot // by zero\n"
+        ) && stdout.contains(
+            "test_module_error.doge:8:5 in test_share_among_nobody\n  8 |     crumbs.share(6, 0)\n    |     ------------------\n"
+        ),
+        "should point at the module line that raised, then the test's call, got:\n{stdout}"
     );
 }
 
@@ -292,8 +320,11 @@ fn junit_reports_every_test_for_ci() {
         "{xml}"
     );
     assert!(
-        xml.contains("<failure message=\"count is not one\" type=\"AssertError\">"),
-        "{xml}"
+        xml.contains(
+            "<failure message=\"count is not one\" type=\"AssertError\">very error. much broken. \
+             (AssertError)\n\n  test_state.doge:"
+        ),
+        "the failure carries the error report, got:\n{xml}"
     );
     assert!(
         xml.contains("<system-out>noise from the failure\n</system-out>"),
@@ -318,7 +349,7 @@ fn an_error_in_top_level_code_fails_the_file() {
     assert_eq!(code, Some(1));
     assert!(stdout.contains("  FAILED (top level)\n"), "{stdout}");
     assert!(stdout.contains("IndexOutOfBounds"), "{stdout}");
-    assert!(stdout.contains("test_setup.doge:2\n"), "{stdout}");
+    assert!(stdout.contains("test_setup.doge:2:6\n"), "{stdout}");
 }
 
 /// Ctrl-C stops `doge test` silently, the way it stops a compiled script: the

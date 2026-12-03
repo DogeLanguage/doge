@@ -1,0 +1,15 @@
+very error. much broken. (KeyError)
+
+  traceback_rebonk.doge:2:12 in load
+  2 |     return d[key]
+    |            ^^^^^^ no such key: "bone"
+
+  from traceback_rebonk.doge:7:16 in fetch_all
+  7 |         return load(d, "bone")
+    |                ---------------
+  from traceback_rebonk.doge:10:9 in fetch_all
+  10 |         bonk err
+     |         --------
+  from traceback_rebonk.doge:13:1
+  13 | fetch_all({"ball": 1})
+     | ----------------------

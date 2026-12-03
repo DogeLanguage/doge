@@ -4,21 +4,22 @@ use super::*;
 /// resolves, and its arguments fit what that callee accepts. A broken invariant
 /// here is a compiler bug, never a user error.
 impl Codegen {
+    /// A call expression at `span`, where a failing call is located.
     pub(super) fn call(
         &self,
         callee: &Expr,
-        args: &[Expr],
-        kwargs: &[(String, Expr)],
+        (args, kwargs): (&[Expr], &[(String, Expr)]),
+        span: Span,
         emit: &Emit,
     ) -> String {
         match callee {
-            Expr::Ident { name, .. } => self.named_call(name, args, kwargs, emit),
-            Expr::Attr { obj, name, .. } => self.member_call(obj, name, args, kwargs, emit),
+            Expr::Ident { name, .. } => self.named_call(name, args, kwargs, span, emit),
+            Expr::Attr { obj, name, .. } => self.member_call(obj, name, (args, kwargs), span, emit),
             // `f()()`, `xs[0]()`: called through the value the callee evaluates to.
             _ => {
                 positional_only(kwargs);
                 let callee_val = self.expr(callee, emit);
-                self.indirect_call(&callee_val, args, emit)
+                self.indirect_call(&callee_val, args, span, emit)
             }
         }
     }
@@ -30,31 +31,32 @@ impl Codegen {
         name: &str,
         args: &[Expr],
         kwargs: &[(String, Expr)],
+        span: Span,
         emit: &Emit,
     ) -> String {
         if emit.locals.contains_key(name) {
             positional_only(kwargs);
             let callee_val = self.resolve_read(emit, name);
-            return self.indirect_call(&callee_val, args, emit);
+            return self.indirect_call(&callee_val, args, span, emit);
         }
         if crate::builtins::is_builtin(name) {
             positional_only(kwargs);
-            return self.builtin_call(name, args, emit);
+            return self.builtin_call(name, args, span, emit);
         }
         if let Some(params) = emit.table().funcs.get(name) {
-            let (prelude, parts) = self.resolve_args(params, args, kwargs, emit);
+            let (prelude, parts) = self.resolve_args(params, (args, kwargs), span, emit);
             let target = func_wrapper(emit.file_id, name);
-            return self.finish_call(emit, &prelude, parts, &target);
+            return self.finish_call(emit, &prelude, parts, &target, span);
         }
         if let Some(class) = emit.class(name) {
-            return self.constructor_call(class, args, kwargs, emit);
+            return self.constructor_call(class, (args, kwargs), span, emit);
         }
         if emit.module(name).is_some() || emit.user_module(name).is_some() {
             unreachable!("compiler bug: the checker rejects calling a module");
         }
         positional_only(kwargs);
         let callee_val = format!("env.{}.clone()", field_name(emit.file_id, name));
-        self.indirect_call(&callee_val, args, emit)
+        self.indirect_call(&callee_val, args, span, emit)
     }
 
     /// `obj.name(args)`: a member of an imported module (`nerd.sqrt(16)`,
@@ -63,8 +65,8 @@ impl Codegen {
         &self,
         obj: &Expr,
         name: &str,
-        args: &[Expr],
-        kwargs: &[(String, Expr)],
+        (args, kwargs): (&[Expr], &[(String, Expr)]),
+        span: Span,
         emit: &Emit,
     ) -> String {
         let base = match obj {
@@ -73,10 +75,10 @@ impl Codegen {
         };
         if let Some(module) = base.and_then(|base| emit.module(base)) {
             positional_only(kwargs);
-            return self.module_call(module, name, args, emit);
+            return self.module_call(module, name, args, span, emit);
         }
         if let Some(fid) = base.and_then(|base| emit.user_module(base)) {
-            return self.user_module_call(fid, name, args, kwargs, emit);
+            return self.user_module_call(fid, name, (args, kwargs), span, emit);
         }
         positional_only(kwargs);
         emit.uses_method_call.set(true);
@@ -86,7 +88,7 @@ impl Codegen {
             escape_str(name),
             self.exprs(args, emit).join(", ")
         );
-        self.fail(emit, call)
+        self.fail(emit, call, span)
     }
 
     fn exprs(&self, args: &[Expr], emit: &Emit) -> Vec<String> {
@@ -95,13 +97,19 @@ impl Codegen {
 
     /// Call a value through `call_value`. The call is fallible and routed through
     /// [`Codegen::fail`].
-    pub(super) fn indirect_call(&self, callee_val: &str, args: &[Expr], emit: &Emit) -> String {
+    pub(super) fn indirect_call(
+        &self,
+        callee_val: &str,
+        args: &[Expr],
+        span: Span,
+        emit: &Emit,
+    ) -> String {
         emit.uses_call_value.set(true);
         let call = format!(
             "call_value({callee_val}, vec![{}], &mut *env)",
             self.exprs(args, emit).join(", ")
         );
-        self.fail(emit, call)
+        self.fail(emit, call, span)
     }
 
     /// A constructor call `n_<id>(args…, &mut *env)` for `class`, resolving
@@ -109,14 +117,14 @@ impl Codegen {
     pub(super) fn constructor_call(
         &self,
         class: &Class,
-        args: &[Expr],
-        kwargs: &[(String, Expr)],
+        arguments: (&[Expr], &[(String, Expr)]),
+        span: Span,
         emit: &Emit,
     ) -> String {
         let init_params = emit.index.init_params(class);
-        let (prelude, parts) = self.resolve_args(init_params, args, kwargs, emit);
+        let (prelude, parts) = self.resolve_args(init_params, arguments, span, emit);
         let target = format!("{CTOR_PREFIX}{}", class.id);
-        self.finish_call(emit, &prelude, parts, &target)
+        self.finish_call(emit, &prelude, parts, &target, span)
     }
 
     /// A stdlib member call `module.member(args)`: `{runtime_fn}(&a0, &a1, …)`
@@ -126,6 +134,7 @@ impl Codegen {
         module: &Module,
         member: &str,
         args: &[Expr],
+        span: Span,
         emit: &Emit,
     ) -> String {
         let func = module.func(member).expect(
@@ -142,7 +151,7 @@ impl Codegen {
             let f = self.expr(&args[0], emit);
             let job = self.expr(&args[1], emit);
             let call = format!("pack_zoom(pup_entry, snapshot_env(&*env), &{f}, &{job})");
-            return self.fail(emit, call);
+            return self.fail(emit, call, span);
         }
         let mut parts: Vec<String> = args
             .iter()
@@ -153,7 +162,7 @@ impl Codegen {
             parts.push("&Value::None".to_string());
         }
         let call = format!("{}({})", func.runtime_fn, parts.join(", "));
-        self.fail(emit, call)
+        self.fail(emit, call, span)
     }
 
     /// A user module member call `utils.square(args)`: a constructor for one of
@@ -162,25 +171,31 @@ impl Codegen {
         &self,
         fid: u32,
         member: &str,
-        args: &[Expr],
-        kwargs: &[(String, Expr)],
+        arguments: (&[Expr], &[(String, Expr)]),
+        span: Span,
         emit: &Emit,
     ) -> String {
         if let Some(class) = emit.index.class_in(fid, member) {
-            return self.constructor_call(class, args, kwargs, emit);
+            return self.constructor_call(class, arguments, span, emit);
         }
         let params = emit.index.file(fid).funcs.get(member).expect(
             "compiler bug: the checker rejects calling a module member that is not a function",
         );
-        let (prelude, parts) = self.resolve_args(params, args, kwargs, emit);
+        let (prelude, parts) = self.resolve_args(params, arguments, span, emit);
         let target = func_wrapper(fid, member);
-        self.finish_call(emit, &prelude, parts, &target)
+        self.finish_call(emit, &prelude, parts, &target, span)
     }
 
     /// `super.method(args)` inside a method body: resolve `method` statically to
     /// the nearest ancestor of the enclosing class that defines it, then call that
     /// ancestor's `mf_` wrapper with the current `self` as the receiver.
-    pub(super) fn super_call(&self, method: &str, args: &[Expr], emit: &Emit) -> String {
+    pub(super) fn super_call(
+        &self,
+        method: &str,
+        args: &[Expr],
+        span: Span,
+        emit: &Emit,
+    ) -> String {
         let class = emit
             .current_class
             .and_then(|id| emit.index.class(id))
@@ -193,13 +208,19 @@ impl Codegen {
             .index
             .resolve_method(parent, method)
             .expect("compiler bug: the checker rejects super to a method no parent defines");
-        let (prelude, mut parts) = self.resolve_args(params, args, &[], emit);
+        let (prelude, mut parts) = self.resolve_args(params, (args, &[]), span, emit);
         parts.insert(0, self.resolve_read(emit, "self"));
         let target = format!("{METHOD_PREFIX}{}_{method}", def.id);
-        self.finish_call(emit, &prelude, parts, &target)
+        self.finish_call(emit, &prelude, parts, &target, span)
     }
 
-    pub(super) fn builtin_call(&self, name: &str, args: &[Expr], emit: &Emit) -> String {
+    pub(super) fn builtin_call(
+        &self,
+        name: &str,
+        args: &[Expr],
+        span: Span,
+        emit: &Emit,
+    ) -> String {
         let builtin = crate::builtins::builtin(name)
             .expect("compiler bug: builtin_call on a name that is not a builtin");
         if !builtin.accepts(args.len()) {
@@ -216,7 +237,8 @@ impl Codegen {
                     })
                     .collect();
                 refs.resize(builtin.max_arity, "&Value::None".to_string());
-                self.fail(emit, format!("{}({})", builtin.runtime_fn, refs.join(", ")))
+                let call = format!("{}({})", builtin.runtime_fn, refs.join(", "));
+                self.fail(emit, call, span)
             }
             BuiltinShape::Infallible => {
                 let arg = self.operand(&args[0], emit, false);
@@ -225,6 +247,7 @@ impl Codegen {
             BuiltinShape::Range if args.len() == 1 => self.fail(
                 emit,
                 format!("range(&Value::int(0i64), &{})", self.expr(&args[0], emit)),
+                span,
             ),
             BuiltinShape::Range => self.fail(
                 emit,
@@ -233,9 +256,10 @@ impl Codegen {
                     self.expr(&args[0], emit),
                     self.expr(&args[1], emit)
                 ),
+                span,
             ),
             BuiltinShape::Prompt if args.is_empty() => {
-                self.fail(emit, format!("{}(None)", builtin.runtime_fn))
+                self.fail(emit, format!("{}(None)", builtin.runtime_fn), span)
             }
             BuiltinShape::Prompt => self.fail(
                 emit,
@@ -244,6 +268,7 @@ impl Codegen {
                     builtin.runtime_fn,
                     self.expr(&args[0], emit)
                 ),
+                span,
             ),
         }
     }
@@ -251,12 +276,12 @@ impl Codegen {
     /// Emit a call's arguments in binding order, as [`Params::bind_plan`] binds
     /// them. Keyword arguments may reorder the slots, so each argument is then
     /// evaluated into a temporary in written order; the returned `let` prelude
-    /// is empty otherwise.
+    /// is empty otherwise. A default that fails is located at the call `span`.
     pub(super) fn resolve_args(
         &self,
         params: &Params,
-        args: &[Expr],
-        kwargs: &[(String, Expr)],
+        (args, kwargs): (&[Expr], &[(String, Expr)]),
+        span: Span,
         emit: &Emit,
     ) -> (String, Vec<String>) {
         let names: Vec<&str> = kwargs.iter().map(|(name, _)| name.as_str()).collect();
@@ -287,7 +312,12 @@ impl Codegen {
             .map(|slot| match *slot {
                 Slot::Arg(i) => values[i].clone(),
                 Slot::Kw(j) => values[args.len() + j].clone(),
-                Slot::Default(default) => self.expr(default, emit),
+                Slot::Default(default) => {
+                    let mode = emit.site_mode.replace(SiteMode::Call(span));
+                    let value = self.expr(default, emit);
+                    emit.site_mode.set(mode);
+                    value
+                }
             })
             .collect();
         if let Some(rest) = plan.rest {
@@ -304,9 +334,10 @@ impl Codegen {
         prelude: &str,
         mut parts: Vec<String>,
         target: &str,
+        span: Span,
     ) -> String {
         parts.push("&mut *env".to_string());
-        let call = self.fail(emit, format!("{target}({})", parts.join(", ")));
+        let call = self.fail(emit, format!("{target}({})", parts.join(", ")), span);
         if prelude.is_empty() {
             call
         } else {

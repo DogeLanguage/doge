@@ -23,6 +23,9 @@ impl Codegen {
             counter: 0,
             try_stack: Vec::new(),
             loop_stack: Vec::new(),
+            func_label: String::new(),
+            sites: RefCell::new(SiteTable::default()),
+            site_mode: Cell::new(SiteMode::Own),
         };
 
         let run_body = self.emit_run_body(program, &mut emit);
@@ -38,6 +41,7 @@ impl Codegen {
         self.enter_file(&mut emit, 0);
         emit.try_stack.clear();
         emit.loop_stack.clear();
+        emit.site_mode.set(SiteMode::Unsited);
         let dispatch = self.dispatch(&emit);
         let pup_support = self.emit_pup_support(&env_fields, &emit);
 
@@ -45,7 +49,7 @@ impl Codegen {
         out.push_str("#![allow(warnings)]\n");
         out.push_str("#![forbid(unsafe_code)]\n");
         out.push_str("use doge_runtime::*;\n\n");
-        self.emit_source_tables(&mut out);
+        self.emit_source_tables(&emit.sites.borrow(), &mut out);
         self.emit_env_and_main(&env_fields, &mut out);
 
         out.push_str("fn run(env: &mut Env) -> DogeResult<()> {\n");
@@ -84,10 +88,6 @@ impl Codegen {
         );
         out.push_str("    let mut globals = unpack_globals(globals).into_iter();\n");
         out.push_str("    let mut env = Env {\n");
-        out.push_str("        cur_line: 0,\n");
-        if self.multifile {
-            out.push_str("        cur_file: 0,\n");
-        }
         out.push_str("        depth: 0,\n");
         for field in env_fields {
             out.push_str(&format!(
@@ -102,7 +102,7 @@ impl Codegen {
         out
     }
 
-    /// The `Env` fields beyond the line tracker and recursion depth: the entry's
+    /// The `Env` fields beyond the recursion depth: the entry's
     /// `v_` fields, then each module's `g<id>_` constant fields. A direct top-level
     /// function/object is a static definition, not a field.
     fn env_fields(&self, program: &Program, index: &ProgramIndex) -> Vec<String> {

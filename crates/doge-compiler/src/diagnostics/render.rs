@@ -239,24 +239,6 @@ impl Diagnostic {
     }
 }
 
-/// A source line in a diagnostic's layout, for a runtime failure that knows its
-/// line but not its column: `path:line`, the line, and a caret under all of its
-/// content, coloured when `color` is set.
-pub fn render_source_line(path: &str, source: &str, line: u32, color: bool) -> String {
-    let lines = super::split_source_lines(source);
-    let shown = super::source_line(&lines, line);
-    let (pad, width) = underline(&shown, super::line_span(source, line));
-    let gutter = line.to_string().len();
-    let numbered = format!("  {line} | {}", shown.replace('\t', TAB_SPACES));
-    format!(
-        "  {path}:{line}\n{}\n  {:gutter$} | {}{}\n",
-        numbered.trim_end(),
-        "",
-        " ".repeat(pad),
-        Painter { color }.paint(RED, &"^".repeat(width))
-    )
-}
-
 /// The display columns before `span` on its line and the width of its underline:
 /// at least one column, and only to the end of the line when the span runs on.
 /// Wide characters (CJK, emoji) count two columns and a tab counts four.

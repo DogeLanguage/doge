@@ -35,7 +35,8 @@ The `doge` binary and its build cache. Internals of the compile pipeline it driv
 - **Colour.** `--color auto|always|never` is accepted by `doge` and every command. `auto` (the
   default) colours a stream that is a terminal; a non-empty `NO_COLOR` turns colour off, and a
   `CLICOLOR_FORCE` other than `0` turns it on. `always` and `never` win over both variables.
-  Diagnostics, usage errors, `doge test`, `doge fmt --diff`, and help are coloured.
+  Diagnostics, runtime error reports, usage errors, `doge test`, `doge fmt --diff`, and help are
+  coloured.
 - **Symbols.** `doge test` marks results with `✓`/`✗` when stdout is a terminal that shows
   Unicode: a Windows console, or elsewhere a locale (the first set of `LC_ALL`, `LC_CTYPE`, `LANG`)
   naming UTF-8. Otherwise, including in pipes and CI logs, it prints `ok`/`FAILED`.
@@ -62,6 +63,10 @@ in file and position order; past 20 errors the report stops with a note counting
 error makes the command exit 1. A warning never does (`doge check --deny-warnings` aside) and never
 changes stdout: `doge check`, `bark`, `build`, `test`, and the REPL all print it and go on. Colour
 marks the headline, underlines, and hint as `--color` decides ([Arguments and options](#arguments-and-options)).
+An uncaught runtime error is coloured the same way, whether `doge bark` (either engine),
+`doge test`, or the REPL prints it. A built binary run on its own has no `--color`: a non-empty
+`NO_COLOR` turns its colour off, else a `CLICOLOR_FORCE` other than `0` turns it on, else it
+colours a terminal.
 
 `doge check --format json` (or `--format=json`) writes every diagnostic to stdout as one JSON line
 each, with no limit, and nothing for a clean script:
@@ -269,9 +274,10 @@ Each test file runs on the tree-walking interpreter ([ARCHITECTURE.md](ARCHITECT
 there is no `rustc` build. Its top-level code runs first, as `doge bark` would run it, so its
 `so` constants and `such` variables make natural fixtures; then its tests run in the order they
 are written and share that state. A failing `amaze` (or any other catchable runtime error) fails
-just that test: a line marks it as it finishes, and after the run each failure is printed with
-its error type and message, its `path:line`, the source line with a caret under it, and its
-captured output. An error in the top-level code fails the file under the name `(top level)`.
+just that test: a line marks it as it finishes, and after the run each failure is printed as an
+uncaught runtime error is ([ERRORS.md](ERRORS.md)): its error type, the failing expression's
+`path:line:column` with a caret and the message, the calls that led there, then its captured
+output. An error in the top-level code fails the file under the name `(top level)`.
 `doge test` exits `0` only when at least one test ran and all of them passed; it exits 1 if any
 test fails, any file fails to compile, or no tests are found at all
 (`very empty. much untested.`), so CI catches a broken or empty suite.

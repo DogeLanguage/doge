@@ -1,0 +1,9 @@
+very error. much broken. (TypeError)
+
+  traceback_method.doge:6:16 in Shibe.treats
+  6 |         return self.name + count
+    |                ^^^^^^^^^^^^^^^^^ cannot + a Str and an Int
+
+  from traceback_method.doge:12:6
+  12 | bark kabosu.treats(3)
+     |      ----------------

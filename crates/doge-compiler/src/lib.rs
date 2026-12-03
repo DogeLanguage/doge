@@ -35,9 +35,8 @@ pub use check::{
 };
 pub use complete::{complete, Completion, CompletionKind};
 pub use diagnostics::{
-    arity_phrase, best_match, codes, explain, index_keys, render_source_line, split_source_lines,
-    use_color, Code, Diagnostic, DiagnosticData, Diagnostics, Label, Severity, Suggestion,
-    ERROR_LIMIT,
+    arity_phrase, best_match, codes, explain, index_keys, split_source_lines, use_color, Code,
+    Diagnostic, DiagnosticData, Diagnostics, Label, Severity, Suggestion, ERROR_LIMIT,
 };
 pub use keywords::keyword_names;
 pub use manifest::{

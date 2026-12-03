@@ -350,6 +350,27 @@ impl Stmt {
             Stmt::ExprStmt { expr } => expr.span(),
         }
     }
+
+    /// The range a runtime failure of the statement itself underlines in both engines: from its
+    /// start through its value or a `for`'s header (an unpacking failure), else just its start.
+    pub fn error_span(&self) -> Span {
+        match self {
+            Stmt::Decl { span, expr, .. }
+            | Stmt::ConstDecl { span, expr, .. }
+            | Stmt::Assign { span, expr, .. }
+            | Stmt::Bark { span, expr }
+            | Stmt::Bonk { span, expr }
+            | Stmt::For {
+                span, iter: expr, ..
+            } => span.to(expr.span()),
+            Stmt::Amaze {
+                span,
+                cond,
+                message,
+            } => span.to(message.as_ref().unwrap_or(cond).span()),
+            other => other.span(),
+        }
+    }
 }
 
 impl Expr {

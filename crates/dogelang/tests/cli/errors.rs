@@ -76,7 +76,7 @@ fn both_engines_show_the_same_source_line_for_carriage_return_endings() {
     let compiled = String::from_utf8(compiled.stderr).expect("utf-8 stderr");
     let interpreted = String::from_utf8(interpreted.stderr).expect("utf-8 stderr");
     assert!(
-        compiled.contains("cr.doge:2\n    bark 1 / x\n"),
+        compiled.contains("cr.doge:2:6\n  2 | bark 1 / x\n    |      ^^^^^ cannot / by zero\n"),
         "should point at line 2 without its carriage return, got:\n{compiled:?}"
     );
     assert_eq!(compiled, interpreted, "both engines render the same report");
@@ -214,4 +214,34 @@ fn a_panic_is_reported_as_a_doge_bug_never_raw_rust() {
         !stderr.contains("thread '") && !stderr.contains("panicked at"),
         "no raw Rust panic should leak, got:\n{stderr}"
     );
+}
+
+#[test]
+fn color_always_and_never_reach_a_runtime_error_from_either_engine() {
+    let fixture = cli_fixtures_dir().join("divide_by_zero.doge");
+    for interpreted in [false, true] {
+        let run = |choice: &str, var: &str| {
+            let mut command = doge_cached();
+            if interpreted {
+                command.env("DOGE_INTERP", "1");
+            }
+            let output = command
+                .args(["--color", choice, "bark"])
+                .arg(&fixture)
+                .env(var, "1")
+                .output()
+                .expect("the doge binary should run");
+            String::from_utf8(output.stderr).expect("utf-8 stderr")
+        };
+        let always = run("always", "NO_COLOR");
+        assert!(
+            always.contains("\x1b[1;31mvery error. much broken."),
+            "always wins over NO_COLOR (interpreted: {interpreted}), got:\n{always:?}"
+        );
+        let never = run("never", "CLICOLOR_FORCE");
+        assert!(
+            never.contains("very error. much broken.") && !never.contains('\x1b'),
+            "never wins over CLICOLOR_FORCE (interpreted: {interpreted}), got:\n{never:?}"
+        );
+    }
 }

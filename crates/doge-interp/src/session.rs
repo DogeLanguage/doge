@@ -4,11 +4,10 @@
 
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::rc::Rc;
 use std::sync::Arc;
 
 use doge_compiler as dc;
-use doge_runtime::{DogeResult, Value};
+use doge_runtime::{DogeResult, SourceMap, Value};
 
 use crate::{func_info, resolved_imports, ClassInfo, Ctx, Interp, ModuleRef, SessionScope, Unit};
 
@@ -53,10 +52,9 @@ impl Interp {
             .iter()
             .filter(|(name, _)| !cells.contains_key(*name))
             .filter_map(|(name, module)| match module {
-                ModuleRef::User(fid) => Some((
-                    name.clone(),
-                    PathBuf::from(&*self.files[*fid as usize].path),
-                )),
+                ModuleRef::User(fid) => {
+                    Some((name.clone(), PathBuf::from(self.sources.path(*fid))))
+                }
                 ModuleRef::Stdlib(_) => None,
             })
             .collect();
@@ -73,14 +71,17 @@ impl Interp {
         } = snippet;
         let fid = self.next_fid();
         self.reserve_file(fid, &path, SESSION);
-        self.files[fid as usize].source = Rc::from(source.as_str());
-        if let Some(span) = script.stmts.iter().find_map(|stmt| match stmt {
+        self.set_source(fid, &path, &source);
+        let globals = self.globals(SESSION);
+        let cx = Ctx::top(&globals, fid);
+        let imported = self.import_modules(&modules, reuse);
+        let module_fids = match script.stmts.iter().find_map(|stmt| match stmt {
             dc::Stmt::Import { span, .. } => Some(*span),
             _ => None,
         }) {
-            self.mark(fid, span);
-        }
-        let module_fids = self.import_modules(&modules, reuse)?;
+            Some(span) => self.at(imported, cx, span)?,
+            None => imported?,
+        };
         let imports = resolved_imports(&modules.files[0], |local| module_fids[local as usize]);
 
         let stmts: Arc<[dc::Stmt]> = Arc::from(script.stmts);
@@ -92,18 +93,13 @@ impl Interp {
             stmts: stmts.clone(),
             imports,
         });
-        let globals = self.globals(SESSION);
-        let cx = Ctx::top(&globals, fid);
         let count = stmts.len();
         for (i, stmt) in stmts.iter().enumerate() {
             let ran = match stmt {
                 dc::Stmt::FuncDef { .. } | dc::Stmt::ObjDef { .. } | dc::Stmt::Import { .. } => {
                     Ok(None)
                 }
-                dc::Stmt::ExprStmt { expr } if i + 1 == count => {
-                    self.mark(fid, expr.span());
-                    self.eval(expr, cx).map(Some)
-                }
+                dc::Stmt::ExprStmt { expr } if i + 1 == count => self.eval(expr, cx).map(Some),
                 dc::Stmt::ConstDecl { name, .. } => self.exec_stmt(stmt, cx).map(|_| {
                     if !self.session_consts.iter().any(|c| c == name) {
                         self.session_consts.push(name.clone());
@@ -152,7 +148,7 @@ impl Interp {
                 stmts: Arc::from(file.script.stmts.as_slice()),
                 imports,
             });
-            self.files[fid as usize].source = Rc::from(file.source.as_str());
+            self.set_source(fid, &file.path, &file.source);
         }
         for &local in &program.init_order {
             if fresh.iter().any(|(file, _)| file.file_id == local) {

@@ -51,8 +51,8 @@ impl Interp {
     /// Each file that owns a top level, in file order: the same on both sides of a
     /// zoom, since the pup replays the same units.
     fn homes(&self) -> Vec<u32> {
-        (0..self.files.len() as u32)
-            .filter(|&fid| self.files[fid as usize].home == fid)
+        (0..self.next_fid())
+            .filter(|&fid| self.home_of[fid as usize] == fid)
             .collect()
     }
 

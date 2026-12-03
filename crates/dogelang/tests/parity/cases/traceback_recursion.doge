@@ -1,0 +1,7 @@
+such down much n:
+    return down(n + 1) + 1
+wow
+
+bark "going down"
+bark down(0)
+wow

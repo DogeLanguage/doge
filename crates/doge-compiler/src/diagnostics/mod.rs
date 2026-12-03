@@ -12,7 +12,7 @@ mod tests;
 
 pub use explain::{explain, index_keys};
 pub use list::{Diagnostics, ERROR_LIMIT};
-pub use render::{render_source_line, use_color};
+pub use render::use_color;
 pub use similar::best_match;
 
 /// How serious a diagnostic is. An error stops the build; a warning is reported

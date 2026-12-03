@@ -5,7 +5,7 @@ use std::path::Path;
 
 use doge_compiler::{self as dc, codes, DependencyMap, Diagnostics, ReplParse, Script, Stmt};
 use doge_interp::{Interp, Snippet};
-use doge_runtime::Value;
+use doge_runtime::{SourceMap, Value};
 
 const HELP: &str = "\
 such commands:
@@ -246,32 +246,26 @@ impl Session {
                     println!("{}", value.repr());
                 }
             }
-            Err(_) if interrupted => {
+            Err(err) if interrupted => {
                 self.failed = true;
-                let (path, line) = self.error_location();
-                eprintln!("{INTERRUPT_HEADLINE}\n\n  ctrl-c stopped the snippet at {path}:{line}");
+                eprintln!(
+                    "{INTERRUPT_HEADLINE}\n\n  ctrl-c stopped the snippet{}",
+                    self.stop_site(&err)
+                );
             }
             Err(err) => {
                 self.failed = true;
-                let (fid, line) = self.interp.error_site();
-                let (path, source) = self.interp.file_source(fid).unwrap_or(("<repl>", ""));
-                let lines = dc::split_source_lines(source);
-                let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
-                eprintln!(
-                    "{}",
-                    doge_runtime::uncaught_report(&err, path, &lines, line)
-                );
+                crate::style::eprint_uncaught(&err, self.interp.sources());
             }
         }
     }
 
-    fn error_location(&self) -> (String, u32) {
-        let (fid, line) = self.interp.error_site();
-        let path = self
-            .interp
-            .file_source(fid)
-            .map_or("<repl>", |(path, _)| path);
-        (path.to_string(), line)
+    /// ` at path:line:column` of the code an interrupt stopped.
+    fn stop_site(&self, err: &doge_runtime::DogeError) -> String {
+        err.trace().first().map_or_else(String::new, |frame| {
+            let path = self.interp.sources().path(frame.file);
+            format!(" at {path}:{}:{}", frame.line, frame.col)
+        })
     }
 
     /// Print every error and warning; only an error fails the session.

@@ -1103,8 +1103,9 @@ Fix: report it at https://github.com/DogeLanguage/doge/issues with the script.
 ## Runtime error kinds
 
 A runtime error stops the program unless a `pls` block catches it, where `oh no err!` binds it and
-`err.type` names its kind. Uncaught, it prints the `very error. much broken.` report with the file,
-line, and message, and the program exits with status 1.
+`err.type` names its kind. Uncaught, it prints the `very error. much broken.` report: its kind, the
+failing expression's `path:line:column` under a caret with the message, and the calls that led
+there ([ERRORS.md](../../docs/ERRORS.md)); the program exits with status 1.
 
 ### TypeError
 

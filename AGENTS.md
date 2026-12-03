@@ -48,8 +48,9 @@ When two valid approaches conflict, decide in this order:
 6. **Every language feature ships an `examples/*.doge`** that runs as an integration test — untested
    syntax doesn't exist.
 7. **Roadmap items beyond the current milestone are not instructions** — implement only when asked.
-8. **Doge errors always carry real info** — file, line, caret, concrete fix hint. Never trade clarity
-   for the joke (`docs/ERRORS.md`).
+8. **Doge errors always carry real info**: `file:line:column` and a caret under the offending range,
+   plus a concrete fix hint wherever one exists; an uncaught runtime error also names its type and
+   the calls that led there. Never trade clarity for the joke (`docs/ERRORS.md`).
 9. **Compile-time checks stay honest** — a check is fully enforced or not shipped; no warnings that lie.
 10. **Minimal dependencies**: lexer and parser are hand-written. A new crate dep needs a stated reason
     (the list: `docs/ARCHITECTURE.md` §3).

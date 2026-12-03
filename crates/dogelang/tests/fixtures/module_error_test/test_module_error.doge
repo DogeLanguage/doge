@@ -1,0 +1,10 @@
+so crumbs
+
+such test_share_evenly:
+    amaze crumbs.share(6, 2) == 3
+wow
+
+such test_share_among_nobody:
+    crumbs.share(6, 0)
+wow
+wow

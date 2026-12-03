@@ -75,7 +75,9 @@ fn build(
 /// Returns the exit code `doge bark` should end with: the script's own, or 128 plus
 /// the signal that killed it.
 pub fn spawn(binary: &Path, args: &[OsString]) -> Result<u8, String> {
-    match Command::new(binary).args(args).status() {
+    let mut command = Command::new(binary);
+    crate::style::pass_color(&mut command);
+    match command.args(args).status() {
         Ok(status) => Ok(crate::signal::exit_code(status)),
         Err(err) => Err(format!(
             "very run. much fail.\n\n  doge built your script but could not run it: {err}"

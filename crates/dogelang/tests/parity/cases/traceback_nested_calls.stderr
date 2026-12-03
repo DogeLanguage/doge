@@ -1,0 +1,12 @@
+very error. much broken. (DivisionByZero)
+
+  traceback_nested_calls.doge:2:12 in ratio
+  2 |     return a // b
+    |            ^^^^^^ cannot // by zero
+
+  from traceback_nested_calls.doge:7:12 in scaled
+  7 |     return ratio(base, n) * 2
+    |            --------------
+  from traceback_nested_calls.doge:11:14
+  11 | such total = scaled(0) + 1
+     |              ---------

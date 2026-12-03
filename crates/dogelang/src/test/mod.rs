@@ -35,9 +35,10 @@ struct Options {
 struct Failure {
     kind: &'static str,
     message: String,
-    /// The failing line with a caret, plain and coloured for the console.
-    location: String,
-    location_styled: String,
+    /// The uncaught-error report (caret at the failing expression, the calls
+    /// that led there), plain and coloured for the console.
+    report: String,
+    report_styled: String,
 }
 
 struct Case {
@@ -147,7 +148,7 @@ fn run_file(path: &Path, options: &Options, symbols: &report::Symbols) -> Suite 
     let started = Instant::now();
     let (setup, output) = captured(options.capture, || interp.run(program.clone()));
     if let Err(err) = setup {
-        let failure = failure(&err, &interp, &program);
+        let failure = failure(&err, &interp);
         symbols.print_result(TOP_LEVEL, false);
         suite.cases.push(Case {
             name: TOP_LEVEL.to_string(),
@@ -162,7 +163,7 @@ fn run_file(path: &Path, options: &Options, symbols: &report::Symbols) -> Suite 
     for (name, line) in wanted {
         let started = Instant::now();
         let (outcome, output) = captured(options.capture, || interp.call_entry_function(&name));
-        let failure = outcome.err().map(|err| failure(&err, &interp, &program));
+        let failure = outcome.err().map(|err| failure(&err, &interp));
         symbols.print_result(&name, failure.is_none());
         suite.cases.push(Case {
             name,
@@ -222,14 +223,12 @@ fn test_functions(program: &Program) -> Vec<(String, u32)> {
         .collect()
 }
 
-fn failure(err: &DogeError, interp: &Interp, program: &Program) -> Failure {
-    let (fid, line) = interp.error_site();
-    let file = &program.files[fid];
+fn failure(err: &DogeError, interp: &Interp) -> Failure {
     let styled = style::color(style::Stream::Stdout);
     Failure {
         kind: err.kind.as_str(),
         message: err.message.clone(),
-        location: doge_compiler::render_source_line(&file.path, &file.source, line, false),
-        location_styled: doge_compiler::render_source_line(&file.path, &file.source, line, styled),
+        report: doge_runtime::uncaught_report(err, interp.sources(), false),
+        report_styled: doge_runtime::uncaught_report(err, interp.sources(), styled),
     }
 }

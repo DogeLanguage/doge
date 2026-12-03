@@ -1,17 +1,16 @@
 use super::*;
 
 impl Codegen {
-    /// Emit one statement at indentation `level`, after the line marker an
-    /// uncaught error reports.
+    /// Emit one statement at indentation `level`.
     pub(super) fn stmt(&self, stmt: &Stmt, level: usize, emit: &mut Emit, out: &mut String) {
-        self.line_marker(stmt.span().line, level, emit, out);
+        let whole = stmt.error_span();
         match stmt {
             Stmt::ConstDecl { name, expr, .. } => {
-                self.decl(Names::one(name), expr, level, emit, out)
+                self.decl(Names::one(name), expr, whole, level, emit, out)
             }
             Stmt::Decl {
                 names, rest, expr, ..
-            } => self.decl(Names::new(names, rest), expr, level, emit, out),
+            } => self.decl(Names::new(names, rest), expr, whole, level, emit, out),
             Stmt::Assign {
                 targets,
                 rest,
@@ -19,10 +18,10 @@ impl Codegen {
                 op,
                 ..
             } => match op {
-                None => self.assign(targets, rest.as_ref(), expr, level, emit, out),
-                Some(op) => self.aug_assign(&targets[0], *op, expr, level, emit, out),
+                None => self.assign((targets, rest.as_ref()), expr, whole, level, emit, out),
+                Some(op) => self.aug_assign(&targets[0], (*op, expr), whole, level, emit, out),
             },
-            Stmt::Bark { expr, .. } => self.bark(expr, level, emit, out),
+            Stmt::Bark { expr, .. } => self.bark(expr, whole, level, emit, out),
             Stmt::If {
                 branches,
                 else_body,
@@ -34,10 +33,11 @@ impl Codegen {
                 iter,
                 body,
                 ..
-            } => self.for_loop(Names::new(vars, rest), iter, body, level, emit, out),
-            Stmt::While { cond, body, span } => {
-                self.while_loop(cond, body, span.line, level, emit, out)
+            } => {
+                let vars = Names::new(vars, rest);
+                self.for_loop(vars, (iter, body), whole, level, emit, out)
             }
+            Stmt::While { cond, body, .. } => self.while_loop(cond, body, level, emit, out),
             Stmt::Try {
                 body,
                 err_name,
@@ -45,9 +45,9 @@ impl Codegen {
                 ..
             } => self.try_block(body, err_name, handler, level, emit, out),
             Stmt::Return { expr, .. } => self.return_stmt(expr.as_ref(), level, emit, out),
-            Stmt::Bonk { expr, .. } => self.bonk(expr, level, emit, out),
+            Stmt::Bonk { expr, .. } => self.bonk(expr, whole, level, emit, out),
             Stmt::Amaze { cond, message, .. } => {
-                self.amaze(cond, message.as_ref(), level, emit, out)
+                self.amaze(cond, message.as_ref(), whole, level, emit, out)
             }
             Stmt::Bork { .. } => self.loop_jump("break", level, emit, out),
             Stmt::Continue { .. } => self.loop_jump("continue", level, emit, out),
@@ -62,15 +62,6 @@ impl Codegen {
         }
     }
 
-    /// Record the line (and, across files, the file) an uncaught error reports.
-    fn line_marker(&self, line: u32, level: usize, emit: &Emit, out: &mut String) {
-        let pad = "    ".repeat(level);
-        out.push_str(&format!("{pad}env.cur_line = {line};\n"));
-        if self.multifile {
-            out.push_str(&format!("{pad}env.cur_file = {};\n", emit.file_id));
-        }
-    }
-
     fn block(&self, body: &[Stmt], level: usize, emit: &mut Emit, out: &mut String) {
         for stmt in body {
             self.stmt(stmt, level + 1, emit, out);
@@ -78,15 +69,23 @@ impl Codegen {
     }
 
     /// `such`/`so`: bind the value to each declared name.
-    fn decl(&self, names: Names, expr: &Expr, level: usize, emit: &mut Emit, out: &mut String) {
+    fn decl(
+        &self,
+        names: Names,
+        expr: &Expr,
+        whole: Span,
+        level: usize,
+        emit: &mut Emit,
+        out: &mut String,
+    ) {
         let value = self.expr(expr, emit);
-        self.bind_names(names, &value, level, emit, out);
+        self.bind_names(names, &value, whole, level, emit, out);
     }
 
-    fn bark(&self, expr: &Expr, level: usize, emit: &Emit, out: &mut String) {
+    fn bark(&self, expr: &Expr, whole: Span, level: usize, emit: &Emit, out: &mut String) {
         let pad = "    ".repeat(level);
         let call = format!("bark({})", self.operand(expr, emit, false));
-        out.push_str(&format!("{pad}let _ = {};\n", self.fail(emit, call)));
+        out.push_str(&format!("{pad}let _ = {};\n", self.fail(emit, call, whole)));
     }
 
     fn expr_stmt(&self, expr: &Expr, level: usize, emit: &Emit, out: &mut String) {
@@ -116,34 +115,33 @@ impl Codegen {
         out.push_str(&format!("{pad}}}\n"));
     }
 
+    /// `head` is the `for … in …` line an unpacking failure underlines.
     fn for_loop(
         &self,
         vars: Names,
-        iter: &Expr,
-        body: &[Stmt],
+        (iter, body): (&Expr, &[Stmt]),
+        head: Span,
         level: usize,
         emit: &mut Emit,
         out: &mut String,
     ) {
         let pad = "    ".repeat(level);
         let iter_expr = self.expr(iter, emit);
-        let iter_call = self.fail(emit, format!("iter_value({iter_expr})"));
+        let iter_call = self.fail(emit, format!("iter_value({iter_expr})"), iter.span());
         let label = self.next_label(emit);
         out.push_str(&format!("{pad}'l{label}: for item in {iter_call} {{\n"));
         emit.loop_stack.push(label);
-        self.bind_names(vars, "item", level + 1, emit, out);
+        self.bind_names(vars, "item", head, level + 1, emit, out);
         self.block(body, level, emit, out);
         emit.loop_stack.pop();
         out.push_str(&format!("{pad}}}\n"));
     }
 
-    /// A labeled `loop` that re-marks the `while` line before testing the
-    /// condition, so an error in the condition reports the `while`.
+    /// A labeled `loop` that tests the condition at the top of each pass.
     fn while_loop(
         &self,
         cond: &Expr,
         body: &[Stmt],
-        line: u32,
         level: usize,
         emit: &mut Emit,
         out: &mut String,
@@ -152,7 +150,6 @@ impl Codegen {
         let label = self.next_label(emit);
         out.push_str(&format!("{pad}'l{label}: loop {{\n"));
         emit.loop_stack.push(label);
-        self.line_marker(line, level + 1, emit, out);
         let inner = "    ".repeat(level + 1);
         out.push_str(&format!(
             "{inner}if !({}).truthy() {{ break 'l{label} }}\n",
@@ -186,15 +183,9 @@ impl Codegen {
         out.push_str(&format!("{inner}Ok(())\n"));
         out.push_str(&format!("{pad}}};\n"));
         out.push_str(&format!("{pad}if let Err(e) = attempt{label} {{\n"));
-        let file_expr = if self.multifile {
-            "FILES[env.cur_file as usize].0".to_string()
-        } else {
-            format!("\"{}\"", escape_str(&self.files[0].path))
-        };
-        let error_value = format!("error_value(&e, {file_expr}, env.cur_line)");
         out.push_str(&format!(
             "{inner}{}\n",
-            self.emit_bind(emit, err_name, &error_value)
+            self.emit_bind(emit, err_name, "error_value(&e, FILES)")
         ));
         self.block(handler, level, emit, out);
         out.push_str(&format!("{pad}}}\n"));
@@ -209,10 +200,10 @@ impl Codegen {
         out.push_str(&format!("{pad}return Ok({value});\n"));
     }
 
-    fn bonk(&self, expr: &Expr, level: usize, emit: &Emit, out: &mut String) {
+    fn bonk(&self, expr: &Expr, whole: Span, level: usize, emit: &Emit, out: &mut String) {
         let pad = "    ".repeat(level);
         let error = format!("bonk_error(&{})", self.expr(expr, emit));
-        out.push_str(&format!("{pad}{};\n", self.raise(emit, &error)));
+        out.push_str(&format!("{pad}{};\n", self.raise(emit, &error, whole)));
     }
 
     /// `amaze`: the message is built inside the failure branch, so only a
@@ -221,6 +212,7 @@ impl Codegen {
         &self,
         cond: &Expr,
         message: Option<&Expr>,
+        whole: Span,
         level: usize,
         emit: &Emit,
         out: &mut String,
@@ -231,7 +223,7 @@ impl Codegen {
             Some(message) => format!("Some(&{})", self.expr(message, emit)),
             None => "None".to_string(),
         };
-        let raise = self.raise(emit, &format!("assert_error({message})"));
+        let raise = self.raise(emit, &format!("assert_error({message})"), whole);
         out.push_str(&format!("{pad}if !({cond}).truthy() {{ {raise}; }}\n"));
     }
 
@@ -285,24 +277,60 @@ impl Codegen {
         label
     }
 
-    /// Leave with the `DogeError` expression `error`: a break to the innermost
-    /// `pls` label inside a try body, a `return` otherwise.
-    fn raise(&self, emit: &Emit, error: &str) -> String {
+    /// Leave with the `DogeError` expression `error`, raised at `span`: a break
+    /// to the innermost `pls` label inside a try body, a `return` otherwise.
+    fn raise(&self, emit: &Emit, error: &str, span: Span) -> String {
+        let error = match self.site(emit, span) {
+            Some(site) => format!("{error}.at(SITES[{site}].clone())"),
+            None => error.to_string(),
+        };
         match emit.try_stack.last() {
             Some(label) => format!("break 'p{label} Err({error})"),
             None => format!("return Err({error})"),
         }
     }
 
-    /// Wrap a fallible runtime call so a failure propagates correctly: a plain
-    /// `?` at the function level, or a break to the innermost `pls` label when
-    /// inside a try body (so `oh no` can catch it instead of unwinding the call).
-    pub(super) fn fail(&self, emit: &Emit, call: String) -> String {
+    /// Wrap a fallible runtime call so a failure is located at `span` and
+    /// propagates correctly: a plain `?` at the function level, or a break to the
+    /// innermost `pls` label when inside a try body (so `oh no` can catch it
+    /// instead of unwinding the call).
+    pub(super) fn fail(&self, emit: &Emit, call: String, span: Span) -> String {
+        let call = match self.site(emit, span) {
+            Some(site) => format!("{call}.at(&SITES[{site}])"),
+            None => call,
+        };
         match emit.try_stack.last() {
             Some(label) => {
                 format!("(match {call} {{ Ok(v) => v, Err(e) => break 'p{label} Err(e) }})")
             }
             None => format!("{call}?"),
         }
+    }
+
+    /// The `SITES` index a failure at `span` reports, as `emit.site_mode` says:
+    /// `None` when the caller supplies the site.
+    fn site(&self, emit: &Emit, span: Span) -> Option<usize> {
+        let span = match emit.site_mode.get() {
+            SiteMode::Own => span,
+            SiteMode::Call(call) => call,
+            SiteMode::Unsited => return None,
+        };
+        let entry = format!(
+            "site({}, {}, {}, {}, {}, \"{}\")",
+            emit.file_id,
+            span.line,
+            span.col,
+            span.end_line,
+            span.end_col,
+            escape_str(&emit.func_label)
+        );
+        let mut sites = emit.sites.borrow_mut();
+        if let Some(&at) = sites.index.get(&entry) {
+            return Some(at);
+        }
+        let at = sites.entries.len();
+        sites.entries.push(entry.clone());
+        sites.index.insert(entry, at);
+        Some(at)
     }
 }

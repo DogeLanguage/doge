@@ -21,6 +21,7 @@ mod objects;
 mod ops;
 mod ordered_map;
 mod pack;
+mod report;
 mod stdlib;
 mod stdout;
 mod value;
@@ -33,8 +34,8 @@ pub use builtins::{
 pub use display::Repr;
 pub use entry::{on_big_stack, run_main, script_args};
 pub use error::{
-    assert_error, bonk_error, enter_call, error_field, error_value, exit_call, finish_run,
-    os_problem, uncaught_report, DogeError, DogeResult, ErrorKind, BIG_STACK_BYTES,
+    assert_error, bonk_error, enter_call, error_field, error_value, exit_call, os_problem, site,
+    AtSite, DogeError, DogeResult, ErrorDetail, ErrorKind, Frame, BIG_STACK_BYTES,
 };
 pub use functions::{
     bind_positional, callee_function, cell_get, cell_set, function_arity_error, Dispatch,
@@ -56,6 +57,9 @@ pub use ordered_map::OrderedMap;
 pub use pack::{
     finish_pup, pack_snapshot, pack_value, unpack_globals, unpack_packed, BowlHandle, PackMode,
     Packed, PackedError, PupEntry,
+};
+pub use report::{
+    finish_run, finish_run_with_color, uncaught_report, use_color, SourceMap, SourceTable,
 };
 pub use stdlib::chase::chase_run;
 pub use stdlib::crypto::{

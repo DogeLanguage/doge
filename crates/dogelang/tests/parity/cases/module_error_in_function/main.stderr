@@ -1,0 +1,9 @@
+very error. much broken. (DivisionByZero)
+
+  helper.doge:4:12 in boom
+  4 |     return x // 0
+    |            ^^^^^^ cannot // by zero
+
+  from main.doge:8:1
+  8 | helper.boom(1)
+    | --------------

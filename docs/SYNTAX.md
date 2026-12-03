@@ -535,8 +535,8 @@ oh no err!
   ([CLI.md](CLI.md)).
 - Runtime errors (division by zero, missing key, wrong types for an operator),
   `bonk`s, and failed `amaze`s are catchable with `pls`/`oh no`; an uncaught error
-  exits with a doge-flavored message and the source line it came from (see
-  [ERRORS.md](ERRORS.md)).
+  exits with a doge-flavored report of its type, the expression that raised it, and
+  the calls that led there (see [ERRORS.md](ERRORS.md)).
 
 ## 8. Objects
 

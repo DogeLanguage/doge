@@ -482,8 +482,7 @@ mod tests {
     fn error_prints_its_message() {
         let err = crate::error::error_value(
             &crate::error::DogeError::type_error("much wrong"),
-            "s.doge",
-            2,
+            &[("s.doge", &[] as &[&str])][..],
         );
         assert_eq!(err.to_string(), "much wrong");
         assert_eq!(Value::list(vec![err]).to_string(), "[much wrong]");

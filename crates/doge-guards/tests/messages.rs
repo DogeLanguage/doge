@@ -15,7 +15,7 @@ use doge_runtime::{
     add, attr_get, attr_set, bitand, bitnot, bitor, bitxor, builtin_method, call_native,
     callee_function, div, eq, floordiv, ge, gt, in_, index_get, index_set, iter_value, le, lt, mul,
     ne, neg, not_, not_in, pack_bowl, pow, rem, shl, shr, slice_get, sub, to_decimal, unpack_value,
-    DogeError, ErrorKind, OrderedMap, Rc, Value, METHOD_TABLES,
+    DogeError, OrderedMap, Value, METHOD_TABLES,
 };
 
 const SNAPSHOT_DIR: &str = "crates/doge-guards/snapshots/messages";
@@ -75,7 +75,8 @@ const OPAQUE: &[Sample] = &[
     sample("Shibe", || Value::class(1, "Shibe")),
     sample("Shibe().wag", || Value::bound_method(shibe(), "wag")),
     sample("err", || {
-        Value::error(ErrorKind::ValueError, "much fail", Rc::from("main.doge"), 1)
+        let raised = DogeError::value_error("much fail").at(doge_runtime::site(0, 1, 1, 1, 2, ""));
+        doge_runtime::error_value(&raised, &[("main.doge", &[] as &[&str])][..])
     }),
     sample("pack.bowl()", || pack_bowl().expect("a bowl")),
 ];
@@ -525,4 +526,71 @@ fn runtime_messages_match_the_snapshot() {
          snapshot and commit it with the change:\n  {BLESS}",
         problems.join("\n\n")
     );
+}
+
+/// The caret under `line` from `col` to `end_col` as a compile diagnostic draws it
+/// and as an uncaught runtime error's report does: what follows the gutter.
+fn carets(line: &str, col: u32, end_col: u32) -> (String, String) {
+    let span = doge_compiler::Span {
+        start: 0,
+        end: 0,
+        line: 1,
+        col,
+        end_line: 1,
+        end_col,
+    };
+    let diagnostic = doge_compiler::Diagnostic::new(
+        doge_compiler::codes::UNKNOWN_CHARACTER,
+        "t.doge",
+        span,
+        line,
+        "m",
+    )
+    .render();
+    let sources: &[(&str, &[&str])] = &[("t.doge", &[line])];
+    let err = DogeError::type_error("m").at(doge_runtime::site(0, 1, col, 1, end_col, ""));
+    let report = doge_runtime::uncaught_report(&err, sources, false);
+    let caret = |text: &str| {
+        text.lines()
+            .find(|row| row.contains('^'))
+            .and_then(|row| row.split_once("| "))
+            .map(|(_, marks)| marks.to_string())
+            .unwrap_or_default()
+    };
+    (caret(&diagnostic), caret(&report))
+}
+
+/// An uncaught runtime error is drawn like a compile diagnostic: the caret lines
+/// up the same way under tabs, emoji, and CJK text, and colour follows the same
+/// `NO_COLOR`/`CLICOLOR_FORCE` rule. The runtime cannot depend on the compiler,
+/// so each crate has its own copy, and this keeps them equal.
+#[test]
+fn runtime_report_matches_diagnostics() {
+    for (line, col, end_col) in [
+        ("bark \"🐶🐶\" + nope", 13, 17),
+        ("\tbark x", 7, 8),
+        ("bark \"犬\" + x", 11, 12),
+        ("wow", 4, 4),
+        ("such x = 1", 6, 6),
+    ] {
+        let (diagnostic, report) = carets(line, col, end_col);
+        assert_eq!(report, diagnostic, "caret under {line:?} from column {col}");
+    }
+    for no_color in [None, Some(""), Some("1")] {
+        for force in [None, Some(""), Some("0"), Some("1")] {
+            for (name, value) in [("NO_COLOR", no_color), ("CLICOLOR_FORCE", force)] {
+                match value {
+                    Some(value) => std::env::set_var(name, value),
+                    None => std::env::remove_var(name),
+                }
+            }
+            for terminal in [false, true] {
+                assert_eq!(
+                    doge_runtime::use_color(terminal),
+                    doge_compiler::use_color(terminal),
+                    "NO_COLOR={no_color:?} CLICOLOR_FORCE={force:?} terminal={terminal}"
+                );
+            }
+        }
+    }
 }

@@ -1,0 +1,5 @@
+very error. much broken. (TypeError)
+
+  error_line_after_call.doge:10:10
+  10 | such y = f() + "s"
+     |          ^^^^^^^^^ cannot + an Int and a Str

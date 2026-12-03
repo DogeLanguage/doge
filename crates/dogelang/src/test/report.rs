@@ -1,5 +1,5 @@
 //! What `doge test` prints: a line per test as it finishes, then each failure in
-//! full (location, caret, and the output it captured), then the totals.
+//! full (its uncaught-error report and the output it captured), then the totals.
 
 use std::process::ExitCode;
 
@@ -109,11 +109,9 @@ fn print_failure(suite: &Suite, case: &Case, painter: Painter) {
         return;
     };
     let mut text = format!(
-        "\n{}\n{}: {}\n{}",
+        "\n{}\n{}",
         painter.bold(&format!("---- {} ({}) ----", case.name, suite.path)),
-        failure.kind,
-        failure.message,
-        failure.location_styled
+        failure.report_styled
     );
     if !case.output.is_empty() {
         text.push_str(OUTPUT_LABEL);

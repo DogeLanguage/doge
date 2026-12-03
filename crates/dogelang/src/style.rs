@@ -12,6 +12,8 @@ const BOLD: &str = "\x1b[1m";
 const RESET: &str = "\x1b[0m";
 const FIX_PREFIX: &str = "such fix:";
 const LOCALE_VARS: [&str; 3] = ["LC_ALL", "LC_CTYPE", "LANG"];
+const NO_COLOR: &str = "NO_COLOR";
+const CLICOLOR_FORCE: &str = "CLICOLOR_FORCE";
 
 const AUTO: u8 = 0;
 const ALWAYS: u8 = 1;
@@ -52,6 +54,28 @@ pub fn color(stream: Stream) -> bool {
         NEVER => false,
         _ => doge_compiler::use_color(stream.is_terminal()),
     }
+}
+
+/// Hands `--color always|never` to a script's own process, whose uncaught-error
+/// report decides by `NO_COLOR` and `CLICOLOR_FORCE` alone.
+pub fn pass_color(command: &mut std::process::Command) {
+    match CHOICE.load(Ordering::Relaxed) {
+        ALWAYS => {
+            command.env_remove(NO_COLOR).env(CLICOLOR_FORCE, "1");
+        }
+        NEVER => {
+            command.env(NO_COLOR, "1");
+        }
+        _ => {}
+    }
+}
+
+/// An uncaught runtime error's report on stderr, coloured as `--color` decides.
+pub fn eprint_uncaught(err: &doge_runtime::DogeError, sources: &doge_runtime::SourceTable) {
+    eprint!(
+        "{}",
+        doge_runtime::uncaught_report(err, sources, color(Stream::Stderr))
+    );
 }
 
 /// Unicode symbols only on a terminal that shows them: a Windows console, or

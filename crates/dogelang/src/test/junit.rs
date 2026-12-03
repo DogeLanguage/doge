@@ -99,12 +99,10 @@ fn render_suite(out: &mut String, suite: &Suite) {
             };
             let _ = writeln!(
                 out,
-                "      <{element} message=\"{}\" type=\"{}\">{}: {}\n{}</{element}>",
+                "      <{element} message=\"{}\" type=\"{}\">{}</{element}>",
                 escape(&failure.message),
                 failure.kind,
-                failure.kind,
-                escape(&failure.message),
-                escape(&failure.location)
+                escape(&failure.report)
             );
         }
         if !case.output.is_empty() {
@@ -151,8 +149,8 @@ mod tests {
             failure: failure.map(|(kind, message)| Failure {
                 kind,
                 message: message.to_string(),
-                location: "  t.doge:3\n".to_string(),
-                location_styled: String::new(),
+                report: format!("very error. much broken. ({kind})\n\n  t.doge:3:5\n"),
+                report_styled: String::new(),
             }),
             output: output.to_string(),
         }

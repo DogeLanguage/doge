@@ -1,4 +1,4 @@
-use super::gen;
+use super::{gen, gen_with_sites};
 
 #[test]
 fn decl_inside_if_is_hoisted() {
@@ -53,7 +53,7 @@ fn try_block_shape() {
     assert!(out.contains("let attempt0: DogeResult<()> = 'p0: {"));
     assert!(out.contains("Err(e) => break 'p0 Err(e)"));
     assert!(out.contains("if let Err(e) = attempt0 {"));
-    assert!(out.contains("env.v_err = error_value(&e, \"examples/hello.doge\", env.cur_line);"));
+    assert!(out.contains("env.v_err = error_value(&e, FILES);"));
 }
 
 #[test]
@@ -97,4 +97,31 @@ fn bare_return_and_missing_return_yield_none() {
     let out = gen("such f:\n    return\nwow\nf()\nwow\n");
     assert!(out.contains("return Ok(Value::None);"));
     assert!(out.contains("    Ok(Value::None)\n}\n"));
+}
+
+/// Every failure is located at a static site: the failing expression or
+/// statement, in the function it is in. A parameter default fails at the call
+/// that needed it, and each site is emitted once.
+#[test]
+fn failures_are_located_at_static_sites() {
+    let out = gen_with_sites(
+        "many Pup:\n    such go much n:\n        bonk n\n    wow\nwow\nsuch f much a, b = {}:\n    return a // 2\nwow\nbark f(1) + f(1)\nwow\n",
+    );
+    assert!(out.contains("static SITES: [Frame; 6] = ["), "{out}");
+    for site in [
+        "site(0, 9, 6, 9, 10, \"\")",
+        "site(0, 9, 1, 9, 17, \"\")",
+        "site(0, 7, 12, 7, 18, \"f\")",
+        "site(0, 3, 9, 3, 15, \"Pup.go\")",
+    ] {
+        assert_eq!(out.matches(site).count(), 1, "{site} once:\n{out}");
+    }
+    assert!(
+        out.contains("f_f(Value::int(1i64), Value::dict_from_pairs(vec![]).at(&SITES[0])?, &mut *env).at(&SITES[0])?"),
+        "{out}"
+    );
+    assert!(
+        out.contains("return Err(bonk_error(&v_n.clone()).at(SITES[5].clone()));"),
+        "{out}"
+    );
 }

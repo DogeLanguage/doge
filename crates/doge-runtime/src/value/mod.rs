@@ -7,7 +7,7 @@ use std::thread::JoinHandle;
 
 use bigdecimal::{BigDecimal, Zero};
 
-use crate::error::{ErrorData, ErrorKind};
+use crate::error::ErrorData;
 use crate::ordered_map::OrderedMap;
 use crate::pack::{BowlHandle, Packed, PackedError};
 
@@ -176,17 +176,6 @@ impl Value {
             class_id,
             class_name: Rc::from(class_name),
             fields: HashMap::new(),
-        }))
-    }
-
-    /// The value an `oh no` block catches; built by [`crate::error::error_value`]
-    /// at each catch site.
-    pub fn error(kind: ErrorKind, message: &str, file: Rc<str>, line: u32) -> Value {
-        Value::Error(Rc::new(ErrorData {
-            kind,
-            message: Rc::from(message),
-            file,
-            line,
         }))
     }
 

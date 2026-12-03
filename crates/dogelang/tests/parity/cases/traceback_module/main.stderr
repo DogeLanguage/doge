@@ -1,0 +1,12 @@
+very error. much broken. (IndexOutOfBounds)
+
+  helper.doge:3:12 in boom
+  3 |     return parts[x]
+    |            ^^^^^^^^ index 7 is out of bounds for length 3
+
+  from main.doge:4:12 in run
+  4 |     return helper.boom(n)
+    |            --------------
+  from main.doge:8:23
+  8 | such after = run(1) + run(7)
+    |                       ------

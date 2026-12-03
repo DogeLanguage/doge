@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use doge_compiler as dc;
-use doge_runtime::{DogeError, DogeResult, ErrorKind, Value};
+use doge_runtime::{DogeError, DogeResult, ErrorKind, Frame, SourceTable, Value};
 
 mod analyze;
 mod call;
@@ -32,6 +32,9 @@ pub use session::Snippet;
 /// The compiled runtime's own binding cell, so closures capture by sharing
 /// exactly as in compiled code.
 type Cell = doge_runtime::Cell;
+
+/// The path of a REPL session's snippets until a session names them.
+const REPL_PATH: &str = "<repl>";
 
 /// A function call gets a fresh scope seeded with its captures and parameters; a
 /// file's top level keeps one persistent scope (the REPL session's globals).
@@ -78,14 +81,6 @@ enum ModuleRef {
     User(u32),
 }
 
-/// One source file or REPL snippet. Its definitions and globals live in the
-/// scope of its `home`: the file itself, or for a snippet the session's file 0.
-struct FileMeta {
-    path: Rc<str>,
-    source: Rc<str>,
-    home: u32,
-}
-
 /// A home file's top level. Only a home's entry in `Interp::scopes` is used.
 #[derive(Default)]
 struct FileScope {
@@ -130,6 +125,8 @@ impl<'a> Ctx<'a> {
 /// A user-defined function, method, or closure.
 struct Template {
     file_id: u32,
+    /// The name a stack frame shows: `Shibe.speak` for a method.
+    label: Rc<str>,
     params: dc::Params,
     body: Rc<[dc::Stmt]>,
     /// Names the captured cells a closure value carries, in the same order, so a
@@ -165,7 +162,6 @@ enum Callable {
 /// function value can run one without its receiver.
 struct ClassData {
     name: String,
-    file_id: u32,
     parent: Option<u32>,
     methods: HashMap<String, Rc<Template>>,
     ctor_fn_id: usize,
@@ -183,16 +179,20 @@ enum Flow {
 pub struct Interp {
     callables: Vec<Rc<Callable>>,
     classes: Vec<Rc<ClassData>>,
-    /// Indexed by file id.
-    files: Vec<FileMeta>,
+    /// Indexed by file id: the file whose scope holds that file's definitions and
+    /// globals, the file itself or, for a REPL snippet, the session's file 0.
+    home_of: Vec<u32>,
     /// Indexed by file id, like `files`.
     scopes: Vec<FileScope>,
     /// Stable for the session, so builtin function values keep working.
     builtin_ids: HashMap<String, usize>,
     module_fn_ids: HashMap<(String, String), usize>,
+    /// Each file's path and lines, for `err.file` and uncaught reports.
+    sources: SourceTable,
     depth: usize,
-    cur_fid: u32,
-    cur_line: u32,
+    /// Set while a parameter default is evaluated: its failure is located at the
+    /// call that needed it, as in the compiled program.
+    unsited: bool,
     /// A module constant initializer that failed during integration. It surfaces
     /// when the entry runs, matching the compiled program's initialization order.
     pending_module_error: Option<DogeError>,
@@ -218,16 +218,16 @@ impl Interp {
         self.run_entry(&program)
     }
 
-    /// The file id and line the interpreter last executed: the site of an uncaught
-    /// error.
-    pub fn error_site(&self) -> (usize, u32) {
-        (self.cur_fid as usize, self.cur_line)
+    /// The sources an uncaught error's report reads, by file id: every loaded
+    /// file and each REPL snippet.
+    pub fn sources(&self) -> &SourceTable {
+        &self.sources
     }
 
-    /// The path and source text of file `fid`, such as the one
-    /// [`error_site`](Self::error_site) names. A REPL snippet is a file of its own.
-    pub fn file_source(&self, fid: usize) -> Option<(&str, &str)> {
-        self.files.get(fid).map(|file| (&*file.path, &*file.source))
+    /// Registers the text of file `file_id`, split as the compiler splits it.
+    fn set_source(&mut self, file_id: u32, path: &str, source: &str) {
+        self.sources
+            .set(file_id, path, dc::split_source_lines(source));
     }
 
     /// A fresh session with only the runtime natives (builtins + stdlib) registered.
@@ -235,49 +235,45 @@ impl Interp {
         let mut interp = Interp {
             callables: Vec::new(),
             classes: Vec::new(),
-            files: Vec::new(),
+            home_of: Vec::new(),
             scopes: Vec::new(),
             builtin_ids: HashMap::new(),
             module_fn_ids: HashMap::new(),
+            sources: SourceTable::default(),
             depth: 0,
-            cur_fid: 0,
-            cur_line: 0,
+            unsited: false,
             pending_module_error: None,
             session_consts: Vec::new(),
             units: Vec::new(),
             module_ids: HashMap::new(),
         };
-        interp.reserve_file(0, "<repl>", 0);
+        interp.reserve_file(0, REPL_PATH, 0);
         interp.register_natives();
         interp
     }
 
     /// Makes room for file `fid` and names it; its scope starts empty.
     fn reserve_file(&mut self, fid: u32, path: &str, home: u32) {
-        let fid = fid as usize;
-        while self.files.len() <= fid {
-            self.files.push(FileMeta {
-                path: Rc::from(""),
-                source: Rc::from(""),
-                home: self.files.len() as u32,
-            });
+        let at = fid as usize;
+        while self.home_of.len() <= at {
+            self.home_of.push(self.home_of.len() as u32);
             self.scopes.push(FileScope::default());
         }
-        self.files[fid].path = Rc::from(path);
-        self.files[fid].home = home;
+        self.home_of[at] = home;
+        self.sources.set_path(fid, path);
     }
 
     fn next_fid(&self) -> u32 {
-        self.files.len() as u32
+        self.home_of.len() as u32
     }
 
     /// The scope file `fid`'s top-level names live in.
     fn scope_of(&self, fid: u32) -> &FileScope {
-        &self.scopes[self.files[fid as usize].home as usize]
+        &self.scopes[self.home_of[fid as usize] as usize]
     }
 
     fn scope_of_mut(&mut self, fid: u32) -> &mut FileScope {
-        let home = self.files[fid as usize].home as usize;
+        let home = self.home_of[fid as usize] as usize;
         &mut self.scopes[home]
     }
 
@@ -304,18 +300,32 @@ impl Interp {
         self.scope_of(fid).class_ids.get(name).copied()
     }
 
-    /// Mirrors the compiled program's `cur_file`/`cur_line`, so an error reports
-    /// the line it was raised at.
-    fn mark(&mut self, fid: u32, span: dc::Span) {
-        self.cur_fid = fid;
-        self.cur_line = span.line;
+    /// Locates a failure of the operation at `span` in its error's stack, as
+    /// the compiled program's site table does.
+    fn at<T>(&self, result: DogeResult<T>, cx: Ctx, span: dc::Span) -> DogeResult<T> {
+        result.map_err(|err| self.locate(err, cx, span))
     }
 
-    fn cur_path(&self) -> Rc<str> {
-        self.files
-            .get(self.cur_fid as usize)
-            .map(|file| file.path.clone())
-            .unwrap_or_else(|| Rc::from("<repl>"))
+    /// [`Self::at`] for a failure of the statement itself, at its
+    /// `error_span`, worked out only when it fails.
+    fn at_stmt<T>(&self, result: DogeResult<T>, cx: Ctx, stmt: &dc::Stmt) -> DogeResult<T> {
+        result.map_err(|err| self.locate(err, cx, stmt.error_span()))
+    }
+
+    #[cold]
+    fn locate(&self, err: DogeError, cx: Ctx, span: dc::Span) -> DogeError {
+        if self.unsited {
+            return err;
+        }
+        let func = cx.func.map_or("", |func| &func.label);
+        err.at(Frame {
+            file: cx.fid,
+            line: span.line,
+            col: span.col,
+            end_line: span.end_line,
+            end_col: span.end_col,
+            func: func.to_string().into(),
+        })
     }
 
     fn integrate_program(&mut self, program: &dc::Program) {
@@ -331,7 +341,7 @@ impl Interp {
                 stmts: Arc::from(file.script.stmts.as_slice()),
                 imports,
             });
-            self.files[file.file_id as usize].source = Rc::from(file.source.as_str());
+            self.set_source(file.file_id, &file.path, &file.source);
         }
         // Dependency order, so a module that reads another's constant finds it ready.
         for &fid in &program.init_order {

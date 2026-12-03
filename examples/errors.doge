@@ -45,4 +45,19 @@ for x in xs:
         bark x
     oh no err!
         bark "never happens"
+
+# err.line is the line that raised: inside the function a call ran, or the
+# caller's own line once that call has returned.
+such half much n:
+    return n // 2
+wow
+
+pls
+    half("dog")
+oh no err!
+    bark "raised at line {err.line}"
+pls
+    such label = half(4) + "!"
+oh no err!
+    bark "raised at line {err.line}"
 wow

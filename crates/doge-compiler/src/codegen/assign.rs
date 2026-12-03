@@ -33,11 +33,13 @@ enum AugTarget<'a> {
 
 impl Codegen {
     /// Bind the Rust expression `value` to `names`: directly for a single name,
-    /// otherwise by unpacking it across them.
+    /// otherwise by unpacking it across them, an unpacking failure located at
+    /// `whole`.
     pub(super) fn bind_names(
         &self,
         names: Names,
         value: &str,
+        whole: Span,
         level: usize,
         emit: &mut Emit,
         out: &mut String,
@@ -47,14 +49,8 @@ impl Codegen {
             out.push_str(&format!("{pad}{}\n", self.emit_bind(emit, name, value)));
             return;
         }
-        let n = self.emit_unpack(
-            emit,
-            level,
-            value,
-            names.names.len(),
-            names.rest.is_some(),
-            out,
-        );
+        let shape = (names.names.len(), names.rest.is_some());
+        let n = self.emit_unpack(emit, level, value, shape, whole, out);
         for (i, name) in names.names.iter().chain(names.rest).enumerate() {
             let slot = format!("vals{n}[{i}].clone()");
             out.push_str(&format!("{pad}{}\n", self.emit_bind(emit, name, &slot)));
@@ -62,19 +58,19 @@ impl Codegen {
     }
 
     /// A plain assignment: one target, or a destructuring across several
-    /// targets and an optional `rest` collector.
+    /// targets and an optional `rest` collector. `whole` is the statement.
     pub(super) fn assign(
         &self,
-        targets: &[Expr],
-        rest: Option<&Expr>,
+        (targets, rest): (&[Expr], Option<&Expr>),
         expr: &Expr,
+        whole: Span,
         level: usize,
         emit: &mut Emit,
         out: &mut String,
     ) {
         if let ([target], None) = (targets, rest) {
             if let Some((name, tail)) = self_append(target, expr) {
-                self.emit_append(emit, level, name, tail, out);
+                self.emit_append(emit, level, (name, tail), whole, out);
                 return;
             }
         }
@@ -83,7 +79,8 @@ impl Codegen {
             self.emit_store(emit, level, target, &value, out);
             return;
         }
-        let n = self.emit_unpack(emit, level, &value, targets.len(), rest.is_some(), out);
+        let shape = (targets.len(), rest.is_some());
+        let n = self.emit_unpack(emit, level, &value, shape, whole, out);
         for (i, target) in targets.iter().chain(rest).enumerate() {
             let slot = format!("vals{n}[{i}].clone()");
             self.emit_store(emit, level, target, &slot, out);
@@ -91,12 +88,13 @@ impl Codegen {
     }
 
     /// `target op= rhs`: read the current value, combine it with `rhs`, and
-    /// store the result back.
+    /// store the result back. Reading and storing fail at the target, the
+    /// operator at the `whole` statement.
     pub(super) fn aug_assign(
         &self,
         target: &Expr,
-        op: BinOp,
-        expr: &Expr,
+        (op, expr): (BinOp, &Expr),
+        whole: Span,
         level: usize,
         emit: &mut Emit,
         out: &mut String,
@@ -104,12 +102,13 @@ impl Codegen {
         let pad = "    ".repeat(level);
         match target {
             Expr::Ident { name, .. } if op == BinOp::Add => {
-                self.emit_append(emit, level, name, expr, out);
+                self.emit_append(emit, level, (name, expr), whole, out);
             }
             Expr::Ident { .. } => {
                 let cur = self.operand(target, emit, contains_call(expr));
                 let rhs = self.operand(expr, emit, false);
-                let value = self.fail(emit, format!("{}({cur}, {rhs})", binop_call(op)));
+                let call = format!("{}({cur}, {rhs})", binop_call(op));
+                let value = self.fail(emit, call, whole);
                 let Expr::Ident { name, .. } = target else {
                     unreachable!("compiler bug: matched an Ident target above")
                 };
@@ -123,7 +122,7 @@ impl Codegen {
                     idx: &idx,
                 };
                 let rhs = self.expr(expr, emit);
-                self.emit_aug(emit, level, aug, op, &rhs, out);
+                self.emit_aug(emit, level, aug, (op, &rhs), (target.span(), whole), out);
             }
             Expr::Attr { obj, name, .. } => {
                 let recv = self.expr(obj, emit);
@@ -133,7 +132,7 @@ impl Codegen {
                     field: &field,
                 };
                 let rhs = self.expr(expr, emit);
-                self.emit_aug(emit, level, aug, op, &rhs, out);
+                self.emit_aug(emit, level, aug, (op, &rhs), (target.span(), whole), out);
             }
             _ => unreachable!("compiler bug: parser guarantees a valid assign target"),
         }
@@ -158,13 +157,15 @@ impl Codegen {
                 let recv = self.expr(obj, emit);
                 let idx = self.expr(index, emit);
                 let call = format!("index_set(&{recv}, &{idx}, {value})");
-                out.push_str(&format!("{pad}{};\n", self.fail(emit, call)));
+                let call = self.fail(emit, call, target.span());
+                out.push_str(&format!("{pad}{call};\n"));
             }
             Expr::Attr { obj, name, .. } => {
                 let recv = self.expr(obj, emit);
                 let field = escape_str(name);
                 let call = format!("attr_set(&{recv}, \"{field}\", {value})");
-                out.push_str(&format!("{pad}{};\n", self.fail(emit, call)));
+                let call = self.fail(emit, call, target.span());
+                out.push_str(&format!("{pad}{call};\n"));
             }
             _ => unreachable!("compiler bug: parser guarantees a valid assign target"),
         }
@@ -173,35 +174,36 @@ impl Codegen {
     /// Emit the prologue of a destructuring bind: snapshot the right-hand value
     /// into `src{n}`, then split it into `vals{n}`: `fixed` elements, plus a
     /// trailing collector List when `rest` is set. A non-iterable value or a
-    /// length mismatch fails through [`Codegen::fail`]. Returns `n`.
+    /// length mismatch fails at `whole` through [`Codegen::fail`]. Returns `n`.
     fn emit_unpack(
         &self,
         emit: &mut Emit,
         level: usize,
         src: &str,
-        fixed: usize,
-        rest: bool,
+        (fixed, rest): (usize, bool),
+        whole: Span,
         out: &mut String,
     ) -> u32 {
         let pad = "    ".repeat(level);
         let n = self.next_label(emit);
         out.push_str(&format!("{pad}let src{n} = {src};\n"));
         let call = format!("unpack_value(src{n}, {fixed}, {rest})");
-        let vals = self.fail(emit, call);
+        let vals = self.fail(emit, call, whole);
         out.push_str(&format!("{pad}let vals{n} = {vals};\n"));
         n
     }
 
     /// `target op= rhs` for an item or field target: bind the receiver (and index)
     /// to temporaries so each is evaluated once, then read the current value,
-    /// combine it with `rhs`, and store the result back.
+    /// combine it with `rhs`, and store the result back. The read and the store
+    /// fail at `at`, the operator at `whole`.
     fn emit_aug(
         &self,
         emit: &mut Emit,
         level: usize,
         target: AugTarget,
-        op: BinOp,
-        rhs: &str,
+        (op, rhs): (BinOp, &str),
+        (at, whole): (Span, Span),
         out: &mut String,
     ) {
         let pad = "    ".repeat(level);
@@ -225,9 +227,10 @@ impl Codegen {
                 )
             }
         };
-        let get = self.fail(emit, get);
-        let combine = self.fail(emit, format!("{}(&cur{n}, &{rhs})", binop_call(op)));
-        let set = self.fail(emit, set);
+        let get = self.fail(emit, get, at);
+        let combine = format!("{}(&cur{n}, &{rhs})", binop_call(op));
+        let combine = self.fail(emit, combine, whole);
+        let set = self.fail(emit, set, at);
         out.push_str(&format!("{inner}let cur{n} = {get};\n"));
         out.push_str(&format!("{inner}let new{n} = {combine};\n"));
         out.push_str(&format!("{inner}{set};\n"));
@@ -241,8 +244,8 @@ impl Codegen {
         &self,
         emit: &mut Emit,
         level: usize,
-        name: &str,
-        tail: &Expr,
+        (name, tail): (&str, &Expr),
+        whole: Span,
         out: &mut String,
     ) {
         let pad = "    ".repeat(level);
@@ -254,7 +257,8 @@ impl Codegen {
             Some(Local::Plain) => format!("&mut {NAME_PREFIX}{name}"),
             None => format!("&mut env.{}", field_name(emit.file_id, name)),
         };
-        let call = self.fail(emit, format!("add_assign({place}, old{n}, &tail{n})"));
+        let call = format!("add_assign({place}, old{n}, &tail{n})");
+        let call = self.fail(emit, call, whole);
         out.push_str(&format!(
             "{pad}{{ let old{n} = {old}; let tail{n} = {tail}; {call}; }}\n"
         ));

@@ -6,3 +6,5 @@ IndexOutOfBounds
 index 99 is out of bounds for length 3
 KeyError
 1
+raised at line 52
+raised at line 60

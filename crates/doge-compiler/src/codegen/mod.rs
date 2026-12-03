@@ -29,8 +29,7 @@ use names::*;
 
 /// Turn a [`Program`] that passed `check_program` into a complete Rust source
 /// file. Every user-facing error is the checker's; codegen only panics, as a
-/// compiler bug, when that contract is broken. A program with modules threads a
-/// per-file source table for cross-file error locations.
+/// compiler bug, when that contract is broken.
 pub fn generate_program(program: &Program) -> String {
     let files = program
         .files
@@ -40,10 +39,7 @@ pub fn generate_program(program: &Program) -> String {
             lines: crate::diagnostics::split_source_lines(&f.source),
         })
         .collect();
-    let codegen = Codegen {
-        files,
-        multifile: program.files.len() > 1,
-    };
+    let codegen = Codegen { files };
     codegen.program(program)
 }
 
@@ -86,9 +82,6 @@ pub(super) fn binop_call(op: BinOp) -> &'static str {
 struct Codegen {
     /// One entry per file, indexed by `file_id`. `files[0]` is the entry.
     files: Vec<FileText>,
-    /// True when the program has more than one file, so error reporting must
-    /// carry the file id at runtime.
-    multifile: bool,
 }
 
 /// The mutable state threaded through one function's (or `run`'s) emission.
@@ -126,6 +119,32 @@ struct Emit<'a> {
     try_stack: Vec<u32>,
     /// Enclosing loop labels, innermost last: `bork`/`continue` target the last.
     loop_stack: Vec<u32>,
+    /// The function being emitted as a stack frame names it (`Shibe.speak`);
+    /// empty at a file's top level.
+    func_label: String,
+    /// Every site a failure is located at, the program's `SITES` table.
+    sites: RefCell<SiteTable>,
+    /// Which site a fallible call emitted now reports.
+    site_mode: Cell<SiteMode>,
+}
+
+/// Where a failing call is located in its error's stack.
+#[derive(Clone, Copy)]
+enum SiteMode {
+    /// At the expression or statement that failed.
+    Own,
+    /// At this call: a parameter default is part of the call that needed it.
+    Call(Span),
+    /// Nowhere yet: a dispatch arm runs no user code of its own, and the call
+    /// through a value that reached it supplies the site.
+    Unsited,
+}
+
+/// The `SITES` entries, each emitted once however many calls share it.
+#[derive(Default)]
+struct SiteTable {
+    entries: Vec<String>,
+    index: HashMap<String, usize>,
 }
 
 impl Emit<'_> {
@@ -186,18 +205,17 @@ impl Codegen {
         emit.file_id = file_id;
     }
 
-    /// The embedded source lines an uncaught error shows without any Rust
-    /// backtrace. A single-file program keeps its `LINES` table verbatim; a
-    /// multi-file program emits one table per file plus a `FILES` index.
-    fn emit_source_tables(&self, out: &mut String) {
-        if !self.multifile {
-            out.push_str("static LINES: &[&str] = &[\n");
-            for line in &self.files[0].lines {
-                out.push_str(&format!("    \"{}\",\n", escape_str(line)));
-            }
-            out.push_str("];\n\n");
-            return;
+    /// The site table, then each file's embedded source lines and the `FILES`
+    /// index an uncaught error's report reads, so it never shows a Rust backtrace.
+    fn emit_source_tables(&self, sites: &SiteTable, out: &mut String) {
+        out.push_str(&format!(
+            "static SITES: [Frame; {}] = [\n",
+            sites.entries.len()
+        ));
+        for entry in &sites.entries {
+            out.push_str(&format!("    {entry},\n"));
         }
+        out.push_str("];\n");
         for (id, file) in self.files.iter().enumerate() {
             out.push_str(&format!("static L{id}: &[&str] = &[\n"));
             for line in &file.lines {
@@ -214,14 +232,9 @@ impl Codegen {
 
     /// The `Env` struct and `main`, which runs the program through the runtime's
     /// `run_main` (panic hook, arguments, big stack) and hands its result to
-    /// `finish_run`. The single-file form embeds the one path; the multi-file
-    /// form carries `cur_file` and looks the offending file up in `FILES`.
+    /// `finish_run` with the program's sources.
     fn emit_env_and_main(&self, env_fields: &[String], out: &mut String) {
         out.push_str("struct Env {\n");
-        out.push_str("    cur_line: u32,\n");
-        if self.multifile {
-            out.push_str("    cur_file: u32,\n");
-        }
         out.push_str("    depth: usize,\n");
         for field in env_fields {
             out.push_str(&format!("    {field}: Value,\n"));
@@ -231,25 +244,13 @@ impl Codegen {
         out.push_str("fn main() -> std::process::ExitCode {\n");
         out.push_str("    run_main(|| {\n");
         out.push_str("        let mut env = Env {\n");
-        out.push_str("            cur_line: 0,\n");
-        if self.multifile {
-            out.push_str("            cur_file: 0,\n");
-        }
         out.push_str("            depth: 0,\n");
         for field in env_fields {
             out.push_str(&format!("            {field}: Value::None,\n"));
         }
         out.push_str("        };\n");
         out.push_str("        let result = run(&mut env);\n");
-        if self.multifile {
-            out.push_str("        let (path, lines) = FILES[env.cur_file as usize];\n");
-            out.push_str("        finish_run(result, path, lines, env.cur_line)\n");
-        } else {
-            out.push_str(&format!(
-                "        finish_run(result, \"{}\", LINES, env.cur_line)\n",
-                escape_str(&self.files[0].path)
-            ));
-        }
+        out.push_str("        finish_run(result, FILES)\n");
         out.push_str("    })\n");
         out.push_str("}\n\n");
     }

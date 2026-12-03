@@ -450,7 +450,7 @@ fn a_keyword_naming_the_variadic_reports_the_checker_detail() {
     let err = on_big_stack(move || {
         let kwargs = vec![("guests".to_string(), Value::int(1))];
         Interp::new()
-            .bind_args(&params, vec![Value::str("kabosu")], kwargs, "party", 0)
+            .bind_args(&params, vec![Value::str("kabosu")], kwargs, "party")
             .expect_err("guests cannot be given by keyword")
             .message
     });

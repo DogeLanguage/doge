@@ -89,7 +89,7 @@ fn a_runtime_error_shows_the_line_of_the_snippet_it_happened_in() {
     let (_, stderr, _) = repl("such f:\n    bark 1\n    return 1 // 0\nwow\n\nbark 2\nf()\n");
     assert_eq!(
         stderr,
-        "very error. much broken.\n\n  <repl-1>:3\n        return 1 // 0\n  cannot // by zero\n"
+        "very error. much broken. (DivisionByZero)\n\n  <repl-1>:3:12 in f\n  3 |     return 1 // 0\n    |            ^^^^^^ cannot // by zero\n\n  from <repl-3>:1:1\n  1 | f()\n    | ---\n"
     );
 }
 
@@ -148,8 +148,28 @@ fn a_user_module_imports_once_and_reloads_on_request() {
         "a module call is checked like a build's, got:\n{stderr}"
     );
     assert!(
-        stderr.ends_with("  helper.doge:8\n        return x // 0\n  cannot // by zero\n"),
-        "an error in a module shows the module's line, got:\n{stderr}"
+        stderr.ends_with(
+            "  helper.doge:8:12 in boom\n  8 |     return x // 0\n    |            ^^^^^^ cannot // by zero\n\n  \
+             from <repl-9>:1:1\n  1 | helper.boom(1)\n    | --------------\n"
+        ),
+        "an error in a module shows the module's line, then the entry's call, got:\n{stderr}"
+    );
+}
+
+#[test]
+fn a_module_that_fails_to_load_points_at_the_entry_importing_it() {
+    let dir = scratch("failing_module");
+    std::fs::write(dir.join("bad.doge"), "so X = 1 // 0\nwow\n").expect("write the module");
+    let output = repl_in(&dir, "so bad\nbark 3\n");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(stdout, "3\n", "the session goes on: {stderr}");
+    assert!(
+        stderr.ends_with(
+            "  bad.doge:1:8\n  1 | so X = 1 // 0\n    |        ^^^^^^ cannot // by zero\n\n  \
+             from <repl-1>:1:1\n  1 | so bad\n    | ------\n"
+        ),
+        "a module's failing initializer shows, then the import that ran it, got:\n{stderr}"
     );
 }
 

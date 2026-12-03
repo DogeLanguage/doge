@@ -53,10 +53,11 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - `doge fmt` takes several files and directories (default: the project), formats stdin with `-`,
   and prints a unified diff with `--diff`.
 - `doge test` runs every `test_*.doge` file in the project when given no path, filters tests by
-  name with `--filter`, writes JUnit XML with `--junit <file>`, and shows a failure with its
-  source line and a caret.
+  name with `--filter`, writes JUnit XML with `--junit <file>`, and shows a failure as the
+  runtime error report: a caret at the failing expression and the calls that led there.
 - `doge bark -` and a bare `doge` with piped stdin (`doge < script.doge`) run the script on stdin.
-- `--color auto|always|never` on every command.
+- `--color auto|always|never` on every command, also for a script's runtime error under
+  `doge bark`.
 - The language server answers hover (headers, `#` doc comments, and STDLIB.md text for builtins
   and stdlib members), go to definition, find references across the workspace, rename (keyword
   arguments and other files included, refusing builtins, stdlib members, imports, and methods),
@@ -69,6 +70,10 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - The language server shows every diagnostic on the file it is in, clears it once fixed, and
   checks the open files importing a module again when it changes. It negotiates UTF-8 positions
   and syncs edits incrementally.
+- An uncaught runtime error names its type, points a caret at the expression that failed with its
+  `file:line:column`, lists the calls that led there (most recent first, recursion collapsed), and
+  ends with a `such fix:` hint where one exists. It is coloured like a compile error on a terminal
+  (`NO_COLOR` turns it off), and both engines print the same bytes.
 
 ### Changed
 
@@ -117,7 +122,8 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - The `doge` binary is built with integer overflow checks on.
 - Library crates (`doge-runtime`, `doge-compiler`, `doge-interp`, `doge-lsp`) are internal parts
   of the `doge` CLI with no stable API. `doge_interp::run_program` is replaced by `Interp::run`,
-  and `Diagnostic.headline` is a `&'static str`.
+  and `Diagnostic.headline` is a `&'static str`. `Interp::error_site` is replaced by
+  `DogeError::trace` and `Interp::sources`.
 - **Breaking:** `doge check` prints nothing for a clean script instead of its syntax tree. Rely
   on the exit status; `doge check --ast` still prints the tree for debugging.
 - **Breaking:** `doge test` runs a test file's top-level code before its tests, so top-level
@@ -162,6 +168,10 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   script is reported as such instead of as a missing file.
 - `doge test` never follows a symbolic link to a directory and skips hidden directories and
   `target/`.
+- A runtime error after a call returned reported the called function's line (and, after a module
+  call, the module's file) instead of its own, both uncaught and in `err.line`/`err.file`.
+- `doge test` reports an error raised inside an imported module at the module's line, not the test
+  file's.
 
 ### Security
 
