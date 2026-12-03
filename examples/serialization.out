@@ -7,4 +7,7 @@ shibe
 such "name" is "kabosu", "age" is 7, "good" is yes, "tags" is so "doge" and "shibe" many wow
 7
 [true, false, none]
+inf
+0.0
+true
 caught ValueError

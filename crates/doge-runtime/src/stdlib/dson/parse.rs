@@ -167,7 +167,7 @@ impl Lexer<'_> {
             self.octal_digits(&mut frac_digits);
         }
 
-        let mut exponent = 0i32;
+        let mut exponent = 0i64;
         if self.starts_with("very") || self.starts_with("VERY") {
             is_float = true;
             self.pos += 4;
@@ -187,7 +187,12 @@ impl Lexer<'_> {
             if exp_digits.is_empty() {
                 return Err(self.error("expected an octal digit in the exponent"));
             }
-            let magnitude = exp_digits.iter().fold(0i32, |acc, &d| acc * 8 + d as i32);
+            let magnitude = exp_digits
+                .iter()
+                .try_fold(0i64, |acc, &d| {
+                    acc.checked_mul(8)?.checked_add(i64::from(d))
+                })
+                .unwrap_or(i64::MAX);
             exponent = esign * magnitude;
         }
 
@@ -225,23 +230,42 @@ fn octal_to_bigint(digits: &[u32], neg: bool) -> DogeResult<BigInt> {
     Ok(if neg { -magnitude } else { magnitude })
 }
 
-fn octal_to_f64(int_digits: &[u32], frac_digits: &[u32], exponent: i32, neg: bool) -> f64 {
-    let mut mag = int_digits
-        .iter()
-        .fold(0.0f64, |acc, &d| acc * 8.0 + d as f64);
-    if !frac_digits.is_empty() {
-        let frac = frac_digits
-            .iter()
-            .fold(0.0f64, |acc, &d| acc * 8.0 + d as f64);
-        mag += frac / 8f64.powi(frac_digits.len() as i32);
+/// Digits past this only shift the scale: they lie far below a Float's precision,
+/// and folding them in would overflow the mantissa to infinity.
+const MANTISSA_CAP: f64 = 1e300;
+
+/// 8^300 stays inside the Float range in both directions, so each scaling step is
+/// exact until the true result leaves that range.
+const SCALE_STEP: i64 = 300;
+
+/// The value is `mantissa × 8^scale`. An exponent past any Float gives infinity or
+/// zero, the same as `json.parse("1e999")`.
+fn octal_to_f64(int_digits: &[u32], frac_digits: &[u32], exponent: i64, neg: bool) -> f64 {
+    let mut mantissa = 0.0f64;
+    let mut scale = exponent;
+    for &d in int_digits {
+        if mantissa < MANTISSA_CAP {
+            mantissa = mantissa * 8.0 + f64::from(d);
+        } else {
+            scale = scale.saturating_add(1);
+        }
     }
-    if exponent != 0 {
-        mag *= 8f64.powi(exponent);
+    for &d in frac_digits {
+        if mantissa < MANTISSA_CAP {
+            mantissa = mantissa * 8.0 + f64::from(d);
+            scale = scale.saturating_sub(1);
+        }
+    }
+    let mut value = mantissa;
+    while scale != 0 && value != 0.0 && value.is_finite() {
+        let step = scale.clamp(-SCALE_STEP, SCALE_STEP);
+        value *= 8f64.powi(step as i32);
+        scale -= step;
     }
     if neg {
-        -mag
+        -value
     } else {
-        mag
+        value
     }
 }
 

@@ -27,6 +27,11 @@ bark dson.parse(doc)["age"]
 # yes / no / empty are DSON's true / false / null.
 bark dson.parse("so yes and no and empty many")
 
+# An exponent past any Float reads as infinity or zero, exactly as in JSON.
+bark dson.parse("1very77777777777")
+bark dson.parse("1very-77777777777")
+bark json.parse("1e999") == dson.parse("1very77777777777")
+
 # A malformed document is catchable, never a crash.
 pls
     json.parse("[1, 2,")

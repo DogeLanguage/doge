@@ -11,7 +11,7 @@ implemented in Rust inside `doge-runtime`.
 | `len(x)` | character count of a Str, byte count of a Bytes, element count of a List/Dict |
 | `str(x)` | convert to Str (the same display form `bark` prints) |
 | `int(x)` | convert to Int: a whole number of any size up to the 32 MiB limit per number from a Str, a Float/Decimal truncated toward zero, a Bool to 0/1 |
-| `float(x)` | convert to Float |
+| `float(x)` | convert to Float; an Int or Decimal past the largest Float (about 1.8e308) is a catchable `Overflow`, never infinity |
 | `dec(x)` | convert to an exact Decimal: a Str/Int exactly, a Float via its shortest decimal form (so `dec(0.1)` is `0.1`, not binary noise), a Decimal unchanged |
 | `bytes(x)` | convert to Bytes: a Str is UTF-8-encoded, a List of Ints (each 0–255) becomes those bytes, a Bytes is returned unchanged |
 | `range(n)` / `range(a, b)` | a List of Ints `0 … n-1`, or `a … b-1` |
@@ -227,7 +227,8 @@ from a module table in the compiler that mirrors the runtime.
 ### `nerd`: math
 
 Numeric helpers over Int, Float, and Decimal (there is no `math` module). A
-non-number argument is a catchable `TypeError`.
+non-number argument is a catchable `TypeError`, and an Int or Decimal past the
+largest Float given to `sqrt` is a catchable `Overflow`.
 
 | Member | Returns | Meaning |
 |---|---|---|
@@ -629,8 +630,10 @@ doge-speak, and the `dson` module mirrors `json` member-for-member (`parse`,
 - `yes` / `no` / `empty` are `true` / `false` / `none`.
 - **Numbers are octal.** `17620` is `8080`, `-12` is `-10`, and a fraction or a
   `very`/`VERY` exponent (meaning × 8ⁿ, so `4very2` is `4 × 8² = 256`) makes it a
-  `Float`. `dson.emit` writes Ints as plain octal and Floats as their exact octal
-  expansion, always with a point (`0.4` for `0.5`) so a whole Float stays a Float.
+  `Float`. An exponent past the Float range reads as infinity (or zero when
+  negative), exactly as `json.parse("1e999")` does. `dson.emit` writes Ints as plain
+  octal and Floats as their exact octal expansion, always with a point (`0.4` for
+  `0.5`) so a whole Float stays a Float.
 - A `\u` string escape takes **six octal digits** (not four hex).
 
 The value mapping, the catchable-error contract, and the 128-level depth cap are
@@ -673,10 +676,14 @@ epoch simply reads back negative.
 
 `stamp` formats to whole-second UTC — `nap.stamp(0)` is `"1970-01-01T00:00:00Z"` —
 and `parse` reads that same shape (`"YYYY-MM-DDTHH:MM:SSZ"`, the trailing `Z`
-optional) back to seconds, so the two round-trip. A duration that is negative,
-non-finite, or absurdly large is a catchable `ValueError` from `rest` rather than
-a crash, and a timestamp `parse` cannot read — wrong layout, or a field out of
-range — is a catchable `ValueError` too.
+optional) back to seconds, so the two round-trip for the years 0000 to 9999. Every
+field has exactly its width (a four-digit year, two digits for the rest), and the
+date must exist: `"2024-02-29T00:00:00Z"` parses, `"2023-02-29T00:00:00Z"` does
+not. A duration that is negative, non-finite, or absurdly large is a catchable
+`ValueError` from `rest` rather than a crash (an Int past the largest Float is an
+`Overflow`, as for `float()`), and a timestamp `parse` cannot read
+(wrong layout, or a date or time that does not exist) is a catchable `ValueError`
+too.
 
 Give `stamp` a zone — an IANA name such as `"Europe/Amsterdam"`,
 `"America/New_York"`, or `"UTC"` — and it formats the local time there with the

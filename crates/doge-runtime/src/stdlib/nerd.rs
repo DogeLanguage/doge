@@ -3,19 +3,18 @@ use std::cmp::Ordering;
 use bigdecimal::{FromPrimitive, RoundingMode, Signed, ToPrimitive};
 use num_bigint::BigInt;
 
-use crate::args::needs;
+use crate::args::{finite_float, needs};
 use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
 
 /// For the always-Float helpers (`sqrt`); exactness is lost on purpose.
 fn numeric(fname: &str, v: &Value) -> DogeResult<f64> {
-    let f = match v {
-        Value::Int(n) => n.to_f64(),
-        Value::Float(f) => Some(*f),
-        Value::Decimal(d) => d.to_f64(),
-        _ => return Err(needs(format_args!("nerd.{fname}"), "a number", v)),
-    };
-    f.ok_or_else(|| DogeError::overflow(format!("{v} is too large for nerd.{fname}")))
+    match v {
+        Value::Int(n) => finite_float(format_args!("nerd.{fname}"), v, n.to_f64()),
+        Value::Float(f) => Ok(*f),
+        Value::Decimal(d) => finite_float(format_args!("nerd.{fname}"), v, d.to_f64()),
+        _ => Err(needs(format_args!("nerd.{fname}"), "a number", v)),
+    }
 }
 
 fn ensure_number(fname: &str, v: &Value) -> DogeResult<()> {
@@ -241,5 +240,22 @@ mod tests {
             &nerd_pow(&Value::int(10), &Value::int(100)).unwrap(),
             &expected
         ));
+    }
+
+    #[test]
+    fn a_number_past_the_largest_float_is_an_overflow_not_infinity() {
+        let huge = Value::int(BigInt::from(10).pow(400));
+        let err = nerd_sqrt(&huge).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Overflow);
+        assert_eq!(
+            err.message,
+            "nerd.sqrt needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)"
+        );
+        assert_eq!(
+            nerd_sqrt(&dec("1e400")).unwrap_err().kind,
+            ErrorKind::Overflow
+        );
+        let big = Value::int(BigInt::from(2).pow(1000));
+        assert!(matches!(nerd_sqrt(&big).unwrap(), Value::Float(f) if f == 2f64.powi(500)));
     }
 }

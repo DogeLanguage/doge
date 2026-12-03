@@ -3,7 +3,7 @@ use std::io::Write;
 use bigdecimal::{BigDecimal, FromPrimitive, RoundingMode, ToPrimitive};
 use num_bigint::BigInt;
 
-use crate::args::needs;
+use crate::args::{finite_float, needs};
 use crate::error::{DogeError, DogeResult};
 use crate::ops::{
     check_decimal_digits, check_int_bits, decimal_digits, decimal_text_bits, try_vec_with_capacity,
@@ -102,19 +102,14 @@ pub fn to_int(v: &Value) -> DogeResult {
     }
 }
 
-/// A Decimal rounds to the nearest Float. A non-numeric Str is a catchable
+/// A Decimal rounds to the nearest Float. An Int or Decimal past the largest
+/// Float is a catchable `Overflow`. A non-numeric Str is a catchable
 /// `ValueError`; other non-numbers are a `TypeError`.
 pub fn to_float(v: &Value) -> DogeResult {
     match v {
-        Value::Int(n) => n
-            .to_f64()
-            .map(Value::Float)
-            .ok_or_else(|| DogeError::value_error(format!("{n} is too large for a Float"))),
+        Value::Int(n) => finite_float("float", v, n.to_f64()).map(Value::Float),
         Value::Float(f) => Ok(Value::Float(*f)),
-        Value::Decimal(d) => d
-            .to_f64()
-            .map(Value::Float)
-            .ok_or_else(|| DogeError::value_error(format!("{d} is too large for a Float"))),
+        Value::Decimal(d) => finite_float("float", v, d.to_f64()).map(Value::Float),
         Value::Bool(b) => Ok(Value::Float(if *b { 1.0 } else { 0.0 })),
         Value::Str(s) => s.trim().parse::<f64>().map(Value::Float).map_err(|_| {
             crate::error::DogeError::value_error(format!("cannot turn {s:?} into a Float"))
@@ -429,6 +424,22 @@ mod tests {
         assert_eq!(
             range(&Value::Float(0.0), &Value::int(3)).unwrap_err().kind,
             ErrorKind::TypeError
+        );
+    }
+
+    #[test]
+    fn float_of_a_number_past_the_largest_float_is_an_overflow() {
+        let huge = Value::int(num_bigint::BigInt::from(10).pow(400));
+        let err = to_float(&huge).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Overflow);
+        assert_eq!(
+            err.message,
+            "float needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)"
+        );
+        let huge_dec = to_decimal(&Value::str("-1e400")).unwrap();
+        assert_eq!(to_float(&huge_dec).unwrap_err().kind, ErrorKind::Overflow);
+        assert!(
+            matches!(to_float(&Value::str("1e999")).unwrap(), Value::Float(f) if f.is_infinite())
         );
     }
 }

@@ -221,7 +221,9 @@ arbitrary precision** — arithmetic never overflows, it just keeps more digits
 exact). The one place a whole number must still fit a machine
 int is where the runtime unavoidably needs one — a list/string index or
 a `range` bound — and a value too large there is a **catchable** error (`IndexOutOfBounds`
-or `ValueError`), never a crash.
+or `ValueError`), never a crash. Likewise `float()` of an Int or Decimal past the largest
+Float (about 1.8e308), or such a number passed to a library member that needs a Float
+(such as `nerd.sqrt` or `nap.rest`), is a catchable `Overflow`, never infinity.
 
 **Size limit.** One Int or Decimal holds at most 32 MiB: 2^28 bits for an Int, about
 80 million digits for a Decimal. A Decimal counts every digit it takes to write it out

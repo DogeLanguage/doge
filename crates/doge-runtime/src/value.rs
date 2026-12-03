@@ -92,8 +92,9 @@ pub struct BowlData {
     pub handle: BowlHandle,
 }
 
-/// Two bound methods are equal when they name the same method on `==` receivers;
-/// objects compare by identity, so `a.speak != b.speak`.
+/// Two bound methods are equal only when they name the same method on the very
+/// same instance (`a.speak == a.speak`, but not `b.speak`), List and Dict
+/// receivers included.
 #[derive(Debug)]
 pub struct BoundMethodData {
     pub receiver: Value,

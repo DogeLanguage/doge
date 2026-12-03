@@ -15,4 +15,7 @@ true
 ValueError
 nap.stamp: unknown time zone "Europe/Amsterdm", expected an IANA name like "Europe/Amsterdam" or "UTC"
 ValueError
+2024-02-29T12:00:00Z
+cannot read "2023-02-29T12:00:00Z" as a timestamp, that date or time does not exist
+cannot read "2024-1-5T1:2:3" as a timestamp, expected "YYYY-MM-DDTHH:MM:SSZ"
 ValueError
