@@ -49,7 +49,7 @@ The `doge` binary and its build cache. Internals of the compile pipeline it driv
 | Code | Meaning |
 |---|---|
 | `0` | success: the script ran cleanly, the check passed, every test passed, nothing needed formatting |
-| `1` | failure: a compile error, an uncaught runtime error, a failed or missing test, a file `fmt --check`/`--diff` would change, a project, file, or toolchain problem |
+| `1` | failure: a compile error (or a warning under `check --deny-warnings`), an uncaught runtime error, a failed or missing test, a file `fmt --check`/`--diff` would change, a project, file, or toolchain problem |
 | `2` | usage error: the arguments do not fit the command |
 | `101` | a doge bug (`very bug. much sorry.`) |
 | `128 + N` | `doge bark`'s script was killed by signal `N`; `141` when the reader of its output went away |

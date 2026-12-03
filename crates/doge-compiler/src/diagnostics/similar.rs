@@ -7,7 +7,7 @@
 /// The candidate `name` most likely misspells, or `None` when none is close.
 /// Ties go to the alphabetically first candidate, so the answer never depends on
 /// the order a caller collected them in.
-pub(crate) fn best_match<'a>(
+pub fn best_match<'a>(
     name: &str,
     candidates: impl IntoIterator<Item = &'a str>,
 ) -> Option<&'a str> {
