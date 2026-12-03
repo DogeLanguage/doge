@@ -887,8 +887,8 @@ howl.listen(bytes([255]), none) TypeError: howl.listen needs a Str, got a Bytes
 howl.listen([1], none) TypeError: howl.listen needs a Str, got a List
 howl.listen({a: 1}, none) TypeError: howl.listen needs a Str, got a Dict
 howl.listen(Shibe(), none) TypeError: howl.listen needs a Str, got an Object
-howl.connect(none) TypeError: howl.connect takes 2 arguments, got 1
-howl.connect(none, none, none) TypeError: howl.connect takes 2 arguments, got 3
+howl.connect(none) TypeError: howl.connect takes 2 or 3 arguments, got 1
+howl.connect(none, none, none, none) TypeError: howl.connect takes 2 or 3 arguments, got 4
 howl.connect(none, none) TypeError: howl.connect needs a Str, got a None
 howl.connect(true, none) TypeError: howl.connect needs a Str, got a Bool
 howl.connect(3, none) TypeError: howl.connect needs a Str, got an Int
@@ -911,8 +911,8 @@ howl.connect(bytes([255]), none) TypeError: howl.connect needs a Str, got a Byte
 howl.connect([1], none) TypeError: howl.connect needs a Str, got a List
 howl.connect({a: 1}, none) TypeError: howl.connect needs a Str, got a Dict
 howl.connect(Shibe(), none) TypeError: howl.connect needs a Str, got an Object
-howl.accept() TypeError: howl.accept takes 1 argument, got 0
-howl.accept(none, none) TypeError: howl.accept takes 1 argument, got 2
+howl.accept() TypeError: howl.accept takes 1 or 2 arguments, got 0
+howl.accept(none, none, none) TypeError: howl.accept takes 1 or 2 arguments, got 3
 howl.accept(none) TypeError: howl.accept needs a Socket, got a None
 howl.accept(true) TypeError: howl.accept needs a Socket, got a Bool
 howl.accept(3) TypeError: howl.accept needs a Socket, got an Int
@@ -1114,7 +1114,7 @@ howl.request("GET", "x", -1) TypeError: howl.request needs a Dict for its option
 howl.request("GET", "x", 2.5) TypeError: howl.request needs a Dict for its options, got a Float
 howl.request("GET", "x", "x") TypeError: howl.request needs a Dict for its options, got a Str
 howl.request("GET", "x", [1]) TypeError: howl.request needs a Dict for its options, got a List
-howl.request("GET", "x", {a: 1}) ValueError: howl.request got an unknown option "a", expected "headers" or "body"
+howl.request("GET", "x", {a: 1}) ValueError: howl.request got an unknown option "a", expected "headers", "body", "timeout", "max_bytes", or "bytes"
 howl.request("GET", "x", {headers: 1}) TypeError: howl.request needs a Dict for its headers, got an Int
 howl.request("GET", "x", {headers: {a: 1}}) TypeError: howl.request header "a" needs a Str value, got an Int
 howl.request("GET", "x", {body: 1}) TypeError: howl.request body needs a Str or Bytes, got an Int

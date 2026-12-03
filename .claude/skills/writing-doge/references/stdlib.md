@@ -90,8 +90,8 @@ OS failures are `IOError`; `join`/`basename`/`ext` are pure string ops. `write`/
 `args()`→List of Str (script args, program name excluded) · `get(name)`→Str|none (unset → none).
 
 ### `howl` — TCP sockets + HTTP client
-`listen(host, port)`→Socket (port 0 = OS-chosen) · `connect(host, port)`→Socket ·
-`accept(listener)`→Socket · `port(sock)`→Int · `peer(sock)`→`{host: Str, port: Int}` ·
+`listen(host, port)`→Socket (port 0 = OS-chosen) · `connect(host, port[, secs])`→Socket ·
+`accept(listener[, secs])`→Socket (timeout → `IOError`) · `port(sock)`→Int · `peer(sock)`→`{host: Str, port: Int}` ·
 `send(conn, text)` · `send_bytes(conn, bytes)` ·
 `recv(conn, max)`→Str|none · `recv_bytes(conn, max)`→Bytes|none · `recv_line(conn[, max])`→Str|none ·
 `set_timeout(conn, secs)` (`none` clears) · `close(sock)` ·
@@ -99,8 +99,10 @@ OS failures are `IOError`; `join`/`basename`/`ext` are pure string ops. `write`/
 `request(method, url[, opts])`→`{status, body, headers}`.
 Network failures are `IOError`, a malformed URL a `ValueError`; a non-2xx HTTP response is a normal Dict.
 Response `headers` keys are lowercased. `request` `method` is `GET`/`POST`/`PUT`/`PATCH`/`DELETE`/`HEAD`/`OPTIONS`
-(else `ValueError`); optional `opts` Dict takes `"headers"` (Str→Str) and `"body"` (Str→UTF-8 or Bytes→raw),
-any other key → `ValueError`, bad header/body type → `TypeError`.
+(else `ValueError`); optional `opts` Dict takes `"headers"` (Str→Str), `"body"` (Str→UTF-8 or Bytes→raw),
+`"timeout"` (secs, default 30), `"max_bytes"` (default 10 MiB), `"bytes": true` (body as Bytes);
+other key or a bad header (CR/LF, non-token name) → `ValueError`. Repeated headers join with `, `;
+`set-cookie` is a List. Proxy env vars (`HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`) are honoured.
 `recv_line` `max` caps the line content in bytes (terminator excluded); a longer line → `IOError`, read stops at the cap
 (treat the connection as unusable); omitted → no cap.
 `send_bytes`/`recv_bytes` carry raw `Bytes` with no UTF-8 check — for binary bodies/uploads.

@@ -199,8 +199,8 @@ pub const MODULES: &[Module] = &[
         name: "howl",
         funcs: &[
             member!(howl.listen(host, port)),
-            member!(howl.connect(host, port)),
-            member!(howl.accept(listener)),
+            member!(howl.connect(host, port; secs)),
+            member!(howl.accept(listener; secs)),
             member!(howl.port(sock)),
             member!(howl.peer(sock)),
             member!(howl.send(conn, text)),

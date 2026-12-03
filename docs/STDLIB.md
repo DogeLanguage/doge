@@ -433,8 +433,8 @@ clients; both ends read and write with `send`/`recv`/`recv_line`.
 | Member | Returns | Meaning |
 |---|---|---|
 | `listen(host, port)` | `Socket` | bind a TCP listener on `host:port`; port `0` lets the OS choose a free one |
-| `connect(host, port)` | `Socket` | open a TCP connection to `host:port` |
-| `accept(listener)` | `Socket` | block until a client connects, then give back the new connection |
+| `connect(host, port[, secs])` | `Socket` | open a TCP connection to `host:port`, giving up after `secs` seconds when given |
+| `accept(listener[, secs])` | `Socket` | block until a client connects (at most `secs` seconds when given), then give back the new connection |
 | `port(sock)` | `Int` | the local port a listener or connection is bound to (read a port-`0` listener's real port back) |
 | `peer(sock)` | `Dict` | the connection's remote endpoint as `{"host": Str, "port": Int}`; a listener is a `TypeError` |
 | `send(conn, text)` | `none` | write `text` to a connection as UTF-8 |
@@ -490,18 +490,31 @@ negative, non-finite, or absurdly large `secs` is a catchable `ValueError`, a
 non-number is a `TypeError`, a listening socket is a `TypeError`, and a closed
 socket is an `IOError`. Writes (`send`/`send_bytes`) are not affected.
 
-`howl.get`/`howl.post`/`howl.request` time out after 30 seconds (a catchable
-`IOError`). For HTTP, only a transport, TLS, or timeout failure is an error — a
-non-2xx response (a `404`, say) comes back as an ordinary
+`connect` and `accept` with `secs` (a positive number; `none` means no limit) raise
+a catchable `IOError` when the time runs out (`howl.accept timed out: no client
+connected within 0.5 seconds`); `connect` bounds each address the host resolves
+to, while looking the name up is left to the operating system.
+
+`howl.get`/`howl.post`/`howl.request` time out after 30 seconds unless `opts` says
+otherwise (a catchable `IOError`). For HTTP, only a transport, TLS, or timeout
+failure is an error — a non-2xx response (a `404`, say) comes back as an ordinary
 `{"status", "body", "headers"}` Dict, so the script decides what a status means.
 A malformed URL (one without a scheme and host, like `"example.com"`, an invalid
 host or port, or a scheme other than `http://`/`https://`) is a catchable
-`ValueError` that says so. The body is read as
-text (bytes that are not UTF-8 become `U+FFFD`), up to 10 MiB; a longer body is a
-catchable `IOError`.
+`ValueError` that says so. The body is read as text (bytes that are not UTF-8
+become `U+FFFD`), up to 10 MiB; a longer body is a catchable `IOError`.
 Every HTTP response carries a `"headers"` Dict whose keys are lowercased, so
 `resp["headers"]["content-type"]` reads the same regardless of how the server cased
-the header.
+the header. A header the server repeats is one entry, its values joined with `, `
+(RFC 9110 §5.3), except `set-cookie`, which is always a List of Str, one per
+cookie. Requests on one pup reuse their connections (keep-alive). The proxy
+variables are honoured as curl and Python read them: `https_proxy`/`HTTPS_PROXY`
+for `https://` URLs and `http_proxy`/`HTTP_PROXY` for `http://` (lower case first;
+upper-case `HTTP_PROXY` is ignored in a CGI script, where a client could set it),
+skipping hosts listed in `no_proxy`/`NO_PROXY` (`*`, `example.com` with its
+subdomains, `.example.com` for subdomains only, IPs, `10.0.0.0/8` blocks, an
+optional `:port`) and loopback. A proxy must be an `http://` URL; any other is a
+`ValueError`.
 
 `howl.get`/`howl.post` are the shorthand for a plain GET and a `text/plain` POST.
 `howl.request(method, url, opts)` is the general form for real APIs — a chosen method,
@@ -510,10 +523,16 @@ custom headers, and a typed body:
 - `method` is one of `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`
   (case-insensitive); any other verb is a catchable `ValueError`.
 - `opts` is optional. When given, it is a Dict with the optional keys `"headers"` (a
-  Dict of Str→Str) and `"body"` (a `Str`, sent as UTF-8, or `Bytes`, sent raw). Any
-  other key is a catchable `ValueError`, and a non-Str header value or a body that is
-  neither `Str` nor `Bytes` is a catchable `TypeError`. Omitting `opts` sends no extra
-  headers and no body.
+  Dict of Str→Str), `"body"` (a `Str`, sent as UTF-8, or `Bytes`, sent raw),
+  `"timeout"` (seconds for the whole request), `"max_bytes"` (the body cap, a
+  positive Int), and `"bytes"` (`true` gives the body as `Bytes`, exactly as sent,
+  for downloads). Any other key is a catchable `ValueError`, and a non-Str header
+  value or a body that is neither `Str` nor `Bytes` is a catchable `TypeError`.
+  Headers are checked before anything is sent: a name must be an RFC 9110 token
+  (letters, digits, ``!#$%&'*+-.^_`|~``) and a value visible ASCII, spaces, and
+  tabs, so a line break that would inject a header of its own is a catchable
+  `ValueError` naming the header. Omitting `opts` sends no extra headers and no
+  body.
 
 ```doge
 so howl

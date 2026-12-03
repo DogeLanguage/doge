@@ -136,8 +136,8 @@ natives! {
         env_args();
         env_get(name);
         howl_listen(host, port);
-        howl_connect(host, port);
-        howl_accept(listener);
+        howl_connect(host, port; secs);
+        howl_accept(listener; secs);
         howl_port(sock);
         howl_peer(sock);
         howl_send(conn, text);
