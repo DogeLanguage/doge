@@ -85,7 +85,7 @@ run() {
   local stage=$1
   shift
   printf '\n%s%s==> %s%s  %s\n' "$BOLD" "$CYAN" "$stage" "$RESET" "$*"
-  "$@" || die "$stage failed — fix it, then rerun scripts/verify.sh"
+  "$@" || die "$stage failed; fix it, then rerun scripts/verify.sh"
 }
 
 rust_version() {
@@ -99,7 +99,7 @@ msrv_check() {
   local toolchains
   toolchains=$(rustup toolchain list 2>/dev/null || true)
   grep -q "^$msrv[-. ]" <<<"$toolchains" ||
-    die "msrv: Rust $msrv is not installed — install it with \`rustup toolchain install $msrv\` or pass --skip msrv"
+    die "msrv: Rust $msrv is not installed; install it with \`rustup toolchain install $msrv\` or pass --skip msrv"
   run msrv env RUSTUP_TOOLCHAIN="$msrv" rustc -V
   run msrv env RUSTUP_TOOLCHAIN="$msrv" CARGO_TARGET_DIR=target/msrv cargo test --workspace --locked
 }
@@ -108,7 +108,7 @@ release_checks() {
   run release scripts/package-dry-run.sh
   if ! command -v docker >/dev/null; then
     if ! command -v podman >/dev/null; then
-      warnings+="release: actionlint skipped — install docker or podman to lint .github/workflows (CI runs it)"$'\n'
+      warnings+="release: actionlint skipped (install docker or podman to lint .github/workflows; CI runs it)"$'\n'
       return
     fi
     docker() { podman "$@"; }
@@ -126,7 +126,7 @@ duplication_check() {
 
 vscode_tests() {
   command -v node >/dev/null ||
-    die "vscode: node is not installed — install Node.js 22 (https://nodejs.org) or pass --skip vscode"
+    die "vscode: node is not installed; install Node.js 22 (https://nodejs.org) or pass --skip vscode"
   cd editors/vscode
   run vscode node --test
 }

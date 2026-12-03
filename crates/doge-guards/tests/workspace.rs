@@ -85,7 +85,7 @@ fn internal_dependency_versions_match_the_workspace() {
     assert!(
         stale.is_empty(),
         "Cargo.toml [workspace.dependencies] {stale:?} must carry version = \"{version}\" \
-         (workspace.package.version) — cargo publish keeps only the version, so bump both together"
+         (workspace.package.version): cargo publish keeps only the version, so bump both together"
     );
 }
 
@@ -103,7 +103,7 @@ fn ci_msrv_job_tests_the_declared_rust_version() {
     assert_eq!(
         toolchains,
         vec![rust_version.as_str()],
-        "{CI} `{MSRV_JOB}` must install `{TOOLCHAIN_ACTION}{rust_version}` — the rust-version in \
+        "{CI} `{MSRV_JOB}` must install `{TOOLCHAIN_ACTION}{rust_version}`, the rust-version in \
          Cargo.toml; update the workflow when the MSRV changes"
     );
     let name = msrv.name.clone().unwrap_or_default();
@@ -204,7 +204,7 @@ fn release_publishes_every_public_crate_in_dependency_order() {
     let listed_set: BTreeSet<&str> = listed.iter().map(String::as_str).collect();
     assert_eq!(
         listed_set, public,
-        "{RELEASE} `{PUBLISH_JOB}` must publish exactly the crates without `publish = false` — \
+        "{RELEASE} `{PUBLISH_JOB}` must publish exactly the crates without `publish = false`: \
          add a new public crate to the loop, or mark an internal one `publish = false`"
     );
     let position: BTreeMap<&str, usize> = listed
@@ -216,14 +216,14 @@ fn release_publishes_every_public_crate_in_dependency_order() {
         for dep in &krate.internal_deps {
             let Some(dep_position) = position.get(dep.as_str()) else {
                 panic!(
-                    "{} is published but depends on {dep}, which is `publish = false` — publish \
+                    "{} is published but depends on {dep}, which is `publish = false`; publish \
                      {dep} too, or drop the dependency",
                     krate.name
                 );
             };
             assert!(
                 *dep_position < position[krate.name.as_str()],
-                "{RELEASE} `{PUBLISH_JOB}` publishes {} before its dependency {dep} — move {dep} \
+                "{RELEASE} `{PUBLISH_JOB}` publishes {} before its dependency {dep}: move {dep} \
                  earlier; crates.io must have it first",
                 krate.name
             );
@@ -249,7 +249,7 @@ fn ci_package_job_rehearses_the_publish() {
     );
     assert!(
         doge_guards::repo::path(PACKAGE_DRY_RUN).is_file(),
-        "{PACKAGE_DRY_RUN} is missing — {CI} `{PACKAGE_JOB}` runs it"
+        "{PACKAGE_DRY_RUN} is missing, but {CI} `{PACKAGE_JOB}` runs it"
     );
 }
 
@@ -266,7 +266,7 @@ fn ci_aggregate_job_needs_every_other_job() {
     assert_eq!(
         needs, others,
         "{CI} `{AGGREGATE_JOB}` is the single required check, so its `needs:` must list every \
-         other job — a job missing there can fail without blocking a merge"
+         other job: a job missing there can fail without blocking a merge"
     );
 }
 

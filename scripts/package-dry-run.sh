@@ -106,7 +106,7 @@ CARGO_TARGET_DIR="$target" cargo package --workspace --locked ${excludes[@]+"${e
 
 for name in $published; do
   [[ -f "$target/package/$name-$dryrun.crate" ]] ||
-    die "$name was not packaged as $dryrun — the dry run would have checked against crates.io copies"
+    die "$name was not packaged as $dryrun, so the dry run would have checked against crates.io copies"
   lock="$target/package/$name-$dryrun/Cargo.lock"
   [[ -f "$lock" ]] || continue
   for internal in $crate_names; do
