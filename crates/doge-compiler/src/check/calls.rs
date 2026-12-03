@@ -209,16 +209,17 @@ impl Resolver<'_> {
         scope: &Scope<'s>,
     ) -> Result<(), Diagnostic> {
         let names: Vec<&str> = site.kwargs.iter().map(|(name, _)| name.as_str()).collect();
-        let (err, checked_kwargs) = match params.bind_plan(site.args.len(), &names) {
-            Ok(_) => (None, Some(site.kwargs.len())),
-            Err(err @ BindError::TooMany { .. }) => (Some(err), None),
-            Err(err @ BindError::TooFew { .. }) if site.kwargs.is_empty() => (Some(err), None),
-            Err(err @ BindError::TooFew { .. }) => (Some(err), Some(site.kwargs.len())),
-            Err(
-                err @ (BindError::UnknownKw { index, .. }
+        let err = params.bind_plan(site.args.len(), &names).err();
+        let checked_kwargs = match &err {
+            None => Some(site.kwargs.len()),
+            Some(BindError::TooMany { .. }) => None,
+            Some(BindError::TooFew { .. }) if site.kwargs.is_empty() => None,
+            Some(BindError::TooFew { .. }) => Some(site.kwargs.len()),
+            Some(
+                BindError::UnknownKw { index, .. }
                 | BindError::VarargKw { index, .. }
-                | BindError::Repeated { index, .. }),
-            ) => (Some(err), Some(index)),
+                | BindError::Repeated { index, .. },
+            ) => Some(*index),
         };
         if let Some(checked) = checked_kwargs {
             self.exprs(site.args, scope)?;
