@@ -12,24 +12,23 @@ Generated Rust is thin glue over this crate (root rule 5).
 - `ops/`: `mod` + `arith` + `int` + `decimal` + `bits` + `compare` (equality, `in`, order) + `index`
   (indexing, slicing, `iter_value`, unpacking) + `float` (Int meets Float) + `size` (the 32 MiB
   per-number limit, checked first).
-- `builtins.rs`: the runtime side of every builtin, plus `bark` and string interpolation.
+- `builtins.rs`: every builtin's runtime side, `bark`, and string interpolation.
 - `functions.rs`: closure cells, `bind_positional`, and `Dispatch` (compiled method calls and calls
   through a value). `objects.rs`: fields, bound methods, method-call errors.
 - `args.rs`: the one way to read arguments: `needs` (the `{label} needs {expected}, got {value}` type
   error), typed readers (`str_arg`, …), `take`/`take_opt` (a method's exact argument count).
 - `methods/`: `mod` (dispatch and `METHOD_TABLES`) + `list` + `dict` + `bytes` + `str` + `sort`.
-- `codec.rs`: base64 and hex.
+- `codec.rs`: base64, hex.
 - `stdlib/`: `mod` + one `stdlib/<module>.rs` per [stdlib module](../../docs/STDLIB.md#modules),
-  + `serialize` (JSON and DSON share it). Two are
-  directories: `stdlib/howl/` (`mod` raw TCP, `http` the HTTP(S) client (`http` feature),
-  `no_http` its stand-in, `tests/{mod,http}`) and `stdlib/dson/` (`mod` API + emitter, `parse`,
-  `tests`).
+  + `serialize` (JSON and DSON share it). Directories: `stdlib/howl/` (`mod` raw TCP, `wait` its
+  sliced blocking calls, `http` the HTTP(S) client (`http` feature), `proxy`, `no_http` its
+  stand-in, `tests/{mod,http}`) and `stdlib/dson/` (`mod` API + emitter, `parse`, `tests`).
 - `natives.rs`: the builtin and stdlib wrappers, and `call_native`, both engines' one arity check.
   `pack.rs`: the concurrency boundary: a `Send` `Packed` mirror, deep copies, `spawn_pup`.
 - `error.rs`: `DogeError`/`ErrorKind`, an error's `Frame` stack (`AtSite`), the `Error` value's
   fields, `bonk`/`amaze` errors, the recursion guard, `os_problem` (OS-error wording).
   `report.rs`: the uncaught-error report both engines print (`finish_run`, `SourceMap`).
-- `interrupt.rs`: REPL Ctrl-C, the stop both engines check; every blocking wait looks for it.
+- `interrupt.rs`: REPL Ctrl-C, the stop both engines and every blocking wait check.
 - `bug.rs`: `report_panics_as_bugs`, the panic hook. `entry.rs`: `run_main` (a generated `main`:
   hook, arguments, big stack) and `on_big_stack`, shared with the `doge` binary.
 
@@ -37,7 +36,7 @@ Generated Rust is thin glue over this crate (root rule 5).
 
 - **Never panic on a user-program error** (root rule 2): return `DogeResult`. `unwrap()`/`expect()`
   only in tests.
-- New `Value` variant → let the exhaustive matches in `ops/` guide you to every site that must handle it.
+- New `Value` variant → the exhaustive matches in `ops/` lead to every site that must handle it.
 - A behaviour both engines need lives here: it is the lowest crate both reach.
 
 ## Sharp-edges guarantees (tested, root rule 11)
