@@ -114,3 +114,52 @@ fn a_non_str_argument_to_parse_is_a_type_error() {
         ErrorKind::TypeError
     );
 }
+
+fn float(text: &str) -> f64 {
+    match parse(text).unwrap() {
+        Value::Float(x) => x,
+        other => panic!("expected a Float, got {other:?}"),
+    }
+}
+
+#[test]
+fn an_exponent_past_any_float_saturates_like_json_never_wraps() {
+    assert_eq!(float("1very77777777777"), f64::INFINITY);
+    assert_eq!(float("-1very77777777777"), f64::NEG_INFINITY);
+    assert_eq!(float("1very-77777777777"), 0.0);
+    assert_eq!(float("1very7777777777777777777777777777"), f64::INFINITY);
+    assert_eq!(float("1very777"), f64::INFINITY);
+}
+
+#[test]
+fn a_zero_mantissa_stays_zero_whatever_the_exponent() {
+    assert_eq!(float("0very777"), 0.0);
+    assert_eq!(float("0.0very77777777777"), 0.0);
+    assert!(float("-0very777").is_sign_negative());
+}
+
+#[test]
+fn long_digit_runs_scale_exactly_instead_of_becoming_nan() {
+    let ones = format!("1{}very-620", "0".repeat(400));
+    assert_eq!(float(&ones), 1.0);
+    let tiny = format!("0.{}1very620", "0".repeat(399));
+    assert_eq!(float(&tiny), 1.0);
+    let long_fraction = format!("0.{}", "4".repeat(400));
+    assert!((float(&long_fraction) - 4.0 / 7.0).abs() < 1e-15);
+}
+
+#[test]
+fn every_emitted_float_parses_back_exactly() {
+    for x in [
+        0.1,
+        -123456.789,
+        1e300,
+        1e-300,
+        f64::MAX,
+        f64::MIN_POSITIVE,
+        5e-324,
+    ] {
+        let back = float(&emit_str(&Value::Float(x)));
+        assert_eq!(back.to_bits(), x.to_bits(), "{x}");
+    }
+}

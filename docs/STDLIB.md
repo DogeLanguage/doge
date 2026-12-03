@@ -629,8 +629,10 @@ doge-speak, and the `dson` module mirrors `json` member-for-member (`parse`,
 - `yes` / `no` / `empty` are `true` / `false` / `none`.
 - **Numbers are octal.** `17620` is `8080`, `-12` is `-10`, and a fraction or a
   `very`/`VERY` exponent (meaning × 8ⁿ, so `4very2` is `4 × 8² = 256`) makes it a
-  `Float`. `dson.emit` writes Ints as plain octal and Floats as their exact octal
-  expansion, always with a point (`0.4` for `0.5`) so a whole Float stays a Float.
+  `Float`. An exponent past the Float range reads as infinity (or zero when
+  negative), exactly as `json.parse("1e999")` does. `dson.emit` writes Ints as plain
+  octal and Floats as their exact octal expansion, always with a point (`0.4` for
+  `0.5`) so a whole Float stays a Float.
 - A `\u` string escape takes **six octal digits** (not four hex).
 
 The value mapping, the catchable-error contract, and the 128-level depth cap are
