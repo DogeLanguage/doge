@@ -9,7 +9,22 @@ Overflow: cannot / an Int and an Int: the result is past the largest Float (abou
 Overflow: cannot + an Int and a Float: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float; make the Float a Decimal with dec() to keep the math exact
 Overflow: cannot * a Float and an Int: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float; make the Float a Decimal with dec() to keep the math exact
 Overflow: cannot ** a Float and an Int: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float
-Overflow: float needs a number a Float can hold, but "1e999" is past the largest Float (about 1.8e308)
+Overflow: float needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
+true
+true
+inf
+-inf
+NaN
+NaN
 0.0
+inf
+-inf
+0.0
+false
 true
+false
 true
+TypeError: cannot compare a Float and a Float
+[-inf, 1.5, inf]
+TypeError: List.sort needs all numbers, all Strs, all Bytes, or all Lists, but found a NaN
+DivisionByZero: cannot / by zero

@@ -161,6 +161,23 @@ mod tests {
     }
 
     #[test]
+    fn sqrt_keeps_its_domain_at_the_ieee_extremes() {
+        let sqrt_of = |f: f64| match nerd_sqrt(&Value::Float(f)).unwrap() {
+            Value::Float(r) => r,
+            other => panic!("expected a Float, got {other:?}"),
+        };
+        assert_eq!(sqrt_of(f64::INFINITY), f64::INFINITY);
+        assert!(sqrt_of(f64::NAN).is_nan());
+        assert_eq!(sqrt_of(-0.0).to_bits(), (-0.0f64).to_bits());
+        assert_eq!(
+            nerd_sqrt(&Value::Float(f64::NEG_INFINITY))
+                .unwrap_err()
+                .kind,
+            ErrorKind::ValueError
+        );
+    }
+
+    #[test]
     fn floor_ceil_round_yield_ints() {
         assert!(values_equal(
             &nerd_floor(&Value::Float(2.9)).unwrap(),

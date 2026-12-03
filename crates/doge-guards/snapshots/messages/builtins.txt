@@ -47,7 +47,6 @@ float(pack.bowl()) TypeError: cannot turn a Bowl into a Float
 float(10 ** 400) Overflow: float needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
 float(dec("1e400")) Overflow: float needs a number a Float can hold, but this Decimal is past the largest Float (about 1.8e308)
 float("") ValueError: cannot turn "" into a Float
-float("1e999") Overflow: float needs a number a Float can hold, but "1e999" is past the largest Float (about 1.8e308)
 float("1very777") ValueError: cannot turn "1very777" into a Float
 bytes() TypeError: bytes takes 1 argument, got 0
 bytes(none, none) TypeError: bytes takes 1 argument, got 2

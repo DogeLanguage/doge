@@ -3,7 +3,7 @@ use std::io::Write;
 use bigdecimal::{BigDecimal, FromPrimitive, RoundingMode, ToPrimitive};
 use num_bigint::BigInt;
 
-use crate::args::{finite_float, float_overflow, needs};
+use crate::args::{finite_float, needs};
 use crate::error::{DogeError, DogeResult};
 use crate::ops::{
     check_decimal_digits, check_int_bits, decimal_digits, decimal_text_bits, try_vec_with_capacity,
@@ -102,26 +102,22 @@ pub fn to_int(v: &Value) -> DogeResult {
     }
 }
 
-/// A Decimal rounds to the nearest Float. An Int, Decimal, or written-out number
-/// past the largest Float is a catchable `Overflow`; a Str spelling infinity
-/// (`"inf"`) has no digits and reads as one. A non-numeric Str is a catchable
-/// `ValueError`; other non-numbers are a `TypeError`.
+/// A Decimal rounds to the nearest Float, and an Int or Decimal past the largest
+/// Float is a catchable `Overflow`. A Str reads as IEEE 754 does: past the
+/// largest Float it is infinity, and `"inf"` and `"nan"` spell those values. A
+/// non-numeric Str is a catchable `ValueError`; other non-numbers are a
+/// `TypeError`.
 pub fn to_float(v: &Value) -> DogeResult {
     match v {
         Value::Int(n) => finite_float("float", v, n.to_f64()).map(Value::Float),
         Value::Float(f) => Ok(Value::Float(*f)),
         Value::Decimal(d) => finite_float("float", v, d.to_f64()).map(Value::Float),
         Value::Bool(b) => Ok(Value::Float(if *b { 1.0 } else { 0.0 })),
-        Value::Str(s) => {
-            let f = s
-                .trim()
-                .parse::<f64>()
-                .map_err(|_| DogeError::value_error(format!("cannot turn {s:?} into a Float")))?;
-            if f.is_infinite() && s.bytes().any(|c| c.is_ascii_digit()) {
-                return Err(float_overflow("float", format_args!("{s:?}")));
-            }
-            Ok(Value::Float(f))
-        }
+        Value::Str(s) => s
+            .trim()
+            .parse::<f64>()
+            .map(Value::Float)
+            .map_err(|_| DogeError::value_error(format!("cannot turn {s:?} into a Float"))),
         _ => Err(crate::error::DogeError::type_error(format!(
             "cannot turn {} into a Float",
             v.describe()
@@ -449,21 +445,19 @@ mod tests {
     }
 
     #[test]
-    fn float_of_a_str_past_the_largest_float_is_an_overflow() {
-        let err = to_float(&Value::str(" -1e999 ")).unwrap_err();
-        assert_eq!(err.kind, ErrorKind::Overflow);
-        assert_eq!(
-            err.message,
-            "float needs a number a Float can hold, but \" -1e999 \" is past the largest Float (about 1.8e308)"
-        );
+    fn float_of_a_str_rounds_like_ieee_754() {
         let float_of = |text: &str| match to_float(&Value::str(text)).unwrap() {
             Value::Float(f) => f,
             other => panic!("expected a Float, got {other:?}"),
         };
+        assert_eq!(float_of(" -1e999 "), f64::NEG_INFINITY);
+        assert_eq!(float_of("1e999"), f64::INFINITY);
         assert_eq!(float_of("1e-999"), 0.0);
         assert_eq!(float_of("1.7976931348623157e308"), f64::MAX);
         assert_eq!(float_of("inf"), f64::INFINITY);
         assert_eq!(float_of("-Infinity"), f64::NEG_INFINITY);
+        assert_eq!(float_of("+INF"), f64::INFINITY);
         assert!(float_of("nan").is_nan());
+        assert!(float_of("-NaN").is_nan());
     }
 }

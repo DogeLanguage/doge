@@ -60,17 +60,12 @@ pub(crate) fn finite_float(
     v: &Value,
     converted: Option<f64>,
 ) -> DogeResult<f64> {
-    converted
-        .filter(|f| f.is_finite())
-        .ok_or_else(|| float_overflow(label, format_args!("this {}", v.type_name())))
-}
-
-/// `subject` names the number too large for a Float: `this Int`, or a Str's text.
-pub(crate) fn float_overflow(label: impl Display, subject: impl Display) -> DogeError {
-    DogeError::overflow(format!(
-        "{label} needs a number a Float can hold, but {}",
-        past_largest_float(subject)
-    ))
+    converted.filter(|f| f.is_finite()).ok_or_else(|| {
+        DogeError::overflow(format!(
+            "{label} needs a number a Float can hold, but {}",
+            past_largest_float(format_args!("this {}", v.type_name()))
+        ))
+    })
 }
 
 /// An Int past the largest Float is a catchable `Overflow`, never infinity.

@@ -34,17 +34,53 @@ pls
 oh no err!
     bark err.type + ": " + err.message
 
-# Reading a written-out number past the largest Float is refused the same way;
-# one too small for a Float reads as zero.
+# float() of an Int past the largest Float is refused the same way.
 pls
-    bark float("1e999")
+    bark float(10 ** 400)
 oh no err!
     bark err.type + ": " + err.message
-bark float("1e-999")
 
 # A Decimal keeps such math exact.
 bark 10 ** 400 + dec("0.5") > 10 ** 400
 
 # Comparisons were always exact.
 bark 10 ** 400 > 10.0 ** 300
+
+# Floats themselves are IEEE 754 doubles: past the largest Float is inf, a
+# result with no real value is nan, and one too small for a Float is zero.
+bark 10.0 ** 400
+bark -(10.0 ** 300) * 10.0 ** 300
+such inf = float("inf")
+bark inf - inf
+bark (-1.0) ** 0.5
+bark 0.1 ** 400
+bark float("1e999")
+bark float("-Infinity")
+bark float("1e-999")
+
+# nan is not equal to anything, not even itself, and has no order.
+such nan = float("nan")
+bark nan == nan
+bark nan != nan
+bark nan in [nan]
+bark inf > 10.0 ** 300
+pls
+    bark nan < 1.0
+oh no err!
+    bark err.type + ": " + err.message
+
+# inf sorts like any number; a nan cannot be sorted.
+such xs = [inf, 1.5, -inf]
+xs.sort()
+bark xs
+pls
+    [nan, 1.0].sort()
+oh no err!
+    bark err.type + ": " + err.message
+
+# Float division by zero is an error, not inf.
+pls
+    bark 1.0 / 0.0
+oh no err!
+    bark err.type + ": " + err.message
 wow

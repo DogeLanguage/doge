@@ -18,6 +18,17 @@ fn diagnostics_flag_a_bad_program() {
 }
 
 #[test]
+fn a_float_literal_past_the_float_range_is_a_diagnostic() {
+    let text = format!("such x = {}.0\nwow\n", "9".repeat(400));
+    let diagnostics = diagnostics_for(&uri("file:///tmp/huge.doge"), &text);
+    assert_eq!(diagnostics.len(), 1);
+    assert_eq!(diagnostics[0].range.start, lsp_types::Position::new(0, 9));
+    assert!(diagnostics[0]
+        .message
+        .starts_with("very float. much big.\n\nthis Float is past the largest Float"));
+}
+
+#[test]
 fn a_valid_program_has_no_diagnostics() {
     let diagnostics = diagnostics_for(&uri("file:///tmp/ok.doge"), "bark \"hi\"\nwow\n");
     assert!(diagnostics.is_empty());
