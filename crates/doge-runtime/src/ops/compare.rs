@@ -100,7 +100,7 @@ pub fn values_equal(a: &Value, b: &Value) -> bool {
         }
         (Value::Class(x), Value::Class(y)) => x.fn_id == y.fn_id,
         (Value::BoundMethod(x), Value::BoundMethod(y)) => {
-            x.method == y.method && values_equal(&x.receiver, &y.receiver)
+            x.method == y.method && same_instance(&x.receiver, &y.receiver)
         }
         (Value::Error(x), Value::Error(y)) => {
             x.kind == y.kind && x.message == y.message && x.file == y.file && x.line == y.line
@@ -126,6 +126,17 @@ pub fn values_equal(a: &Value, b: &Value) -> bool {
         | (Value::Socket(_), _)
         | (Value::Pup(_), _)
         | (Value::Bowl(_), _) => false,
+    }
+}
+
+/// A List or Dict receiver compares by identity too, so `xs.append` on two
+/// equal but distinct lists names two different bound methods.
+fn same_instance(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Object(x), Value::Object(y)) => Rc::ptr_eq(x, y),
+        (Value::List(x), Value::List(y)) => Rc::ptr_eq(x, y),
+        (Value::Dict(x), Value::Dict(y)) => Rc::ptr_eq(x, y),
+        _ => values_equal(a, b),
     }
 }
 
@@ -331,6 +342,31 @@ mod tests {
         assert!(!values_equal(
             &Value::bound_method(a, "speak"),
             &Value::bound_method(b, "speak"),
+        ));
+    }
+
+    #[test]
+    fn collection_bound_methods_compare_receivers_by_identity_not_contents() {
+        let xs = Value::list(vec![Value::int(1)]);
+        let twin = Value::list(vec![Value::int(1)]);
+        assert!(values_equal(&xs, &twin));
+        assert!(values_equal(
+            &Value::bound_method(xs.clone(), "append"),
+            &Value::bound_method(xs.clone(), "append"),
+        ));
+        assert!(!values_equal(
+            &Value::bound_method(xs, "append"),
+            &Value::bound_method(twin, "append"),
+        ));
+        let d = Value::dict(crate::ordered_map::OrderedMap::new());
+        let other = Value::dict(crate::ordered_map::OrderedMap::new());
+        assert!(values_equal(
+            &Value::bound_method(d.clone(), "keys"),
+            &Value::bound_method(d.clone(), "keys"),
+        ));
+        assert!(!values_equal(
+            &Value::bound_method(d, "keys"),
+            &Value::bound_method(other, "keys"),
         ));
     }
 }

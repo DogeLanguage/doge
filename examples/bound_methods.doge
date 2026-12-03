@@ -45,6 +45,12 @@ such other = Shibe("balltze")
 bark kabosu.speak == kabosu.speak
 bark kabosu.speak == other.speak
 
+# The same holds for collections: two equal lists are still two instances.
+such twin = [1, 2, 3]
+bark xs == twin
+bark xs.append == xs.append
+bark xs.append == twin.append
+
 # A field wins over a method of the same name.
 such box = Shibe("box")
 box.speak = "just a string"
