@@ -614,8 +614,10 @@ catchable `Overflow`, and so is one read as a Float past the largest Float
 (`1e-999`) reads as `0.0`.
 
 Every malformed input is a catchable `ValueError` that names the offset it failed
-at — a truncated document, a bad escape, trailing text after the value, or nesting
-deeper than 128 levels (the depth cap that keeps a pathological or self-describing
+at, counted in characters from 0 (so `text[offset]` is the character it stopped on):
+a truncated document, a bad escape, trailing text after the value, a number with a
+leading zero (`01`, `-007`; RFC 8259 allows a lone `0` only), or nesting deeper
+than 128 levels (the depth cap that keeps a pathological or self-describing
 input from exhausting the stack). Nothing here ever crashes.
 
 ```doge

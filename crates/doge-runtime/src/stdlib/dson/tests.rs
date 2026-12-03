@@ -173,3 +173,17 @@ fn every_emitted_float_parses_back_exactly() {
         assert_eq!(back.to_bits(), x.to_bits(), "{x}");
     }
 }
+
+#[test]
+fn error_offsets_count_characters_not_bytes() {
+    let err = dson_parse(&Value::str("so \"héllo\" and bork many")).unwrap_err();
+    assert_eq!(
+        err.message,
+        "dson.parse: much invalid. unexpected word 'bork' at offset 15"
+    );
+    let err = dson_parse(&Value::str("so \"日本\" and")).unwrap_err();
+    assert_eq!(
+        err.message,
+        "dson.parse: much invalid. expected a value at offset 11"
+    );
+}

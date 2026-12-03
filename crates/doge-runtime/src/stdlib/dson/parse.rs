@@ -3,16 +3,15 @@ use num_bigint::BigInt;
 use crate::error::{DogeError, DogeResult};
 use crate::ops::check_int_bits;
 use crate::ordered_map::OrderedMap;
-use crate::stdlib::serialize::{finite_number, too_deep, StringScanner, MAX_DEPTH};
+use crate::stdlib::serialize::{char_offset, finite_number, too_deep, StringScanner, MAX_DEPTH};
 use crate::value::Value;
 
 pub(super) fn document(text: &str) -> DogeResult {
-    let chars: Vec<char> = text.chars().collect();
-    let (toks, offs) = lex(&chars)?;
+    let (toks, offs) = lex(text)?;
     let mut p = Parser {
         toks,
         offs,
-        end: chars.len(),
+        text,
         pos: 0,
     };
     let value = p.value(0)?;
@@ -41,8 +40,9 @@ enum Tok {
     Num(Value),
 }
 
-fn lex(chars: &[char]) -> DogeResult<(Vec<Tok>, Vec<usize>)> {
-    let mut lexer = Lexer { chars, pos: 0 };
+/// Each token's byte offset rides along for error messages.
+fn lex(text: &str) -> DogeResult<(Vec<Tok>, Vec<usize>)> {
+    let mut lexer = Lexer { text, pos: 0 };
     let mut toks = Vec::new();
     let mut offs = Vec::new();
     loop {
@@ -50,10 +50,10 @@ fn lex(chars: &[char]) -> DogeResult<(Vec<Tok>, Vec<usize>)> {
         let off = lexer.pos;
         let Some(c) = lexer.peek() else { break };
         let tok = match c {
-            '"' => Tok::Str(lexer.string()?),
-            '-' => lexer.number()?,
+            b'"' => Tok::Str(lexer.string()?),
+            b'-' => lexer.number()?,
             c if c.is_ascii_digit() => lexer.number()?,
-            ',' | '.' | '!' | '?' => {
+            b',' | b'.' | b'!' | b'?' => {
                 lexer.pos += 1;
                 Tok::Sep
             }
@@ -67,30 +67,30 @@ fn lex(chars: &[char]) -> DogeResult<(Vec<Tok>, Vec<usize>)> {
 }
 
 struct Lexer<'a> {
-    chars: &'a [char],
+    text: &'a str,
     pos: usize,
 }
 
 impl StringScanner for Lexer<'_> {
     const MODULE: &'static str = "dson";
 
-    fn text(&self) -> &[char] {
-        self.chars
+    fn text(&self) -> &str {
+        self.text
     }
 
     fn offset(&self) -> usize {
         self.pos
     }
 
-    fn advance(&mut self) {
-        self.pos += 1;
+    fn seek(&mut self, offset: usize) {
+        self.pos = offset;
     }
 
     /// `\uOOOOOO`: six octal digits naming one code point.
     fn unicode_code_point(&mut self) -> DogeResult<u32> {
         let mut cp = 0u32;
         for _ in 0..6 {
-            match self.peek().and_then(|c| c.to_digit(8)) {
+            match self.peek().and_then(|c| char::from(c).to_digit(8)) {
                 Some(d) => {
                     cp = cp * 8 + d;
                     self.pos += 1;
@@ -103,20 +103,18 @@ impl StringScanner for Lexer<'_> {
 }
 
 impl Lexer<'_> {
-    fn peek_at(&self, ahead: usize) -> Option<char> {
-        self.chars.get(self.pos + ahead).copied()
+    fn peek_at(&self, ahead: usize) -> Option<u8> {
+        self.text.as_bytes().get(self.pos + ahead).copied()
     }
 
     fn skip_ws(&mut self) {
-        while matches!(self.peek(), Some(' ' | '\t' | '\n' | '\r')) {
+        while matches!(self.peek(), Some(b' ' | b'\t' | b'\n' | b'\r')) {
             self.pos += 1;
         }
     }
 
     fn starts_with(&self, word: &str) -> bool {
-        word.chars()
-            .enumerate()
-            .all(|(i, ch)| self.peek_at(i) == Some(ch))
+        self.text.as_bytes()[self.pos..].starts_with(word.as_bytes())
     }
 
     fn word(&mut self) -> DogeResult<Tok> {
@@ -124,8 +122,8 @@ impl Lexer<'_> {
         while matches!(self.peek(), Some(c) if c.is_ascii_alphabetic()) {
             self.pos += 1;
         }
-        let word: String = self.chars[start..self.pos].iter().collect();
-        match word.as_str() {
+        let word = &self.text[start..self.pos];
+        match word {
             "such" => Ok(Tok::Such),
             "wow" => Ok(Tok::Wow),
             "so" => Ok(Tok::So),
@@ -137,7 +135,8 @@ impl Lexer<'_> {
             "no" => Ok(Tok::No),
             "empty" => Ok(Tok::Empty),
             _ => Err(DogeError::value_error(format!(
-                "dson.parse: much invalid. unexpected word '{word}' at offset {start}"
+                "dson.parse: much invalid. unexpected word '{word}' at offset {}",
+                char_offset(self.text, start)
             ))),
         }
     }
@@ -147,7 +146,7 @@ impl Lexer<'_> {
     /// Float.
     fn number(&mut self) -> DogeResult<Tok> {
         let start = self.pos;
-        let neg = self.peek() == Some('-');
+        let neg = self.peek() == Some(b'-');
         if neg {
             self.pos += 1;
         }
@@ -156,13 +155,13 @@ impl Lexer<'_> {
         if int_digits.is_empty() {
             return Err(self.error("expected an octal digit"));
         }
-        if matches!(self.peek(), Some('8' | '9')) {
+        if matches!(self.peek(), Some(b'8' | b'9')) {
             return Err(self.error("not an octal digit (DSON numbers are base 8)"));
         }
 
         let mut is_float = false;
         let mut frac_digits = Vec::new();
-        if self.peek() == Some('.') && matches!(self.peek_at(1), Some('0'..='7')) {
+        if self.peek() == Some(b'.') && matches!(self.peek_at(1), Some(b'0'..=b'7')) {
             is_float = true;
             self.pos += 1; // consume '.'
             self.octal_digits(&mut frac_digits);
@@ -173,11 +172,11 @@ impl Lexer<'_> {
             is_float = true;
             self.pos += 4;
             let esign = match self.peek() {
-                Some('+') => {
+                Some(b'+') => {
                     self.pos += 1;
                     1
                 }
-                Some('-') => {
+                Some(b'-') => {
                     self.pos += 1;
                     -1
                 }
@@ -201,11 +200,10 @@ impl Lexer<'_> {
             return Ok(Tok::Num(Value::Int(octal_to_bigint(&int_digits, neg)?)));
         }
         let value = octal_to_f64(&int_digits, &frac_digits, exponent, neg);
-        let literal: String = self.chars[start..self.pos].iter().collect();
         finite_number(
             "dson",
-            &literal,
-            start,
+            &self.text[start..self.pos],
+            char_offset(self.text, start),
             value,
             "store it as a DSON string instead",
         )
@@ -214,7 +212,7 @@ impl Lexer<'_> {
 
     fn octal_digits(&mut self, out: &mut Vec<u32>) {
         while let Some(c) = self.peek() {
-            match c.to_digit(8) {
+            match char::from(c).to_digit(8) {
                 Some(d) => {
                     out.push(d);
                     self.pos += 1;
@@ -274,17 +272,20 @@ fn octal_to_f64(int_digits: &[u32], frac_digits: &[u32], exponent: i64, neg: boo
     }
 }
 
-struct Parser {
+struct Parser<'a> {
     toks: Vec<Tok>,
     offs: Vec<usize>,
-    end: usize,
+    text: &'a str,
     pos: usize,
 }
 
-impl Parser {
+impl Parser<'_> {
     fn error(&self, what: &str) -> DogeError {
-        let off = self.offs.get(self.pos).copied().unwrap_or(self.end);
-        DogeError::value_error(format!("dson.parse: much invalid. {what} at offset {off}"))
+        let off = self.offs.get(self.pos).copied().unwrap_or(self.text.len());
+        DogeError::value_error(format!(
+            "dson.parse: much invalid. {what} at offset {}",
+            char_offset(self.text, off)
+        ))
     }
 
     fn peek(&self) -> Option<&Tok> {

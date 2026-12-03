@@ -11,7 +11,7 @@ use crate::error::{DogeError, DogeResult};
 use crate::ops::{check_decimal_digits, check_int_bits, decimal_digits, decimal_text_bits};
 use crate::ordered_map::OrderedMap;
 use crate::stdlib::serialize::{
-    escape_str, finite_number, too_deep, unsupported, StringScanner, MAX_DEPTH,
+    char_offset, escape_str, finite_number, too_deep, unsupported, StringScanner, MAX_DEPTH,
 };
 use crate::value::Value;
 
@@ -26,14 +26,14 @@ const FLOAT_HINT: &str = "read it with {\"numbers\": \"decimal\"} or store it as
 pub fn json_parse(text: &Value, opts: &Value) -> DogeResult {
     let text = str_arg("json.parse", text)?;
     let mut p = Parser {
-        chars: text.chars().collect(),
+        text,
         pos: 0,
         decimal_numbers: decimal_numbers(opts)?,
     };
     p.skip_ws();
     let value = p.value(0)?;
     p.skip_ws();
-    if p.pos != p.chars.len() {
+    if p.pos != text.len() {
         return Err(p.error("expected end of input"));
     }
     Ok(value)
@@ -131,25 +131,25 @@ fn emit(value: &Value, out: &mut String, depth: usize) -> Result<(), DogeError> 
     Ok(())
 }
 
-struct Parser {
-    chars: Vec<char>,
+struct Parser<'a> {
+    text: &'a str,
     pos: usize,
     decimal_numbers: bool,
 }
 
-impl StringScanner for Parser {
+impl StringScanner for Parser<'_> {
     const MODULE: &'static str = "json";
 
-    fn text(&self) -> &[char] {
-        &self.chars
+    fn text(&self) -> &str {
+        self.text
     }
 
     fn offset(&self) -> usize {
         self.pos
     }
 
-    fn advance(&mut self) {
-        self.pos += 1;
+    fn seek(&mut self, offset: usize) {
+        self.pos = offset;
     }
 
     /// A high surrogate pairs with the following `\uXXXX` low surrogate into one
@@ -157,11 +157,11 @@ impl StringScanner for Parser {
     fn unicode_code_point(&mut self) -> DogeResult<u32> {
         let hi = self.hex4()?;
         if (0xd800..=0xdbff).contains(&hi) {
-            if self.peek() != Some('\\') {
+            if self.peek() != Some(b'\\') {
                 return Err(self.error("lone surrogate in a \\u escape"));
             }
             self.pos += 1;
-            if self.peek() != Some('u') {
+            if self.peek() != Some(b'u') {
                 return Err(self.error("lone surrogate in a \\u escape"));
             }
             self.pos += 1;
@@ -178,9 +178,9 @@ impl StringScanner for Parser {
     }
 }
 
-impl Parser {
+impl Parser<'_> {
     fn skip_ws(&mut self) {
-        while matches!(self.peek(), Some(' ' | '\t' | '\n' | '\r')) {
+        while matches!(self.peek(), Some(b' ' | b'\t' | b'\n' | b'\r')) {
             self.pos += 1;
         }
     }
@@ -190,20 +190,20 @@ impl Parser {
             return Err(too_deep("json", "parse"));
         }
         match self.peek() {
-            Some('{') => self.object(depth),
-            Some('[') => self.array(depth),
-            Some('"') => Ok(Value::str(self.string()?)),
-            Some('t') => self.keyword("true", Value::Bool(true)),
-            Some('f') => self.keyword("false", Value::Bool(false)),
-            Some('n') => self.keyword("null", Value::None),
-            Some(c) if c == '-' || c.is_ascii_digit() => self.number(),
+            Some(b'{') => self.object(depth),
+            Some(b'[') => self.array(depth),
+            Some(b'"') => Ok(Value::str(self.string()?)),
+            Some(b't') => self.keyword("true", Value::Bool(true)),
+            Some(b'f') => self.keyword("false", Value::Bool(false)),
+            Some(b'n') => self.keyword("null", Value::None),
+            Some(c) if c == b'-' || c.is_ascii_digit() => self.number(),
             Some(_) => Err(self.error("unexpected character")),
             None => Err(self.error("unexpected end of input")),
         }
     }
 
     fn keyword(&mut self, word: &str, value: Value) -> DogeResult {
-        for expected in word.chars() {
+        for &expected in word.as_bytes() {
             if self.peek() != Some(expected) {
                 return Err(self.error("unexpected character"));
             }
@@ -216,18 +216,18 @@ impl Parser {
         self.pos += 1; // consume '{'
         let mut map = OrderedMap::new();
         self.skip_ws();
-        if self.peek() == Some('}') {
+        if self.peek() == Some(b'}') {
             self.pos += 1;
             return Ok(Value::dict(map));
         }
         loop {
             self.skip_ws();
-            if self.peek() != Some('"') {
+            if self.peek() != Some(b'"') {
                 return Err(self.error("expected a string key"));
             }
             let key = self.string()?;
             self.skip_ws();
-            if self.peek() != Some(':') {
+            if self.peek() != Some(b':') {
                 return Err(self.error("expected ':'"));
             }
             self.pos += 1;
@@ -236,8 +236,8 @@ impl Parser {
             map.insert(key, val);
             self.skip_ws();
             match self.peek() {
-                Some(',') => self.pos += 1,
-                Some('}') => {
+                Some(b',') => self.pos += 1,
+                Some(b'}') => {
                     self.pos += 1;
                     return Ok(Value::dict(map));
                 }
@@ -250,7 +250,7 @@ impl Parser {
         self.pos += 1; // consume '['
         let mut items = Vec::new();
         self.skip_ws();
-        if self.peek() == Some(']') {
+        if self.peek() == Some(b']') {
             self.pos += 1;
             return Ok(Value::list(items));
         }
@@ -259,8 +259,8 @@ impl Parser {
             items.push(self.value(depth + 1)?);
             self.skip_ws();
             match self.peek() {
-                Some(',') => self.pos += 1,
-                Some(']') => {
+                Some(b',') => self.pos += 1,
+                Some(b']') => {
                     self.pos += 1;
                     return Ok(Value::list(items));
                 }
@@ -272,7 +272,7 @@ impl Parser {
     fn hex4(&mut self) -> DogeResult<u32> {
         let mut value = 0u32;
         for _ in 0..4 {
-            match self.peek().and_then(|c| c.to_digit(16)) {
+            match self.peek().and_then(|c| char::from(c).to_digit(16)) {
                 Some(d) => {
                     value = value * 16 + d;
                     self.pos += 1;
@@ -287,25 +287,31 @@ impl Parser {
     /// an exact Decimal in decimal-numbers mode.
     fn number(&mut self) -> DogeResult {
         let start = self.pos;
-        if self.peek() == Some('-') {
+        if self.peek() == Some(b'-') {
             self.pos += 1;
         }
+        let leading = self.pos;
         self.digits()?;
+        if self.text.as_bytes()[leading] == b'0' && self.pos - leading > 1 {
+            self.pos = leading;
+            return Err(self
+                .error("a number cannot start with 0 unless it is 0 (JSON has no leading zeros)"));
+        }
         let mut is_float = false;
-        if self.peek() == Some('.') {
+        if self.peek() == Some(b'.') {
             is_float = true;
             self.pos += 1;
             self.digits()?;
         }
-        if matches!(self.peek(), Some('e' | 'E')) {
+        if matches!(self.peek(), Some(b'e' | b'E')) {
             is_float = true;
             self.pos += 1;
-            if matches!(self.peek(), Some('+' | '-')) {
+            if matches!(self.peek(), Some(b'+' | b'-')) {
                 self.pos += 1;
             }
             self.digits()?;
         }
-        let literal: String = self.chars[start..self.pos].iter().collect();
+        let literal = &self.text[start..self.pos];
         if !is_float {
             check_int_bits(decimal_text_bits(literal.len()), NUMBER_WHAT, NUMBER_HINT)?;
             if let Ok(n) = literal.parse::<BigInt>() {
@@ -321,7 +327,13 @@ impl Parser {
             return Ok(Value::decimal(d));
         }
         match literal.parse::<f64>() {
-            Ok(x) => finite_number("json", &literal, start, x, FLOAT_HINT),
+            Ok(x) => finite_number(
+                "json",
+                literal,
+                char_offset(self.text, start),
+                x,
+                FLOAT_HINT,
+            ),
             Err(_) => Err(self.error("invalid number")),
         }
     }
@@ -364,6 +376,92 @@ mod tests {
             Value::Str(s) => s.to_string(),
             other => panic!("expected a Str, got {other:?}"),
         }
+    }
+
+    /// Cases in the spirit of JSONTestSuite's `y_` (must accept) files.
+    #[test]
+    fn accepts_every_rfc_8259_form() {
+        for text in [
+            "0",
+            "-0",
+            "-0.0",
+            "0e1",
+            "0.5",
+            "10",
+            "1E22",
+            "1e-2",
+            "1E+2",
+            "[]",
+            "{}",
+            " [ 1 , 2 ] ",
+            "\"\\u00e9\\ud834\\udd1e\\/\\b\\f\\n\\r\\t\"",
+            "\"\u{7f}\u{ffff}é\"",
+            "{\"a\":[{\"b\":null}]}",
+            "\"\\u0000\"",
+        ] {
+            assert!(parse(text).is_ok(), "should accept {text:?}");
+        }
+    }
+
+    /// Cases in the spirit of JSONTestSuite's `n_` (must reject) files.
+    #[test]
+    fn rejects_what_rfc_8259_forbids() {
+        for text in [
+            "01",
+            "-01",
+            "00",
+            "-012.5",
+            "012e3",
+            "+1",
+            ".5",
+            "1.",
+            "2.e3",
+            "0.e1",
+            "1e",
+            "- 1",
+            "0x1",
+            "NaN",
+            "Infinity",
+            "[1,]",
+            "{,}",
+            "{\"a\" 1}",
+            "{a:1}",
+            "[1 2]",
+            "\"\t\"",
+            "\"\\'\"",
+            "\"\\ud800\"",
+            "\"\\udc00\"",
+            "[\u{c}]",
+            "\u{feff}{}",
+            "tru",
+            "[",
+            "\"abc",
+            "",
+            "1 2",
+        ] {
+            let err = parse(text).unwrap_err();
+            assert_eq!(err.kind, ErrorKind::ValueError, "{text:?}: {}", err.message);
+        }
+    }
+
+    #[test]
+    fn a_leading_zero_and_its_offset_are_named() {
+        assert_eq!(
+            parse("[1, 007]").unwrap_err().message,
+            "json.parse: much invalid. a number cannot start with 0 unless it is 0 (JSON has no leading zeros) at offset 4"
+        );
+    }
+
+    #[test]
+    fn error_offsets_count_characters_not_bytes() {
+        assert_eq!(
+            parse("[\"héllo wörld\", x]").unwrap_err().message,
+            "json.parse: much invalid. unexpected character at offset 16"
+        );
+        assert_eq!(
+            parse("\"日本").unwrap_err().message,
+            "json.parse: much invalid. unterminated string at offset 3"
+        );
     }
 
     #[test]
