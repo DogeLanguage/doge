@@ -23,11 +23,14 @@ const BLOCK_BYTES: usize = 64 * 1024;
 struct Buffer {
     text: String,
     line_buffered: Option<bool>,
+    /// While capturing, output collects here instead of reaching stdout.
+    captured: Option<String>,
 }
 
 static STDOUT: Mutex<Buffer> = Mutex::new(Buffer {
     text: String::new(),
     line_buffered: None,
+    captured: None,
 });
 
 fn buffer() -> MutexGuard<'static, Buffer> {
@@ -59,6 +62,24 @@ pub fn flush_stdout() -> DogeResult<()> {
     drain(&mut buffer())
 }
 
+/// From now until [`take_captured_stdout`], program output is kept in memory
+/// instead of written: `doge test` shows a test's output only when it fails.
+pub fn capture_stdout() -> DogeResult<()> {
+    let mut out = buffer();
+    drain(&mut out)?;
+    out.captured = Some(String::new());
+    Ok(())
+}
+
+/// Everything printed since [`capture_stdout`]; output reaches stdout again.
+pub fn take_captured_stdout() -> String {
+    let mut out = buffer();
+    let mut captured = out.captured.take().unwrap_or_default();
+    captured.push_str(&out.text);
+    out.text.clear();
+    captured
+}
+
 /// For the panic hook, which may run while the buffer is held: skips the flush
 /// rather than wait.
 pub(crate) fn flush_if_free() {
@@ -69,6 +90,11 @@ pub(crate) fn flush_if_free() {
 
 fn drain(out: &mut Buffer) -> DogeResult<()> {
     if out.text.is_empty() {
+        return Ok(());
+    }
+    if let Some(captured) = out.captured.as_mut() {
+        captured.push_str(&out.text);
+        out.text.clear();
         return Ok(());
     }
     let written = {

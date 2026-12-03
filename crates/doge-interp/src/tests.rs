@@ -446,20 +446,21 @@ fn stdlib_is_available() {
 }
 
 #[test]
-fn prepare_then_call_entry_function_drives_tests() {
-    let source =
-        "such test_ok:\n    amaze 1 + 1 == 2\nwow\nsuch test_bad:\n    amaze false\nwow\nwow\n"
-            .to_string();
+fn run_then_call_entry_function_drives_tests_that_see_top_level_state() {
+    let source = "so LABEL = \"kabosu\"\nsuch count = 41\ncount += 1\n\
+                  such test_ok:\n    amaze LABEL == \"kabosu\" and count == 42\nwow\n\
+                  such test_bad:\n    amaze false\nwow\nwow\n"
+        .to_string();
     on_big_stack(move || {
         let program = dc::load_program("test.doge", &source).expect("parses and loads");
         dc::check_program(&program).expect("checks");
         let mut interp = Interp::new();
         interp
-            .prepare(std::sync::Arc::new(program))
-            .expect("integrates cleanly");
+            .run(std::sync::Arc::new(program))
+            .expect("the top-level code runs cleanly");
         assert!(
             interp.call_entry_function("test_ok").is_ok(),
-            "a passing test returns Ok"
+            "the top-level constant and variable are set, so the test passes"
         );
         assert_eq!(
             interp
@@ -467,25 +468,6 @@ fn prepare_then_call_entry_function_drives_tests() {
                 .expect_err("a failing amaze raises")
                 .kind,
             ErrorKind::AssertError
-        );
-    });
-}
-
-#[test]
-fn prepare_initializes_the_entry_files_own_top_level_constants() {
-    let source =
-        "so LABEL = \"kabosu\"\nsuch test_uses_const:\n    amaze LABEL == \"kabosu\"\nwow\nwow\n"
-            .to_string();
-    on_big_stack(move || {
-        let program = dc::load_program("test.doge", &source).expect("parses and loads");
-        dc::check_program(&program).expect("checks");
-        let mut interp = Interp::new();
-        interp
-            .prepare(std::sync::Arc::new(program))
-            .expect("integrates cleanly");
-        assert!(
-            interp.call_entry_function("test_uses_const").is_ok(),
-            "the entry constant is initialized, so the test passes"
         );
     });
 }

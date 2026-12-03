@@ -83,30 +83,21 @@ pub fn spawn(binary: &Path, args: &[OsString]) -> Result<u8, String> {
     }
 }
 
-/// Copies through a temporary file in the destination directory and renames it
-/// into place, so the destination is never half-written and a running binary
-/// there is replaced rather than overwritten.
+/// Copies through a temporary file in the destination directory renamed into
+/// place, so the destination is never half-written and a running binary there is
+/// replaced rather than overwritten.
 pub fn install_binary(binary: &Path, dest: &Path) -> Result<(), String> {
-    let fail = |err: std::io::Error| {
-        format!(
-            "very disk. much sad.\n\n  doge could not write {}: {err}",
-            dest.display()
-        )
-    };
-    let dir = match dest.parent() {
-        Some(dir) if !dir.as_os_str().is_empty() => dir.to_path_buf(),
-        _ => PathBuf::from("."),
-    };
-    let name = dest
-        .file_name()
-        .unwrap_or(dest.as_os_str())
-        .to_string_lossy();
-    let staging = dir.join(format!(".{name}.doge-{}.tmp", std::process::id()));
-    std::fs::copy(binary, &staging).map_err(fail)?;
-    std::fs::rename(&staging, dest).map_err(|err| {
-        let _ = std::fs::remove_file(&staging);
-        fail(err)
-    })
+    std::fs::read(binary)
+        .and_then(|bytes| {
+            let permissions = std::fs::metadata(binary)?.permissions();
+            crate::atomic_write::write(dest, &bytes, Some(permissions))
+        })
+        .map_err(|err| {
+            format!(
+                "very disk. much sad.\n\n  doge could not write {}: {err}",
+                dest.display()
+            )
+        })
 }
 
 fn detect_toolchain() -> Result<(), String> {

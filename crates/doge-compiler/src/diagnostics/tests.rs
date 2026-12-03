@@ -172,6 +172,16 @@ fn line_span_covers_a_line_without_its_indentation() {
 }
 
 #[test]
+fn a_source_line_report_underlines_the_whole_statement() {
+    let source = "such x = 1\n\tamaze x == 2, \"漢\"\n";
+    assert_eq!(
+        render_source_line("t.doge", source, 2, false),
+        "  t.doge:2\n  2 |     amaze x == 2, \"漢\"\n    |     ^^^^^^^^^^^^^^^^^^\n"
+    );
+    assert!(render_source_line("t.doge", source, 9, false).starts_with("  t.doge:9\n  9 |\n"));
+}
+
+#[test]
 fn arity_phrase_reads_exact_optional_range_and_variadic() {
     assert_eq!(arity_phrase(1, Some(1)), "1 argument");
     assert_eq!(arity_phrase(2, Some(2)), "2 arguments");

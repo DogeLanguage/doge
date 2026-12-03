@@ -73,16 +73,12 @@ impl Lock {
         if self.entries.is_empty() && !path.exists() {
             return Ok(());
         }
-        let staging = root.join(format!(".{LOCK_NAME}.{}.tmp", std::process::id()));
-        std::fs::write(&staging, self.render())
-            .and_then(|()| std::fs::rename(&staging, &path))
-            .map_err(|err| {
-                let _ = std::fs::remove_file(&staging);
-                format!(
-                    "very disk. much sad.\n\n  doge could not write {}: {err}",
-                    path.display()
-                )
-            })
+        crate::atomic_write::write(&path, self.render().as_bytes(), None).map_err(|err| {
+            format!(
+                "very disk. much sad.\n\n  doge could not write {}: {err}",
+                path.display()
+            )
+        })
     }
 
     fn render(&self) -> String {

@@ -32,8 +32,8 @@ pub use builtins::{builtin, is_builtin, BuiltinFn, BuiltinShape, BUILTINS};
 pub use check::{check_snippet, ClassInfo, FuncInfo, SessionScope, KEYWORD_DYNAMIC_MESSAGE};
 pub use complete::{complete, Completion, CompletionKind};
 pub use diagnostics::{
-    arity_phrase, codes, explain, index_keys, split_source_lines, use_color, Code, Diagnostic,
-    DiagnosticData, Label, Severity,
+    arity_phrase, codes, explain, index_keys, render_source_line, split_source_lines, use_color,
+    Code, Diagnostic, DiagnosticData, Label, Severity,
 };
 pub use keywords::keyword_names;
 pub use manifest::{
