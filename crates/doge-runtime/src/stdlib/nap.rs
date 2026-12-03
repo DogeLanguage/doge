@@ -44,7 +44,7 @@ pub fn nap_mono() -> DogeResult {
 /// A negative, non-finite, or absurdly large duration is a catchable
 /// `ValueError`.
 pub fn nap_rest(seconds: &Value) -> DogeResult {
-    std::thread::sleep(seconds_arg("nap.rest", seconds)?);
+    crate::interrupt::rest(seconds_arg("nap.rest", seconds)?)?;
     Ok(Value::None)
 }
 

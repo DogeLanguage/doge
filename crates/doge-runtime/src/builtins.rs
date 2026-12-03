@@ -54,6 +54,7 @@ pub fn gib(prompt: Option<&Value>) -> DogeResult {
         Some(read) => read?,
         None => read_stdin_line(prompt)?,
     };
+    crate::interrupt::check_interrupt()?;
     match read {
         Ok(None) => Ok(Value::None),
         Ok(Some(line)) => {

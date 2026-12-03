@@ -317,8 +317,8 @@ mod tests {
     }
 
     fn fake_pup() -> Value {
-        let handle = std::thread::spawn(|| Ok(Packed::None));
-        Value::pup(handle)
+        let (_, result) = std::sync::mpsc::channel();
+        Value::pup(result)
     }
 
     #[test]

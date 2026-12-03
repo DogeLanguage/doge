@@ -15,6 +15,7 @@ mod display;
 mod entry;
 mod error;
 mod functions;
+mod interrupt;
 mod methods;
 pub mod natives;
 mod objects;
@@ -41,6 +42,7 @@ pub use functions::{
     bind_positional, callee_function, cell_get, cell_set, function_arity_error, Dispatch,
     FunctionArm, Method, MethodArm,
 };
+pub use interrupt::{check_interrupt, interrupt, interrupted, take_interrupt};
 pub use methods::{builtin_method, has_builtin_method, METHOD_TABLES};
 pub use natives::{call_native, NativeFn};
 pub use objects::{

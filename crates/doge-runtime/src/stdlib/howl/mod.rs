@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use crate::args::{byte_count, bytes_arg, int_arg, needs, seconds_arg, str_arg};
 use crate::display::brief;
 use crate::error::{os_problem, DogeError, DogeResult};
+use crate::interrupt::{deadline_after, next_wait, off_thread};
 use crate::ordered_map::OrderedMap;
 use crate::value::{SocketData, SocketState, Value};
 
@@ -27,7 +28,7 @@ const LINE_CHUNK: usize = 1024;
 /// buffer.
 const READ_CHUNK: usize = 64 * 1024;
 
-/// The longest pause between checks for a client under an `accept` timeout.
+/// The longest pause between checks for a client.
 const ACCEPT_POLL: Duration = Duration::from_millis(10);
 
 /// `secs` as a positive duration, or `none` for no limit.
@@ -99,43 +100,37 @@ pub fn howl_listen(host: &Value, port: &Value) -> DogeResult {
 pub fn howl_connect(host: &Value, port: &Value, secs: &Value) -> DogeResult {
     let (host, port) = host_port("connect", host, port)?;
     let timeout = optional_timeout("connect", secs)?;
-    let failed = |problem: String| {
-        DogeError::io_error(format!("cannot connect to {host}:{port}: {problem}"))
-    };
-    let stream = match timeout {
-        None => TcpStream::connect((host, port)).map_err(|err| failed(os_problem(&err)))?,
-        Some(timeout) => {
-            let addrs = (host, port)
-                .to_socket_addrs()
-                .map_err(|err| failed(os_problem(&err)))?;
-            let mut last = None;
-            let mut stream = None;
-            for addr in addrs {
-                match TcpStream::connect_timeout(&addr, timeout) {
-                    Ok(connected) => {
-                        stream = Some(connected);
-                        break;
-                    }
-                    Err(err) => last = Some(err),
-                }
-            }
-            match (stream, last) {
-                (Some(stream), _) => stream,
-                (None, Some(err)) if is_timeout(&err) => {
-                    return Err(failed(format!(
-                        "no answer within {}",
-                        seconds_text(timeout)
-                    )))
-                }
-                (None, Some(err)) => return Err(failed(os_problem(&err))),
-                (None, None) => return Err(failed("the host name has no address".to_string())),
-            }
-        }
-    };
+    let target = (host.to_string(), port);
+    let stream = off_thread(move || connect(target, timeout))?
+        .map_err(|err| format!("cannot start the connection: {}", os_problem(&err)))
+        .and_then(|connected| connected)
+        .map_err(|problem| {
+            DogeError::io_error(format!("cannot connect to {host}:{port}: {problem}"))
+        })?;
     Ok(Value::socket(SocketState::Conn {
         stream,
         buf: Vec::new(),
     }))
+}
+
+/// The connection, or the problem in the operating system's words.
+fn connect(target: (String, u16), timeout: Option<Duration>) -> Result<TcpStream, String> {
+    let Some(timeout) = timeout else {
+        return TcpStream::connect(target).map_err(|err| os_problem(&err));
+    };
+    let addrs = target.to_socket_addrs().map_err(|err| os_problem(&err))?;
+    let mut last = None;
+    for addr in addrs {
+        match TcpStream::connect_timeout(&addr, timeout) {
+            Ok(connected) => return Ok(connected),
+            Err(err) => last = Some(err),
+        }
+    }
+    Err(match last {
+        Some(err) if is_timeout(&err) => format!("no answer within {}", seconds_text(timeout)),
+        Some(err) => os_problem(&err),
+        None => "the host name has no address".to_string(),
+    })
 }
 
 fn is_timeout(err: &io::Error) -> bool {
@@ -160,10 +155,7 @@ pub fn howl_accept(listener: &Value, secs: &Value) -> DogeResult {
         }
         SocketState::Closed => return Err(closed()),
     };
-    let accepted = match timeout {
-        None => listener.accept(),
-        Some(timeout) => accept_within(listener, timeout),
-    };
+    let accepted = accept_until(listener, timeout.and_then(deadline_after))?;
     match accepted {
         Ok((stream, _)) => Ok(Value::socket(SocketState::Conn {
             stream,
@@ -181,30 +173,38 @@ pub fn howl_accept(listener: &Value, secs: &Value) -> DogeResult {
 }
 
 /// The standard library has no timed accept, so the listener turns
-/// non-blocking and is checked with short pauses until a client arrives or the
-/// time is up; both the listener and the new connection end up blocking again.
-fn accept_within(
+/// non-blocking and is checked with short pauses until a client arrives, the
+/// deadline passes, or an interrupt arrives; both the listener and the new
+/// connection end up blocking again.
+fn accept_until(
     listener: &TcpListener,
-    timeout: Duration,
-) -> io::Result<(TcpStream, std::net::SocketAddr)> {
-    listener.set_nonblocking(true)?;
-    let deadline = Instant::now() + timeout;
-    let accepted = loop {
+    deadline: Option<Instant>,
+) -> DogeResult<io::Result<(TcpStream, std::net::SocketAddr)>> {
+    if let Err(err) = listener.set_nonblocking(true) {
+        return Ok(Err(err));
+    }
+    let polled = poll_accept(listener, deadline);
+    let restored = listener.set_nonblocking(false);
+    Ok(polled?.and_then(|(stream, addr)| {
+        restored?;
+        stream.set_nonblocking(false)?;
+        Ok((stream, addr))
+    }))
+}
+
+fn poll_accept(
+    listener: &TcpListener,
+    deadline: Option<Instant>,
+) -> DogeResult<io::Result<(TcpStream, std::net::SocketAddr)>> {
+    loop {
         match listener.accept() {
-            Err(err) if err.kind() == io::ErrorKind::WouldBlock => {
-                let now = Instant::now();
-                if now >= deadline {
-                    break Err(io::Error::from(io::ErrorKind::TimedOut));
-                }
-                std::thread::sleep(ACCEPT_POLL.min(deadline - now));
-            }
-            other => break other,
+            Err(err) if err.kind() == io::ErrorKind::WouldBlock => match next_wait(deadline)? {
+                Some(slice) => std::thread::sleep(ACCEPT_POLL.min(slice)),
+                None => return Ok(Err(io::Error::from(io::ErrorKind::TimedOut))),
+            },
+            other => return Ok(other),
         }
-    };
-    listener.set_nonblocking(false)?;
-    let (stream, addr) = accepted?;
-    stream.set_nonblocking(false)?;
-    Ok((stream, addr))
+    }
 }
 
 pub fn howl_port(sock: &Value) -> DogeResult {
@@ -252,12 +252,90 @@ pub fn howl_send_bytes(conn: &Value, bytes: &Value) -> DogeResult {
     with_conn(sock, "send_bytes", |stream, _| send_all(stream, bytes))
 }
 
+/// Writes in slices of the wait, so an interrupt stops a send the peer is not
+/// reading.
 fn send_all(stream: &mut TcpStream, bytes: &[u8]) -> DogeResult {
-    match stream.write_all(bytes) {
+    let mut rest = bytes;
+    let mut slice_set = None;
+    let mut sent = Ok(());
+    while !rest.is_empty() {
+        let wrote = sliced(None, |slice| {
+            if slice_set != Some(slice) {
+                stream.set_write_timeout(Some(slice))?;
+                slice_set = Some(slice);
+            }
+            stream.write(rest)
+        });
+        match wrote {
+            Ok(Some(Ok(0)) | None) => sent = Err(io::Error::from(io::ErrorKind::WriteZero)),
+            Ok(Some(Ok(n))) => rest = &rest[n..],
+            Ok(Some(Err(err))) => sent = Err(err),
+            Err(stop) => {
+                let _ = stream.set_write_timeout(None);
+                return Err(stop);
+            }
+        }
+        if sent.is_err() {
+            break;
+        }
+    }
+    let _ = stream.set_write_timeout(None);
+    match sent {
         Ok(()) => Ok(Value::None),
         Err(err) => Err(DogeError::io_error(format!(
             "cannot send: {}",
             os_problem(&err)
+        ))),
+    }
+}
+
+/// Runs `attempt` with a slice of the wait until it does anything but run out
+/// of its slice: `None` once `deadline` passes, the interrupt once one arrives.
+fn sliced<T>(
+    deadline: Option<Instant>,
+    mut attempt: impl FnMut(Duration) -> io::Result<T>,
+) -> DogeResult<Option<io::Result<T>>> {
+    while let Some(slice) = next_wait(deadline)? {
+        match attempt(slice) {
+            Err(err) if slice_ran_out(&err) || err.kind() == io::ErrorKind::Interrupted => {}
+            done => return Ok(Some(done)),
+        }
+    }
+    Ok(None)
+}
+
+/// An expired socket timeout surfaces as `WouldBlock` on Unix and `TimedOut` on
+/// Windows; a `TimedOut` on Unix is the kernel's own, and stays an error.
+fn slice_ran_out(err: &io::Error) -> bool {
+    match err.kind() {
+        io::ErrorKind::WouldBlock => true,
+        io::ErrorKind::TimedOut => cfg!(windows),
+        _ => false,
+    }
+}
+
+/// Reads in slices of the wait, so an interrupt stops it; the script's own
+/// `set_timeout` stays on the socket and bounds the whole read.
+fn read_some(fname: &str, stream: &mut TcpStream, chunk: &mut [u8]) -> DogeResult<usize> {
+    let timeout = stream.read_timeout().ok().flatten();
+    let mut slice_set = None;
+    let read = sliced(timeout.and_then(deadline_after), |slice| {
+        if slice_set != Some(slice) {
+            stream.set_read_timeout(Some(slice))?;
+            slice_set = Some(slice);
+        }
+        stream.read(chunk)
+    });
+    let _ = stream.set_read_timeout(timeout);
+    match read? {
+        Some(Ok(got)) => Ok(got),
+        Some(Err(err)) => Err(DogeError::io_error(format!(
+            "cannot recv: {}",
+            os_problem(&err)
+        ))),
+        None => Err(DogeError::io_error(format!(
+            "howl.{fname} timed out: no data arrived for {}",
+            seconds_text(timeout.unwrap_or_default())
         ))),
     }
 }
@@ -289,8 +367,8 @@ pub fn howl_recv(conn: &Value, max_bytes: &Value) -> DogeResult {
             return Ok(Value::str(text));
         }
         let mut chunk = vec![0u8; max.min(READ_CHUNK)];
-        match stream.read(&mut chunk) {
-            Ok(0) => {
+        match read_some("recv", stream, &mut chunk)? {
+            0 => {
                 if buf.is_empty() {
                     return Ok(Value::None);
                 }
@@ -298,8 +376,7 @@ pub fn howl_recv(conn: &Value, max_bytes: &Value) -> DogeResult {
                     "connection closed in the middle of a character",
                 ));
             }
-            Ok(got) => buf.extend_from_slice(&chunk[..got]),
-            Err(err) => return Err(read_error("recv", stream, err)),
+            got => buf.extend_from_slice(&chunk[..got]),
         }
     })
 }
@@ -331,10 +408,9 @@ pub fn howl_recv_bytes(conn: &Value, max_bytes: &Value) -> DogeResult {
             return Ok(Value::bytes(bytes));
         }
         let mut chunk = vec![0u8; max.min(READ_CHUNK)];
-        match stream.read(&mut chunk) {
-            Ok(0) => Ok(Value::None),
-            Ok(got) => Ok(Value::bytes(&chunk[..got])),
-            Err(err) => Err(read_error("recv_bytes", stream, err)),
+        match read_some("recv_bytes", stream, &mut chunk)? {
+            0 => Ok(Value::None),
+            got => Ok(Value::bytes(&chunk[..got])),
         }
     })
 }
@@ -374,8 +450,8 @@ pub fn howl_recv_line(conn: &Value, max_bytes: &Value) -> DogeResult {
             return line_to_value(line);
         }
         let mut chunk = [0u8; LINE_CHUNK];
-        match stream.read(&mut chunk) {
-            Ok(0) => {
+        match read_some("recv_line", stream, &mut chunk)? {
+            0 => {
                 if buf.is_empty() {
                     return Ok(Value::None);
                 }
@@ -385,8 +461,7 @@ pub fn howl_recv_line(conn: &Value, max_bytes: &Value) -> DogeResult {
                 }
                 return line_to_value(line);
             }
-            Ok(got) => buf.extend_from_slice(&chunk[..got]),
-            Err(err) => return Err(read_error("recv_line", stream, err)),
+            got => buf.extend_from_slice(&chunk[..got]),
         }
     })
 }
@@ -428,22 +503,6 @@ pub fn howl_close(sock: &Value) -> DogeResult {
     let sock = socket_arg("close", sock)?;
     *sock.state.borrow_mut() = SocketState::Closed;
     Ok(Value::None)
-}
-
-/// An expired `set_timeout` surfaces as `WouldBlock` on Unix and `TimedOut` on
-/// Windows. Both become the timeout error only when a timeout is actually set, so
-/// a kernel-level `TimedOut` on a blocking socket keeps its own message.
-fn read_error(fname: &str, stream: &TcpStream, err: io::Error) -> DogeError {
-    let timeout = stream.read_timeout().ok().flatten();
-    match (err.kind(), timeout) {
-        (io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut, Some(timeout)) => {
-            DogeError::io_error(format!(
-                "howl.{fname} timed out: no data arrived for {}",
-                seconds_text(timeout)
-            ))
-        }
-        _ => DogeError::io_error(format!("cannot recv: {}", os_problem(&err))),
-    }
 }
 
 fn closed() -> DogeError {

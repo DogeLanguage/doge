@@ -7,11 +7,12 @@ use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::rc::Rc;
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::args::{needs, seconds_arg};
 use crate::display::brief;
 use crate::error::{os_problem, DogeError, DogeResult};
+use crate::interrupt::{deadline_after, next_wait, INTERRUPT_POLL};
 use crate::ordered_map::OrderedMap;
 use crate::stdlib::{not_utf8, os_str_arg};
 use crate::value::Value;
@@ -20,9 +21,9 @@ use crate::value::Value;
 /// cannot say which).
 const NO_EXIT_CODE: i64 = -1;
 
-/// The first and the longest pause between checks on a child under a timeout.
+/// The first pause between checks on a running child; each pause doubles, up to
+/// [`INTERRUPT_POLL`].
 const FIRST_POLL: Duration = Duration::from_millis(1);
-const LONGEST_POLL: Duration = Duration::from_millis(50);
 
 const OPTION_KEYS: &str = "\"timeout\", \"cwd\", \"env\", or \"bytes\"";
 
@@ -80,11 +81,8 @@ pub fn chase_run(cmd: &Value, args: &Value, stdin: &Value, opts: &Value) -> Doge
     let stdout = drain(child.stdout.take());
     let stderr = drain(child.stderr.take());
 
-    let status = match &opts.timeout {
-        None => child.wait(),
-        Some((limit, secs)) => wait_within(&mut child, *limit, cmd, secs)?,
-    }
-    .map_err(|err| DogeError::io_error(format!("cannot run {cmd}: {}", os_problem(&err))))?;
+    let status = wait_for(&mut child, opts.timeout.as_ref(), cmd)?
+        .map_err(|err| DogeError::io_error(format!("cannot run {cmd}: {}", os_problem(&err))))?;
 
     let collect = |reader: JoinHandle<Vec<u8>>| reader.join().unwrap_or_default();
     let (stdout, stderr) = (collect(stdout), collect(stderr));
@@ -122,15 +120,15 @@ fn drain(pipe: Option<impl Read + Send + 'static>) -> JoinHandle<Vec<u8>> {
     })
 }
 
-/// Waits for the child, killing it once `limit` passes. The standard library has
-/// no timed wait, so this checks back with growing pauses.
-fn wait_within(
+/// Waits for the child, killing it once the timeout passes or an interrupt
+/// arrives. The standard library has no timed wait, so this checks back with
+/// growing pauses.
+fn wait_for(
     child: &mut Child,
-    limit: Duration,
+    timeout: Option<&(Duration, Value)>,
     cmd: &str,
-    secs: &Value,
 ) -> DogeResult<std::io::Result<ExitStatus>> {
-    let deadline = Instant::now() + limit;
+    let deadline = timeout.and_then(|(limit, _)| deadline_after(*limit));
     let mut pause = FIRST_POLL;
     loop {
         match child.try_wait() {
@@ -138,23 +136,40 @@ fn wait_within(
             Ok(None) => {}
             Err(err) => return Ok(Err(err)),
         }
-        let now = Instant::now();
-        if now >= deadline {
-            let _ = child.kill();
-            let _ = child.wait();
-            let unit = if limit == Duration::from_secs(1) {
-                "second"
-            } else {
-                "seconds"
-            };
-            return Err(DogeError::io_error(format!(
-                "chase.run: {cmd} ran past its timeout of {} {unit}, so it was stopped",
-                brief(secs)
-            )));
-        }
-        std::thread::sleep(pause.min(deadline - now));
-        pause = (pause * 2).min(LONGEST_POLL);
+        let slice = match next_wait(deadline) {
+            Ok(Some(slice)) => slice,
+            Ok(None) => {
+                stop(child);
+                return Err(ran_past(cmd, timeout));
+            }
+            Err(interrupted) => {
+                stop(child);
+                return Err(interrupted);
+            }
+        };
+        std::thread::sleep(pause.min(slice));
+        pause = (pause * 2).min(INTERRUPT_POLL);
     }
+}
+
+/// Only a timeout sets a deadline, so `timeout` is always there to name.
+fn ran_past(cmd: &str, timeout: Option<&(Duration, Value)>) -> DogeError {
+    let limit = timeout.map_or_else(String::new, |(limit, secs)| {
+        let unit = if *limit == Duration::from_secs(1) {
+            "second"
+        } else {
+            "seconds"
+        };
+        format!(" of {} {unit}", brief(secs))
+    });
+    DogeError::io_error(format!(
+        "chase.run: {cmd} ran past its timeout{limit}, so it was stopped"
+    ))
+}
+
+fn stop(child: &mut Child) {
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 /// A child killed by a signal reports minus the signal number on Unix, as
@@ -277,6 +292,8 @@ fn env_changes(value: &Value) -> DogeResult<Vec<(String, Option<String>)>> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Instant;
+
     use super::*;
     use crate::error::ErrorKind;
     use bigdecimal::ToPrimitive;

@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::net::{TcpListener, TcpStream};
 use std::rc::Rc;
-use std::thread::JoinHandle;
+use std::sync::mpsc::Receiver;
 
 use bigdecimal::{BigDecimal, Zero};
 
@@ -92,7 +92,8 @@ pub struct PupData {
 
 #[derive(Debug)]
 pub enum PupState {
-    Running(JoinHandle<Result<Packed, PackedError>>),
+    /// Where the pup's thread sends its result.
+    Running(Receiver<Result<Packed, PackedError>>),
     Fetched,
 }
 
@@ -202,9 +203,9 @@ impl Value {
         }))
     }
 
-    pub fn pup(handle: JoinHandle<Result<Packed, PackedError>>) -> Value {
+    pub fn pup(result: Receiver<Result<Packed, PackedError>>) -> Value {
         Value::Pup(Rc::new(PupData {
-            state: RefCell::new(PupState::Running(handle)),
+            state: RefCell::new(PupState::Running(result)),
         }))
     }
 

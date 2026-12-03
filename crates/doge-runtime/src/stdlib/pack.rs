@@ -2,6 +2,7 @@
 //! lives in [`crate::pack`].
 
 use std::collections::VecDeque;
+use std::sync::mpsc;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::ThreadId;
 use std::time::Instant;
@@ -9,6 +10,7 @@ use std::time::Instant;
 use crate::args::{needs, seconds_arg};
 use crate::display::brief;
 use crate::error::{DogeError, DogeResult, BIG_STACK_BYTES};
+use crate::interrupt::{self, check_interrupt, deadline_after, next_wait};
 use crate::pack::{pack_value, unpack_packed, PackMode, Packed, PackedError, PupEntry};
 use crate::value::{BowlData, PupState, Value};
 
@@ -77,6 +79,7 @@ enum SniffFailure {
     Closed,
     NoWriters,
     TimedOut,
+    Interrupted(DogeError),
 }
 
 impl BowlHandle {
@@ -116,49 +119,47 @@ impl BowlHandle {
         self.channel.changed.notify_all();
     }
 
-    /// Waits for a value until `deadline`, or forever without one. Every pup
-    /// that starts waiting wakes the others to check again whether any writer is
-    /// left.
+    /// Waits for a value until `deadline`, or forever without one; an interrupt
+    /// wins over anything else. A pup that starts waiting wakes the others once to
+    /// check again whether any writer is left.
     fn take(&self, deadline: Option<Instant>) -> Result<Packed, SniffFailure> {
         let me = std::thread::current().id();
         let mut state = self.channel.lock();
-        loop {
+        let mut sniffing = false;
+        let outcome = loop {
+            if let Err(stop) = check_interrupt() {
+                break Err(SniffFailure::Interrupted(stop));
+            }
             if let Some(value) = state.queue.pop_front() {
-                return Ok(value);
+                break Ok(value);
             }
             if state.closed {
-                return Err(SniffFailure::Closed);
+                break Err(SniffFailure::Closed);
             }
             if !state.writers_left(me) {
-                return Err(SniffFailure::NoWriters);
+                break Err(SniffFailure::NoWriters);
             }
-            let wait = match deadline {
-                None => None,
-                Some(deadline) => match deadline.checked_duration_since(Instant::now()) {
-                    Some(left) if !left.is_zero() => Some(left),
-                    _ => return Err(SniffFailure::TimedOut),
-                },
+            let slice = match next_wait(deadline) {
+                Ok(Some(slice)) => slice,
+                Ok(None) => break Err(SniffFailure::TimedOut),
+                Err(stop) => break Err(SniffFailure::Interrupted(stop)),
             };
-            state.sniffers.push(me);
-            self.channel.changed.notify_all();
-            state = match wait {
-                None => self
-                    .channel
-                    .changed
-                    .wait(state)
-                    .unwrap_or_else(|poison| poison.into_inner()),
-                Some(left) => {
-                    self.channel
-                        .changed
-                        .wait_timeout(state, left)
-                        .unwrap_or_else(|poison| poison.into_inner())
-                        .0
-                }
-            };
-            if let Some(at) = state.sniffers.iter().position(|id| *id == me) {
-                state.sniffers.swap_remove(at);
+            if !sniffing {
+                sniffing = true;
+                state.sniffers.push(me);
+                self.channel.changed.notify_all();
             }
+            state = self
+                .channel
+                .changed
+                .wait_timeout(state, slice)
+                .unwrap_or_else(|poison| poison.into_inner())
+                .0;
+        };
+        if let Some(at) = state.sniffers.iter().position(|id| *id == me) {
+            state.sniffers.swap_remove(at);
         }
+        outcome
     }
 }
 
@@ -199,15 +200,21 @@ impl Default for BowlHandle {
 
 /// Shared by both engines: the compiler passes a generated trampoline, the
 /// interpreter a closure that runs a fresh interpreter. A thread the OS refuses
-/// to start is a catchable `IOError`.
+/// to start is a catchable `IOError`. The pup stops on an interrupt its parent
+/// has not taken.
 pub fn spawn_pup<F>(job: F) -> DogeResult
 where
     F: FnOnce() -> Result<Packed, PackedError> + Send + 'static,
 {
+    let (sender, result) = mpsc::sync_channel(1);
+    let taken = interrupt::taken();
     std::thread::Builder::new()
         .stack_size(BIG_STACK_BYTES)
-        .spawn(job)
-        .map(Value::pup)
+        .spawn(move || {
+            interrupt::inherit(taken);
+            let _ = sender.send(job());
+        })
+        .map(|_| Value::pup(result))
         .map_err(|err| DogeError::io_error(format!("cannot start a pup: {err}")))
 }
 
@@ -240,20 +247,21 @@ pub fn pack_fetch(pup: &Value) -> DogeResult {
         Value::Pup(pup) => pup,
         _ => return Err(needs("pack.fetch", "a Pup", pup)),
     };
-    let handle = match pup.state.replace(PupState::Fetched) {
-        PupState::Running(handle) => handle,
+    let result = match pup.state.replace(PupState::Fetched) {
+        PupState::Running(result) => result,
         PupState::Fetched => {
             return Err(DogeError::value_error(
                 "this pup was already fetched: a pup's result can only be taken once",
             ))
         }
     };
-    match handle.join() {
-        Ok(Ok(value)) => Ok(unpack_packed(value)),
-        Ok(Err(err)) => Err(err.into_error()),
-        // Generated code and the interpreter are panic-free by construction, so an
-        // unwound pup thread is a compiler bug, surfaced without leaking Rust.
-        Err(_) => Err(DogeError::io_error("a pup crashed unexpectedly")),
+    match interrupt::receive(&result)? {
+        Some(Ok(value)) => Ok(unpack_packed(value)),
+        Some(Err(err)) => Err(err.into_error()),
+        // Generated code and the interpreter are panic-free by construction, so a
+        // pup that ends without a result unwound: a compiler bug, surfaced without
+        // leaking Rust.
+        None => Err(DogeError::io_error("a pup crashed unexpectedly")),
     }
 }
 
@@ -289,7 +297,7 @@ pub fn pack_sniff(bowl: &Value, seconds: &Value) -> DogeResult {
     let bowl = bowl_arg("sniff", bowl)?;
     let deadline = match seconds {
         Value::None => None,
-        _ => Instant::now().checked_add(seconds_arg("pack.sniff", seconds)?),
+        _ => deadline_after(seconds_arg("pack.sniff", seconds)?),
     };
     match bowl.handle.take(deadline) {
         Ok(value) => Ok(unpack_packed(value)),
@@ -303,6 +311,7 @@ pub fn pack_sniff(bowl: &Value, seconds: &Value) -> DogeResult {
             "pack.sniff timed out: nothing arrived in the bowl within {} seconds",
             brief(seconds)
         ))),
+        Err(SniffFailure::Interrupted(stop)) => Err(stop),
     }
 }
 

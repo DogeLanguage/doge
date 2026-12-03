@@ -74,7 +74,7 @@ impl Interp {
             } => self.exec_for((vars, rest.as_deref()), iter, body, whole, cx),
             dc::Stmt::While { cond, body, .. } => {
                 loop {
-                    self.at(crate::check_interrupt(), cx, cond.span())?;
+                    self.at(doge_runtime::check_interrupt(), cx, cond.span())?;
                     if !self.eval(cond, cx)?.truthy() {
                         break;
                     }
@@ -100,7 +100,7 @@ impl Interp {
                 ..
             } => match self.exec_stmts(body, cx) {
                 Ok(flow) => Ok(flow),
-                Err(err) if crate::interrupted() => Err(err),
+                Err(err) if doge_runtime::interrupted() => Err(err),
                 Err(err) => {
                     let value = error_value(&err, &self.sources);
                     self.bind_name(cx.frame, err_name, value);
@@ -149,7 +149,7 @@ impl Interp {
     ) -> DogeResult<Flow> {
         let iterable = self.eval(iter, cx)?;
         for item in self.at(iter_value(iterable), cx, iter.span())? {
-            self.at_stmt(crate::check_interrupt(), cx, head)?;
+            self.at_stmt(doge_runtime::check_interrupt(), cx, head)?;
             let bound = self.bind_destructure(vars, rest, item, cx);
             self.at_stmt(bound, cx, head)?;
             match self.exec_stmts(body, cx)? {
