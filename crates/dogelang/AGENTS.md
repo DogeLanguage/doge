@@ -5,9 +5,14 @@ Subcommands, caching, install hints. No language semantics here.
 
 ## Layout
 
-- `main.rs`: argument dispatch for every subcommand ([list](../../docs/CLI.md#commands)); `lsp` calls
-  `doge-lsp`, and the `DOGE_INTERP` env runs a file through `doge-interp`.
-- `new.rs`: `doge new`. `test.rs`: `doge test` on the interpreter. `repl.rs`: the interactive loop.
+- `main.rs`: each command's handler; `DOGE_INTERP` runs a script on `doge-interp`.
+  `commands.rs`: the command and option table ([list](../../docs/CLI.md#commands)) read by
+  `args.rs` (parser), `help.rs`, and doge-guards (by path, so it depends on nothing).
+- `style.rs`: `--color`, `✓`/ASCII symbols, report styling, `emit` to stdout.
+- `new.rs`: `doge new`/`init`. `format.rs`: `doge fmt`, with `diff.rs` (unified diff) and
+  `walk.rs` (finding `.doge` files, the default root). `atomic_write.rs`: replacing a file whole.
+- `test/`: `doge test` on the interpreter (`mod.rs`), its console report (`report.rs`), and JUnit
+  XML (`junit.rs`). `repl.rs`: the interactive loop.
 - `deps.rs`: finds the project above a script and applies the `doge.lock` policy (`--locked`,
   `doge update`); `lockfile.rs` reads and writes `doge.lock`; `git.rs` runs git (mirror, checkout).
 - `build.rs`: the cargo build and `spawn`/`install_binary`; `script_crate.rs`: the generated

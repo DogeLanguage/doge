@@ -199,7 +199,7 @@ pub type DogeResult<T = crate::Value> = Result<T, DogeError>;
 /// What went wrong in an I/O error, in words a Doge user can act on: the
 /// operating system's own text without its `(os error N)` tag, or a plain phrase
 /// for the errors Rust itself raises, whose wording names Rust's types.
-pub(crate) fn os_problem(err: &io::Error) -> String {
+pub fn os_problem(err: &io::Error) -> String {
     if err.raw_os_error().is_some() {
         let text = err.to_string();
         return match text.rfind(" (os error ") {

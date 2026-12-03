@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use doge_compiler::{codes, DependencyMap, DependencySource, FetchError, GitRev};
+use doge_compiler::{codes, DependencyMap, DependencySource, Diagnostic, FetchError, GitRev, Span};
 
 use crate::git::{self, Repo};
 use crate::lockfile::{Lock, LOCK_NAME};
@@ -30,6 +30,25 @@ pub fn require_locked() {
     LOCKED.store(true, Ordering::Relaxed);
 }
 
+/// Why the project could not be resolved: a diagnostic located in a manifest,
+/// the lock, or a dependency, or a plain report.
+pub enum Problem {
+    Diagnostic(Diagnostic),
+    Report(String),
+}
+
+impl From<Diagnostic> for Problem {
+    fn from(diag: Diagnostic) -> Problem {
+        Problem::Diagnostic(diag)
+    }
+}
+
+impl From<String> for Problem {
+    fn from(report: String) -> Problem {
+        Problem::Report(report)
+    }
+}
+
 pub struct Located {
     pub entry: PathBuf,
     /// Empty for a bare script with no project.
@@ -46,7 +65,7 @@ enum Refresh {
 
 /// An explicit path is the entry, and any enclosing `doge.toml` supplies its
 /// dependencies; without one, the nearest project's `[package].entry` is used.
-pub fn locate<P: AsRef<Path> + ?Sized>(explicit: Option<&P>) -> Result<Located, String> {
+pub fn locate<P: AsRef<Path> + ?Sized>(explicit: Option<&P>) -> Result<Located, Problem> {
     match explicit.map(AsRef::as_ref) {
         Some(path) => {
             let start = path
@@ -71,6 +90,23 @@ pub fn locate<P: AsRef<Path> + ?Sized>(explicit: Option<&P>) -> Result<Located, 
     }
 }
 
+/// A script read from stdin, named `name`: the project around the current
+/// directory, if any, supplies its dependencies.
+pub fn locate_stdin(name: &str) -> Result<Located, Problem> {
+    let entry = PathBuf::from(name);
+    let root = std::env::current_dir()
+        .ok()
+        .and_then(|cwd| doge_compiler::discover_root(&cwd));
+    match root {
+        Some(root) => resolve_at(&root, Some(entry), &Refresh::Nothing).map(|(located, _)| located),
+        None => Ok(Located {
+            entry,
+            deps: DependencyMap::new(),
+            package_name: None,
+        }),
+    }
+}
+
 fn current_root() -> Result<PathBuf, String> {
     let cwd = std::env::current_dir().map_err(|err| {
         format!("very lost. much confuse.\n\n  doge could not read the current directory: {err}")
@@ -80,12 +116,12 @@ fn current_root() -> Result<PathBuf, String> {
 
 /// `doge update [alias]`: resolves every git dependency of the current project
 /// again (or the one the root `doge.toml` names `alias`) and rewrites `doge.lock`.
-pub fn update(alias: Option<&str>) -> Result<(), String> {
+pub fn update(alias: Option<&str>) -> Result<(), Problem> {
     let root = current_root()?;
     let refresh = match alias {
         None => Refresh::All,
         Some(alias) => {
-            let manifest = doge_compiler::read_manifest(&root).map_err(|diag| diag.render())?;
+            let manifest = doge_compiler::read_manifest(&root)?;
             let dep = manifest
                 .dependencies
                 .iter()
@@ -105,7 +141,8 @@ pub fn update(alias: Option<&str>) -> Result<(), String> {
                     return Err(format!(
                         "very update. much confuse.\n\n  {alias} is a path dependency, so doge.lock has nothing to update for it.\n\n\
                          such fix: name a git dependency, or run doge update for all of them"
-                    ))
+                    )
+                    .into())
                 }
             }
         }
@@ -126,8 +163,8 @@ fn resolve_at(
     root: &Path,
     explicit_entry: Option<PathBuf>,
     refresh: &Refresh,
-) -> Result<(Located, Vec<String>), String> {
-    let manifest = doge_compiler::read_manifest(root).map_err(|diag| diag.render())?;
+) -> Result<(Located, Vec<String>), Problem> {
+    let manifest = doge_compiler::read_manifest(root)?;
     let entry = explicit_entry.unwrap_or_else(|| paths::display_path(&root.join(&manifest.entry)));
     let locked = LOCKED.load(Ordering::Relaxed);
     let before = Lock::load(root);
@@ -141,19 +178,24 @@ fn resolve_at(
     };
     let deps = doge_compiler::resolve_project(root, &mut |url: &str, rev: &GitRev| {
         session.ensure(url, rev)
-    })
-    .map_err(|diag| diag.render())?;
+    })?;
 
     let pruned = session.lock.prune(&session.used);
     if locked {
         if let Some(stale) = pruned.first() {
-            return Err(format!(
-                "{}\n\n  doge.lock pins {} ({}), which the project does not use, \
-                 and --locked forbids removing it.\n\nsuch fix: {LOCKED_FIX}",
-                codes::LOCK_STALE.headline,
-                stale.url,
-                stale.spec
-            ));
+            let lock = paths::display_path(&root.join(LOCK_NAME));
+            let message = format!(
+                "doge.lock pins {} ({}), which the project does not use, and --locked forbids removing it",
+                stale.url, stale.spec
+            );
+            let diag = Diagnostic::new(
+                codes::LOCK_STALE,
+                lock.to_string_lossy(),
+                Span::default(),
+                "",
+                message,
+            );
+            return Err(diag.with_hint(LOCKED_FIX).into());
         }
     }
     if !session.lock.same_pins(&before) {

@@ -60,7 +60,7 @@ impl Interp {
 
     /// Call a top-level function of the entry file by name with no arguments. The
     /// test runner drives each `test`-prefixed function through this, after
-    /// [`Interp::prepare`](crate::Interp::prepare).
+    /// [`Interp::run`](crate::Interp::run) has run the file's top-level code.
     pub fn call_entry_function(&mut self, name: &str) -> DogeResult<Value> {
         let value = self
             .global(0, name)

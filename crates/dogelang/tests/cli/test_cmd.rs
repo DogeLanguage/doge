@@ -14,7 +14,7 @@ fn test_runs_a_file_and_ignores_non_test_functions() {
     assert!(output.status.success(), "all tests pass, so exit 0");
     let stdout = String::from_utf8(output.stdout).expect("utf-8 stdout");
     assert!(
-        stdout.contains("✓ test_addition") && stdout.contains("✓ test_greeting"),
+        stdout.contains("ok test_addition") && stdout.contains("ok test_greeting"),
         "should report each test as passing, got:\n{stdout}"
     );
     assert!(
@@ -43,7 +43,7 @@ fn test_initializes_top_level_constants_before_running_tests() {
     );
     let stdout = String::from_utf8(output.stdout).expect("utf-8 stdout");
     assert!(
-        stdout.contains("✓ test_uses_top_level_const"),
+        stdout.contains("ok test_uses_top_level_const"),
         "the const-using test should pass, got:\n{stdout}"
     );
 }
@@ -60,16 +60,18 @@ fn test_reports_a_failing_assertion_with_location() {
     assert_eq!(output.status.code(), Some(1), "a failing test exits 1");
     let stdout = String::from_utf8(output.stdout).expect("utf-8 stdout");
     assert!(
-        stdout.contains("✓ test_ok"),
+        stdout.contains("ok test_ok"),
         "the passing test still runs, got:\n{stdout}"
     );
     assert!(
-        stdout.contains("✗ test_broken: AssertError: one is not two"),
-        "should name the failing test and its message, got:\n{stdout}"
+        stdout.contains("  FAILED test_broken\n"),
+        "should mark the failing test, got:\n{stdout}"
     );
     assert!(
-        stdout.contains("tests_fail.doge:6"),
-        "should carry the failing assertion's location, got:\n{stdout}"
+        stdout.contains("---- test_broken (")
+            && stdout.contains("AssertError: one is not two\n")
+            && stdout.contains("tests_fail.doge:6\n  6 |     amaze 1 == 2, \"one is not two\"\n    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"),
+        "should show the failure with its location and a caret, got:\n{stdout}"
     );
     assert!(
         stdout.contains("1 passed, 1 failed"),
@@ -92,7 +94,9 @@ fn test_discovers_test_files_recursively_in_a_directory() {
     );
     let stdout = String::from_utf8(output.stdout).expect("utf-8 stdout");
     assert!(
-        stdout.contains("✓ test_a") && stdout.contains("✓ test_b") && stdout.contains("✓ test_c"),
+        stdout.contains("ok test_a")
+            && stdout.contains("ok test_b")
+            && stdout.contains("ok test_c"),
         "should discover test_*.doge at any depth, got:\n{stdout}"
     );
     assert!(
@@ -145,7 +149,7 @@ fn test_resolves_a_projects_declared_dependency() {
     );
     let stdout = String::from_utf8(output.stdout).expect("utf-8 stdout");
     assert!(
-        stdout.contains("✓ test_hello") && stdout.contains("1 passed"),
+        stdout.contains("ok test_hello") && stdout.contains("1 passed"),
         "should run the dependency-importing test, got:\n{stdout}"
     );
 }
@@ -169,4 +173,150 @@ fn test_with_no_test_functions_reports_an_empty_suite() {
         stderr.contains("very empty. much untested."),
         "should be a doge-flavored empty-suite message, got:\n{stderr}"
     );
+}
+
+/// A fresh scratch directory holding `files`.
+fn suite(name: &str, files: &[(&str, &str)]) -> PathBuf {
+    let dir = PathBuf::from(concat!(env!("CARGO_TARGET_TMPDIR"), "/test-cmd")).join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    for (file, contents) in files {
+        let path = dir.join(file);
+        std::fs::create_dir_all(path.parent().expect("a parent")).expect("scratch dirs");
+        std::fs::write(path, contents).expect("write a suite file");
+    }
+    dir
+}
+
+const STATEFUL: &str = "such count = 41\nbark \"from the top level\"\n\n\
+    such test_sees_top_level:\n    count += 1\n    amaze count == 42\nwow\n\n\
+    such test_loud_failure:\n    bark \"noise from the failure\"\n    amaze count == 1, \"count is not one\"\nwow\n\n\
+    such test_quiet_pass:\n    bark \"noise from the pass\"\nwow\n\nwow\n";
+
+fn test_in(dir: &PathBuf, args: &[&str]) -> (Option<i32>, String, String) {
+    let output = doge()
+        .arg("test")
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .expect("the doge binary should run");
+    (
+        output.status.code(),
+        String::from_utf8(output.stdout).expect("utf-8 stdout"),
+        String::from_utf8(output.stderr).expect("utf-8 stderr"),
+    )
+}
+
+#[test]
+fn top_level_code_runs_first_and_only_a_failing_tests_output_shows() {
+    let dir = suite("stateful", &[("test_state.doge", STATEFUL)]);
+    let (code, stdout, _) = test_in(&dir, &["test_state.doge"]);
+    assert_eq!(code, Some(1), "{stdout}");
+    assert!(stdout.contains("  ok test_sees_top_level\n"), "{stdout}");
+    assert!(stdout.contains("  ok test_quiet_pass\n"), "{stdout}");
+    assert!(
+        stdout.contains("such output:\nnoise from the failure\n"),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("noise from the pass"), "{stdout}");
+    assert!(!stdout.contains("from the top level"), "{stdout}");
+    assert!(stdout.contains("2 passed, 1 failed."), "{stdout}");
+
+    let (_, stdout, _) = test_in(&dir, &["--nocapture", "test_state.doge"]);
+    assert!(
+        stdout.contains("from the top level\n") && stdout.contains("noise from the pass\n"),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("such output:"), "{stdout}");
+}
+
+#[test]
+fn filter_runs_matching_tests_and_refuses_a_filter_that_matches_none() {
+    let dir = suite("filter", &[("test_state.doge", STATEFUL)]);
+    let (code, stdout, _) = test_in(&dir, &["--filter", "quiet"]);
+    assert_eq!(code, Some(0), "{stdout}");
+    assert!(stdout.contains("ok test_quiet_pass"), "{stdout}");
+    assert!(!stdout.contains("test_loud_failure"), "{stdout}");
+    assert!(stdout.contains("1 passed, 2 filtered out."), "{stdout}");
+
+    let (code, _, stderr) = test_in(&dir, &["--filter=nothing_like_this"]);
+    assert_eq!(code, Some(1));
+    assert!(stderr.starts_with("very empty. much untested."), "{stderr}");
+    assert!(
+        stderr.contains("no test name contains nothing_like_this"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn no_path_means_the_project_and_walks_skip_hidden_build_and_linked_dirs() {
+    let passing = "such test_ok:\n    amaze true\nwow\n\nwow\n";
+    let failing = "such test_never_run:\n    amaze false\nwow\n\nwow\n";
+    let dir = suite(
+        "project",
+        &[
+            ("doge.toml", "[package]\nname = \"app\"\n"),
+            ("tests/test_ok.doge", passing),
+            (".hidden/test_bad.doge", failing),
+            ("target/test_bad.doge", failing),
+        ],
+    );
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&dir, dir.join("tests/loop")).expect("make a link cycle");
+    let inner = dir.join("tests");
+    let (code, stdout, stderr) = test_in(&inner, &[]);
+    assert_eq!(code, Some(0), "{stdout}{stderr}");
+    assert!(stdout.contains("such test: test_ok.doge"), "{stdout}");
+    assert!(stdout.contains("1 passed."), "{stdout}");
+    assert!(!stdout.contains("test_never_run"), "{stdout}");
+}
+
+#[test]
+fn junit_reports_every_test_for_ci() {
+    let dir = suite(
+        "junit",
+        &[
+            ("test_state.doge", STATEFUL),
+            (
+                "test_broken.doge",
+                "such test_x:\n    amaze nope\nwow\n\nwow\n",
+            ),
+        ],
+    );
+    let (code, _, stderr) = test_in(&dir, &["--junit", "report.xml"]);
+    assert_eq!(code, Some(1));
+    assert!(stderr.contains("very unknown. much name."), "{stderr}");
+    let xml = std::fs::read_to_string(dir.join("report.xml")).expect("the report is written");
+    assert!(xml.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"doge test\" tests=\"4\" failures=\"1\" errors=\"1\""), "{xml}");
+    assert!(
+        xml.contains("<testsuite name=\"test_state.doge\" tests=\"3\" failures=\"1\""),
+        "{xml}"
+    );
+    assert!(
+        xml.contains("<failure message=\"count is not one\" type=\"AssertError\">"),
+        "{xml}"
+    );
+    assert!(
+        xml.contains("<system-out>noise from the failure\n</system-out>"),
+        "{xml}"
+    );
+    assert!(
+        xml.contains("<error message=\"the file did not load\" type=\"CompileError\">"),
+        "{xml}"
+    );
+}
+
+#[test]
+fn an_error_in_top_level_code_fails_the_file() {
+    let dir = suite(
+        "setup",
+        &[(
+            "test_setup.doge",
+            "such xs = []\nbark xs[3]\n\nsuch test_x:\n    amaze true\nwow\n\nwow\n",
+        )],
+    );
+    let (code, stdout, _) = test_in(&dir, &[]);
+    assert_eq!(code, Some(1));
+    assert!(stdout.contains("  FAILED (top level)\n"), "{stdout}");
+    assert!(stdout.contains("IndexOutOfBounds"), "{stdout}");
+    assert!(stdout.contains("test_setup.doge:2\n"), "{stdout}");
 }

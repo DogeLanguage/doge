@@ -168,21 +168,6 @@ impl Interp {
         self.run_entry(&program)
     }
 
-    /// Integrate a loaded program *without* running its entry body: the setup the
-    /// test runner needs before it drives individual `test`-prefixed functions with
-    /// [`call_entry_function`](Self::call_entry_function). A module constant
-    /// initializer that failed during integration surfaces here.
-    pub fn prepare(&mut self, program: Arc<dc::Program>) -> DogeResult<()> {
-        self.program = Some(program.clone());
-        self.integrate_program(&program);
-        if let Some(err) = self.pending_module_error.take() {
-            return Err(err);
-        }
-        // The entry file's own constants aren't in `init_order`, and tests read them.
-        let entry_consts = program.files[0].script.stmts.clone();
-        self.init_module(&entry_consts, 0)
-    }
-
     /// The file id and line the interpreter last executed: the site of an uncaught
     /// error.
     pub fn error_site(&self) -> (usize, u32) {
@@ -305,8 +290,7 @@ impl Interp {
         self.hoist_functions(stmts, Ctx::top(&globals, fid));
     }
 
-    /// Run one file's constant initializers in its own scope (a module during
-    /// integration, or the entry file when [`prepare`](Self::prepare) sets up tests).
+    /// Run a module's constant initializers in its own scope during integration.
     fn init_module(&mut self, stmts: &[dc::Stmt], fid: u32) -> DogeResult<()> {
         let globals = self.globals(fid);
         for stmt in stmts {

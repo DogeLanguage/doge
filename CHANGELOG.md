@@ -23,6 +23,19 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - A crash report names the doge version and platform on its first log line.
 - `SECURITY.md` with private vulnerability reporting, `CONTRIBUTING.md`, a code of conduct, and
   issue forms.
+- `doge --help`, `doge <command> --help`, `doge help [command]` and `doge --version`; options
+  take `--flag=value` or `--flag value`, `--` ends options, and a mistyped command or option is a
+  usage error (exit 2) with a `did you mean` fix.
+- `doge init` makes an existing directory a project; `doge new` and `doge init` also write a
+  sample module with its test and a `README.md`, ignore the Windows `.exe` binary, and start a git
+  repository when git is installed and the project is not already in one.
+- `doge fmt` takes several files and directories (default: the project), formats stdin with `-`,
+  and prints a unified diff with `--diff`.
+- `doge test` runs every `test_*.doge` file in the project when given no path, filters tests by
+  name with `--filter`, writes JUnit XML with `--junit <file>`, and shows a failure with its
+  source line and a caret.
+- `doge bark -` and a bare `doge` with piped stdin (`doge < script.doge`) run the script on stdin.
+- `--color auto|always|never` on every command.
 
 ### Changed
 
@@ -59,6 +72,20 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - Library crates (`doge-runtime`, `doge-compiler`, `doge-interp`, `doge-lsp`) are internal parts
   of the `doge` CLI with no stable API. `doge_interp::run_program` is replaced by `Interp::run`,
   and `Diagnostic.headline` is a `&'static str`.
+- **Breaking:** `doge check` prints nothing for a clean script instead of its syntax tree. Rely
+  on the exit status; `doge check --ast` still prints the tree for debugging.
+- **Breaking:** `doge test` runs a test file's top-level code before its tests, so top-level
+  `such` variables hold their values in tests. Move code that must not run under `doge test`
+  into a function.
+- **Breaking:** `doge test` captures what a test prints and shows it only when that test fails;
+  pass `--nocapture` to see all output. Outside a UTF-8 terminal it marks results `ok`/`FAILED`
+  instead of `✓`/`✗`.
+- **Breaking:** a bare `doge` with stdin that is not a terminal runs stdin as a script instead of
+  starting the REPL. Run `doge repl` to drive the REPL from a pipe.
+- **Breaking:** `doge new` refuses a name that does not start with a letter (`9lives`, `-x`).
+- `doge fmt` replaces a file through a temporary file and a rename, keeping its permissions.
+- `doge check --format json` also prints problems in `doge.toml`, `doge.lock`, and dependencies
+  as JSON.
 
 ### Fixed
 
@@ -69,6 +96,11 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - The interpreter runs the right body for nested functions that share a name.
 - `doge.lock` values with quotes or backslashes are written escaped.
 - The build cache is keyed on the generated Rust and its manifest, so a runtime change rebuilds.
+- `doge new --help` prints help instead of creating a directory named `--help`, any other option
+  is checked rather than taken as a name or path, and a directory or unreadable file given as a
+  script is reported as such instead of as a missing file.
+- `doge test` never follows a symbolic link to a directory and skips hidden directories and
+  `target/`.
 
 ### Security
 

@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use doge_guards::cli::{command_names, subcommand_of, table_commands, undocumented_flags};
 use doge_guards::contract::{fail_unless, names, set_diff};
 use doge_guards::md::{
     backticked, backticked_tokens, body_text, call_name, lead, section_starting, sections,
@@ -17,7 +18,7 @@ const ARCHITECTURE: &str = "docs/ARCHITECTURE.md";
 const README: &str = "README.md";
 const SKILL: &str = ".agents/skills/writing-doge/SKILL.md";
 const SKILL_STDLIB: &str = ".agents/skills/writing-doge/references/stdlib.md";
-const MAIN_RS: &str = "crates/dogelang/src/main.rs";
+const COMMANDS_RS: &str = "crates/dogelang/src/commands.rs";
 const VALUE_RS: &str = "crates/doge-runtime/src/value/mod.rs";
 const ERROR_RS: &str = "crates/doge-runtime/src/error.rs";
 const ERROR_INDEX: &str = "crates/doge-compiler/ERROR_INDEX.md";
@@ -365,42 +366,15 @@ fn editor_keywords_match() {
     );
 }
 
-fn subcommand_of(token: &str) -> Option<String> {
-    let word = token.strip_prefix("doge ")?.split_whitespace().next()?;
-    word.chars()
-        .all(|c| c.is_ascii_lowercase())
-        .then(|| word.to_string())
-}
-
-fn table_subcommands(rel: &str, title: &str) -> BTreeSet<String> {
+/// The commands a table under `## <title>` names, with their rows.
+fn command_rows(rel: &str, title: &str) -> BTreeMap<String, String> {
     let doc = read(rel);
-    let section = required_section(&doc, rel, 2, title);
-    table_rows(&section.body)
-        .iter()
-        .flat_map(|row| {
-            backticked(&row[0])
-                .into_iter()
-                .filter_map(subcommand_of)
-                .collect::<Vec<_>>()
-        })
-        .collect()
+    table_commands(&required_section(&doc, rel, 2, title).body)
 }
 
 #[test]
 fn cli_commands() {
-    let main = read(MAIN_RS);
-    let dispatched: BTreeSet<String> = main
-        .split("cmd == \"")
-        .skip(1)
-        .filter_map(|rest| rest.split('"').next())
-        .map(str::to_string)
-        .collect();
-    let usage: BTreeSet<String> = main
-        .split_once("const USAGE: &str = \"")
-        .and_then(|(_, rest)| rest.split_once('<'))
-        .and_then(|(_, rest)| rest.split_once('>'))
-        .map(|(list, _)| names(list.split('|')))
-        .unwrap_or_default();
+    let commands = command_names();
     let skill = read(SKILL);
     let running = required_section(&skill, SKILL, 2, "Running");
     let skill_commands: BTreeSet<String> = running
@@ -409,27 +383,38 @@ fn cli_commands() {
         .filter(|line| line.text.starts_with("- "))
         .flat_map(|line| backticked(line.text).into_iter().filter_map(subcommand_of))
         .collect();
+    let rows = command_rows(CLI, "Commands");
     let mut problems = Vec::new();
     for (what, listed) in [
-        (format!("{MAIN_RS} USAGE"), usage),
         (
             format!("{CLI} `## Commands`"),
-            table_subcommands(CLI, "Commands"),
+            rows.keys().cloned().collect(),
         ),
         (
             format!("{README} `## Usage`"),
-            table_subcommands(README, "Usage"),
+            command_rows(README, "Usage").into_keys().collect(),
         ),
         (format!("{SKILL} `## Running…` list"), skill_commands),
     ] {
-        problems.extend(set_diff(&what, &listed, &dispatched));
+        problems.extend(set_diff(&what, &listed, &commands));
     }
     fail_unless(
         problems,
         &format!(
-            "The subcommands `{MAIN_RS}` dispatches (`cmd == \"…\"`) are the list: USAGE, \
-             {CLI} (the owner), the README usage table, and the writing-doge CLI list each name \
-             all of them."
+            "`COMMANDS` in {COMMANDS_RS} is the list of subcommands: {CLI} (the owner), the \
+             README usage table, and the writing-doge CLI list each name all of them."
+        ),
+    );
+}
+
+#[test]
+fn cli_flags() {
+    fail_unless(
+        undocumented_flags(&read(CLI), &command_rows(CLI, "Commands")),
+        &format!(
+            "{CLI} documents every option in {COMMANDS_RS}: a command's option in its \
+             `## Commands` row (a hidden one anywhere in the file), and the global options \
+             backticked anywhere."
         ),
     );
 }

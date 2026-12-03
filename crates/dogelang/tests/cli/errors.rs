@@ -13,7 +13,7 @@ fn an_unknown_command_prints_usage_and_exits_two() {
     assert_eq!(output.status.code(), Some(2), "expected exit 2");
     let stderr = String::from_utf8(output.stderr).expect("utf-8 stderr");
     assert!(
-        stderr.contains("such usage"),
+        stderr.starts_with("very usage. much confuse.") && stderr.contains("usage: doge"),
         "should print usage, got:\n{stderr}"
     );
 }

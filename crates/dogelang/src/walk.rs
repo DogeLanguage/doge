@@ -1,0 +1,157 @@
+//! Finding the `.doge` files under a directory for `doge fmt` and `doge test`,
+//! and the directory they default to.
+
+use std::path::{Path, PathBuf};
+
+/// Build output, never source.
+const BUILD_DIR: &str = "target";
+
+/// Every file under `dir` whose name `wanted` accepts, in path order. Hidden
+/// entries (a name starting with `.`), `target/` directories, and symbolic links
+/// to directories are skipped, so a link cycle can never loop.
+pub fn files_under(dir: &Path, wanted: &dyn Fn(&str) -> bool) -> Result<Vec<PathBuf>, String> {
+    let mut found = Vec::new();
+    visit(dir, wanted, &mut found)?;
+    found.sort();
+    Ok(found)
+}
+
+fn visit(
+    dir: &Path,
+    wanted: &dyn Fn(&str) -> bool,
+    found: &mut Vec<PathBuf>,
+) -> Result<(), String> {
+    let unreadable = |err: std::io::Error| {
+        format!(
+            "very folder. much locked.\n\n  doge cannot read the directory {}: {}\n\n\
+             such fix: check its permissions, or name the files to use",
+            shown(dir).display(),
+            doge_runtime::os_problem(&err)
+        )
+    };
+    for entry in std::fs::read_dir(dir).map_err(unreadable)? {
+        let entry = entry.map_err(unreadable)?;
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        if name.starts_with('.') {
+            continue;
+        }
+        let path = entry.path();
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        let is_dir = if kind.is_symlink() {
+            match std::fs::metadata(&path) {
+                Ok(target) if target.is_dir() => continue,
+                Ok(_) => false,
+                Err(_) => continue,
+            }
+        } else {
+            kind.is_dir()
+        };
+        if is_dir {
+            if name != BUILD_DIR {
+                visit(&path, wanted, found)?;
+            }
+        } else if wanted(name) {
+            found.push(path);
+        }
+    }
+    Ok(())
+}
+
+/// The root of the project around the current directory, else the current
+/// directory: where `doge fmt` and `doge test` look when given no path.
+pub fn default_root() -> PathBuf {
+    std::env::current_dir()
+        .ok()
+        .and_then(|cwd| doge_compiler::discover_root(&cwd))
+        .map(|root| shown(&root))
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+/// `path` relative to the current directory when it lies inside it, without a
+/// leading `./`.
+pub fn shown(path: &Path) -> PathBuf {
+    let cwd = std::env::current_dir().ok();
+    let canonical_cwd = cwd.as_ref().and_then(|cwd| std::fs::canonicalize(cwd).ok());
+    let relative = [cwd, canonical_cwd]
+        .into_iter()
+        .flatten()
+        .find_map(|cwd| path.strip_prefix(cwd).ok().map(Path::to_path_buf))
+        .unwrap_or_else(|| path.to_path_buf());
+    let relative = relative
+        .strip_prefix(".")
+        .unwrap_or(&relative)
+        .to_path_buf();
+    if relative.as_os_str().is_empty() {
+        PathBuf::from(".")
+    } else {
+        relative
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("doge-walk-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+        dir
+    }
+
+    fn touch(path: &Path) {
+        std::fs::create_dir_all(path.parent().expect("a parent")).expect("parent dir");
+        std::fs::write(path, "wow\n").expect("write a file");
+    }
+
+    #[test]
+    fn hidden_entries_and_build_output_are_skipped() {
+        let dir = scratch("skip");
+        for file in [
+            "a.doge",
+            "sub/b.doge",
+            ".hidden/c.doge",
+            "target/d.doge",
+            ".e.doge",
+            "f.txt",
+        ] {
+            touch(&dir.join(file));
+        }
+        let found = files_under(&dir, &|name| name.ends_with(".doge")).expect("walk");
+        let found: Vec<PathBuf> = found
+            .iter()
+            .map(|path| path.strip_prefix(&dir).expect("under dir").to_path_buf())
+            .collect();
+        assert_eq!(
+            found,
+            vec![PathBuf::from("a.doge"), PathBuf::from("sub/b.doge")]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlinked_directory_is_never_followed() {
+        let dir = scratch("loop");
+        touch(&dir.join("sub/a.doge"));
+        std::os::unix::fs::symlink(&dir, dir.join("sub/back")).expect("make a link cycle");
+        std::os::unix::fs::symlink(dir.join("sub/a.doge"), dir.join("linked.doge"))
+            .expect("link a file");
+        let found = files_under(&dir, &|name| name.ends_with(".doge")).expect("walk");
+        assert_eq!(found, vec![dir.join("linked.doge"), dir.join("sub/a.doge")]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn shown_paths_drop_the_current_directory() {
+        let cwd = std::env::current_dir().expect("cwd");
+        assert_eq!(shown(&cwd.join("x/y.doge")), PathBuf::from("x/y.doge"));
+        assert_eq!(shown(Path::new("./a.doge")), PathBuf::from("a.doge"));
+        assert_eq!(shown(&cwd), PathBuf::from("."));
+    }
+}

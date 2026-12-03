@@ -30,7 +30,7 @@ pub use builtins::{bark, gib, interp, len, range, to_bytes, to_decimal, to_float
 pub use entry::{on_big_stack, run_main, script_args};
 pub use error::{
     assert_error, bonk_error, enter_call, error_field, error_value, exit_call, finish_run,
-    uncaught_report, DogeError, DogeResult, ErrorKind, BIG_STACK_BYTES,
+    os_problem, uncaught_report, DogeError, DogeResult, ErrorKind, BIG_STACK_BYTES,
 };
 pub use functions::{
     bind_positional, callee_function, cell_get, cell_set, function_arity_error, Dispatch,
@@ -86,7 +86,7 @@ pub use stdlib::strings::{
     strings_beeg, strings_contains, strings_index, strings_join, strings_replace, strings_smoll,
     strings_split, strings_trim,
 };
-pub use stdout::{flush_stdout, BROKEN_PIPE_STATUS};
+pub use stdout::{capture_stdout, flush_stdout, take_captured_stdout, BROKEN_PIPE_STATUS};
 pub use value::{BoundMethodData, Cell, FunctionData, Int, Shared, Str, Value};
 
 // Generated glue imports only `doge_runtime::*` when building capture cells.

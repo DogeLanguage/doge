@@ -9,7 +9,7 @@ mod render;
 mod tests;
 
 pub use explain::{explain, index_keys};
-pub use render::use_color;
+pub use render::{render_source_line, use_color};
 
 /// How serious a diagnostic is. An error stops the build; a warning is reported
 /// and the build goes on.

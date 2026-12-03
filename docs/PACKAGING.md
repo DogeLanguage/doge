@@ -84,8 +84,10 @@ greet = { path = "lib/greet" }                                # a local package
 cool  = { git = "https://github.com/u/cool", tag = "v1.0.0" } # a git package
 ```
 
-Scaffold a fresh project with `doge new <name>` — it writes a `doge.toml`, a
-runnable `main.doge`, and a `.gitignore`.
+Scaffold a fresh project with `doge new <name>`: it writes a `doge.toml`, a
+runnable `main.doge` with a sample module and its test, a `README.md`, and a
+`.gitignore`, and starts a git repository. `doge init` turns an existing directory
+into a project the same way, keeping the files already there ([CLI.md](CLI.md#projects-and-dependencies)).
 
 `doge bark`, `doge build`, and `doge check` run without a script path inside a
 project: they use `[package].entry`. Passing a path works too. Projects are opt-in:
