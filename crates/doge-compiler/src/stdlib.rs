@@ -252,7 +252,7 @@ pub const MODULES: &[Module] = &[
     },
     Module {
         name: "chase",
-        funcs: &[member!(chase.run(cmd, args, stdin))],
+        funcs: &[member!(chase.run(cmd, args, stdin; opts))],
         consts: &[],
     },
     Module {

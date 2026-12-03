@@ -1343,8 +1343,8 @@ pack.sniff(wag) TypeError: pack.sniff needs a Bowl, got a Function
 pack.sniff(Shibe) TypeError: pack.sniff needs a Bowl, got a Class
 pack.sniff(Shibe().wag) TypeError: pack.sniff needs a Bowl, got a Method
 pack.sniff(err) TypeError: pack.sniff needs a Bowl, got an Error
-chase.run(none, none) TypeError: chase.run takes 3 arguments, got 2
-chase.run(none, none, none, none) TypeError: chase.run takes 3 arguments, got 4
+chase.run(none, none) TypeError: chase.run takes 3 or 4 arguments, got 2
+chase.run(none, none, none, none, none) TypeError: chase.run takes 3 or 4 arguments, got 5
 chase.run(none, none, none) TypeError: chase.run needs a Str, got a None
 chase.run(-1, none, none) TypeError: chase.run needs a Str, got an Int
 chase.run(2.5, none, none) TypeError: chase.run needs a Str, got a Float
@@ -1353,10 +1353,10 @@ chase.run("x", -1, none) TypeError: chase.run needs a List of Str for its args, 
 chase.run("x", 2.5, none) TypeError: chase.run needs a List of Str for its args, got a Float
 chase.run("x", "x", none) TypeError: chase.run needs a List of Str for its args, got a Str
 chase.run("x", [1], none) TypeError: chase.run needs a List of Str for its args, got an Int element
-chase.run("x", ["a"], -1) TypeError: chase.run needs a Str or none for its stdin, got an Int
-chase.run("x", ["a"], 2.5) TypeError: chase.run needs a Str or none for its stdin, got a Float
-chase.run("x", ["a"], [1]) TypeError: chase.run needs a Str or none for its stdin, got a List
-chase.run("x", ["a"], {a: 1}) TypeError: chase.run needs a Str or none for its stdin, got a Dict
+chase.run("x", ["a"], -1) TypeError: chase.run needs a Str, Bytes, or none for its stdin, got an Int
+chase.run("x", ["a"], 2.5) TypeError: chase.run needs a Str, Bytes, or none for its stdin, got a Float
+chase.run("x", ["a"], [1]) TypeError: chase.run needs a Str, Bytes, or none for its stdin, got a List
+chase.run("x", ["a"], {a: 1}) TypeError: chase.run needs a Str, Bytes, or none for its stdin, got a Dict
 chase.run("x", {a: 1}, none) TypeError: chase.run needs a List of Str for its args, got a Dict
 chase.run([1], none, none) TypeError: chase.run needs a Str, got a List
 chase.run({a: 1}, none, none) TypeError: chase.run needs a Str, got a Dict

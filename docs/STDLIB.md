@@ -848,20 +848,33 @@ never a crash.
 
 | Member | Returns | Meaning |
 |---|---|---|
-| `run(cmd, args, stdin)` | `Dict` | run `cmd` with the Str `args`, optionally feeding `stdin`, then give back `{"code": Int, "stdout": Str, "stderr": Str}` |
+| `run(cmd, args, stdin)` / `run(cmd, args, stdin, opts)` | `Dict` | run `cmd` with the Str `args`, optionally feeding `stdin`, then give back `{"code": Int, "stdout": Str, "stderr": Str}` |
 
 `cmd` is a Str program name or path; `args` is a `List` of `Str`; `stdin` is a Str
-to feed the program on its standard input, or `none` to feed it nothing. A wrong
-type for any of them — a non-Str `cmd`, an `args` that is not a List of Str, a
-`stdin` that is neither a Str nor `none` — is a catchable `TypeError`, checked
-before anything is launched.
+or `Bytes` to feed the program on its standard input, or `none` to feed it nothing.
+A wrong type for any of them is a catchable `TypeError`, and a NUL character in
+`cmd` or an argument a `ValueError`, all checked before anything is launched. The
+program is run directly, never through a shell, so arguments need no quoting.
+
+`opts`, when given, is a Dict with any of these keys (any other is a `ValueError`):
+
+| Key | Meaning |
+|---|---|
+| `"timeout"` | seconds (Int or Float, above 0) the program may run; past it, the program is killed and `run` raises a catchable `IOError` |
+| `"cwd"` | the directory (a Str) to run it in; one that does not exist is an `IOError` |
+| `"env"` | a Dict of variables to set (Str values) or remove (`none`) for the program; the rest of your environment is passed on unchanged |
+| `"bytes"` | `true` to get `stdout` and `stderr` as `Bytes`, exactly as written |
 
 The result Dict is always `{"code", "stdout", "stderr"}`: `code` is the program's
-exit status (`0` on success, `-1` when it was terminated by a signal), and `stdout`
-and `stderr` are its captured output as text. Output that is not valid text is an
-`IOError`, as with `fetch.read`. Feeding `stdin` to a program that ignores it (or
-exits early) is fine — it is not an error — and `chase.run` never hangs, however
-much a program reads or writes.
+exit status (`0` on success; on Unix, minus the signal number when a signal killed
+it, so `-9` for `kill -9`), and `stdout` and `stderr` are its captured output.
+Output that is not valid UTF-8 text is an `IOError` naming the first bad byte, as
+with `fetch.read`, unless `"bytes"` is set. Feeding `stdin` to a program that
+ignores it (or exits early) is fine. Output is read as it is written, so a program
+writing a lot never deadlocks against `run`; without a timeout, `run` waits as long
+as the program runs and its output streams stay open (a background process it
+started can hold them), so give a `"timeout"` to anything that might not finish.
+A timeout stops the program itself, not processes it started.
 
 ```doge
 so chase
@@ -873,6 +886,14 @@ bark hello["stdout"]                 # much wow
 # Feed a program on its standard input.
 such shout = chase.run("cat", [], "such input\n")
 bark shout["stdout"]                 # such input
+
+# Options: extra variables, and a time limit.
+such greeted = chase.run("sh", ["-c", "echo $GREETING"], none, {"env": {"GREETING": "wow"}})
+bark greeted["stdout"]               # wow
+pls
+    chase.run("sleep", ["10"], none, {"timeout": 0.5})
+oh no err!
+    bark err.message                 # chase.run: sleep ran past its timeout of 0.5 seconds, ...
 
 pls
     chase.run("doge-no-such-program", [], none)

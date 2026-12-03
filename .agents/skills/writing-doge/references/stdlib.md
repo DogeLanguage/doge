@@ -133,8 +133,9 @@ Parse errors name a character offset; JSON rejects leading zeros (`01`).
 Seeding is per-pup; `shuffle`/`sample` return new lists (don't mutate). Not for secrets: use `crypto.token`.
 
 ### `chase` — subprocess
-`run(cmd, args, stdin)`→`{code, stdout, stderr}`. `cmd` is a Str, `args` a List of Str,
-`stdin` a Str or `none`. Both output streams captured; launch failure is `IOError`.
+`run(cmd, args, stdin[, opts])`→`{code, stdout, stderr}`. `cmd` is a Str, `args` a List of Str (no shell),
+`stdin` a Str, Bytes, or `none`. `opts`: `"timeout"` (secs; kill + `IOError`), `"cwd"`, `"env"` (Dict merged in;
+`none` removes), `"bytes": true` (output as Bytes). Launch failure or non-UTF-8 text output → `IOError`.
 
 ### `crypto` — hashing, HMAC, secure random, constant-time compare
 `sha256(data)`→Bytes (32) · `sha512(data)`→Bytes (64) · `hmac_sha256(key, data)`→Bytes (32) ·
