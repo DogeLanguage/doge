@@ -25,12 +25,14 @@ in codegen. Generated Rust is thin glue over this crate (root rule 5).
   member a `{module}_{member}` function, + `serialize` (helpers shared by the JSON and DSON codecs).
   Two modules are directories: `stdlib/howl/` (`mod` raw TCP, `http` the HTTP(S) client, `tests`) and
   `stdlib/dson/` (`mod` the API and emitter, `parse` the lexer and parser, `tests`).
+- `natives.rs`: the registry of builtin and stdlib wrappers, and `call_native`, the one arity check
+  plus call both engines use for them.
 - `pack.rs`: the concurrency boundary: a `Send`-able `Packed` mirror + `pack_value`/`unpack_packed`
   deep-copy + `spawn_pup`, so pups cross threads without sharing `Rc`.
 - `error.rs`: `DogeError`/`ErrorKind`, the `Error` value's fields, `bonk`/`amaze` errors, and the
   recursion guard.
 - `bug.rs`: `report_panics_as_bugs`, the panic hook every generated `main` and the `doge` binary
-  install first, so a panic prints a doge bug report instead of a raw Rust panic.
+  install first.
 
 ## Rules specific to this crate
 
