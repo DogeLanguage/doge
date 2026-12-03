@@ -1092,7 +1092,7 @@ nap.parse(true) TypeError: nap.parse needs a Str, got a Bool
 nap.parse(3) TypeError: nap.parse needs a Str, got an Int
 nap.parse(2.5) TypeError: nap.parse needs a Str, got a Float
 nap.parse(dec("1.5")) TypeError: nap.parse needs a Str, got a Decimal
-nap.parse("x") ValueError: cannot read "x" as a timestamp, expected "YYYY-MM-DDTHH:MM:SSZ"
+nap.parse("x") ValueError: cannot read "x" as a timestamp, expected RFC 3339 like "2024-05-01T12:00:00Z" or "2024-05-01T14:00:00.25+02:00"
 nap.parse(bytes([255])) TypeError: nap.parse needs a Str, got a Bytes
 nap.parse([1]) TypeError: nap.parse needs a Str, got a List
 nap.parse({a: 1}) TypeError: nap.parse needs a Str, got a Dict
@@ -1102,10 +1102,10 @@ nap.parse(Shibe) TypeError: nap.parse needs a Str, got a Class
 nap.parse(Shibe().wag) TypeError: nap.parse needs a Str, got a Method
 nap.parse(err) TypeError: nap.parse needs a Str, got an Error
 nap.parse(pack.bowl()) TypeError: nap.parse needs a Str, got a Bowl
-nap.parse("") ValueError: cannot read "" as a timestamp, expected "YYYY-MM-DDTHH:MM:SSZ"
-nap.parse("1e999") ValueError: cannot read "1e999" as a timestamp, expected "YYYY-MM-DDTHH:MM:SSZ"
-nap.parse("UTC") ValueError: cannot read "UTC" as a timestamp, expected "YYYY-MM-DDTHH:MM:SSZ"
-nap.parse("1very777") ValueError: cannot read "1very777" as a timestamp, expected "YYYY-MM-DDTHH:MM:SSZ"
+nap.parse("") ValueError: cannot read "" as a timestamp, expected RFC 3339 like "2024-05-01T12:00:00Z" or "2024-05-01T14:00:00.25+02:00"
+nap.parse("1e999") ValueError: cannot read "1e999" as a timestamp, expected RFC 3339 like "2024-05-01T12:00:00Z" or "2024-05-01T14:00:00.25+02:00"
+nap.parse("UTC") ValueError: cannot read "UTC" as a timestamp, expected RFC 3339 like "2024-05-01T12:00:00Z" or "2024-05-01T14:00:00.25+02:00"
+nap.parse("1very777") ValueError: cannot read "1very777" as a timestamp, expected RFC 3339 like "2024-05-01T12:00:00Z" or "2024-05-01T14:00:00.25+02:00"
 pack.fetch() TypeError: pack.fetch takes 1 argument, got 0
 pack.fetch(none, none) TypeError: pack.fetch takes 1 argument, got 2
 pack.fetch(none) TypeError: pack.fetch needs a Pup, got a None

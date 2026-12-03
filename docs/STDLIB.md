@@ -688,7 +688,7 @@ numbers and keeps sub-second precision).
 | `stamp(secs)` | `Str` | the ISO-8601 UTC string for a unix timestamp |
 | `stamp(secs, zone)` | `Str` | the ISO-8601 local time in the IANA zone `zone`, with its numeric offset |
 | `offset(secs, zone)` | `Int` | seconds east of UTC in effect in the IANA zone `zone` at `secs` |
-| `parse(text)` | `Float` | unix seconds for an ISO-8601 UTC string |
+| `parse(text)` | `Float` | unix seconds for an RFC 3339 timestamp (`Z` or a numeric offset, optional fraction) |
 
 Use `now()` for wall-clock timestamps and `mono()` for benchmarking — `mono()`
 never jumps when the system clock is adjusted, so `nap.mono() - start` is a
@@ -696,12 +696,19 @@ trustworthy elapsed time. `now()` never fails; a system clock set before the
 epoch simply reads back negative.
 
 `stamp` formats to whole-second UTC — `nap.stamp(0)` is `"1970-01-01T00:00:00Z"` —
-and `parse` reads that same shape (`"YYYY-MM-DDTHH:MM:SSZ"`, the trailing `Z`
-optional) back to seconds. The two always round-trip: `stamp` writes only the years
-0000 to 9999 (timestamps -62167219200 to 253402300799), and any other timestamp is a
-catchable `ValueError`. Every field has exactly its width (a four-digit year, two
-digits for the rest), and the date must exist: `"2024-02-29T00:00:00Z"` parses, `"2023-02-29T00:00:00Z"` does
-not. A duration that is negative, non-finite, or absurdly large is a catchable
+and `parse` reads RFC 3339 timestamps back to seconds: `"YYYY-MM-DDTHH:MM:SS"`, an
+optional fraction of a second (`.5`, `.123456`, any number of digits, kept in the
+Float), then the time zone, which is required: `Z` for UTC or a numeric offset
+`+HH:MM`/`-HH:MM` (`"2024-05-01T14:00:00+02:00"` is noon UTC). `T` and `Z` may be
+lower case, as RFC 3339 allows; a space for the `T`, a missing zone, or an offset
+like `+0200` is a catchable `ValueError` that says what is wrong. `parse` also reads
+the `+HH:MM:SS` offsets `stamp` writes for historical zones, so everything `stamp`
+writes, with or without a zone, reads back to the same instant. The two always
+round-trip: `stamp` writes only the years 0000 to 9999 (timestamps -62167219200 to
+253402300799), and any other timestamp is a catchable `ValueError`. Every field has
+exactly its width (a four-digit year, two digits for the rest), and the date must
+exist: `"2024-02-29T00:00:00Z"` parses, `"2023-02-29T00:00:00Z"` does not (nor does
+a leap second, `:60`, which Unix time cannot hold). A duration that is negative, non-finite, or absurdly large is a catchable
 `ValueError` from `rest` rather than a crash (an Int past the largest Float is an
 `Overflow`, as for `float()`), and a timestamp `parse` cannot read
 (wrong layout, or a date or time that does not exist) is a catchable `ValueError`
@@ -726,7 +733,7 @@ names it, a zone that is not a `Str` is a `TypeError`, and a timestamp whose loc
 time falls outside the years 0000 to 9999, or that is past 9999-12-30T22:00:00Z
 where the zone rules end, is a `ValueError`. `offset` takes any timestamp the zone
 rules cover, -377705023201 to 253402207200 (-9999-01-02T01:59:59Z to
-9999-12-30T22:00:00Z); any other is a `ValueError` naming that span. `parse` still reads only the UTC shape.
+9999-12-30T22:00:00Z); any other is a `ValueError` naming that span.
 
 ```doge
 so nap
@@ -739,6 +746,8 @@ bark nap.stamp(946684800)            # 2000-01-01T00:00:00Z
 bark nap.parse("2000-01-01T00:00:00Z") == 946684800   # true
 
 bark nap.stamp(1784116800, "Europe/Amsterdam")   # 2026-07-15T14:00:00+02:00
+bark nap.parse("2026-07-15T14:00:00+02:00")      # 1784116800.0
+bark nap.parse("2000-01-01T00:00:00.25Z")        # 946684800.25
 bark nap.offset(1768478400, "Europe/Amsterdam")  # 3600 (winter)
 
 pls

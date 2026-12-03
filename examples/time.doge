@@ -38,6 +38,19 @@ bark nap.stamp(fall_back, "Europe/Amsterdam")
 bark nap.stamp(winter, "UTC")
 bark nap.offset(winter, "UTC")
 
+# parse reads RFC 3339: a zoned stamp reads back to the same instant, and a
+# fraction of a second is kept.
+bark nap.parse(nap.stamp(summer, "Europe/Amsterdam")) == summer
+bark nap.parse("2026-07-15T08:00:00-04:00") == summer
+bark nap.parse("2000-01-01T00:00:00.25Z")
+bark nap.stamp(nap.parse("1900-01-01T00:00:00+00:19:32"))
+
+# The time zone is required: without one the instant is ambiguous.
+pls
+    nap.parse("2000-01-01T00:00:00")
+oh no err!
+    bark err.message
+
 # An unknown zone name is a catchable ValueError that names the zone.
 pls
     nap.stamp(winter, "Europe/Amsterdm")
