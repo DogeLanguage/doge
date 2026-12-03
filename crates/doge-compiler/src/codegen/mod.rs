@@ -17,6 +17,7 @@ mod callable;
 mod calls;
 mod dispatch;
 mod expr;
+mod flatten;
 mod names;
 mod program;
 mod stmt;
@@ -25,6 +26,7 @@ mod tests;
 
 use analysis::*;
 use assign::Names;
+use flatten::{later_may_fail, may_fail, sequence};
 use names::*;
 
 /// Turn a [`Program`] that passed `check_program` into a complete Rust source
@@ -126,6 +128,8 @@ struct Emit<'a> {
     sites: RefCell<SiteTable>,
     /// Which site a fallible call emitted now reports.
     site_mode: Cell<SiteMode>,
+    /// The chain link currently held in the `chain` local, emitted as that name.
+    chain_head: Cell<Option<*const Expr>>,
 }
 
 /// Where a failing call is located in its error's stack.

@@ -23,8 +23,8 @@ value *means* belongs in `doge-runtime`, not here.
   `project.rs` resolves the dependency graph (git sources through a caller's closure: no network).
 - `stdlib.rs`: the module table `MODULES`, one `member!` line per member. `builtins.rs`: the
   `BuiltinFn` table `BUILTINS`. Both are the single source for check, codegen, and the interpreter.
-- `codegen/`: `mod` + `program` + `names` + `analysis` + `callable` + `stmt` + `assign` + `expr` +
-  `calls` + `dispatch`. Rust codegen.
+- `codegen/` (Rust): `mod` + `program` + `names` + `analysis` + `callable` + `stmt` + `assign` +
+  `expr` + `flatten` + `calls` + `dispatch`.
 - `fmt/`: `mod`, the token-stream formatter behind `doge fmt`.
 - `complete.rs`: LSP completion over the keyword, builtin, and module tables and AST scope facts.
 - `navigate/`: `mod` (`Navigation`) + `bind` + `declare` + `walk` + `locate` + `outline` + `hover`

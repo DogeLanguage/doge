@@ -190,7 +190,7 @@ fn mf_0_speak(v_self: Value, env: &mut Env) -> DogeResult<Value> {
 }
 
 fn mb_0_speak(mut v_self: Value, env: &mut Env) -> DogeResult<Value> {
-    let _ = bark(&add(&attr_get_or_bind(&v_self, "name", &class_has_method).at(&SITES[4])?, &Value::str(" says bork")).at(&SITES[5])?).at(&SITES[6])?;
+    let _ = bark(&{ let mut chain = attr_get_or_bind(&v_self, "name", &class_has_method).at(&SITES[4])?; chain = add(&chain, &Value::str(" says bork")).at(&SITES[5])?; chain }).at(&SITES[6])?;
     Ok(Value::None)
 }
 

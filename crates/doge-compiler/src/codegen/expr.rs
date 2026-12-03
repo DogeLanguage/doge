@@ -1,9 +1,10 @@
 use super::*;
 
 impl Codegen {
-    /// Codegen an expression to a Rust expression string. Every fallible runtime
-    /// call is routed through [`Codegen::fail`].
-    pub(super) fn expr(&self, expr: &Expr, emit: &Emit) -> String {
+    /// One expression node as a Rust expression string, its operands through
+    /// [`Codegen::expr`]. Every fallible runtime call is routed through
+    /// [`Codegen::fail`].
+    pub(super) fn expr_node(&self, expr: &Expr, emit: &Emit) -> String {
         let span = expr.span();
         match expr {
             // A literal that fits an i64 emits the cheap `Value::int` fast path; one
@@ -38,7 +39,7 @@ impl Codegen {
             }
             Expr::List { items, .. } => {
                 let parts: Vec<String> = items.iter().map(|item| self.expr(item, emit)).collect();
-                format!("Value::list(vec![{}])", parts.join(", "))
+                format!("Value::list({})", sequence(parts, later_may_fail(items)))
             }
             Expr::Dict { entries, .. } => {
                 let mut pairs = Vec::with_capacity(entries.len());
@@ -49,7 +50,11 @@ impl Codegen {
                         self.expr(value, emit)
                     ));
                 }
-                let call = format!("Value::dict_from_pairs(vec![{}])", pairs.join(", "));
+                let later = entries
+                    .iter()
+                    .skip(1)
+                    .any(|(key, value)| may_fail(key) || may_fail(value));
+                let call = format!("Value::dict_from_pairs({})", sequence(pairs, later));
                 self.fail(emit, call, span)
             }
             Expr::Binary { op, lhs, rhs, .. } => self.binary(*op, lhs, rhs, span, emit),
@@ -156,14 +161,30 @@ impl Codegen {
             }
             Expr::SuperCall { method, args, .. } => self.super_call(method, args, span, emit),
             Expr::StrInterp { parts, .. } => {
+                let holes = parts.iter().filter_map(|part| match part {
+                    InterpPart::Expr(hole) => Some(hole),
+                    InterpPart::Lit(_) => None,
+                });
+                let held = later_may_fail(holes);
+                let mut prelude = String::new();
                 let pieces: Vec<String> = parts
                     .iter()
-                    .map(|part| match part {
+                    .enumerate()
+                    .map(|(at, part)| match part {
                         InterpPart::Lit(text) => format!("Value::str(\"{}\")", escape_str(text)),
+                        InterpPart::Expr(hole) if held => {
+                            prelude.push_str(&format!("let __h{at} = {}; ", self.expr(hole, emit)));
+                            format!("__h{at}")
+                        }
                         InterpPart::Expr(hole) => self.expr(hole, emit),
                     })
                     .collect();
-                format!("interp(&[{}])", pieces.join(", "))
+                let call = format!("interp(&[{}])", pieces.join(", "));
+                if held {
+                    format!("{{ {prelude}{call} }}")
+                } else {
+                    call
+                }
             }
         }
     }

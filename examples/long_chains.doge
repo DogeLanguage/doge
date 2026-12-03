@@ -1,0 +1,84 @@
+# such chain. much link. Long operator and call chains keep their order and errors.
+so strings
+
+such log = []
+
+such note much label, value:
+    log.append(label)
+    return value
+wow
+
+bark 1 + 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9 + 10 + 11 + 12 + 13 + 14 + 15 + 16
+bark 100 - 1 - 2 - 3 - 4 * 2 // 3 % 5 + 2 ** 3 ** 2 - 7
+bark "a" + "b" + str(1 + 2) + "c" + "d" * 2 + "e"
+bark note("x", 1) + note("y", 2) + note("z", 3) + note("w", 4)
+bark log
+bark true and 1 < 2 and "yes" and not false and [1]
+bark false or 0 or "" or none or "found" or 1 // 0
+
+many Builder:
+    such init:
+        self.parts = []
+    wow
+    such add much part:
+        self.parts.append(part)
+        return self
+    wow
+    such done:
+        return strings.join(self.parts, "-")
+    wow
+wow
+
+bark Builder().add("much").add("wow").add("such").add("chain").add("so").add("long").done()
+
+such grid = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]
+bark grid[1][0][1] + grid[0][1][0] * grid[1][1][1]
+bark grid[1][1][::-1][0] + grid[0][0][1:][0]
+
+such make_adder much n:
+    such adder much a:
+        such inner much b:
+            return n + a + b
+        wow
+        return inner
+    wow
+    return adder
+wow
+
+bark make_adder(1)(2)(3)
+bark make_adder(10)(20)(30) + make_adder(1)(1)(1)
+
+such rows = [{"id": note("r1", 1), "name": "kabosu"}, {"id": note("r2", 2), "name": "cheems"}, {"id": note("r3", 3), "name": "walter"}]
+bark rows[2]["name"] + " " + str(rows[0]["id"] + rows[1]["id"] + rows[2]["id"])
+bark "{note("i1", 1) + 1} then {note("i2", 2) * 2} then {strings.beeg(rows[1]["name"]) + "!"}"
+
+such total much many xs:
+    such sum = 0
+    for x in xs:
+        sum += x
+    return sum
+wow
+
+bark total(note("a1", 1) + 1, note("a2", 2) + 2, note("a3", 3) + 3, note("a4", 4) + 4)
+bark log
+
+pls
+    bark 1 + 2 + 3 + "four" + 5 + 6
+oh no err!
+    bark err.type + " at line " + str(err.line)
+
+pls
+    such missing = rows[0]["id"] + rows[1]["id"] + rows[2]["nope"] + rows[0]["id"]
+oh no err!
+    bark err.type + ": " + err.message
+
+pls
+    bark Builder().add("a").add("b").nope().add("c").done()
+oh no err!
+    bark err.type
+
+pls
+    bark [note("e1", 1), note("e2", 2), 1 // 0, note("e3", 3)]
+oh no err!
+    bark err.type + " after " + str(log[-2:])
+wow

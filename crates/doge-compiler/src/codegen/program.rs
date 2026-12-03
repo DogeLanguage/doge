@@ -26,6 +26,7 @@ impl Codegen {
             func_label: String::new(),
             sites: RefCell::new(SiteTable::default()),
             site_mode: Cell::new(SiteMode::Own),
+            chain_head: Cell::new(None),
         };
 
         let run_body = self.emit_run_body(program, &mut emit);

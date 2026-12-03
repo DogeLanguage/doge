@@ -84,15 +84,17 @@ impl Codegen {
         emit.uses_method_call.set(true);
         let recv = self.expr(obj, emit);
         let call = format!(
-            "call_method({recv}, \"{}\", vec![{}], &mut *env)",
+            "call_method({recv}, \"{}\", {}, &mut *env)",
             escape_str(name),
-            self.exprs(args, emit).join(", ")
+            self.arg_values(args, emit)
         );
         self.fail(emit, call, span)
     }
 
-    fn exprs(&self, args: &[Expr], emit: &Emit) -> Vec<String> {
-        args.iter().map(|arg| self.expr(arg, emit)).collect()
+    /// The `Vec<Value>` of a call's evaluated arguments.
+    fn arg_values(&self, args: &[Expr], emit: &Emit) -> String {
+        let parts = args.iter().map(|arg| self.expr(arg, emit)).collect();
+        sequence(parts, later_may_fail(args))
     }
 
     /// Call a value through `call_value`. The call is fallible and routed through
@@ -106,8 +108,8 @@ impl Codegen {
     ) -> String {
         emit.uses_call_value.set(true);
         let call = format!(
-            "call_value({callee_val}, vec![{}], &mut *env)",
-            self.exprs(args, emit).join(", ")
+            "call_value({callee_val}, {}, &mut *env)",
+            self.arg_values(args, emit)
         );
         self.fail(emit, call, span)
     }
@@ -274,9 +276,10 @@ impl Codegen {
     }
 
     /// Emit a call's arguments in binding order, as [`Params::bind_plan`] binds
-    /// them. Keyword arguments may reorder the slots, so each argument is then
-    /// evaluated into a temporary in written order; the returned `let` prelude
-    /// is empty otherwise. A default that fails is located at the call `span`.
+    /// them. When keyword arguments may reorder the slots, or a later argument
+    /// can fail while earlier ones are held, each argument is evaluated into a
+    /// `let` in written order; the returned prelude is empty otherwise. A default
+    /// that fails is located at the call `span`.
     pub(super) fn resolve_args(
         &self,
         params: &Params,
@@ -293,7 +296,8 @@ impl Codegen {
             .chain(kwargs.iter().map(|(_, value)| value))
             .map(|arg| self.expr(arg, emit))
             .collect();
-        let (prelude, values) = if kwargs.is_empty() {
+        let in_place = kwargs.is_empty() && !later_may_fail(args);
+        let (prelude, values) = if in_place {
             (String::new(), written)
         } else {
             let prelude = written

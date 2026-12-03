@@ -268,6 +268,13 @@ Rules that make the generated Rust compile by construction (the "Rust never leak
   top-level one only when no later operand of the same call needs `env`), and
   `x += y` or `x = x + y` calls `add_assign`, which appends to an unshared Str or List
   in place.
+- A generated statement holds few values across its failure exits, however long the source:
+  rustc gives each exit its own drops of the values the statement holds, so `n` values across `n`
+  exits compile in quadratic time. An operator or postfix chain of two or more links
+  (`a + b + c`, `x.f().g()`, `grid[i][j]`) is a block with one `chain` local and a statement per
+  link. A List, Dict, or argument vector whose later items can fail is pushed item by item; a
+  direct call's arguments and an interpolation's holes are bound to `let`s in order. The
+  `codegen/tests/shape.rs` tests hold this for 1000-long sources.
 - All logic lives in `doge-runtime`. Codegen emits only wiring (`add`, `eq`, `index_get`,
   `iter_value`, `bark`, `range`, `enter_call`, and so on), each fallible call threaded with `?` or the
   labeled-break form. `and`/`or` become short-circuiting Rust block expressions that yield a Bool.
