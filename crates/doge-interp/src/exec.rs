@@ -18,14 +18,14 @@ impl Interp {
     }
 
     pub(crate) fn exec_stmt(&mut self, stmt: &dc::Stmt, cx: Ctx) -> DogeResult<Flow> {
-        let whole = stmt.error_span();
+        let whole = stmt;
         match stmt {
             dc::Stmt::Decl {
                 names, rest, expr, ..
             } => {
                 let value = self.eval(expr, cx)?;
                 let bound = self.bind_destructure(names, rest.as_deref(), value, cx);
-                self.at(bound, cx, whole)?;
+                self.at_stmt(bound, cx, whole)?;
                 Ok(Flow::Normal)
             }
             dc::Stmt::ConstDecl { name, expr, .. } => {
@@ -47,7 +47,7 @@ impl Interp {
             }
             dc::Stmt::Bark { expr, .. } => {
                 let value = self.eval(expr, cx)?;
-                self.at(doge_runtime::bark(&value), cx, whole)?;
+                self.at_stmt(doge_runtime::bark(&value), cx, whole)?;
                 Ok(Flow::Normal)
             }
             dc::Stmt::If {
@@ -114,7 +114,7 @@ impl Interp {
             }
             dc::Stmt::Bonk { expr, .. } => {
                 let value = self.eval(expr, cx)?;
-                Err(self.locate(bonk_error(&value), cx, whole))
+                Err(self.locate(bonk_error(&value), cx, whole.error_span()))
             }
             dc::Stmt::Amaze { cond, message, .. } => {
                 if self.eval(cond, cx)?.truthy() {
@@ -125,7 +125,7 @@ impl Interp {
                     Some(message) => Some(self.eval(message, cx)?),
                     None => None,
                 };
-                Err(self.locate(assert_error(message.as_ref()), cx, whole))
+                Err(self.locate(assert_error(message.as_ref()), cx, whole.error_span()))
             }
             dc::Stmt::Bork { .. } => Ok(Flow::Break),
             dc::Stmt::Continue { .. } => Ok(Flow::Continue),
@@ -142,13 +142,13 @@ impl Interp {
         (vars, rest): (&[String], Option<&str>),
         iter: &dc::Expr,
         body: &[dc::Stmt],
-        head: dc::Span,
+        head: &dc::Stmt,
         cx: Ctx,
     ) -> DogeResult<Flow> {
         let iterable = self.eval(iter, cx)?;
         for item in self.at(iter_value(iterable), cx, iter.span())? {
             let bound = self.bind_destructure(vars, rest, item, cx);
-            self.at(bound, cx, head)?;
+            self.at_stmt(bound, cx, head)?;
             match self.exec_stmts(body, cx)? {
                 Flow::Normal | Flow::Continue => {}
                 Flow::Break => break,
@@ -189,7 +189,7 @@ impl Interp {
         targets: &[dc::Expr],
         rest: Option<&dc::Expr>,
         (expr, op): (&dc::Expr, Option<dc::BinOp>),
-        whole: dc::Span,
+        whole: &dc::Stmt,
         cx: Ctx,
     ) -> DogeResult<()> {
         if let Some(op) = op {
@@ -201,7 +201,7 @@ impl Interp {
                 let old = self.read_name(cx, name)?;
                 let tail = self.eval(tail, cx)?;
                 let appended = self.append_to(cx, name, old, &tail);
-                return self.at(appended, cx, whole);
+                return self.at_stmt(appended, cx, whole);
             }
         }
         let value = self.eval(expr, cx)?;
@@ -209,7 +209,7 @@ impl Interp {
             return self.assign_target(&targets[0], value, cx);
         }
         let unpacked = unpack_value(value, targets.len(), rest.is_some());
-        let mut values = self.at(unpacked, cx, whole)?;
+        let mut values = self.at_stmt(unpacked, cx, whole)?;
         if let Some(rest) = rest {
             let collector = values
                 .pop()
@@ -228,7 +228,7 @@ impl Interp {
         &mut self,
         target: &dc::Expr,
         (op, rhs): (dc::BinOp, &dc::Expr),
-        whole: dc::Span,
+        whole: &dc::Stmt,
         cx: Ctx,
     ) -> DogeResult<()> {
         let rhs = self.eval(rhs, cx)?;
@@ -238,9 +238,9 @@ impl Interp {
                 let current = self.read_name(cx, name)?;
                 if op == dc::BinOp::Add {
                     let appended = self.append_to(cx, name, current, &rhs);
-                    return self.at(appended, cx, whole);
+                    return self.at_stmt(appended, cx, whole);
                 }
-                let updated = self.at(self.binop(op, &current, &rhs), cx, whole)?;
+                let updated = self.at_stmt(self.binop(op, &current, &rhs), cx, whole)?;
                 self.store_name(cx, name, updated);
                 Ok(())
             }
@@ -248,13 +248,13 @@ impl Interp {
                 let recv = self.eval(obj, cx)?;
                 let idx = self.eval(index, cx)?;
                 let current = self.at(doge_runtime::index_get(&recv, &idx), cx, at)?;
-                let updated = self.at(self.binop(op, &current, &rhs), cx, whole)?;
+                let updated = self.at_stmt(self.binop(op, &current, &rhs), cx, whole)?;
                 self.at(index_set(&recv, &idx, updated), cx, at)
             }
             dc::Expr::Attr { obj, name, .. } => {
                 let recv = self.eval(obj, cx)?;
                 let current = self.at(doge_runtime::attr_get(&recv, name), cx, at)?;
-                let updated = self.at(self.binop(op, &current, &rhs), cx, whole)?;
+                let updated = self.at_stmt(self.binop(op, &current, &rhs), cx, whole)?;
                 self.at(doge_runtime::attr_set(&recv, name, updated), cx, at)
             }
             // The parser guarantees a valid augmented target.

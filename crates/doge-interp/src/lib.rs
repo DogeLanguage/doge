@@ -256,6 +256,12 @@ impl Interp {
         result.map_err(|err| self.locate(err, cx, span))
     }
 
+    /// [`Self::at`] for a failure of the statement itself, at its
+    /// `error_span`, worked out only when it fails.
+    fn at_stmt<T>(&self, result: DogeResult<T>, cx: Ctx, stmt: &dc::Stmt) -> DogeResult<T> {
+        result.map_err(|err| self.locate(err, cx, stmt.error_span()))
+    }
+
     #[cold]
     fn locate(&self, err: DogeError, cx: Ctx, span: dc::Span) -> DogeError {
         if self.unsited {

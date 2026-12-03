@@ -15,14 +15,13 @@ impl Interp {
     /// Each operation's own failure is located at its expression; a failure
     /// from an operand already carries its site.
     pub(crate) fn eval(&mut self, expr: &dc::Expr, cx: Ctx) -> DogeResult<Value> {
-        let span = expr.span();
         match expr {
             dc::Expr::Int { value, .. } => Ok(Value::int(value)),
             dc::Expr::Float { value, .. } => Ok(Value::Float(*value)),
             dc::Expr::Str { value, .. } => Ok(Value::str(value)),
             dc::Expr::Bool { value, .. } => Ok(Value::Bool(*value)),
             dc::Expr::None { .. } => Ok(Value::None),
-            dc::Expr::Ident { name, .. } => self.at(self.eval_ident(name, cx), cx, span),
+            dc::Expr::Ident { name, span } => self.at(self.eval_ident(name, cx), cx, *span),
             dc::Expr::List { items, .. } => {
                 let mut values = Vec::with_capacity(items.len());
                 for item in items {
@@ -30,48 +29,48 @@ impl Interp {
                 }
                 Ok(Value::list(values))
             }
-            dc::Expr::Dict { entries, .. } => {
+            dc::Expr::Dict { entries, span } => {
                 let mut pairs = Vec::with_capacity(entries.len());
                 for (key, value) in entries {
                     let key = self.eval(key, cx)?;
                     let value = self.eval(value, cx)?;
                     pairs.push((key, value));
                 }
-                self.at(Value::dict_from_pairs(pairs), cx, span)
+                self.at(Value::dict_from_pairs(pairs), cx, *span)
             }
-            dc::Expr::Binary { op, lhs, rhs, .. } => self.eval_binary(*op, lhs, rhs, span, cx),
-            dc::Expr::Unary { op, operand, .. } => {
+            dc::Expr::Binary { op, lhs, rhs, span } => self.eval_binary(*op, lhs, rhs, *span, cx),
+            dc::Expr::Unary { op, operand, span } => {
                 let value = self.eval(operand, cx)?;
                 let result = match op {
                     dc::UnOp::Not => not_(&value),
                     dc::UnOp::Neg => neg(&value),
                     dc::UnOp::BitNot => bitnot(&value),
                 };
-                self.at(result, cx, span)
+                self.at(result, cx, *span)
             }
             dc::Expr::Call {
                 callee,
                 args,
                 kwargs,
-                ..
-            } => self.eval_call(callee, (args, kwargs), span, cx),
-            dc::Expr::Index { obj, index, .. } => {
+                span,
+            } => self.eval_call(callee, (args, kwargs), *span, cx),
+            dc::Expr::Index { obj, index, span } => {
                 let recv = self.eval(obj, cx)?;
                 let idx = self.eval(index, cx)?;
-                self.at(index_get(&recv, &idx), cx, span)
+                self.at(index_get(&recv, &idx), cx, *span)
             }
             dc::Expr::Slice {
                 obj,
                 start,
                 end,
                 step,
-                ..
+                span,
             } => {
                 let recv = self.eval(obj, cx)?;
                 let start = self.eval_opt(start, cx)?;
                 let end = self.eval_opt(end, cx)?;
                 let step = self.eval_opt(step, cx)?;
-                self.at(slice_get(&recv, &start, &end, &step), cx, span)
+                self.at(slice_get(&recv, &start, &end, &step), cx, *span)
             }
             dc::Expr::Ternary {
                 cond,
@@ -85,9 +84,9 @@ impl Interp {
                     self.eval(otherwise, cx)
                 }
             }
-            dc::Expr::Attr { obj, name, .. } => self.eval_attr(obj, name, span, cx),
-            dc::Expr::SuperCall { method, args, .. } => {
-                self.eval_super_call(method, args, span, cx)
+            dc::Expr::Attr { obj, name, span } => self.eval_attr(obj, name, *span, cx),
+            dc::Expr::SuperCall { method, args, span } => {
+                self.eval_super_call(method, args, *span, cx)
             }
             dc::Expr::StrInterp { parts, .. } => {
                 let mut rendered = Vec::with_capacity(parts.len());
