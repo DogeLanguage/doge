@@ -13,6 +13,16 @@ fn loopback() -> (Value, u16) {
     (listener, port)
 }
 
+/// A client connected to the loopback listener on `port`.
+fn dial(port: u16) -> Value {
+    howl_connect(
+        &Value::str("127.0.0.1"),
+        &Value::int(port as i64),
+        &Value::None,
+    )
+    .unwrap()
+}
+
 fn recv_str(conn: &Value, n: i64) -> Option<String> {
     match howl_recv(conn, &Value::int(n)).unwrap() {
         Value::Str(s) => Some(s.to_string()),
@@ -34,12 +44,7 @@ fn tcp_round_trip_and_close() {
     let (listener, port) = loopback();
     // connect() succeeds into the backlog before accept(), so one thread can
     // drive both ends.
-    let client = howl_connect(
-        &Value::str("127.0.0.1"),
-        &Value::int(port as i64),
-        &Value::None,
-    )
-    .unwrap();
+    let client = dial(port);
     let server = howl_accept(&listener, &Value::None).unwrap();
 
     howl_send(&client, &Value::str("much hello\n")).unwrap();
@@ -70,12 +75,7 @@ fn tcp_round_trip_and_close() {
 #[test]
 fn peer_reports_remote_host_and_port() {
     let (listener, port) = loopback();
-    let client = howl_connect(
-        &Value::str("127.0.0.1"),
-        &Value::int(port as i64),
-        &Value::None,
-    )
-    .unwrap();
+    let client = dial(port);
     let client_port = match howl_port(&client).unwrap() {
         Value::Int(port) => port.to_u16().unwrap(),
         _ => panic!("port is an Int"),
@@ -104,12 +104,7 @@ fn peer_reports_remote_host_and_port() {
 #[test]
 fn recv_reassembles_a_split_multibyte_character() {
     let (listener, port) = loopback();
-    let client = howl_connect(
-        &Value::str("127.0.0.1"),
-        &Value::int(port as i64),
-        &Value::None,
-    )
-    .unwrap();
+    let client = dial(port);
     let server = howl_accept(&listener, &Value::None).unwrap();
 
     // "é" is two UTF-8 bytes; reading one byte at a time must still yield the
@@ -121,12 +116,7 @@ fn recv_reassembles_a_split_multibyte_character() {
 #[test]
 fn recv_reports_eof_as_none() {
     let (listener, port) = loopback();
-    let client = howl_connect(
-        &Value::str("127.0.0.1"),
-        &Value::int(port as i64),
-        &Value::None,
-    )
-    .unwrap();
+    let client = dial(port);
     let server = howl_accept(&listener, &Value::None).unwrap();
     howl_close(&client).unwrap();
     assert_eq!(recv_str(&server, 16), None);
@@ -135,12 +125,7 @@ fn recv_reports_eof_as_none() {
 #[test]
 fn bytes_round_trip_preserves_non_text_data() {
     let (listener, port) = loopback();
-    let client = howl_connect(
-        &Value::str("127.0.0.1"),
-        &Value::int(port as i64),
-        &Value::None,
-    )
-    .unwrap();
+    let client = dial(port);
     let server = howl_accept(&listener, &Value::None).unwrap();
 
     let payload = vec![0xffu8, 0x00, 0x50, 0x44, 0x46];
@@ -151,12 +136,7 @@ fn bytes_round_trip_preserves_non_text_data() {
 #[test]
 fn recv_bytes_reports_eof_as_none() {
     let (listener, port) = loopback();
-    let client = howl_connect(
-        &Value::str("127.0.0.1"),
-        &Value::int(port as i64),
-        &Value::None,
-    )
-    .unwrap();
+    let client = dial(port);
     let server = howl_accept(&listener, &Value::None).unwrap();
     howl_close(&client).unwrap();
     assert_eq!(recv_bytes(&server, 16), None);
@@ -165,12 +145,7 @@ fn recv_bytes_reports_eof_as_none() {
 #[test]
 fn recv_bytes_drains_buffer_left_by_recv_line() {
     let (listener, port) = loopback();
-    let client = howl_connect(
-        &Value::str("127.0.0.1"),
-        &Value::int(port as i64),
-        &Value::None,
-    )
-    .unwrap();
+    let client = dial(port);
     let server = howl_accept(&listener, &Value::None).unwrap();
 
     // A header line then a byte body arriving in one write: recv_line consumes
@@ -187,12 +162,7 @@ fn recv_bytes_drains_buffer_left_by_recv_line() {
 #[test]
 fn recv_caps_text_buffered_by_recv_line_at_a_character_boundary() {
     let (listener, port) = loopback();
-    let client = howl_connect(
-        &Value::str("127.0.0.1"),
-        &Value::int(port as i64),
-        &Value::None,
-    )
-    .unwrap();
+    let client = dial(port);
     let server = howl_accept(&listener, &Value::None).unwrap();
 
     howl_send(&client, &Value::str("head\nabcé€x")).unwrap();
@@ -212,12 +182,7 @@ fn recv_caps_text_buffered_by_recv_line_at_a_character_boundary() {
 #[test]
 fn a_huge_max_bytes_reads_without_a_huge_buffer() {
     let (listener, port) = loopback();
-    let client = howl_connect(
-        &Value::str("127.0.0.1"),
-        &Value::int(port as i64),
-        &Value::None,
-    )
-    .unwrap();
+    let client = dial(port);
     let server = howl_accept(&listener, &Value::None).unwrap();
     let huge = 1i64 << 62;
     howl_send(&client, &Value::str("much data")).unwrap();
@@ -233,12 +198,7 @@ fn recv_line_capped(conn: &Value, cap: i64) -> DogeResult {
 #[test]
 fn recv_line_cap_counts_content_without_the_terminator() {
     let (listener, port) = loopback();
-    let client = howl_connect(
-        &Value::str("127.0.0.1"),
-        &Value::int(port as i64),
-        &Value::None,
-    )
-    .unwrap();
+    let client = dial(port);
     let server = howl_accept(&listener, &Value::None).unwrap();
 
     howl_send(&client, &Value::str("ab\nabcd\nabcd\r\n")).unwrap();
@@ -261,12 +221,7 @@ fn recv_line_cap_counts_content_without_the_terminator() {
 #[test]
 fn recv_line_cap_applies_to_a_final_line_at_eof() {
     let (listener, port) = loopback();
-    let client = howl_connect(
-        &Value::str("127.0.0.1"),
-        &Value::int(port as i64),
-        &Value::None,
-    )
-    .unwrap();
+    let client = dial(port);
     let server = howl_accept(&listener, &Value::None).unwrap();
     howl_send(&client, &Value::str("abcd\rabcd")).unwrap();
     howl_close(&client).unwrap();
@@ -275,12 +230,7 @@ fn recv_line_cap_applies_to_a_final_line_at_eof() {
         ErrorKind::IOError
     );
 
-    let client = howl_connect(
-        &Value::str("127.0.0.1"),
-        &Value::int(port as i64),
-        &Value::None,
-    )
-    .unwrap();
+    let client = dial(port);
     let server = howl_accept(&listener, &Value::None).unwrap();
     howl_send(&client, &Value::str("abcde")).unwrap();
     howl_close(&client).unwrap();
@@ -327,12 +277,7 @@ fn recv_line_cap_stops_reading_a_flood_without_newline() {
 #[test]
 fn recv_line_cap_keeps_bytes_after_the_line_buffered() {
     let (listener, port) = loopback();
-    let client = howl_connect(
-        &Value::str("127.0.0.1"),
-        &Value::int(port as i64),
-        &Value::None,
-    )
-    .unwrap();
+    let client = dial(port);
     let server = howl_accept(&listener, &Value::None).unwrap();
     howl_send(&client, &Value::str("GET /\r\nBODY\nrest")).unwrap();
     assert_eq!(recv_line_capped(&server, 5).unwrap().to_string(), "GET /");
@@ -344,12 +289,7 @@ fn recv_line_cap_keeps_bytes_after_the_line_buffered() {
 #[test]
 fn recv_line_rejects_a_bad_cap() {
     let (listener, port) = loopback();
-    let client = howl_connect(
-        &Value::str("127.0.0.1"),
-        &Value::int(port as i64),
-        &Value::None,
-    )
-    .unwrap();
+    let client = dial(port);
     let _server = howl_accept(&listener, &Value::None).unwrap();
     let err = howl_recv_line(&client, &Value::str("16")).unwrap_err();
     assert_eq!(err.kind, ErrorKind::TypeError);
@@ -367,12 +307,7 @@ fn recv_line_rejects_a_bad_cap() {
 #[test]
 fn recv_bytes_and_send_bytes_reject_bad_args() {
     let (listener, port) = loopback();
-    let client = howl_connect(
-        &Value::str("127.0.0.1"),
-        &Value::int(port as i64),
-        &Value::None,
-    )
-    .unwrap();
+    let client = dial(port);
     assert_eq!(
         howl_send_bytes(&listener, &Value::bytes(b"x"))
             .unwrap_err()
@@ -392,12 +327,7 @@ fn recv_bytes_and_send_bytes_reject_bad_args() {
 #[test]
 fn wrong_socket_role_and_types_are_catchable() {
     let (listener, port) = loopback();
-    let client = howl_connect(
-        &Value::str("127.0.0.1"),
-        &Value::int(port as i64),
-        &Value::None,
-    )
-    .unwrap();
+    let client = dial(port);
     assert_eq!(
         howl_accept(&client, &Value::None).unwrap_err().kind,
         ErrorKind::TypeError
@@ -432,12 +362,7 @@ fn wrong_socket_role_and_types_are_catchable() {
 
 fn timed_pair() -> (Value, Value, Value) {
     let (listener, port) = loopback();
-    let client = howl_connect(
-        &Value::str("127.0.0.1"),
-        &Value::int(port as i64),
-        &Value::None,
-    )
-    .unwrap();
+    let client = dial(port);
     let server = howl_accept(&listener, &Value::None).unwrap();
     howl_set_timeout(&server, &Value::Float(0.02)).unwrap();
     (listener, client, server)
