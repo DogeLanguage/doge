@@ -61,7 +61,8 @@ fn run_both(dir: &Path, source: &str) -> (Outcome, Outcome) {
 }
 
 /// The seed of the first case whose output differs, split on the header line
-/// `gen` prints at the start of every case.
+/// `gen` prints at the start of every case. When only stderr differs (a crash),
+/// it is the case that was running last.
 fn first_diverging_seed(seeds: &[u64], compiled: &str, interpreted: &str) -> u64 {
     let per_case = |text: &str| -> Vec<String> {
         let mut cases: Vec<String> = Vec::new();
@@ -82,9 +83,11 @@ fn first_diverging_seed(seeds: &[u64], compiled: &str, interpreted: &str) -> u64
         cases
     };
     let (left, right) = (per_case(compiled), per_case(interpreted));
-    (0..seeds.len())
+    let last_started = left.len().max(right.len()).saturating_sub(1);
+    let at = (0..seeds.len())
         .find(|&at| left.get(at) != right.get(at))
-        .map_or(seeds[0], |at| seeds[at])
+        .unwrap_or(last_started);
+    seeds[at.min(seeds.len() - 1)]
 }
 
 fn repro(seed: u64, compiled: &Outcome, interpreted: &Outcome) -> String {
