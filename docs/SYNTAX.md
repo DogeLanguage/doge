@@ -322,7 +322,7 @@ and a `so` constant cannot be its target.
 Both `such` declarations and reassignment accept several targets at once,
 unpacking one right-hand value across them:
 
-```doge
+```doge fragment
 such a, b = [1, 2]      # a is 1, b is 2
 a, b = b, a             # swap — the right side is read in full first
 such head, many rest = [1, 2, 3, 4]   # head is 1, rest is [2, 3, 4]
@@ -348,7 +348,7 @@ p, q[0], dog.age = values             # any assignable target: name, item, field
 
 ## 5. Control flow
 
-```doge
+```doge fragment
 if age > 10:
     bark "such old"
 elif age > 5:
@@ -479,7 +479,7 @@ Functions are values:
 
 ## 7. Error handling
 
-```doge
+```doge fragment
 pls
     such result = risky_thing()
 oh no err!
@@ -668,7 +668,7 @@ user module `<name>.doge` from the same directory as the importing file. The
 same member syntax applies — `utils.square(6)`, `utils.ANSWER` — and a module
 function can be taken as a first-class value (`such f = utils.square`).
 
-```doge
+```doge fragment
 # utils.doge — a module defines things only
 so ANSWER = 42
 
@@ -701,7 +701,7 @@ error, since the built-in always wins.
 A bare `so <name>` only reaches a sibling file. To import a module that lives
 elsewhere, give a **string path**:
 
-```doge
+```doge fragment
 so "lib/shibe_math.doge"
 
 bark shibe_math.square(4)   # 16
@@ -734,7 +734,7 @@ bare class name yields, equal to the module's own `Shibe`.
 A script that lives in a **project** (a directory with a `doge.toml`) can import a
 declared **dependency** by its alias, with the same bare `so <name>` form:
 
-```doge
+```doge fragment
 # doge.toml
 #   [dependencies]
 #   greet = { path = "lib/greet" }

@@ -1,0 +1,13 @@
+# Dict inserts, lookups, updates, and membership tests.
+such d = {}
+for i in range(4000):
+    d["k" + str(i)] = i
+such total = 0
+for round in range(3):
+    for i in range(4000):
+        such key = "k" + str(i)
+        if key in d:
+            d[key] += 1
+            total += d[key]
+bark total
+wow

@@ -1,0 +1,26 @@
+so pack
+such fail much n:
+    return n // 0
+wow
+such feed much bowl, n:
+    for i in range(n):
+        pack.drop(bowl, i * i)
+    return "fed"
+wow
+such p = pack.zoom(fail, [3])
+pls
+    pack.fetch(p)
+oh no err!
+    bark "{err.type}: {err.message}"
+such b = pack.bowl()
+such q = pack.zoom(feed, [b, 4])
+bark pack.fetch(q)
+for i in range(4):
+    bark pack.sniff(b)
+such g = 10
+such reader much k:
+    return g + k
+wow
+g = 20
+bark pack.fetch(pack.zoom(reader, [1]))
+wow

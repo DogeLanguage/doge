@@ -1,0 +1,13 @@
+# Median wall ms over 5 runs, measured by scripts/bench.sh --save on 2026-12-03.
+# cpu: 12th Gen Intel(R) Core(TM) i7-1265U
+# os: Linux 7.3.4-200.fc44.x86_64 x86_64
+# rustc: rustc 1.96.0 (ac68faa20 2026-05-25)
+bench	compiled_ms	interp_ms
+calls	85.2	494.2
+dict_heavy	176.6	173.8
+float_loop	205.7	632.1
+int_loop	200.5	540.5
+list_sort	147.7	213.2
+method_calls	92.0	336.7
+recursion	36.5	241.6
+string_build	253.3	219.7

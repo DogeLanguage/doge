@@ -1,0 +1,4 @@
+bark "before"
+amaze 1 + 1 == 3, "math is broken"
+bark "after"
+wow

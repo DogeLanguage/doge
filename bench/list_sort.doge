@@ -1,0 +1,15 @@
+# Sorting a large List of Ints, plainly and with a key function.
+such neg much x:
+    return -x
+wow
+
+such xs = []
+such seed = 12345
+for i in range(200000):
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    xs.append(seed % 100000)
+such ys = xs[:]
+xs.sort()
+ys.sort(neg)
+bark xs[0] + xs[-1] + ys[0] + ys[-1]
+wow

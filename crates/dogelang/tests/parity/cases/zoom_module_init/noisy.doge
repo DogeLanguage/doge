@@ -1,0 +1,10 @@
+such loud:
+    bark "module init ran"
+    return 5
+wow
+so VALUE = loud()
+
+such work much n:
+    return n + VALUE
+wow
+wow

@@ -1,0 +1,32 @@
+# parity: diverges D3: assignment targets and right-hand sides evaluate in a different order
+such t much tag, v:
+    bark tag
+    return v
+wow
+
+many Box:
+    such init:
+        self.n = 1
+    wow
+    such add much k:
+        return self.n + k
+    wow
+wow
+
+such xs = [0, 0, 0]
+such d = {}
+xs[t("idx", 1)] = t("rhs", 5)
+t("list", xs)[t("idx2", 2)] += t("rhs2", 3)
+d[t("k", "a")] = t("v", 1)
+such b = Box()
+t("recv", b).n = t("val", 7)
+t("recv2", b).n += t("val2", 1)
+such e = {t("k1", "a"): t("v1", 1), t("k2", "b"): t("v2", 2)}
+such r = t("obj", b).add(t("arg", 1))
+such s = t("l", 1) + t("r", 2)
+such ys = [t("a0", 0)][t("i0", 0)]
+such p, q = t("pair", [1, 2])
+such z = t("s", "abcdef")[t("st", 1):t("en", 3)]
+bark xs
+bark b.n
+wow

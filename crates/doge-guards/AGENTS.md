@@ -1,7 +1,7 @@
 # doge-guards
 
-**Keeping the repo's rules mechanically honest.** Guard tests that read the repo as text (sources,
-manifests, workflows) and fail with the exact fix. No language behaviour here; never published.
+**Keeping the repo's rules mechanically honest.** Guard tests that read the repo as text and fail
+with the exact fix. No language behaviour here; never published.
 
 ## Layout
 
@@ -12,7 +12,7 @@ manifests, workflows) and fail with the exact fix. No language behaviour here; n
 - `src/md.rs`: just enough Markdown: sections, table rows, backticked tokens, links, anchors.
 - `src/toml_lite.rs` / `src/yaml_lite.rs`: just enough `Cargo.toml` and GitHub-workflow parsing.
 - `src/ratchet.rs`: allowlists and counters that only shrink.
-- `src/contract.rs`: list comparison and failure reporting shared by the contract tests.
+- `src/contract.rs`: list comparison and failure reports for contract tests.
 - `tests/architecture.rs`: file sizes, comment blocks, crate dependency matrix, check/codegen
   isolation, panic messages, em dashes in messages, codegen diagnostics and emitted control
   flow, dependency reasons.
@@ -23,12 +23,13 @@ manifests, workflows) and fail with the exact fix. No language behaviour here; n
   methods, keywords, CLI subcommands, value types, error kinds, dependencies, arity wording.
 - `tests/docs_hygiene.rs`: crate layouts, paths and links, lists outside their owner doc, history
   phrasing (docs and Rust comments), examples that run as tests, the docs index copy, bug-report URLs.
-- `tests/natives.rs`: the runtime `natives` registry against `BUILTINS`/`MODULES` (names, consts,
-  arity ranges).
-- `tests/messages.rs`: runtime error messages over a sample grid against `snapshots/messages/`;
-  bless with `DOGE_BLESS=1 cargo test -p doge-guards --test messages`. Linux only, in a temp dir.
-- `tests/agents_contract.rs`: skill mirrors, tool adapters, agent-file size caps, prose line
-  length, a crate-map row and `AGENTS.md` per crate.
+- `tests/natives.rs`: the runtime `natives` registry against `BUILTINS`/`MODULES` (names, consts, arity).
+- `tests/messages.rs`: runtime error messages over a sample grid against `snapshots/messages/`
+  (`DOGE_BLESS=1` re-blesses). Linux only, temp dir.
+- `tests/doc_examples.rs`: each ```doge block in docs and skills checks, unless fenced
+  ```doge fragment.
+- `tests/agents_contract.rs`: skill mirrors, tool adapters, doc size caps, prose line length, a
+  crate-map row and `AGENTS.md` per crate.
 
 ## Rules specific to this crate
 

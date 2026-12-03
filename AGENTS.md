@@ -92,6 +92,7 @@ internal layout.
 | `examples/` | `.doge` programs that double as integration tests (`.out` sibling asserts stdout) |
 | `docs/` | Authoritative language spec |
 | `editors/`, `brand/` | VS Code integration; logo/brand kit |
+| `fuzz/`, `bench/` | Fuzz targets (`scripts/fuzz.sh`, nightly); benchmark programs (`scripts/bench.sh`) |
 
 `check` and `codegen` never depend on each other; what both need lives in `ast`, `builtins`, or
 `symbols` (guard `check_codegen_isolated`). A concern never lives in two crates.
@@ -121,6 +122,8 @@ release `rust-toolchain.toml` pins. Use `--fast` (fmt, clippy, guards) while ite
 to drop stages; `--help` lists them. Run it in full before any push; any failure is a failing build:
 fix it in the same change (`cargo fmt --all` fixes fmt). `Cargo.lock` is committed; commit lockfile
 updates alongside dep changes.
+One example on both engines: `cargo test -p dogelang --test examples -- <name>` (`DOGE_BLESS=1`
+rewrites its `.out`).
 
 ## Definition of done
 

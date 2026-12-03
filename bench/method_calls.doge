@@ -1,0 +1,18 @@
+# Method calls and field updates on one object.
+many Counter:
+    such init:
+        self.n = 0
+    wow
+    such bump much by:
+        self.n += by
+        return self.n
+    wow
+wow
+
+such c = Counter()
+such i = 0
+while i < 500000:
+    c.bump(i % 7)
+    i += 1
+bark c.n
+wow

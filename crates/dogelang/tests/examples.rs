@@ -1,150 +1,152 @@
-//! Every `examples/*.doge` with a `.out`, and every project example, runs under
-//! both engines (the interpreter through the `DOGE_INTERP` harness). Each stdout
-//! must match the committed output byte for byte, so the two engines never drift
-//! apart.
+//! Every `examples/*.doge` with a `.out`, and every project example, is its own
+//! test case on each engine (`compiled::<name>`, `interp::<name>`), so one
+//! example runs with `cargo test -p dogelang --test examples -- <name>`. Each
+//! must exit 0, print nothing to stderr, and match the committed stdout byte for
+//! byte, so the two engines never drift apart. `DOGE_BLESS=1` instead runs both
+//! engines, requires them to agree, and rewrites the expected output.
+
+mod engines;
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
-#[derive(Clone, Copy)]
-enum Engine {
-    Compiled,
-    Interpreted,
+use engines::{first_difference, run, scratch_dir, Engine, Invocation};
+use libtest_mimic::{Arguments, Failed, Trial};
+
+const BLESS_ENV: &str = "DOGE_BLESS";
+
+#[derive(Clone)]
+struct Example {
+    name: String,
+    /// `None` for a project: a bare `doge bark` from inside it.
+    script: Option<PathBuf>,
+    /// Where it runs; `None` means a fresh scratch dir per engine.
+    cwd: Option<PathBuf>,
+    expected: PathBuf,
 }
 
-impl Engine {
-    /// So an example that touches files (`io.doge`) stays out of the source tree.
-    /// Per engine, so the two suites never collide on a file.
-    fn run_cwd(self) -> PathBuf {
-        match self {
-            Engine::Compiled => {
-                PathBuf::from(concat!(env!("CARGO_TARGET_TMPDIR"), "/compiled-cwd"))
+fn examples() -> Vec<Example> {
+    let dir = engines::repo_root().join("examples");
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(&dir).expect("examples directory should exist") {
+        let path = entry.expect("readable dir entry").path();
+        let stem = path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .expect("example names are UTF-8")
+            .to_string();
+        if path.extension().is_some_and(|ext| ext == "doge") {
+            let expected = path.with_extension("out");
+            if expected.exists() {
+                found.push(Example {
+                    name: stem,
+                    script: Some(path),
+                    cwd: None,
+                    expected,
+                });
             }
-            Engine::Interpreted => {
-                PathBuf::from(concat!(env!("CARGO_TARGET_TMPDIR"), "/interp-cwd"))
-            }
+        } else if path.join("doge.toml").is_file() && path.join("expected.out").is_file() {
+            found.push(Example {
+                name: format!("project_{stem}"),
+                script: None,
+                expected: path.join("expected.out"),
+                cwd: Some(path),
+            });
         }
     }
-
-    fn bark(self) -> Command {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_doge"));
-        cmd.arg("bark").stdin(Stdio::null());
-        match self {
-            Engine::Compiled => cmd.env("DOGE_CACHE_DIR", cache_dir()),
-            Engine::Interpreted => cmd.env("DOGE_INTERP", "1"),
-        };
-        cmd
-    }
-
-    fn running(self) -> &'static str {
-        match self {
-            Engine::Compiled => "",
-            Engine::Interpreted => " under the interpreter",
-        }
-    }
-
-    fn stdout_label(self) -> &'static str {
-        match self {
-            Engine::Compiled => "stdout",
-            Engine::Interpreted => "interpreted stdout",
-        }
-    }
-}
-
-fn examples_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("..")
-        .join("examples")
-}
-
-fn cache_dir() -> PathBuf {
-    PathBuf::from(concat!(env!("CARGO_TARGET_TMPDIR"), "/doge-cache"))
-}
-
-fn assert_matches(engine: Engine, mut cmd: Command, subject: &Path, out: &Path, out_name: &str) {
-    let expected = std::fs::read_to_string(out)
-        .unwrap_or_else(|_| panic!("readable {out_name} file at {}", out.display()));
-    let output = cmd.output().expect("the doge binary should run");
-
-    let stdout = String::from_utf8(output.stdout).expect("utf-8 stdout");
-    let stderr = String::from_utf8_lossy(&output.stderr);
+    found.sort_by(|a, b| a.name.cmp(&b.name));
     assert!(
-        output.status.success(),
-        "{} should run cleanly{}, exit={:?}\nstderr:\n{stderr}",
-        subject.display(),
-        engine.running(),
-        output.status.code(),
+        found.iter().any(|example| example.script.is_some()),
+        "no runnable examples with .out files were found in {}",
+        dir.display()
     );
-    assert_eq!(
-        stdout,
-        expected,
-        "{} {} should match its {out_name}",
-        subject.display(),
-        engine.stdout_label(),
+    assert!(
+        found.iter().any(|example| example.script.is_none()),
+        "no runnable project examples (a dir with doge.toml and expected.out) in {}",
+        dir.display()
     );
+    found
 }
 
-fn run_suite(engine: Engine) {
-    let cwd = engine.run_cwd();
-    std::fs::create_dir_all(&cwd).expect("scratch cwd should be creatable");
-    let mut ran = 0;
-    for entry in std::fs::read_dir(examples_dir()).expect("examples directory should exist") {
-        let doge = entry.expect("readable dir entry").path();
-        if doge.extension().and_then(|e| e.to_str()) != Some("doge") {
-            continue;
-        }
-        let out = doge.with_extension("out");
-        if !out.exists() {
-            continue;
-        }
-        ran += 1;
-
-        let mut cmd = engine.bark();
-        cmd.arg(&doge).current_dir(&cwd);
-        assert_matches(engine, cmd, &doge, &out, ".out");
+fn outcome(engine: Engine, example: &Example) -> Result<engines::Outcome, Failed> {
+    let cwd = match &example.cwd {
+        Some(dir) => dir.clone(),
+        None => scratch_dir(&["examples", engine.name(), &example.name]),
+    };
+    let invocation = Invocation {
+        script: example.script.as_deref(),
+        ..Invocation::default()
+    };
+    let outcome = run(engine, &cwd, &invocation)?;
+    if !outcome.success() || !outcome.stderr.is_empty() {
+        return Err(format!(
+            "{} should exit 0 with nothing on stderr on the {} engine\n{}",
+            example.name,
+            engine.name(),
+            outcome.render()
+        )
+        .into());
     }
-    assert!(ran > 0, "no runnable examples with .out files were found");
+    Ok(outcome)
 }
 
-/// A bare `doge bark` from inside each project, so its manifest entry and
-/// dependencies resolve exactly as a user's would.
-fn run_projects(engine: Engine) {
-    let mut ran = 0;
-    for entry in std::fs::read_dir(examples_dir()).expect("examples directory should exist") {
-        let project = entry.expect("readable dir entry").path();
-        if !project.is_dir() || !project.join("doge.toml").is_file() {
-            continue;
-        }
-        let out = project.join("expected.out");
-        if !out.exists() {
-            continue;
-        }
-        ran += 1;
+fn check(engine: Engine, example: &Example) -> Result<(), Failed> {
+    let expected = read(&example.expected)?;
+    let outcome = outcome(engine, example)?;
+    let Some(difference) = first_difference(("expected", &expected), ("got", &outcome.stdout))
+    else {
+        return Ok(());
+    };
+    Err(format!(
+        "{} stdout on the {} engine does not match {}\n{}\n\
+         (once both engines print what you intend, rewrite it with {BLESS_ENV}=1)",
+        example.name,
+        engine.name(),
+        example.expected.display(),
+        difference
+    )
+    .into())
+}
 
-        let mut cmd = engine.bark();
-        cmd.current_dir(&project);
-        assert_matches(engine, cmd, &project, &out, "expected.out");
+fn bless(example: &Example) -> Result<(), Failed> {
+    let compiled = outcome(Engine::Compiled, example)?;
+    let interpreted = outcome(Engine::Interpreted, example)?;
+    if let Some(difference) = first_difference(
+        ("compiled", &compiled.stdout),
+        ("interp", &interpreted.stdout),
+    ) {
+        return Err(format!(
+            "{}: the engines disagree, so there is nothing to bless\n{difference}",
+            example.name
+        )
+        .into());
     }
-    assert!(ran > 0, "no runnable project examples were found");
+    if read(&example.expected)? != compiled.stdout {
+        std::fs::write(&example.expected, &compiled.stdout)
+            .map_err(|err| format!("could not write {}: {err}", example.expected.display()))?;
+    }
+    Ok(())
 }
 
-#[test]
-fn examples_with_expected_output_run_and_match() {
-    run_suite(Engine::Compiled);
+fn read(path: &Path) -> Result<String, Failed> {
+    std::fs::read_to_string(path)
+        .map_err(|err| format!("could not read {}: {err}", path.display()).into())
 }
 
-#[test]
-fn examples_run_identically_under_the_interpreter() {
-    run_suite(Engine::Interpreted);
-}
-
-#[test]
-fn project_examples_run_and_match() {
-    run_projects(Engine::Compiled);
-}
-
-#[test]
-fn project_examples_run_identically_under_the_interpreter() {
-    run_projects(Engine::Interpreted);
+fn main() {
+    let args = Arguments::from_args();
+    let blessing = std::env::var_os(BLESS_ENV).is_some_and(|value| value == "1");
+    let mut trials = Vec::new();
+    for example in examples() {
+        if blessing {
+            let name = format!("bless::{}", example.name);
+            trials.push(Trial::test(name, move || bless(&example)));
+            continue;
+        }
+        for engine in Engine::BOTH {
+            let example = example.clone();
+            let name = format!("{}::{}", engine.name(), example.name);
+            trials.push(Trial::test(name, move || check(engine, &example)));
+        }
+    }
+    libtest_mimic::run(&args, trials).exit();
 }

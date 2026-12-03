@@ -1,0 +1,12 @@
+# parity: diverges D2: a builtin-named global stored in a List and iterated
+such shout much x:
+    return "HI"
+wow
+such len = shout
+bark len("abc")
+such xs = [len]
+bark xs
+such range = 7
+for i in [range]:
+    bark i
+wow

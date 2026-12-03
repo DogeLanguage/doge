@@ -1,0 +1,24 @@
+such mk:
+    such fs = []
+    for k in range(3):
+        such h:
+            return k
+        wow
+        fs.append(h)
+    return fs
+wow
+for f in mk():
+    bark f()
+such outer:
+    if false:
+        such v = 1
+    return v
+wow
+bark outer()
+if false:
+    such w = 1
+bark w
+so K = 1
+so K = 2
+bark K
+wow

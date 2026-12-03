@@ -1,0 +1,7 @@
+so env
+such args = env.args()
+bark len(args)
+for a in args:
+    bark "[{a}]"
+bark int(args[0]) + 1
+wow

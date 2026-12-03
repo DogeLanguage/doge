@@ -1,0 +1,27 @@
+bark -2 ** 2
+bark 2 ** -1
+bark 2 ** 3 ** 2
+bark 1 + 2 * 3
+bark 1 | 2 ^ 3 & 4
+bark 1 << 2 + 1
+bark not 1 == 2
+bark -7 // 2.0
+bark -7 % 3.0
+bark 7 % -3
+bark 5 / 2
+bark 4 / 2
+bark 10 // 3 * 3 + 10 % 3
+bark ~5
+bark -5 >> 1
+bark 1 if false else 2 if true else 3
+bark true and 5
+bark 0 or "x"
+bark not []
+bark not {}
+bark not ""
+bark not 0.0
+bark not dec("0")
+bark not none
+bark [] == false
+bark true + 1
+wow

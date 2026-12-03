@@ -37,3 +37,17 @@ doge-runtime.workspace = true
 # holder dies, so a crashed build never strands the next one; std's `File::lock`
 # needs Rust 1.89, above the 1.86 MSRV.
 fd-lock = "4"
+
+[dev-dependencies]
+# Turns each example, parity case, and doc check into its own named test case
+# at run time (filter, --exact, --list, --ignored, nextest) with the standard
+# libtest CLI; std's harness only supports cases known at compile time.
+libtest-mimic = "0.8"
+
+[[test]]
+name = "examples"
+harness = false
+
+[[test]]
+name = "parity"
+harness = false

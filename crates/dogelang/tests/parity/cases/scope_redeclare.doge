@@ -1,0 +1,10 @@
+such x = 1
+such x = 5
+bark x
+if true:
+    such inner = 2
+such f:
+    return inner
+wow
+bark f()
+wow

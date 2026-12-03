@@ -348,6 +348,7 @@ name the fix.
 ## 8. Maintenance
 
 - Run `cargo test -p doge-guards --locked` first; every failure names the owner file and the fix.
+- Performance: `scripts/bench.sh` times `bench/*.doge` on both engines against `bench/baseline.tsv`.
 - A new crate, folder, or file: update that crate's `## Layout` (and the root crate map for a crate),
   then run the **maintaining-agents** skill.
 - At a size cap: trim before asking for more. Remove how-it-works text the code and tests already

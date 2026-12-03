@@ -1,0 +1,15 @@
+bark 7 // -2
+bark -7 // 2
+bark 7 % -2
+bark -7 % 2
+bark 7.5 % -2
+bark -7.5 // 2
+bark 0 == false
+bark 1 == true
+bark [1,2] == [1,2]
+bark {"a":1} == {"a":1}
+bark 1 == 1.0
+bark none == false
+bark "a" < "b"
+bark [1,2] < [1,3]
+wow

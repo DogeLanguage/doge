@@ -68,3 +68,12 @@ jiff = { version = "0.2", default-features = false, features = [
     "tzdb-zoneinfo",
     "tzdb-bundle-always",
 ] }
+
+[dev-dependencies]
+# Property tests: slicing, indexing, and sorting against a model, numeric
+# identities across Int, Float, and Decimal, and serializer round-trips, with
+# shrinking to a minimal failing input; a hand-rolled generator would lose that.
+proptest = { version = "1", default-features = false, features = ["std"] }
+# The arbitrary-precision model Int properties check against; already a runtime
+# dependency, so this adds nothing to the build.
+num-bigint = "0.4"

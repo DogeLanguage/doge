@@ -1,0 +1,32 @@
+such s = "héllo wörld"
+bark len(s)
+bark s[1]
+bark s[-1]
+bark s[1:4]
+bark s[::-1]
+bark s[100:200]
+bark "e\u{301}"
+bark len("e\u{301}")
+bark "a" + "b"
+pls
+    bark "a" + 1
+oh no e!
+    bark e.type + ": " + e.message
+pls
+    bark s[100]
+oh no e!
+    bark e.type + ": " + e.message
+bark "x" * 3
+bark "abc" < "abd"
+bark "Z" < "a"
+bark str(1.0)
+bark str(0.1 + 0.2)
+bark str(1/3)
+bark str(none)
+bark str(true)
+bark str([1, "a", none, 1.5])
+bark str({"a": "b"})
+bark ["a\"b"]
+bark "tab\there"
+bark "{1 + 1}{"x"}"
+wow
