@@ -50,10 +50,11 @@ if ((html)); then
 fi
 
 awk '
-  $1 ~ /^crates\/[^\/]+\/src\// {
+  $1 ~ /^(crates\/)?[^\/]+\/src\// {
     split($1, parts, "/")
-    lines[parts[2]] += $8
-    missed[parts[2]] += $9
+    name = parts[1] == "crates" ? parts[2] : parts[1]
+    lines[name] += $8
+    missed[name] += $9
   }
   $1 == "TOTAL" { total = $8; total_missed = $9 }
   END {
