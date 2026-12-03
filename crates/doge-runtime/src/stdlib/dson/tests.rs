@@ -133,10 +133,12 @@ fn a_number_past_the_largest_float_is_an_overflow_never_infinity() {
         let err = parse(text).unwrap_err();
         assert_eq!(err.kind, ErrorKind::Overflow, "{text}");
     }
+    let err = parse("so 1 and 1very777 many").unwrap_err();
     assert_eq!(
-        parse("so 1 and 1very777 many").unwrap_err().message,
-        "dson.parse: the number 1very777 at offset 9 is past the largest Float (about 1.8e308); store it as a DSON string instead"
+        err.message,
+        "dson.parse: the number 1very777 at offset 9 is past the largest Float (about 1.8e308)"
     );
+    assert_eq!(err.hint(), Some("store it as a DSON string instead"));
     assert_eq!(float("1very-77777777777"), 0.0);
     assert_eq!(float("-1very-77777777777"), 0.0);
 }

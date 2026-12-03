@@ -504,7 +504,7 @@ oh no err!
   | Field | Type | Meaning |
   | --- | --- | --- |
   | `err.type` | `Str` | the category, one of `TypeError`, `DivisionByZero`, `Overflow`, `IndexOutOfBounds`, `KeyError`, `ValueError`, `IOError`, `AttrError`, `Bonk`, `AssertError`, `RecursionLimit` |
-  | `err.message` | `Str` | the plain-English message |
+  | `err.message` | `Str` | the plain-English message: what went wrong, without the fix hint the uncaught report adds |
   | `err.file` | `Str` | the script the error was raised in |
   | `err.line` | `Int` | the line it was raised at |
 

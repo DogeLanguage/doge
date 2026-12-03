@@ -94,9 +94,10 @@ pub fn chase_run(cmd: &Value, args: &Value, stdin: &Value, opts: &Value) -> Doge
         }
         String::from_utf8(bytes).map(Value::str).map_err(|err| {
             DogeError::io_error(format!(
-                "chase.run: {cmd} wrote {stream} that is {}; pass {{\"bytes\": true}} to get its output as Bytes",
+                "chase.run: {cmd} wrote {stream} that is {}",
                 not_utf8(err.as_bytes())
             ))
+            .with_hint("pass {\"bytes\": true} to get its output as Bytes")
         })
     };
     let stdout = output("stdout", stdout)?;
@@ -490,7 +491,7 @@ mod tests {
         }
         assert_eq!(
             message(run("printf", &["a\\377b"], Value::None)),
-            "chase.run: printf wrote stdout that is not valid UTF-8 text (byte 1 is not part of a character); pass {\"bytes\": true} to get its output as Bytes"
+            "chase.run: printf wrote stdout that is not valid UTF-8 text (byte 1 is not part of a character)"
         );
         let echoed = run_with(
             "cat",
@@ -532,7 +533,7 @@ mod tests {
         );
         assert_eq!(
             message(run("echo", &["a\0b"], Value::None)),
-            "chase.run: argument 0 contains a NUL character (\\0), which the operating system cannot take; remove it"
+            "chase.run: argument 0 contains a NUL character (\\0), which the operating system cannot take"
         );
         let err = chase_run(
             &Value::str("true"),

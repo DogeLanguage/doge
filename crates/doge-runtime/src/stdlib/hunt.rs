@@ -77,14 +77,16 @@ fn invalid_pattern(label: &str, pat: &str) -> DogeError {
         }
         _ => {
             return DogeError::value_error(format!(
-                "{label}: the pattern \"{pat}\" is too big to compile: its repetitions expand past the size limit; use smaller repetition counts"
+                "{label}: the pattern \"{pat}\" is too big to compile: its repetitions expand past the size limit"
             ))
+            .with_hint("use smaller repetition counts")
         }
     };
     let at = pat.get(..offset).map_or(0, |before| before.chars().count()) + 1;
     DogeError::value_error(format!(
-        "{label}: the pattern \"{pat}\" is not valid: {what} at character {at}; {fix}"
+        "{label}: the pattern \"{pat}\" is not valid: {what} at character {at}"
     ))
+    .with_hint(fix)
 }
 
 type Problem = (&'static str, &'static str);
@@ -308,8 +310,9 @@ fn check_group(re: &Regex, group: &str) -> DogeResult<()> {
         format!("name a group with (?P<{group}>...), or write $$ for a literal $")
     };
     Err(DogeError::value_error(format!(
-        "hunt.replace: the replacement refers to group \"{group}\", but the pattern has no such group; {fix}"
-    )))
+        "hunt.replace: the replacement refers to group \"{group}\", but the pattern has no such group"
+    ))
+    .with_hint(fix))
 }
 
 #[cfg(test)]
@@ -415,15 +418,27 @@ mod tests {
         err.message
     }
 
+    fn hint(err: DogeError) -> String {
+        assert_eq!(err.kind, ErrorKind::ValueError);
+        err.hint().unwrap_or_default().to_string()
+    }
+
     #[test]
     fn a_bad_pattern_names_the_problem_its_position_and_a_fix() {
+        let unclosed = hunt_test(&s("ab(cd"), &s("x")).unwrap_err();
         assert_eq!(
-            message(hunt_test(&s("ab(cd"), &s("x")).unwrap_err()),
-            "hunt.test: the pattern \"ab(cd\" is not valid: a group opened with ( is never closed at character 3; add the missing )"
+            message(unclosed.clone()),
+            "hunt.test: the pattern \"ab(cd\" is not valid: a group opened with ( is never closed at character 3"
+        );
+        assert_eq!(hint(unclosed), "add the missing )");
+        let class = hunt_find(&s("é[a"), &s("x")).unwrap_err();
+        assert_eq!(
+            message(class.clone()),
+            "hunt.find: the pattern \"é[a\" is not valid: a character class opened with [ is never closed at character 2"
         );
         assert_eq!(
-            message(hunt_find(&s("é[a"), &s("x")).unwrap_err()),
-            "hunt.find: the pattern \"é[a\" is not valid: a character class opened with [ is never closed at character 2; add the missing ], or write \\[ to match a literal ["
+            hint(class),
+            "add the missing ], or write \\[ to match a literal ["
         );
         let lookahead = message(hunt_test(&s("a(?=b)"), &s("x")).unwrap_err());
         assert!(lookahead.contains("look-around"), "{lookahead}");
@@ -432,23 +447,33 @@ mod tests {
             unknown.contains("Unicode class is unknown at character 1"),
             "{unknown}"
         );
-        let huge = message(hunt_test(&s("a{1000}{1000}"), &s("x")).unwrap_err());
-        assert!(huge.contains("too big to compile"), "{huge}");
+        let huge = hunt_test(&s("a{1000}{1000}"), &s("x")).unwrap_err();
+        assert!(
+            huge.message.contains("too big to compile"),
+            "{}",
+            huge.message
+        );
+        assert_eq!(hint(huge), "use smaller repetition counts");
     }
 
     #[test]
     fn a_replacement_naming_a_missing_group_is_a_value_error() {
+        let glued = hunt_replace(&s("(\\w+)"), &s("doge"), &s("$1x")).unwrap_err();
         assert_eq!(
-            message(hunt_replace(&s("(\\w+)"), &s("doge"), &s("$1x")).unwrap_err()),
-            "hunt.replace: the replacement refers to group \"1x\", but the pattern has no such group; to put \"x\" right after group 1, write ${1}x (\"$\\{1}x\" in a Doge string)"
+            message(glued.clone()),
+            "hunt.replace: the replacement refers to group \"1x\", but the pattern has no such group"
         );
-        assert!(
-            message(hunt_replace(&s("(a)"), &s("a"), &s("$2")).unwrap_err())
-                .ends_with("the pattern's groups are $0 to $1")
+        assert_eq!(
+            hint(glued),
+            "to put \"x\" right after group 1, write ${1}x (\"$\\{1}x\" in a Doge string)"
         );
-        assert!(
-            message(hunt_replace(&s("(a)"), &s("a"), &s("${who}")).unwrap_err())
-                .ends_with("name a group with (?P<who>...), or write $$ for a literal $")
+        assert_eq!(
+            hint(hunt_replace(&s("(a)"), &s("a"), &s("$2")).unwrap_err()),
+            "the pattern's groups are $0 to $1"
+        );
+        assert_eq!(
+            hint(hunt_replace(&s("(a)"), &s("a"), &s("${who}")).unwrap_err()),
+            "name a group with (?P<who>...), or write $$ for a literal $"
         );
         assert!(matches!(
             hunt_replace(&s("(\\w+)"), &s("doge"), &s("${1}x $$1 $")).unwrap(),

@@ -304,11 +304,9 @@ pub fn range(start: &Value, end: &Value) -> DogeResult {
             let span = (i128::from(b) - i128::from(a)).max(0);
             let len = usize::try_from(span).unwrap_or(usize::MAX);
             let mut items = try_vec_with_capacity(len, || {
-                format!(
-                    "range({a}, {b}) would hold {span} Ints, more than fits in memory; \
-                     count with a while loop instead"
-                )
-            })?;
+                format!("range({a}, {b}) would hold {span} Ints, more than fits in memory")
+            })
+            .map_err(|err| err.with_hint("count with a while loop instead"))?;
             items.extend((a..b).map(Value::int));
             Ok(Value::list(items))
         }

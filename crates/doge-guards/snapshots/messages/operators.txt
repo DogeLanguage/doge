@@ -607,8 +607,8 @@ not in(3, "x") TypeError: can only check if a Str is in a Str, not an Int
 %(3, 0) DivisionByZero: cannot % by zero
 <<(3, -1) ValueError: cannot shift by -1: the shift count must be 0 or more
 >>(3, -1) ValueError: cannot shift by -1: the shift count must be 0 or more
-**(3, 2 ** 70) Overflow: the result of ** would be larger than 32 MiB (about 80 million digits), the size limit for one number; use a smaller exponent, or a Float if an approximate answer is enough
-<<(3, 2 ** 70) Overflow: the result of << would be larger than 32 MiB (about 80 million digits), the size limit for one number; use a smaller shift count
+**(3, 2 ** 70) Overflow: the result of ** would be larger than 32 MiB (about 80 million digits), the size limit for one number | such fix: use a smaller exponent, or a Float if an approximate answer is enough
+<<(3, 2 ** 70) Overflow: the result of << would be larger than 32 MiB (about 80 million digits), the size limit for one number | such fix: use a smaller shift count
 +(2.5, none) TypeError: cannot + a Float and a None
 -(2.5, none) TypeError: cannot - a Float and a None
 *(2.5, none) TypeError: cannot * a Float and a None
@@ -653,12 +653,12 @@ not in(3, "x") TypeError: can only check if a Str is in a Str, not an Int
 ^(2.5, 2.5) TypeError: cannot ^ a Float and a Float (bitwise operators need Ints)
 <<(2.5, 2.5) TypeError: cannot << a Float and a Float (bitwise operators need Ints)
 >>(2.5, 2.5) TypeError: cannot >> a Float and a Float (bitwise operators need Ints)
-+(2.5, dec("1.5")) TypeError: cannot + a Float and a Decimal: Decimal is exact and Float is not, so convert one with dec() or float()
--(2.5, dec("1.5")) TypeError: cannot - a Float and a Decimal: Decimal is exact and Float is not, so convert one with dec() or float()
-*(2.5, dec("1.5")) TypeError: cannot * a Float and a Decimal: Decimal is exact and Float is not, so convert one with dec() or float()
-/(2.5, dec("1.5")) TypeError: cannot / a Float and a Decimal: Decimal is exact and Float is not, so convert one with dec() or float()
-//(2.5, dec("1.5")) TypeError: cannot // a Float and a Decimal: Decimal is exact and Float is not, so convert one with dec() or float()
-%(2.5, dec("1.5")) TypeError: cannot % a Float and a Decimal: Decimal is exact and Float is not, so convert one with dec() or float()
++(2.5, dec("1.5")) TypeError: cannot + a Float and a Decimal: Decimal is exact and Float is not | such fix: convert one with dec() or float()
+-(2.5, dec("1.5")) TypeError: cannot - a Float and a Decimal: Decimal is exact and Float is not | such fix: convert one with dec() or float()
+*(2.5, dec("1.5")) TypeError: cannot * a Float and a Decimal: Decimal is exact and Float is not | such fix: convert one with dec() or float()
+/(2.5, dec("1.5")) TypeError: cannot / a Float and a Decimal: Decimal is exact and Float is not | such fix: convert one with dec() or float()
+//(2.5, dec("1.5")) TypeError: cannot // a Float and a Decimal: Decimal is exact and Float is not | such fix: convert one with dec() or float()
+%(2.5, dec("1.5")) TypeError: cannot % a Float and a Decimal: Decimal is exact and Float is not | such fix: convert one with dec() or float()
 **(2.5, dec("1.5")) TypeError: cannot raise a Float to a Decimal: a Decimal power needs a non-negative Int exponent
 &(2.5, dec("1.5")) TypeError: cannot & a Float and a Decimal (bitwise operators need Ints)
 |(2.5, dec("1.5")) TypeError: cannot | a Float and a Decimal (bitwise operators need Ints)
@@ -749,12 +749,12 @@ not in(2.5, bytes([255])) TypeError: can only check if an Int or Bytes is in a B
 <=(2.5, Shibe()) TypeError: cannot compare a Float and an Object
 >(2.5, Shibe()) TypeError: cannot compare a Float and an Object
 >=(2.5, Shibe()) TypeError: cannot compare a Float and an Object
-+(2.5, 10 ** 400) Overflow: cannot + a Float and an Int: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float; make the Float a Decimal with dec() to keep the math exact
--(2.5, 10 ** 400) Overflow: cannot - a Float and an Int: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float; make the Float a Decimal with dec() to keep the math exact
-*(2.5, 10 ** 400) Overflow: cannot * a Float and an Int: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float; make the Float a Decimal with dec() to keep the math exact
-/(2.5, 10 ** 400) Overflow: cannot / a Float and an Int: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float; make the Float a Decimal with dec() to keep the math exact
-//(2.5, 10 ** 400) Overflow: cannot // a Float and an Int: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float; make the Float a Decimal with dec() to keep the math exact
-%(2.5, 10 ** 400) Overflow: cannot % a Float and an Int: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float; make the Float a Decimal with dec() to keep the math exact
++(2.5, 10 ** 400) Overflow: cannot + a Float and an Int: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float | such fix: make the Float a Decimal with dec() to keep the math exact
+-(2.5, 10 ** 400) Overflow: cannot - a Float and an Int: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float | such fix: make the Float a Decimal with dec() to keep the math exact
+*(2.5, 10 ** 400) Overflow: cannot * a Float and an Int: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float | such fix: make the Float a Decimal with dec() to keep the math exact
+/(2.5, 10 ** 400) Overflow: cannot / a Float and an Int: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float | such fix: make the Float a Decimal with dec() to keep the math exact
+//(2.5, 10 ** 400) Overflow: cannot // a Float and an Int: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float | such fix: make the Float a Decimal with dec() to keep the math exact
+%(2.5, 10 ** 400) Overflow: cannot % a Float and an Int: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float | such fix: make the Float a Decimal with dec() to keep the math exact
 **(2.5, 10 ** 400) Overflow: cannot ** a Float and an Int: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float
 +(dec("1.5"), none) TypeError: cannot + a Decimal and a None
 -(dec("1.5"), none) TypeError: cannot - a Decimal and a None
@@ -795,12 +795,12 @@ not in(2.5, bytes([255])) TypeError: can only check if an Int or Bytes is in a B
 ^(dec("1.5"), 3) TypeError: cannot ^ a Decimal and an Int (bitwise operators need Ints)
 <<(dec("1.5"), 3) TypeError: cannot << a Decimal and an Int (bitwise operators need Ints)
 >>(dec("1.5"), 3) TypeError: cannot >> a Decimal and an Int (bitwise operators need Ints)
-+(dec("1.5"), 2.5) TypeError: cannot + a Decimal and a Float: Decimal is exact and Float is not, so convert one with dec() or float()
--(dec("1.5"), 2.5) TypeError: cannot - a Decimal and a Float: Decimal is exact and Float is not, so convert one with dec() or float()
-*(dec("1.5"), 2.5) TypeError: cannot * a Decimal and a Float: Decimal is exact and Float is not, so convert one with dec() or float()
-/(dec("1.5"), 2.5) TypeError: cannot / a Decimal and a Float: Decimal is exact and Float is not, so convert one with dec() or float()
-//(dec("1.5"), 2.5) TypeError: cannot // a Decimal and a Float: Decimal is exact and Float is not, so convert one with dec() or float()
-%(dec("1.5"), 2.5) TypeError: cannot % a Decimal and a Float: Decimal is exact and Float is not, so convert one with dec() or float()
++(dec("1.5"), 2.5) TypeError: cannot + a Decimal and a Float: Decimal is exact and Float is not | such fix: convert one with dec() or float()
+-(dec("1.5"), 2.5) TypeError: cannot - a Decimal and a Float: Decimal is exact and Float is not | such fix: convert one with dec() or float()
+*(dec("1.5"), 2.5) TypeError: cannot * a Decimal and a Float: Decimal is exact and Float is not | such fix: convert one with dec() or float()
+/(dec("1.5"), 2.5) TypeError: cannot / a Decimal and a Float: Decimal is exact and Float is not | such fix: convert one with dec() or float()
+//(dec("1.5"), 2.5) TypeError: cannot // a Decimal and a Float: Decimal is exact and Float is not | such fix: convert one with dec() or float()
+%(dec("1.5"), 2.5) TypeError: cannot % a Decimal and a Float: Decimal is exact and Float is not | such fix: convert one with dec() or float()
 **(dec("1.5"), 2.5) TypeError: cannot raise a Decimal to a Float: a Decimal power needs a non-negative Int exponent
 &(dec("1.5"), 2.5) TypeError: cannot & a Decimal and a Float (bitwise operators need Ints)
 |(dec("1.5"), 2.5) TypeError: cannot | a Decimal and a Float (bitwise operators need Ints)
@@ -1776,13 +1776,13 @@ not in(Shibe(), bytes([255])) TypeError: can only check if an Int or Bytes is in
 >(Shibe(), Shibe()) TypeError: cannot compare an Object and an Object
 >=(Shibe(), Shibe()) TypeError: cannot compare an Object and an Object
 **(0, -1) DivisionByZero: cannot ** by zero
-/(10 ** 400, 3) Overflow: cannot / an Int and an Int: the result is past the largest Float (about 1.8e308); use // for a whole-number result, or dec() for an exact Decimal
-+(10 ** 400, 2.5) Overflow: cannot + an Int and a Float: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float; make the Float a Decimal with dec() to keep the math exact
--(10 ** 400, 2.5) Overflow: cannot - an Int and a Float: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float; make the Float a Decimal with dec() to keep the math exact
-*(10 ** 400, 2.5) Overflow: cannot * an Int and a Float: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float; make the Float a Decimal with dec() to keep the math exact
-/(10 ** 400, 2.5) Overflow: cannot / an Int and a Float: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float; make the Float a Decimal with dec() to keep the math exact
-//(10 ** 400, 2.5) Overflow: cannot // an Int and a Float: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float; make the Float a Decimal with dec() to keep the math exact
-%(10 ** 400, 2.5) Overflow: cannot % an Int and a Float: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float; make the Float a Decimal with dec() to keep the math exact
+/(10 ** 400, 3) Overflow: cannot / an Int and an Int: the result is past the largest Float (about 1.8e308) | such fix: use // for a whole-number result, or dec() for an exact Decimal
++(10 ** 400, 2.5) Overflow: cannot + an Int and a Float: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float | such fix: make the Float a Decimal with dec() to keep the math exact
+-(10 ** 400, 2.5) Overflow: cannot - an Int and a Float: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float | such fix: make the Float a Decimal with dec() to keep the math exact
+*(10 ** 400, 2.5) Overflow: cannot * an Int and a Float: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float | such fix: make the Float a Decimal with dec() to keep the math exact
+/(10 ** 400, 2.5) Overflow: cannot / an Int and a Float: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float | such fix: make the Float a Decimal with dec() to keep the math exact
+//(10 ** 400, 2.5) Overflow: cannot // an Int and a Float: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float | such fix: make the Float a Decimal with dec() to keep the math exact
+%(10 ** 400, 2.5) Overflow: cannot % an Int and a Float: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float | such fix: make the Float a Decimal with dec() to keep the math exact
 **(10 ** 400, 2.5) Overflow: cannot ** an Int and a Float: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float
 []("", 3) IndexOutOfBounds: index 3 is out of bounds for length 0
 []("", 0) IndexOutOfBounds: index 0 is out of bounds for length 0

@@ -31,6 +31,11 @@ const OPTION_KEYS: &str = "\"headers\", \"body\", \"timeout\", \"max_bytes\", or
 /// a cookie's own value may hold one.
 const SET_COOKIE: &str = "set-cookie";
 
+const HEADER_NAME_HINT: &str =
+    "a header name is letters, digits, and !#$%&'*+-.^_`|~, with no spaces or colons";
+
+const PROXY_HINT: &str = "set it like http://proxy.example:8080";
+
 /// How long a request may take, how much body it reads, and in which type.
 struct Limits {
     timeout: Duration,
@@ -172,23 +177,27 @@ fn check_header(name: &str, value: &str) -> DogeResult<()> {
     let is_token_char = |c: char| c.is_ascii_alphanumeric() || "!#$%&'*+-.^_`|~".contains(c);
     if name.is_empty() || !name.chars().all(is_token_char) {
         return Err(DogeError::value_error(format!(
-            "howl.request header {name:?} is not a valid header name; a name is letters, digits, and !#$%&'*+-.^_`|~, with no spaces or colons"
-        )));
+            "howl.request header {name:?} is not a valid header name"
+        ))
+        .with_hint(HEADER_NAME_HINT));
     }
     let problem = value.chars().find_map(|c| match c {
-        '\r' | '\n' | '\0' => Some(
-            "a line break or NUL, which would end the header early and let the rest pose as another header; remove it",
-        ),
+        '\r' | '\n' | '\0' => Some((
+            "a line break or NUL, which would end the header early and let the rest pose as another header",
+            "remove it",
+        )),
         '\t' | ' '..='~' => None,
-        c if c.is_ascii_control() => Some("a control character; remove it"),
-        _ => Some(
-            "a character outside ASCII, which a header cannot carry; percent-encode or base64 the value",
-        ),
+        c if c.is_ascii_control() => Some(("a control character", "remove it")),
+        _ => Some((
+            "a character outside ASCII, which a header cannot carry",
+            "percent-encode or base64 the value",
+        )),
     });
     match problem {
-        Some(problem) => Err(DogeError::value_error(format!(
+        Some((problem, fix)) => Err(DogeError::value_error(format!(
             "howl.request header {name:?} has a value holding {problem}"
-        ))),
+        ))
+        .with_hint(fix)),
         None => Ok(()),
     }
 }
@@ -222,8 +231,9 @@ fn agent(proxy: Option<&str>) -> DogeResult<ureq::Agent> {
     if let Some(proxy) = proxy {
         let parsed = ureq::Proxy::new(proxy).map_err(|_| {
             DogeError::value_error(format!(
-                "howl cannot use the proxy {proxy:?} from the environment; write it like http://proxy.example:8080"
+                "howl cannot use the proxy {proxy:?} from the environment"
             ))
+            .with_hint(PROXY_HINT)
         })?;
         builder = builder.proxy(parsed);
     }
@@ -275,9 +285,10 @@ fn proxy_for(url: &str, env: &dyn Fn(&str) -> Option<String>) -> DogeResult<Opti
     let scheme_end = proxy.find("://");
     if let Some(end) = scheme_end.filter(|&end| !proxy[..end].eq_ignore_ascii_case("http")) {
         return Err(DogeError::value_error(format!(
-            "howl can use only an http:// proxy, but the environment names {:?}; set it like http://proxy.example:8080",
+            "howl can use only an http:// proxy, but the environment names {:?}",
             &proxy[..end + 3]
-        )));
+        ))
+        .with_hint(PROXY_HINT));
     }
     Ok(Some(proxy))
 }
@@ -468,7 +479,8 @@ fn response_dict(url: &str, response: ureq::Response, limits: &Limits) -> DogeRe
         .read_to_end(&mut body)
         .map_err(|err| unreadable(connection_problem(&err, limits)))?;
     if body.len() > limits.max_bytes {
-        return Err(unreadable(body_too_large(limits.max_bytes)));
+        return Err(unreadable(body_too_large(limits.max_bytes))
+            .with_hint("raise the limit with {\"max_bytes\": n} in howl.request"));
     }
     let body = if limits.bytes {
         Value::bytes(body)
@@ -489,9 +501,7 @@ fn body_too_large(max_bytes: usize) -> String {
     } else {
         format!("{max_bytes} bytes")
     };
-    format!(
-        "the body is larger than {size}, the most howl reads; raise it with {{\"max_bytes\": n}} in howl.request"
-    )
+    format!("the body is larger than {size}, the most howl reads")
 }
 
 #[cfg(test)]
@@ -580,8 +590,9 @@ mod tests {
         let err = proxy_for("https://example.com/", &env_of(&env)).unwrap_err();
         assert_eq!(
             err.message,
-            "howl can use only an http:// proxy, but the environment names \"socks5://\"; set it like http://proxy.example:8080"
+            "howl can use only an http:// proxy, but the environment names \"socks5://\""
         );
+        assert_eq!(err.hint(), Some(PROXY_HINT));
         assert_eq!(
             proxy(
                 "https://example.com/",
@@ -631,21 +642,25 @@ mod tests {
     #[test]
     fn headers_are_checked_against_rfc_9110() {
         assert!(check_header("X-Request-Id", "abc 123\tdef").is_ok());
+        let bad_name = check_header("bad name", "x").unwrap_err();
         assert_eq!(
-            check_header("bad name", "x").unwrap_err().message,
-            "howl.request header \"bad name\" is not a valid header name; a name is letters, digits, and !#$%&'*+-.^_`|~, with no spaces or colons"
+            bad_name.message,
+            "howl.request header \"bad name\" is not a valid header name"
         );
+        assert_eq!(bad_name.hint(), Some(HEADER_NAME_HINT));
         assert!(check_header("", "x").is_err());
         assert!(check_header("X:Y", "x").is_err());
+        let injected = check_header("X-A", "a\r\nInjected: 1").unwrap_err();
         assert_eq!(
-            check_header("X-A", "a\r\nInjected: 1").unwrap_err().message,
-            "howl.request header \"X-A\" has a value holding a line break or NUL, which would end the header early and let the rest pose as another header; remove it"
+            injected.message,
+            "howl.request header \"X-A\" has a value holding a line break or NUL, which would end the header early and let the rest pose as another header"
         );
+        assert_eq!(injected.hint(), Some("remove it"));
         assert!(check_header("X-A", "a\0").is_err());
         assert!(check_header("X-A", "\u{7}")
             .unwrap_err()
             .message
-            .ends_with("a control character; remove it"));
+            .ends_with("a control character"));
         assert!(check_header("X-A", "café")
             .unwrap_err()
             .message

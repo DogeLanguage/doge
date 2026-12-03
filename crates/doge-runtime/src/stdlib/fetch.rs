@@ -32,9 +32,10 @@ pub fn fetch_read(path: &Value) -> DogeResult {
     let bytes = fs::read(path).map_err(|err| failed("read", path, &err))?;
     String::from_utf8(bytes).map(Value::str).map_err(|err| {
         DogeError::io_error(format!(
-            "cannot read {path}: it is {}; use fetch.read_bytes for binary data",
+            "cannot read {path}: it is {}",
             not_utf8(err.as_bytes())
         ))
+        .with_hint("use fetch.read_bytes for binary data")
     })
 }
 
@@ -148,9 +149,10 @@ pub fn fetch_list(path: &Value) -> DogeResult {
         let name = entry.map_err(|err| failed("list", path, &err))?.file_name();
         let name = name.into_string().map_err(|name| {
             DogeError::io_error(format!(
-                "cannot list {path}: the entry \"{}\" has a name that is not valid UTF-8, so no Str can name it; rename it to a UTF-8 name",
+                "cannot list {path}: the entry \"{}\" has a name that is not valid UTF-8, so no Str can name it",
                 escaped_lossless(name.as_encoded_bytes())
             ))
+            .with_hint("rename it to a UTF-8 name")
         })?;
         names.push(name);
     }
@@ -301,10 +303,12 @@ mod tests {
         let err = fetch_read(&p).unwrap_err();
         assert_eq!(err.kind, ErrorKind::IOError);
         assert!(
-            err.message.ends_with(": it is not valid UTF-8 text (byte 2 is not part of a character); use fetch.read_bytes for binary data"),
+            err.message
+                .ends_with(": it is not valid UTF-8 text (byte 2 is not part of a character)"),
             "{}",
             err.message
         );
+        assert_eq!(err.hint(), Some("use fetch.read_bytes for binary data"));
         fetch_delete(&p).unwrap();
     }
 

@@ -28,15 +28,16 @@ const DIGITS_PER_BIT_MILLIONTHS: u128 = 301_030;
 /// `what` names the result ("the result of **"); `hint` is the concrete way out.
 #[cold]
 #[inline(never)]
-pub(crate) fn too_large(what: &str, hint: &str) -> DogeError {
+pub(crate) fn too_large(what: &str, hint: &'static str) -> DogeError {
     DogeError::overflow(format!(
-        "{what} would be larger than {} MiB (about {} million digits), the size limit for one number; {hint}",
+        "{what} would be larger than {} MiB (about {} million digits), the size limit for one number",
         MAX_INT_BITS / BITS_PER_MIB,
         u128::from(MAX_DECIMAL_DIGITS) / MILLION
     ))
+    .with_hint(hint)
 }
 
-pub(crate) fn check_int_bits(bits: u128, what: &str, hint: &str) -> DogeResult<()> {
+pub(crate) fn check_int_bits(bits: u128, what: &str, hint: &'static str) -> DogeResult<()> {
     if bits > u128::from(MAX_INT_BITS) {
         Err(too_large(what, hint))
     } else {
@@ -44,7 +45,7 @@ pub(crate) fn check_int_bits(bits: u128, what: &str, hint: &str) -> DogeResult<(
     }
 }
 
-pub(crate) fn check_decimal_digits(digits: u128, what: &str, hint: &str) -> DogeResult<()> {
+pub(crate) fn check_decimal_digits(digits: u128, what: &str, hint: &'static str) -> DogeResult<()> {
     if digits > u128::from(MAX_DECIMAL_DIGITS) {
         Err(too_large(what, hint))
     } else {

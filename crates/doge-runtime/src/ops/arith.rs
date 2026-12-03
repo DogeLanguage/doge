@@ -59,10 +59,11 @@ fn repetition_shape(unit_len: usize, count: &Int) -> DogeResult<(usize, usize)> 
 /// exact value, so the user must convert one side explicitly.
 fn mix_float_decimal(sym: &str, a: &Value, b: &Value) -> DogeError {
     DogeError::type_error(format!(
-        "cannot {sym} {} and {}: Decimal is exact and Float is not, so convert one with dec() or float()",
+        "cannot {sym} {} and {}: Decimal is exact and Float is not",
         a.describe(),
         b.describe()
     ))
+    .with_hint("convert one with dec() or float()")
 }
 
 /// The two operands as Decimals when either is one (and neither is a Float),

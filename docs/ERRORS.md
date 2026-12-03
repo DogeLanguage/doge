@@ -135,7 +135,8 @@ Rules:
   statement, nothing from a block whose header is broken, at most 20 errors shown in text.
 - A compile error has its code, `path:line:column`, and a caret under the offending range; a
   runtime error has its kind, the same location and caret, and the calls that led there.
-- A concrete fix hint (`such fix: …`) whenever one exists.
+- A concrete fix hint (`such fix: …`) whenever one exists. A runtime error keeps the hint apart
+  from its message, so a caught `err.message` states only what went wrong.
 - A new diagnostic kind gets a new code and an error index entry; a code is never reused.
 - An Int longer than 40 digits in a runtime error message shows its first and last
   ten digits and its digit count, `1000000000…0000000000 (401 digits)`; `bark` and

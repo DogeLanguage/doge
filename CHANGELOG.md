@@ -138,6 +138,10 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - `doge fmt` replaces a file through a temporary file and a rename, keeping its permissions.
 - `doge check --format json` also prints problems in `doge.toml`, `doge.lock`, and dependencies
   as JSON.
+- **Breaking:** a runtime error's `err.message` no longer contains the fix (`; use
+  fetch.read_bytes for binary data`, `; make the Float a Decimal with dec() …`); it states only
+  what went wrong, and the fix shows as `such fix:` when the error goes uncaught. Code that matched
+  the old message text must drop the fix part.
 
 ### Fixed
 

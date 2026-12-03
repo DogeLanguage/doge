@@ -278,7 +278,11 @@ fn a_response_body_past_the_cap_is_an_io_error() {
     assert_eq!(err.kind, ErrorKind::IOError);
     assert_eq!(
         err.message,
-        format!("cannot read the response from {url}: the body is larger than 10 MiB, the most howl reads; raise it with {{\"max_bytes\": n}} in howl.request")
+        format!("cannot read the response from {url}: the body is larger than 10 MiB, the most howl reads")
+    );
+    assert_eq!(
+        err.hint(),
+        Some("raise the limit with {\"max_bytes\": n} in howl.request")
     );
 }
 
@@ -354,7 +358,12 @@ fn a_bytes_body_arrives_unchanged_and_max_bytes_caps_it() {
     let err = howl_request(&Value::str("GET"), &url, &capped).unwrap_err();
     handle.join().unwrap();
     assert_eq!(err.kind, ErrorKind::IOError);
-    assert!(err.message.ends_with("the body is larger than 2 bytes, the most howl reads; raise it with {\"max_bytes\": n} in howl.request"), "{}", err.message);
+    assert!(
+        err.message
+            .ends_with("the body is larger than 2 bytes, the most howl reads"),
+        "{}",
+        err.message
+    );
 }
 
 #[test]

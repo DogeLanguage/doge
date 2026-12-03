@@ -6,6 +6,6 @@ very input
 much env
 kabosu.txt
 b"\x00\xff\x07"
-chase.run: cat wrote stdout that is not valid UTF-8 text (byte 1 is not part of a character); pass {"bytes": true} to get its output as Bytes
+chase.run: cat wrote stdout that is not valid UTF-8 text (byte 1 is not part of a character)
 IOError: chase.run: sleep ran past its timeout of 0.2 seconds, so it was stopped
 IOError

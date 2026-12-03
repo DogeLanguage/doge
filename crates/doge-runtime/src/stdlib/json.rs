@@ -580,8 +580,9 @@ mod tests {
         assert_eq!(err.kind, ErrorKind::Overflow);
         assert_eq!(
             err.message,
-            "json.parse: the number -1e999 at offset 4 is past the largest Float (about 1.8e308); read it with {\"numbers\": \"decimal\"} or store it as a JSON string"
+            "json.parse: the number -1e999 at offset 4 is past the largest Float (about 1.8e308)"
         );
+        assert_eq!(err.hint(), Some(FLOAT_HINT));
         assert_eq!(parse("1e999").unwrap_err().kind, ErrorKind::Overflow);
         assert!(matches!(parse("1e-999").unwrap(), Value::Float(x) if x == 0.0));
         assert!(matches!(parse_decimal("1e999").unwrap(), Value::Decimal(_)));
@@ -591,7 +592,7 @@ mod tests {
     fn a_number_past_the_size_limit_is_a_catchable_overflow() {
         let err = parse_decimal("[1e999999999]").unwrap_err();
         assert_eq!(err.kind, ErrorKind::Overflow);
-        assert!(err.message.ends_with("store it as a JSON string instead"));
+        assert_eq!(err.hint(), Some(NUMBER_HINT));
         let digits = "1".repeat(81_000_000);
         assert_eq!(
             json_parse(&Value::str(digits), &Value::None)

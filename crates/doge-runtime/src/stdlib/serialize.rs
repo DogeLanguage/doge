@@ -22,15 +22,16 @@ pub(crate) fn finite_number(
     literal: &str,
     offset: usize,
     value: f64,
-    hint: &str,
+    hint: &'static str,
 ) -> DogeResult {
     if value.is_finite() {
         return Ok(Value::Float(value));
     }
     Err(DogeError::overflow(format!(
-        "{module}.parse: {}; {hint}",
+        "{module}.parse: {}",
         past_largest_float(format_args!("the number {literal} at offset {offset}"))
-    )))
+    ))
+    .with_hint(hint))
 }
 
 pub(crate) fn too_deep(module: &str, action: &str) -> DogeError {

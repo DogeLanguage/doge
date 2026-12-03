@@ -1,0 +1,7 @@
+very error. much broken. (TypeError)
+
+  uncaught_fix_hint.doge:3:6
+  3 | bark price * rate
+    |      ^^^^^^^^^^^^ cannot * a Decimal and a Float: Decimal is exact and Float is not
+
+such fix: convert one with dec() or float()

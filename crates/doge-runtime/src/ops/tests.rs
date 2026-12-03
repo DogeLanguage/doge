@@ -682,7 +682,11 @@ fn a_power_past_the_size_limit_is_refused_before_computing() {
     assert_eq!(err.kind, ErrorKind::Overflow);
     assert_eq!(
         err.message,
-        "the result of ** would be larger than 32 MiB (about 80 million digits), the size limit for one number; use a smaller exponent, or a Float if an approximate answer is enough"
+        "the result of ** would be larger than 32 MiB (about 80 million digits), the size limit for one number"
+    );
+    assert_eq!(
+        err.hint(),
+        Some("use a smaller exponent, or a Float if an approximate answer is enough")
     );
     let just_over = i64::try_from(LIMIT / 2 + 1).unwrap();
     assert!(is_overflow(pow(&int(2), &int(just_over))));
@@ -718,7 +722,7 @@ fn powers_of_zero_and_one_take_any_exponent() {
 fn a_left_shift_past_the_size_limit_is_refused() {
     let err = shl(&int(1), &big(two_to(62))).unwrap_err();
     assert_eq!(err.kind, ErrorKind::Overflow);
-    assert!(err.message.contains("use a smaller shift count"));
+    assert_eq!(err.hint(), Some("use a smaller shift count"));
     assert!(is_overflow(shl(&int(1), &big(BigInt::from(LIMIT)))));
     assert!(is_overflow(shl(&int(1), &big(two_to(200)))));
     assert!(values_equal(

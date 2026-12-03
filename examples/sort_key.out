@@ -14,4 +14,4 @@ List.sort takes 0 or 1 arguments, got 2
 Bonk
 no wow allowed
 [0.10, 1, 2.50]
-List.sort needs all numbers, all Strs, all Bytes, or all Lists, but found a Decimal and a Float (convert one with dec() or float())
+List.sort needs all numbers, all Strs, all Bytes, or all Lists, but found a Decimal and a Float

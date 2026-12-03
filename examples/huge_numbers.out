@@ -1,7 +1,7 @@
-Overflow: the result of ** would be larger than 32 MiB (about 80 million digits), the size limit for one number; use a smaller exponent, or a Float if an approximate answer is enough
-Overflow: the result of << would be larger than 32 MiB (about 80 million digits), the size limit for one number; use a smaller shift count
-Overflow: the result of ** would be larger than 32 MiB (about 80 million digits), the size limit for one number; use a smaller exponent, or a Float if an approximate answer is enough
-Overflow: dec() of this Str would be larger than 32 MiB (about 80 million digits), the size limit for one number; use fewer digits or a smaller exponent
+Overflow: the result of ** would be larger than 32 MiB (about 80 million digits), the size limit for one number
+Overflow: the result of << would be larger than 32 MiB (about 80 million digits), the size limit for one number
+Overflow: the result of ** would be larger than 32 MiB (about 80 million digits), the size limit for one number
+Overflow: dec() of this Str would be larger than 32 MiB (about 80 million digits), the size limit for one number
 Overflow: float needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
 Overflow: nerd.sqrt needs a number a Float can hold, but this Decimal is past the largest Float (about 1.8e308)
 Overflow: nap.rest needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
