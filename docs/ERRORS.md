@@ -76,7 +76,9 @@ Rules:
 ## Toolchain errors
 
 A missing or outdated Rust toolchain is a setup problem, never reported as a doge
-bug. Without `cargo`, `doge` prints `very rust. much missing.` with a link to
+bug, and so is a build that fails for any reason other than rustc rejecting the
+generated Rust (no linker, no network, a full disk, a missing `--target`): each
+gets its own headline and fix ([CLI.md](CLI.md#toolchain-handling)). Without `cargo`, `doge` prints `very rust. much missing.` with a link to
 rustup. A `rustc` older than the workspace `rust-version` stops before the build
 (exit status 1) and names both versions:
 

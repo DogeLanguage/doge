@@ -8,11 +8,13 @@ The `doge` binary and its build cache. Internals of the compile pipeline it driv
 | Command | Effect |
 |---|---|
 | `doge new <name>` | scaffold a new project directory (`doge.toml`, `main.doge`, `.gitignore`) |
-| `doge bark [script.doge] [args…]` | compile (cached) and run, forwarding `args…` to the script (`env.args()`); exits with the script's own code. With no path, runs the current project's entry |
-| `doge build [script.doge]` | compile (cached) and copy the binary to `./<name>` (the project package name, or the script stem; `.exe` on Windows) |
-| `doge check [script.doge]` | parse + checks only, no build: reports every compile error a build would; prints the parsed AST when the script is clean |
+| `doge bark [--locked] [script.doge] [args…]` | compile (cached) and run, forwarding `args…` to the script (`env.args()`); exits with the script's own code. With no path, runs the current project's entry. Options go before the path |
+| `doge build [--locked] [-o <path>] [--target <triple>] [script.doge]` | compile (cached) and write the binary to `./<name>` (the package name, or the script stem; `.exe` for Windows), to `<path>`, or into `<path>` when it is a directory. `--target` builds for an installed Rust target (`rustup target add <triple>`) |
+| `doge check [--locked] [script.doge]` | parse + checks only, no build: reports every compile error a build would; prints the parsed AST when the script is clean |
 | `doge fmt script.doge` | format the file in place to canonical style; `--check` reports without writing |
-| `doge test <file.doge>` \| `doge test <dir>` | discover and run test functions, reporting aggregate pass/fail |
+| `doge test [--locked] <file.doge>` \| `doge test <dir>` | discover and run test functions, reporting aggregate pass/fail |
+| `doge update [alias]` | resolve the project's git dependencies again (all, or the one named `alias`) and rewrite `doge.lock` |
+| `doge cache clean` \| `doge cache dir` | empty the build cache, or print where it is |
 | `doge lsp` | start the language server (LSP over stdin/stdout) for editors — diagnostics and completion |
 | `doge repl` (or bare `doge`) | start the interactive interpreter — evaluate Doge without a build |
 
@@ -21,7 +23,10 @@ The `doge` binary and its build cache. Internals of the compile pipeline it driv
 Anything after the script path in `doge bark script.doge alpha beta` is passed
 through to the program and read back with `env.args()` (here `["alpha", "beta"]`);
 a standalone `doge build` binary takes its arguments straight from the OS in the
-same way. A script reads a line of user input with the `gib` builtin, and touches
+same way. An argument that is not valid UTF-8 arrives with each bad byte sequence
+replaced by U+FFFD, on both engines. A script killed by a signal makes `doge bark`
+exit with 128 + the signal; a crash signal (SIGSEGV, SIGABRT, …) is reported as a
+doge bug. A script reads a line of user input with the `gib` builtin, and touches
 files or the environment through the `fetch` and `env` modules
 ([STDLIB.md](STDLIB.md)). In the REPL, `env.args()` is empty.
 
@@ -33,9 +38,10 @@ letters, digits, `-`, and `_` (so it names one new directory here, never a neste
 parent path). Inside a project, `doge bark`/`build`/
 `check` run without a script path (using `[package].entry`) and `doge build` names
 the binary after the package. A project declares dependencies (local `path` or
-`git`) that `so <alias>` then imports. The full story — manifest format, dependency
-sources, the `doge.lock` lockfile, install and sharing — is in
-[PACKAGING.md](PACKAGING.md).
+`git`) that `so <alias>` then imports. `--locked` (on `bark`, `build`, `check`,
+`test`) turns any change `doge.lock` would need into an error, for CI. The full
+story (manifest format, dependency sources, the `doge.lock` lockfile, install and
+sharing) is in [PACKAGING.md](PACKAGING.md).
 
 ## REPL
 
@@ -153,27 +159,33 @@ starts the server automatically; the `doge.serverPath` setting points it at the
 
 ## Build cache
 
-The key is a hand-rolled FNV-1a 64-bit hash (no hash-crate dependency) over what
-is actually built: the compiler version, a hash of the `doge-runtime` source, a hash
-of the embedded script lockfile, a hash of the generated Rust, and a hash of the
-generated crate's `Cargo.toml` (with its package name, which is derived from the
-key, left out). The generated Rust embeds every program file's path and source
-lines, including imported modules and resolved dependencies, so a source edit, a
-codegen change, a runtime change, a dependency update, or a compiler upgrade all
-miss the stale entry. Each script gets its own tiny Cargo project at
-`<cache>/scripts/<hash>/` (Cargo.toml, Cargo.lock, and `src/main.rs`)
-depending on `doge-runtime` (by path in a dev checkout, by published version once
-installed). Its Cargo.lock is the lockfile `doge` was built and tested with, embedded
-in the binary, so every script builds with exactly the dependency versions CI tested
-(cargo only drops the packages the script does not use). All scripts share one `<cache>/target` dir so the runtime compiles once. Fetched git
-dependencies live under `<cache>/deps`, shared across projects. A cache hit requires the built binary plus a stored
-`Cargo.toml` and `src/main.rs` that read back byte-identical, which makes hash
-collisions and torn writes harmless (mismatch means rebuild). Concurrent `doge` runs on the same script
-are serialized by a `build.lock` marker in the script's entry dir, so two builds
-never relink one cached binary out from under a run; late arrivals reuse the binary
-the lock holder built. The cache lives at `$DOGE_CACHE_DIR`, else
-`$XDG_CACHE_HOME/doge`, else `$HOME/.cache/doge`, else `%LOCALAPPDATA%\doge`
-(the default Windows location).
+The key is a hand-rolled FNV-1a 64-bit hash over what is built: the compiler
+version, a hash of the `doge-runtime` source, a hash of the embedded script
+lockfile, the generated Rust, the generated `Cargo.toml` (package name left out),
+and the `--target` triple. The generated Rust embeds every program file's path and
+source lines, so a source, codegen, runtime, dependency, or compiler change misses
+the stale entry. The entry's path is canonical, relative to the current directory
+when inside it, so `x.doge`, `./x.doge`, and `../dir/x.doge` share one entry.
+
+Each script is a tiny Cargo project at `<cache>/scripts/<hash>/` depending on
+`doge-runtime`: by path in a dev checkout while that source still matches the one
+`doge` was built from, else the published release of the same version. Only the
+runtime features the program needs are on (`howl`'s HTTP client only when some file
+imports `howl`); the release profile strips the binary and keeps overflow checks.
+Its Cargo.lock is the one `doge` was tested with, embedded in the binary. All
+scripts share `<cache>/target`, so the runtime compiles once; git dependencies live
+under `<cache>/deps`. A hit needs the binary plus a byte-identical stored
+`Cargo.toml` and `src/main.rs`, so collisions and torn writes just rebuild.
+Concurrent builds of one script are serialized by an OS lock on `build.lock`,
+released if its holder dies; late arrivals reuse the binary (on a terminal, doge
+says it is waiting, and prints `such compile. much wait.` before a build).
+
+The cache lives at `$DOGE_CACHE_DIR`, else the platform cache directory:
+`~/Library/Caches/doge` on macOS, `%LOCALAPPDATA%\doge` on Windows,
+`$XDG_CACHE_HOME/doge` or `~/.cache/doge` elsewhere (`doge cache dir` prints it).
+At most once a day a build removes script entries, with their binaries, unused for
+30 days. `doge cache clean` removes everything doge stored there; in a
+`DOGE_CACHE_DIR` without doge's `CACHEDIR.TAG` it refuses to delete anything.
 
 ## Toolchain handling
 
@@ -183,8 +195,9 @@ a build (never on a cache hit), `doge` runs `rustc -V` (or `$RUSTC -V`) in the
 script's cache entry, so it sees the toolchain cargo will use; an older Rust stops
 with `very rust. much old.` ([ERRORS.md](ERRORS.md)) and exit status 1 before
 cargo starts. A version it cannot read never blocks the build. Cargo's output is
-captured, never shown. A cargo failure
-means the generated Rust didn't compile, which is a Doge bug ("Rust never leaks",
-[ERRORS.md](ERRORS.md)). It is reported as `very bug. much sorry.` with the
-toolchain output saved to `build.log`, never spilled on screen. If no Rust toolchain
-is found, the CLI explains how to install one.
+captured to the entry's `build.log`, never shown. A failure is classified: rustc
+rejecting the generated Rust is a Doge bug (`very bug. much sorry.`, "Rust never
+leaks"), while a missing or failing linker, a network or registry problem, a full
+disk, a damaged download, a broken `rustc`, or a missing `--target` is a setup error
+with its own headline and fix. If no Rust toolchain is found, the CLI explains how
+to install one.

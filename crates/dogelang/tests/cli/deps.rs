@@ -186,7 +186,7 @@ fn locked_refuses_a_missing_pin_and_a_stale_one() {
     std::fs::write(fixture.app.join("main.doge"), "bark 0\nwow\n").expect("app entry");
     let stale = failure(&fixture.doge("cache-a", &["bark", "--locked"]));
     assert!(
-        stale.contains("which the project no longer uses, and --locked forbids removing it"),
+        stale.contains("which the project does not use, and --locked forbids removing it"),
         "{stale}"
     );
 

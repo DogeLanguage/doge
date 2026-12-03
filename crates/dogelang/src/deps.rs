@@ -149,7 +149,7 @@ fn resolve_at(
     if locked {
         if let Some(stale) = pruned.first() {
             return Err(format!(
-                "{STALE_LOCK}\n\n  doge.lock pins {} ({}), which the project no longer uses, \
+                "{STALE_LOCK}\n\n  doge.lock pins {} ({}), which the project does not use, \
                  and --locked forbids removing it.\n\nsuch fix: {LOCKED_FIX}",
                 stale.url, stale.spec
             ));
@@ -224,7 +224,7 @@ impl Session<'_> {
         repo.checkout(&sha)?.ok_or_else(|| FetchError {
             headline: STALE_LOCK,
             message: format!(
-                "doge.lock pins {url} at {sha}, but the repository no longer has that commit"
+                "doge.lock pins {url} at {sha}, but the repository does not have that commit"
             ),
             hint: format!("run doge update to pin a commit that exists, then commit {LOCK_NAME}"),
         })

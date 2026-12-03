@@ -5,27 +5,21 @@ Subcommands, caching, install hints. No language semantics here.
 
 ## Layout
 
-- `main.rs`: hand-rolled argument dispatch for every subcommand
-  ([list](../../docs/CLI.md#commands)); `lsp` calls `doge-lsp`, and the `DOGE_INTERP` env runs a file
-  through `doge-interp`.
-- `new.rs`: the `doge new` scaffold. `test.rs`: `doge test` discovery and runs on the interpreter.
-  `repl.rs`: the interactive loop.
-- `deps.rs`: finds the project above a script, fetches git dependencies into `<cache>/deps`, and pins
-  them in `doge.lock`.
-- `cache.rs`: build cache, keyed on crate version + `DOGE_RUNTIME_HASH` (from the crate-root
-  `build.rs`: the non-test `doge-runtime` source) + a hash of the embedded script lockfile + hashes of
-  the generated Rust and the generated `Cargo.toml` (`BuildInputs`). Nothing to bump by hand when
-  codegen changes.
-- `src/fnv.rs`: FNV-1a, shared by `cache.rs`, `deps.rs`, and the crate-root `build.rs` (via `#[path]`).
-- `src/runtime_hash.rs`: the `DOGE_RUNTIME_HASH` digest (each file's relative path and contents,
-  length-framed) for the crate-root `build.rs`; compiled into the binary only for its tests.
-- `src/build.rs`: cargo build glue; writes the embedded `Cargo.lock` into every generated crate.
-- `src/rust_version.rs`: before a build, refuses a `rustc` older than the workspace
-  `rust-version` (`CARGO_PKG_RUST_VERSION`) with a setup error, never a bug report.
-- `src/script_lock.rs`: finds the tested `Cargo.lock` for the crate-root `build.rs` to embed (packaged
-  crate root, else the workspace root); compiled into the binary only for its tests.
-- `DOGE_TEST_PANIC`: test-only seam, honoured only in debug builds: `main` panics right after
-  installing the panic hook so `tests/cli/errors.rs` can assert the bug report.
+- `main.rs`: argument dispatch for every subcommand ([list](../../docs/CLI.md#commands)); `lsp` calls
+  `doge-lsp`, and the `DOGE_INTERP` env runs a file through `doge-interp`.
+- `new.rs`: `doge new`. `test.rs`: `doge test` on the interpreter. `repl.rs`: the interactive loop.
+- `deps.rs`: finds the project above a script and applies the `doge.lock` policy (`--locked`,
+  `doge update`); `lockfile.rs` reads and writes `doge.lock`; `git.rs` runs git (mirror, checkout).
+- `build.rs`: the cargo build and `spawn`/`install_binary`; `script_crate.rs`: the generated
+  `Cargo.toml` (runtime source and features) and the embedded `Cargo.lock`; `cargo_failure.rs`:
+  a failed build as a doge bug or a setup error; `signal.rs`: exit codes of a signalled script.
+- `cache.rs`: the cache root and key (`BuildInputs`, salted with `DOGE_RUNTIME_HASH`);
+  `cache_gc.rs`: the daily sweep and `doge cache`; `file_lock.rs`: the OS lock on builds and fetches;
+  `paths.rs`: the shown path of a script.
+- `fnv.rs` (FNV-1a), `runtime_hash.rs` (the runtime source digest), `script_lock.rs` (finds the
+  `Cargo.lock` to embed): shared with the crate-root `build.rs` via `#[path]`.
+- `rust_version.rs`: refuses a `rustc` older than `CARGO_PKG_RUST_VERSION` before a build.
+- `DOGE_TEST_PANIC`: test-only seam, debug builds only: `main` panics after installing the hook.
 
 ## Rules specific to this crate
 

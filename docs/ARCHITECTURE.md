@@ -140,10 +140,10 @@ dependency needs a stated reason (root rule 10) next to it in `Cargo.toml`.
 | Crate | Internal dependencies | Third-party dependencies | Why |
 | --- | --- | --- | --- |
 | `doge-compiler` | none | `num-bigint` | integer literals of any size are carried at full width |
-| `doge-runtime` | none | `regex`, `ureq`, `num-bigint`, `bigdecimal`, `sha2`, `hmac`, `subtle`, `getrandom`, `jiff` | linear-time regex for `hunt`, HTTP(S) for `howl`, the Int and Decimal types, the `crypto` primitives, IANA time zones for `nap` |
+| `doge-runtime` | none | `regex`, `ureq`, `num-bigint`, `bigdecimal`, `sha2`, `hmac`, `subtle`, `getrandom`, `jiff` | linear-time regex for `hunt`, HTTP(S) for `howl` (the `http` feature, on only for a script importing `howl`), the Int and Decimal types, the `crypto` primitives, IANA time zones for `nap` |
 | `doge-interp` | `doge-compiler`, `doge-runtime` | none | |
 | `doge-lsp` | `doge-compiler` | `lsp-server`, `lsp-types`, `serde_json` | the LSP JSON-RPC transport and its types, synchronous and small |
-| `dogelang` | `doge-compiler`, `doge-interp`, `doge-lsp`, `doge-runtime` | none | |
+| `dogelang` | `doge-compiler`, `doge-interp`, `doge-lsp`, `doge-runtime` | `fd-lock` | the build and fetch locks: an OS lock dies with its holder (std's needs Rust 1.89) |
 | `doge-guards` | none | none | its tests read `doge-compiler` and `doge-runtime` as dev-dependencies |
 
 ## 4. Runtime model (`doge-runtime`)
@@ -302,7 +302,8 @@ Projects and dependencies ([PACKAGING.md](PACKAGING.md)) split across the crate 
 (`manifest`), and walking the dependency graph into a package-root → alias → entry-file map
 (`project::resolve_project`), resolving `path` dependencies from disk. It never touches the network or
 the cache: git sources are handed to a caller-supplied closure. `dogelang` supplies that closure: it
-shells out to `git`, caches clones under `<cache>/deps`, and pins resolved commits in `doge.lock`. The
+shells out to `git`, caches clones under `<cache>/deps`, and pins resolved commits in `doge.lock`
+(a pinned commit is always what is checked out). The
 language server (`doge-lsp`) supplies a closure that only reads an already-fetched clone, so editors
 resolve dependencies without ever running git. This keeps `doge-compiler` free of network and cache
 I/O while the CLI and the LSP share one resolver.

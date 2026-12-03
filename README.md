@@ -54,10 +54,12 @@ The first run pays the Rust compile time; after that the binary comes from the [
 |---|---|
 | `doge new <name>` | scaffold a new project (`doge.toml`, `main.doge`, `.gitignore`) |
 | `doge bark script.doge` | compile (cached) and run |
-| `doge build script.doge` | compile and copy the binary to `./<name>` |
+| `doge build script.doge` | compile the binary to `./<name>` (or `-o <path>`) |
 | `doge check script.doge` | parse and check only, no build |
 | `doge fmt script.doge` | format the file in place; `--check` only reports |
 | `doge test <file-or-dir>` | run the `test`-prefixed functions and report pass/fail |
+| `doge update [alias]` | re-resolve git dependencies into `doge.lock` |
+| `doge cache clean` | empty the build cache (`doge cache dir` shows where it is) |
 | `doge lsp` | start the language server for editors |
 | `doge repl` (or bare `doge`) | interactive interpreter, evaluate Doge with no build |
 

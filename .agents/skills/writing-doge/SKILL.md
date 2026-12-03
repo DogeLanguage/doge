@@ -152,11 +152,13 @@ Doge transpiles to Rust and caches the binary, so first run pays a compile cost,
 - `doge check script.doge`: parse + semantic checks only, no build; reports every compile error a build
   would. **Fastest way to validate a script.**
 - `doge bark script.doge [args…]`: compile (cached) and run; `args…` reach the script via `env.args()`.
-- `doge build script.doge`: compile and copy the native binary to `./<name>`.
+- `doge build script.doge`: compile the native binary to `./<name>` (`-o <path>`, `--target <triple>`).
 - `doge fmt script.doge`: format in place to canonical style (four-space indent); `--check` for CI.
 - `doge repl` (or bare `doge`): interactive session on the interpreter, no build.
 - `doge new <name>`: scaffold a project (`doge.toml`, `main.doge`, `.gitignore`); inside one, `bark`,
-  `build`, and `check` need no path.
+  `build`, and `check` need no path, and `--locked` (before the path) refuses to change `doge.lock`.
+- `doge update [alias]`: re-resolve git dependencies and rewrite `doge.lock`.
+- `doge cache clean`: empty the build cache; `doge cache dir` prints where it is.
 - `doge lsp`: the language server editors start (diagnostics and completion).
 - `doge test <file-or-dir>`: runs every top-level zero-arg function whose name starts with `test`,
   asserting with `amaze`:

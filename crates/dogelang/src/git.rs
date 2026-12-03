@@ -65,7 +65,7 @@ impl Repo<'_> {
     }
 
     /// The checkout of `sha`, made from the mirror (fetching it if the commit is not
-    /// there yet). `None` when the repository no longer has that commit.
+    /// there yet). `None` when the repository does not have that commit.
     pub fn checkout(&self, sha: &str) -> Result<Option<PathBuf>, FetchError> {
         let dir = self.base.join(sha);
         if dir.is_dir() {

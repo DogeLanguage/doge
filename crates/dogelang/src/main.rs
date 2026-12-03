@@ -30,8 +30,7 @@ const EXIT_OK: u8 = 0;
 const EXIT_FAILURE: u8 = 1;
 const EXIT_USAGE: u8 = 2;
 
-const USAGE: &str =
-    "such usage: doge <new|bark|build|check|fmt|test|lsp|repl|update|cache> [options] [name|script.doge]";
+const USAGE: &str = "such usage: doge <new|bark|build|check|fmt|test|lsp|repl|update|cache> [args]";
 const LSP_ERROR_HEADLINE: &str = "very server. much broken.";
 const MISSING_FILE_HEADLINE: &str = "very missing. much file.";
 const UNFORMATTED_HEADLINE: &str = "very messy. much unformatted.";

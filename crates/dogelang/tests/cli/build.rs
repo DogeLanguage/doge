@@ -54,7 +54,7 @@ fn build_writes_where_dash_o_says() {
         .canonicalize()
         .expect("standalone.doge should exist");
     let dir = scratch("build-output");
-    let named = dir.join("renamed-bin");
+    let named = dir.join(format!("renamed-bin{}", std::env::consts::EXE_SUFFIX));
     let into_dir = dir.join("bin");
     std::fs::create_dir_all(&into_dir).expect("create the output dir");
 
