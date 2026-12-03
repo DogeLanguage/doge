@@ -13,6 +13,11 @@ impl Parser<'_> {
         match self.parse_statement() {
             Ok(stmt) => stmts.push(stmt),
             Err(diag) => {
+                let diag = if self.only_layout_left() {
+                    diag.at_end_of_input()
+                } else {
+                    diag
+                };
                 self.report(diag);
                 let definition = self.starts_definition(start);
                 self.recover(start);
@@ -28,6 +33,17 @@ impl Parser<'_> {
                 }
             }
         }
+    }
+
+    /// Whether nothing but line ends and indentation changes remain: a failure
+    /// here means the input stopped short, such as a block header with no body yet.
+    fn only_layout_left(&self) -> bool {
+        self.tokens[self.pos..].iter().all(|token| {
+            matches!(
+                token.kind,
+                TokenKind::Newline | TokenKind::Indent | TokenKind::Dedent | TokenKind::Eof
+            )
+        })
     }
 
     /// Record a statement's error, unless it only repeats one already known: a

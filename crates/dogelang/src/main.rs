@@ -34,7 +34,7 @@ use std::process::ExitCode;
 use args::{Invocation, Parsed};
 use commands::{AST, DENY_WARNINGS, FORMAT, LOCKED, OUTPUT, TARGET};
 use deps::{Located, Problem};
-use doge_compiler::{DependencyMap, Diagnostic, Diagnostics, Program, MANIFEST_NAME};
+use doge_compiler::{DependencyMap, Diagnostics, Program, MANIFEST_NAME};
 use doge_runtime::on_big_stack;
 
 const EXIT_OK: u8 = 0;
@@ -357,19 +357,12 @@ fn rendered<T>(result: Result<T, Diagnostics>) -> Result<T, ExitCode> {
     })
 }
 
-/// Every diagnostic, coloured as [`eprint_diagnostic`] colours one.
+/// Every diagnostic, coloured as `--color` and the terminal decide
+/// ([`style::color`]).
 fn eprint_diagnostics(diags: &Diagnostics) {
     eprint!(
         "{}",
         diags.render_styled(style::color(style::Stream::Stderr))
-    );
-}
-
-/// Coloured as `--color` and the terminal decide ([`style::color`]).
-fn eprint_diagnostic(diag: &Diagnostic) {
-    eprint!(
-        "{}",
-        diag.render_styled(style::color(style::Stream::Stderr))
     );
 }
 

@@ -1,0 +1,298 @@
+//! A `doge repl` session: snippets run in one shared top level (file 0), each a
+//! file of its own so an error shows its own source line, and the user modules
+//! they import load once per session.
+
+use std::collections::HashSet;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use doge_compiler as dc;
+use doge_runtime::{DogeResult, Value};
+
+use crate::{func_info, resolved_imports, ClassInfo, Ctx, Interp, ModuleRef, SessionScope, Unit};
+
+/// The session's shared top level.
+const SESSION: u32 = 0;
+
+/// A REPL snippet ready to run: parsed, checked against
+/// [`Interp::session_scope`], with the modules it imports loaded by
+/// [`dc::load_snippet_modules`].
+pub struct Snippet {
+    pub path: String,
+    pub source: String,
+    pub script: dc::Script,
+    pub modules: dc::Program,
+}
+
+impl Interp {
+    /// Evaluate one snippet in the session: import its modules (a module the
+    /// session already imported is reused), integrate its definitions, run its
+    /// statements, and return the value of a trailing bare expression for the
+    /// prompt to echo (`None` when the last statement is not a bare expression).
+    ///
+    /// A module that fails to initialize leaves the session as it was. A
+    /// statement that fails keeps what ran before it, as any REPL does, but a name
+    /// the snippet would have introduced later is not left behind as `none`.
+    pub fn eval_snippet(&mut self, snippet: Snippet) -> DogeResult<Option<Value>> {
+        self.eval_with_modules(snippet, true)
+    }
+
+    /// Import every module of `snippet` afresh from disk, re-running its
+    /// initializers, and rebind the names it imports: `:reload`. Values made from
+    /// the old modules keep their old code, as after a reload anywhere.
+    pub fn reload(&mut self, snippet: Snippet) -> DogeResult<()> {
+        self.eval_with_modules(snippet, false).map(|_| ())
+    }
+
+    /// The session's user-module imports: each live name and its module's file.
+    pub fn user_imports(&self) -> Vec<(String, PathBuf)> {
+        let cells = self.scopes[SESSION as usize].globals.borrow();
+        let mut imports: Vec<(String, PathBuf)> = self.scopes[SESSION as usize]
+            .imports
+            .iter()
+            .filter(|(name, _)| !cells.contains_key(*name))
+            .filter_map(|(name, module)| match module {
+                ModuleRef::User(fid) => Some((
+                    name.clone(),
+                    PathBuf::from(&*self.files[*fid as usize].path),
+                )),
+                ModuleRef::Stdlib(_) => None,
+            })
+            .collect();
+        imports.sort();
+        imports
+    }
+
+    fn eval_with_modules(&mut self, snippet: Snippet, reuse: bool) -> DogeResult<Option<Value>> {
+        let Snippet {
+            path,
+            source,
+            script,
+            modules,
+        } = snippet;
+        let fid = self.next_fid();
+        self.reserve_file(fid, &path, SESSION);
+        self.files[fid as usize].source = Rc::from(source.as_str());
+        if let Some(span) = script.stmts.iter().find_map(|stmt| match stmt {
+            dc::Stmt::Import { span, .. } => Some(*span),
+            _ => None,
+        }) {
+            self.mark(fid, span);
+        }
+        let module_fids = self.import_modules(&modules, reuse)?;
+        let imports = resolved_imports(&modules.files[0], |local| module_fids[local as usize]);
+
+        let stmts: Arc<[dc::Stmt]> = Arc::from(script.stmts);
+        let before: HashSet<String> = self.globals(SESSION).borrow().keys().cloned().collect();
+        self.integrate(Unit {
+            fid,
+            home: SESSION,
+            path: Arc::from(path.as_str()),
+            stmts: stmts.clone(),
+            imports,
+        });
+        let globals = self.globals(SESSION);
+        let cx = Ctx::top(&globals, fid);
+        let count = stmts.len();
+        for (i, stmt) in stmts.iter().enumerate() {
+            let ran = match stmt {
+                dc::Stmt::FuncDef { .. } | dc::Stmt::ObjDef { .. } | dc::Stmt::Import { .. } => {
+                    Ok(None)
+                }
+                dc::Stmt::ExprStmt { expr } if i + 1 == count => {
+                    self.mark(fid, expr.span());
+                    self.eval(expr, cx).map(Some)
+                }
+                dc::Stmt::ConstDecl { name, .. } => self.exec_stmt(stmt, cx).map(|_| {
+                    if !self.session_consts.iter().any(|c| c == name) {
+                        self.session_consts.push(name.clone());
+                    }
+                    None
+                }),
+                _ => self.exec_stmt(stmt, cx).map(|_| None),
+            };
+            match ran {
+                Ok(Some(value)) => return Ok(Some(value)),
+                Ok(None) => {}
+                Err(err) => {
+                    self.forget_unreached(&stmts, i, &before);
+                    return Err(err);
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    /// Integrates the modules `program` loaded and returns each program file id's
+    /// session file id. With `reuse`, a module the session already imported keeps
+    /// its file id and is not run again. A failed initializer registers nothing.
+    fn import_modules(&mut self, program: &dc::Program, reuse: bool) -> DogeResult<Vec<u32>> {
+        let mut fids = vec![SESSION; program.files.len()];
+        let mut fresh = Vec::new();
+        for file in &program.files[1..] {
+            let key = module_key(&file.path);
+            match self.module_ids.get(&key) {
+                Some(&fid) if reuse => fids[file.file_id as usize] = fid,
+                _ => {
+                    let fid = self.next_fid();
+                    self.reserve_file(fid, &file.path, fid);
+                    fids[file.file_id as usize] = fid;
+                    fresh.push((file, key));
+                }
+            }
+        }
+        for (file, _) in &fresh {
+            let fid = fids[file.file_id as usize];
+            let imports = resolved_imports(file, |local| fids[local as usize]);
+            self.integrate(Unit {
+                fid,
+                home: fid,
+                path: Arc::from(file.path.as_str()),
+                stmts: Arc::from(file.script.stmts.as_slice()),
+                imports,
+            });
+            self.files[fid as usize].source = Rc::from(file.source.as_str());
+        }
+        for &local in &program.init_order {
+            if fresh.iter().any(|(file, _)| file.file_id == local) {
+                let stmts = program.files[local as usize].script.stmts.clone();
+                self.init_module(&stmts, fids[local as usize])?;
+            }
+        }
+        for (file, key) in fresh {
+            self.module_ids.insert(key, fids[file.file_id as usize]);
+        }
+        Ok(fids)
+    }
+
+    /// After statement `failed` raised: drops each name the snippet introduced that
+    /// no finished statement bound. A function the snippet defines stays, since a
+    /// snippet's functions exist from its start, as a script's do.
+    fn forget_unreached(&mut self, stmts: &[dc::Stmt], failed: usize, before: &HashSet<String>) {
+        let mut kept: HashSet<String> = dc::hoisted_names(&stmts[..failed]).into_iter().collect();
+        let failing = &stmts[failed..=failed];
+        if !matches!(
+            failing[0],
+            dc::Stmt::Decl { .. } | dc::Stmt::ConstDecl { .. }
+        ) {
+            kept.extend(dc::hoisted_names(failing));
+        }
+        kept.extend(stmts.iter().filter_map(|stmt| match stmt {
+            dc::Stmt::FuncDef { name, .. } => Some(name.clone()),
+            _ => None,
+        }));
+        self.globals(SESSION)
+            .borrow_mut()
+            .retain(|name, _| before.contains(name) || kept.contains(name));
+    }
+
+    /// The session's accumulated top-level scope, for seeding the checker of the
+    /// next snippet. Built from live interpreter state so the checker and runtime
+    /// never disagree about what is in scope: a function counts only while its
+    /// name still holds it, and a class or import only while no variable of the
+    /// same name shadows it. A class lists every method it answers, inherited ones
+    /// included, and no parent: its ancestry was fixed when it was defined, even if
+    /// a parent's name now means something else.
+    pub fn session_scope(&self) -> SessionScope {
+        let entry = &self.scopes[SESSION as usize];
+        let cells = entry.globals.borrow();
+        let mut globals: Vec<String> = cells.keys().cloned().collect();
+        globals.extend(entry.imports.keys().cloned());
+        globals.extend(entry.class_ids.keys().cloned());
+        let funcs = entry
+            .funcs
+            .iter()
+            .filter(|(name, id)| {
+                cells.get(*name).is_some_and(|cell| {
+                    matches!(&*cell.borrow(), Value::Function(f) if f.fn_id as usize == **id)
+                })
+            })
+            .map(|(name, id)| self.func_info(name, *id))
+            .collect();
+        let classes = entry
+            .class_ids
+            .iter()
+            .filter(|(name, _)| !cells.contains_key(*name))
+            .map(|(name, id)| self.class_info(name, *id))
+            .collect();
+        let mut modules = Vec::new();
+        let mut user_modules = Vec::new();
+        for (name, module) in &entry.imports {
+            if cells.contains_key(name) {
+                continue;
+            }
+            match module {
+                ModuleRef::Stdlib(_) => modules.push(name.clone()),
+                ModuleRef::User(fid) => user_modules.push(dc::ModuleInfo {
+                    name: name.clone(),
+                    stmts: self.module_stmts(*fid),
+                }),
+            }
+        }
+        SessionScope {
+            globals,
+            consts: self.session_consts.clone(),
+            classes,
+            funcs,
+            modules,
+            user_modules,
+        }
+    }
+
+    /// [`session_scope`](Self::session_scope) with the user modules a snippet
+    /// imports added, as the session will see them: a module it already imported
+    /// keeps the version it loaded then.
+    pub fn snippet_scope(&self, modules: &dc::Program) -> SessionScope {
+        let mut scope = self.session_scope();
+        for (name, local) in &modules.files[0].user_imports {
+            let file = &modules.files[*local as usize];
+            let stmts = match self.module_ids.get(&module_key(&file.path)) {
+                Some(fid) => self.module_stmts(*fid),
+                None => Arc::from(file.script.stmts.as_slice()),
+            };
+            scope.user_modules.push(dc::ModuleInfo {
+                name: name.clone(),
+                stmts,
+            });
+        }
+        scope
+    }
+
+    fn class_info(&self, name: &str, class_id: u32) -> ClassInfo {
+        let parent_of = |cid: u32| self.classes[cid as usize].parent;
+        let mut methods: Vec<dc::FuncInfo> = Vec::new();
+        for cid in dc::walk_ancestry(class_id, parent_of, self.classes.len()) {
+            for (method, template) in &self.classes[cid as usize].methods {
+                if !methods.iter().any(|seen| seen.name == *method) {
+                    methods.push(func_info(method, template));
+                }
+            }
+        }
+        ClassInfo {
+            name: name.to_string(),
+            parent: None,
+            methods,
+        }
+    }
+
+    fn module_stmts(&self, fid: u32) -> Arc<[dc::Stmt]> {
+        self.units
+            .iter()
+            .find(|unit| unit.fid == fid)
+            .map(|unit| unit.stmts.clone())
+            .expect("compiler bug: every imported module was integrated as a unit")
+    }
+
+    fn func_info(&self, name: &str, fn_id: usize) -> dc::FuncInfo {
+        let crate::Callable::User(template) = self.callables[fn_id].as_ref() else {
+            unreachable!("compiler bug: a top-level function id points at a native");
+        };
+        func_info(name, template)
+    }
+}
+
+/// A module's identity: two routes to one file import it once.
+fn module_key(path: &str) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| PathBuf::from(path))
+}

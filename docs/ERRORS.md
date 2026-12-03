@@ -65,8 +65,16 @@ very error. much broken.
   cannot // by zero
 ```
 
-The REPL reports a runtime error in this same frame, with `<repl>` as the path and
-the line within the snippet just entered, then returns to the prompt.
+The REPL reports a runtime error in this same frame, then returns to the prompt.
+Each entry is a file of its own, `<repl-1>`, `<repl-2>`, …, so the path and line
+name the entry the failing line was typed in, which may be an earlier one that
+defined the function. A snippet stopped by Ctrl-C reports where it stopped:
+
+```
+very interrupt. much stop.
+
+  ctrl-c stopped the snippet at <repl-3>:2
+```
 
 A failed `amaze` assertion is one such runtime error: its category is `AssertError`
 and its message is the text after the comma (`amaze cond, "much wrong"`) or the

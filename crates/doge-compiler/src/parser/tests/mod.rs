@@ -615,6 +615,14 @@ fn repl_treats_a_cut_off_construct_as_incomplete() {
     ));
     assert!(matches!(repl("bark \"hi\n"), ReplParse::Incomplete(_)));
     assert!(matches!(repl("such xs = [1,\n"), ReplParse::Incomplete(_)));
+    assert!(matches!(
+        repl("many Shibe:\n    such hi:\n"),
+        ReplParse::Incomplete(_)
+    ));
+    assert!(matches!(
+        repl("such f:\n    such x = 1\n\n"),
+        ReplParse::Incomplete(_)
+    ));
 }
 
 #[test]

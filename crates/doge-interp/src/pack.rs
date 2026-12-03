@@ -1,16 +1,16 @@
 //! Mirrors the compiled `pack.zoom` trampoline: the callee, its arguments, and a
-//! snapshot of the entry file's globals are deep-copied to the pup's thread, and
-//! the result (or error) is packed back.
+//! snapshot of every file's globals are deep-copied to the pup's thread, and the
+//! result (or error) is packed back. The pup rebuilds the session by replaying
+//! its units, so no module initializer runs twice, in a script or the REPL.
 
 use std::sync::Arc;
 
-use doge_compiler as dc;
 use doge_runtime::{
     finish_pup, pack_snapshot, pack_value, spawn_pup, unpack_packed, DogeError, DogeResult,
-    ErrorKind, PackMode, Packed, PackedError, Value,
+    PackMode, Packed, PackedError, Value,
 };
 
-use crate::{cell, Interp};
+use crate::{cell, Interp, Unit};
 
 const NONE: &Value = &Value::None;
 
@@ -37,50 +37,57 @@ impl Interp {
                 )))
             }
         };
-        let program = match &self.program {
-            Some(program) => program.clone(),
-            None => {
-                return Err(DogeError::new(
-                    ErrorKind::ValueError,
-                    "pack.zoom cannot start a pup in the repl: run the file with doge bark <script>.doge to use it",
-                ))
-            }
-        };
-
         let packed_callee = pack_value(callee, PackMode::Snapshot)?;
         let mut packed_args = Vec::with_capacity(items.len());
         for item in &items {
             packed_args.push(pack_value(item, PackMode::Transfer)?);
         }
         let globals = self.snapshot_globals();
+        let units = self.units.clone();
 
-        spawn_pup(move || run_pup(program, globals, packed_callee, packed_args))
+        spawn_pup(move || run_pup(units, globals, packed_callee, packed_args))
+    }
+
+    /// Each file that owns a top level, in file order: the same on both sides of a
+    /// zoom, since the pup replays the same units.
+    fn homes(&self) -> Vec<u32> {
+        (0..self.files.len() as u32)
+            .filter(|&fid| self.files[fid as usize].home == fid)
+            .collect()
     }
 
     /// A binding that cannot be snapshotted (a live pup, say) arrives as `none`,
     /// exactly as the compiled snapshot does.
     fn snapshot_globals(&self) -> Packed {
-        let globals = self.globals(0);
-        let globals = globals.borrow();
-        let pairs = globals
-            .iter()
-            .map(|(name, value)| (name.clone(), pack_snapshot(&value.borrow())))
-            .collect();
-        Packed::Dict(pairs)
+        let homes = self.homes().into_iter().map(|fid| {
+            let globals = self.globals(fid);
+            let globals = globals.borrow();
+            let pairs = globals
+                .iter()
+                .map(|(name, value)| (name.clone(), pack_snapshot(&value.borrow())))
+                .collect();
+            Packed::Dict(pairs)
+        });
+        Packed::List(homes.collect())
     }
 
     fn restore_globals(&mut self, globals: Packed) {
-        let Packed::Dict(pairs) = globals else {
+        let Packed::List(homes) = globals else {
             return;
         };
-        let scope = self.globals(0);
-        let mut scope = scope.borrow_mut();
-        for (name, packed) in pairs {
-            let value = unpack_packed(packed);
-            match scope.get(&name) {
-                Some(existing) => *existing.borrow_mut() = value,
-                None => {
-                    scope.insert(name, cell(value));
+        for (fid, packed) in self.homes().into_iter().zip(homes) {
+            let Packed::Dict(pairs) = packed else {
+                continue;
+            };
+            let scope = self.globals(fid);
+            let mut scope = scope.borrow_mut();
+            for (name, packed) in pairs {
+                let value = unpack_packed(packed);
+                match scope.get(&name) {
+                    Some(existing) => *existing.borrow_mut() = value,
+                    None => {
+                        scope.insert(name, cell(value));
+                    }
                 }
             }
         }
@@ -88,14 +95,16 @@ impl Interp {
 }
 
 fn run_pup(
-    program: Arc<dc::Program>,
+    units: Vec<Arc<Unit>>,
     globals: Packed,
     callee: Packed,
     args: Vec<Packed>,
 ) -> Result<Packed, PackedError> {
     let mut interp = Interp::new();
-    interp.integrate_program(&program);
-    interp.program = Some(program);
+    for unit in &units {
+        interp.replay(unit);
+    }
+    interp.units = units;
     interp.restore_globals(globals);
 
     let callee = unpack_packed(callee);

@@ -1,0 +1,9 @@
+# A Str prints as itself, but inside a List or Dict it prints as a literal:
+# quoted, with its quotes, backslashes, braces and control characters escaped.
+such quote = "she said \"wow\""
+bark quote
+bark [quote, "tab\there", "line\nbreak", "back\\slash"]
+bark {"key \"k\"": "a \{b}"}
+bark str(["\u{1b}[0m", "héllo 🐶"])
+bark "{[quote]}"
+wow

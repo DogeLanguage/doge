@@ -191,6 +191,15 @@ For a code point above `\x7f` use `\u{…}`; for raw non-ASCII bytes use
 `bytes([…])`. Any other `\c` is a lex error. Note a regex metacharacter must
 double its backslash — `\\d`, `\\w` — since a bare `\d` is not a known escape.
 
+**Strings inside collections.** A Str prints as its own text, but a List or Dict
+shows each Str in it, keys included, as a literal: in double quotes, with `"`, `\`,
+and `{` escaped, `\n` `\t` `\r` `\0` for those characters, `\xNN` for any other
+ASCII control character, and `\u{…}` for a character a terminal would not show (a
+format character such as U+200B). Printable non-ASCII text stays as it is. So
+`bark ["a\"b", "x\{y}"]` prints `["a\"b", "x\{y}"]`, text that reads back as the
+same List. `bark`, `str()`, interpolation, and error messages all show a collection
+this way, and the REPL echoes a Str result in the same literal form.
+
 `and` and `or` always evaluate to a Bool and short-circuit: `a or b` skips
 `b` when `a` is truthy, `a and b` skips `b` when `a` is falsy. The result is the
 truthiness of the deciding operand as a `true`/`false`, never the operand value

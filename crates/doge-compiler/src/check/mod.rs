@@ -20,7 +20,7 @@ mod unknown;
 use calls::CallSite;
 pub use calls::KEYWORD_DYNAMIC_MESSAGE;
 use resolve::Resolver;
-pub use session::{ClassInfo, FuncInfo, SessionScope};
+pub use session::{ClassInfo, FuncInfo, ModuleInfo, SessionScope};
 
 /// Check every file in a program. Each file is first checked in its own scope (a
 /// module's functions see only that module's names), and a non-entry module gets

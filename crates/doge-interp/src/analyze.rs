@@ -22,7 +22,9 @@ impl Interp {
 
         for def in stmts.iter().filter_map(dc::FuncDefRef::of) {
             let id = self.analyze_fn(def, fid, &empty);
-            self.file_funcs[fid as usize].insert(def.name.to_string(), id);
+            self.scope_of_mut(fid)
+                .funcs
+                .insert(def.name.to_string(), id);
         }
 
         // Class ids first: a parent may be declared later in the file.
@@ -43,7 +45,9 @@ impl Interp {
                     methods: HashMap::new(),
                     ctor_fn_id: 0,
                 }));
-                self.file_class_ids[fid as usize].insert(name.clone(), class_id);
+                self.scope_of_mut(fid)
+                    .class_ids
+                    .insert(name.clone(), class_id);
                 new_classes.push((class_id, parent.clone(), methods));
             }
         }
@@ -78,7 +82,7 @@ impl Interp {
             ) {
                 for def in dc::child_funcdefs(std::slice::from_ref(stmt)) {
                     let id = self.analyze_fn(def, fid, &empty);
-                    self.file_scopes[fid as usize]
+                    self.scope_of_mut(fid)
                         .block_funcs
                         .insert(def.name.to_string(), id);
                 }
@@ -131,7 +135,7 @@ impl Interp {
     pub(crate) fn hoist_functions(&mut self, stmts: &[dc::Stmt], cx: Ctx) {
         for stmt in stmts {
             if let dc::Stmt::FuncDef { name, .. } = stmt {
-                let id = *self.file_funcs[cx.fid as usize].get(name).expect(
+                let id = *self.scope_of(cx.fid).funcs.get(name).expect(
                     "compiler bug: analysis registers every top-level function before hoisting",
                 );
                 let value = self.function_value(id, name, cx);
@@ -143,7 +147,7 @@ impl Interp {
     pub(crate) fn make_function(&self, name: &str, cx: Ctx) -> Value {
         let defined = match cx.func {
             Some(func) => &func.nested,
-            None => &self.file_scopes[cx.fid as usize].block_funcs,
+            None => &self.scope_of(cx.fid).block_funcs,
         };
         let id = *defined.get(name).expect(
             "compiler bug: analysis registers every nested function before its definition runs",

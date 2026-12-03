@@ -12,7 +12,8 @@ Subcommands, caching, install hints. No language semantics here.
 - `new.rs`: `doge new`/`init`. `format.rs`: `doge fmt`, with `diff.rs` (unified diff) and
   `walk.rs` (finding `.doge` files, the default root). `atomic_write.rs`: replacing a file whole.
 - `test/`: `doge test` on the interpreter (`mod.rs`), its console report (`report.rs`), and JUnit
-  XML (`junit.rs`). `repl.rs`: the interactive loop.
+  XML (`junit.rs`). `repl/`: `mod` (terminal or piped), `input` (lines to entries), `session`
+  (`:` commands), `editor` (completion, history).
 - `deps.rs`: finds the project above a script and applies the `doge.lock` policy (`--locked`,
   `doge update`); `lockfile.rs` reads and writes `doge.lock`; `git.rs` runs git (mirror, checkout).
 - `build.rs`: the cargo build and `spawn`/`install_binary`; `script_crate.rs`: the generated
@@ -21,8 +22,8 @@ Subcommands, caching, install hints. No language semantics here.
 - `cache.rs`: the cache root and key (`BuildInputs`, salted with `DOGE_RUNTIME_HASH`);
   `cache_gc.rs`: the daily sweep and `doge cache`; `file_lock.rs`: the OS lock on builds and fetches;
   `paths.rs`: the shown path of a script.
-- `fnv.rs` (FNV-1a), `runtime_hash.rs` (the runtime source digest), `script_lock.rs` (finds the
-  `Cargo.lock` to embed): shared with the crate-root `build.rs` via `#[path]`.
+- `fnv.rs` (FNV-1a), `runtime_hash.rs` (runtime source digest), `script_lock.rs` (the `Cargo.lock`
+  to embed): shared with the crate-root `build.rs` via `#[path]`.
 - `rust_version.rs`: refuses a `rustc` older than `CARGO_PKG_RUST_VERSION` before a build.
 - `DOGE_TEST_PANIC`: test-only seam, debug builds only: `main` panics after installing the hook.
 

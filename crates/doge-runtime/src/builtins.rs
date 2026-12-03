@@ -1,4 +1,6 @@
+use std::cell::RefCell;
 use std::fmt::Write as _;
+use std::io;
 
 use bigdecimal::{BigDecimal, RoundingMode, ToPrimitive};
 
@@ -20,22 +22,41 @@ pub fn bark(v: &Value) -> DogeResult {
     Ok(Value::None)
 }
 
+/// Reads one line for `gib`, given its prompt: `Ok(None)` at end of input.
+pub type LineReader = Box<dyn FnMut(&str) -> io::Result<Option<String>>>;
+
+thread_local! {
+    static LINE_READER: RefCell<Option<LineReader>> = const { RefCell::new(None) };
+}
+
+/// Routes `gib` on this thread through `reader` (the REPL's line editor, which
+/// owns the terminal while a session runs), or back to stdin with `None`.
+/// Returns the reader it replaces.
+pub fn set_line_reader(reader: Option<LineReader>) -> Option<LineReader> {
+    LINE_READER.with(|slot| std::mem::replace(&mut *slot.borrow_mut(), reader))
+}
+
 /// The prompt is written without a newline, and everything printed so far is
 /// flushed before reading. The trailing newline is stripped; end of input is
 /// `none`.
 pub fn gib(prompt: Option<&Value>) -> DogeResult {
-    if let Some(p) = prompt {
-        let text = match p {
-            Value::Str(s) => s,
-            _ => return Err(needs("gib", "a Str prompt", p)),
-        };
-        crate::stdout::print(format_args!("{text}"), false)?;
-    }
-    crate::stdout::flush_stdout()?;
-    let mut line = String::new();
-    match std::io::stdin().read_line(&mut line) {
-        Ok(0) => Ok(Value::None),
-        Ok(_) => {
+    let prompt = match prompt {
+        None => "",
+        Some(Value::Str(s)) => s.as_str(),
+        Some(p) => return Err(needs("gib", "a Str prompt", p)),
+    };
+    let read = LINE_READER.with(|slot| {
+        slot.borrow_mut()
+            .as_mut()
+            .map(|reader| crate::stdout::flush_stdout().map(|()| reader(prompt)))
+    });
+    let read = match read {
+        Some(read) => read?,
+        None => read_stdin_line(prompt)?,
+    };
+    match read {
+        Ok(None) => Ok(Value::None),
+        Ok(Some(line)) => {
             let line = line.strip_suffix('\n').unwrap_or(&line);
             let line = line.strip_suffix('\r').unwrap_or(line);
             Ok(Value::str(line))
@@ -45,6 +66,19 @@ pub fn gib(prompt: Option<&Value>) -> DogeResult {
             crate::error::os_problem(&err)
         ))),
     }
+}
+
+fn read_stdin_line(prompt: &str) -> DogeResult<io::Result<Option<String>>> {
+    if !prompt.is_empty() {
+        crate::stdout::print(format_args!("{prompt}"), false)?;
+    }
+    crate::stdout::flush_stdout()?;
+    let mut line = String::new();
+    Ok(match io::stdin().read_line(&mut line) {
+        Ok(0) => Ok(None),
+        Ok(_) => Ok(Some(line)),
+        Err(err) => Err(err),
+    })
 }
 
 /// Characters for a Str, bytes for a Bytes.

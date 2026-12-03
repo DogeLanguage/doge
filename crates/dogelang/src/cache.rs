@@ -66,13 +66,13 @@ fn cache_key_from(
 }
 
 #[derive(Clone, Copy)]
-enum Platform {
+pub(crate) enum Platform {
     MacOs,
     Windows,
     OtherUnix,
 }
 
-const PLATFORM: Platform = if cfg!(target_os = "macos") {
+pub(crate) const PLATFORM: Platform = if cfg!(target_os = "macos") {
     Platform::MacOs
 } else if cfg!(windows) {
     Platform::Windows
@@ -81,9 +81,12 @@ const PLATFORM: Platform = if cfg!(target_os = "macos") {
 };
 
 pub fn root() -> Result<PathBuf, String> {
-    cache_root_from(PLATFORM, |var| {
-        std::env::var(var).ok().filter(|value| !value.is_empty())
-    })
+    cache_root_from(PLATFORM, env_value)
+}
+
+/// An environment variable's value; set but empty counts as unset.
+pub(crate) fn env_value(var: &str) -> Option<String> {
+    std::env::var(var).ok().filter(|value| !value.is_empty())
 }
 
 /// Whether the root came from `DOGE_CACHE_DIR` rather than the platform default.
@@ -106,17 +109,23 @@ where
         Platform::Windows => &[("LOCALAPPDATA", &["doge"]), ("HOME", &[".cache", "doge"])],
         Platform::OtherUnix => &[("XDG_CACHE_HOME", &["doge"]), ("HOME", &[".cache", "doge"])],
     };
-    for (var, suffix) in candidates {
-        let Some(value) = lookup(var) else {
-            continue;
-        };
-        let base = PathBuf::from(value);
-        if *var == "XDG_CACHE_HOME" && !base.is_absolute() {
-            continue;
+    first_dir(candidates, lookup).ok_or_else(|| NO_CACHE_HOME.to_string())
+}
+
+/// The first candidate whose variable is set: its value joined with the suffix.
+/// An `XDG_` variable that is not an absolute path is ignored, as the XDG base
+/// directory spec says.
+pub(crate) fn first_dir<F>(candidates: &[(&str, &[&str])], lookup: F) -> Option<PathBuf>
+where
+    F: Fn(&str) -> Option<String>,
+{
+    candidates.iter().find_map(|(var, suffix)| {
+        let base = PathBuf::from(lookup(var)?);
+        if var.starts_with("XDG_") && !base.is_absolute() {
+            return None;
         }
-        return Ok(suffix.iter().fold(base, |path, part| path.join(part)));
-    }
-    Err(NO_CACHE_HOME.to_string())
+        Some(suffix.iter().fold(base, |path, part| path.join(part)))
+    })
 }
 
 /// The cache root, created and tagged.

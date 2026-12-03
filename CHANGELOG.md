@@ -23,6 +23,14 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   is shown as the corrected line and carried in the JSON output as a `suggestion`.
 - An unknown name used before its declaration, or declared in another function, points at that
   declaration instead of suggesting to declare it.
+- `doge repl` is a full line editor: arrow keys, Emacs keys, `Ctrl-R` search, Tab completion
+  (keywords, builtins, stdlib members, the session's names, module members), and history kept
+  across sessions (1000 entries, in the platform's state directory; `DOGE_HISTORY` overrides).
+- REPL commands `:help`, `:load <file>`, `:reload`, `:reset`, `:quit`; `exit`, `quit`, or `help`
+  typed alone says which command to use.
+- The REPL imports your own modules (`so helper`, a project dependency, or a path), once per
+  session, and runs `pack.zoom`.
+- Ctrl-C while a REPL snippet runs stops it and keeps the session; `pls` cannot catch it.
 - Exponent literals: `1e300`, `2.5e-3`, `1E5` and `6.02e+23` are Floats.
 - A Float literal past the largest Float is a compile error (`very float. much big.`), reported by
   `doge check`, the language server and the REPL; the hint names `dec("...")` for exact values.
@@ -68,6 +76,15 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   write `0o10` or `10`. A number glued to a keyword (`1if`) is an error too; put a space between.
 - The front-end API returns every diagnostic: `parse`, `load`, and `format` fail with
   `Diagnostics`, and `check`, `check_program`, and `check_snippet` return them (errors and warnings).
+- **Breaking:** a Str inside a List or Dict now prints as an escaped literal: `bark ["a\"b"]`
+  prints `["a\"b"]`, where it printed `["a"b"]`, and `{`, `\`, and control characters are
+  escaped too. This changes `bark`, `str()`, and interpolation of collections on both engines;
+  print the items themselves to get their raw text.
+- The REPL echoes a value in literal form, so a Str result shows quoted and escaped (`"ab"`).
+- Piped into `doge repl`, input runs without the banner or prompts, a construct still open at the
+  end still runs, and the exit status is 1 when any entry failed.
+- REPL errors name the entry they come from (`<repl-3>:2`), so an error in a function entered
+  earlier shows that function's line.
 - **Breaking:** an Int or Decimal result larger than 32 MiB (about 80 million digits) raises a
   catchable `Overflow` instead of exhausting memory. Keep huge numbers below that size.
 - **Breaking:** math that mixes an Int with a Float stays exact or raises a catchable `Overflow`;
@@ -126,6 +143,13 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - Language server columns are right after emoji and other text outside the Basic Multilingual Plane.
 - An escape inside a string nested two or more `{…}` holes deep (`"{"{"q\"q"}"}"`) lexes.
 - A `while` followed by `else` says loops have no `else` instead of asking for a value.
+- `gib()` in the REPL no longer hangs; it reads through the line editor.
+- Reusing the name of a class another class inherits from no longer breaks every later REPL
+  entry, and a failed entry no longer leaves the names it never reached behind as `none`.
+- A blank line inside a pasted function no longer cuts it short, and code after a pasted
+  script's `wow` is no longer dropped.
+- A `pack.zoom` pup in `doge test` and the REPL no longer re-runs module initializers, and sees
+  module state as the caller left it, as compiled programs do.
 - A panic anywhere in `doge` or a program it built is reported as a doge bug, never as raw Rust.
 - `howl.recv` respects `max_bytes` for text it already buffered.
 - Repeating an empty Str or List by a huge count returns at once instead of hanging.

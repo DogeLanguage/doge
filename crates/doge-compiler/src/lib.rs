@@ -30,7 +30,9 @@ pub use ast::{
     Slot, Stmt, UnOp,
 };
 pub use builtins::{builtin, is_builtin, BuiltinFn, BuiltinShape, BUILTINS};
-pub use check::{check_snippet, ClassInfo, FuncInfo, SessionScope, KEYWORD_DYNAMIC_MESSAGE};
+pub use check::{
+    check_snippet, ClassInfo, FuncInfo, ModuleInfo, SessionScope, KEYWORD_DYNAMIC_MESSAGE,
+};
 pub use complete::{complete, Completion, CompletionKind};
 pub use diagnostics::{
     arity_phrase, best_match, codes, explain, index_keys, render_source_line, split_source_lines,
@@ -42,8 +44,8 @@ pub use manifest::{
     check_package_name, Dependency, DependencySource, GitRev, Manifest, MANIFEST_NAME,
 };
 pub use modules::{
-    load_program, load_program_with_deps, load_program_with_overlay, single_file_program, Program,
-    ProgramFile,
+    load_program, load_program_with_deps, load_program_with_overlay, load_snippet_modules,
+    single_file_program, Program, ProgramFile,
 };
 pub use navigate::{
     hover, outline, ImportOf, Navigation, Occurrence, OutlineItem, Symbol, SymbolKind, Target,
