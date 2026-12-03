@@ -330,7 +330,7 @@ impl Resolver<'_> {
     ) -> Result<(), Diagnostic> {
         if let Expr::Ident { name: base, .. } = obj {
             if let Some(module) = self.module(base, scope) {
-                if module.const_expr(name).is_some() || module.func(name).is_some() {
+                if module.const_fn(name).is_some() || module.func(name).is_some() {
                     return Ok(());
                 }
                 return Err(self.unknown_member(base, name, module, span));

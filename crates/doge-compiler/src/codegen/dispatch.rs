@@ -58,9 +58,10 @@ impl Codegen {
     }
 
     /// The `call_function` dispatcher: one arm per materialized `fn_id`, each
-    /// checking arity before calling the target — a user function's
-    /// recursion-guarded wrapper, or a builtin/module function directly. Emitted
-    /// only when the script calls something through a value.
+    /// checking arity before calling the target: a user function's
+    /// recursion-guarded wrapper, or, through the runtime's `call_native`, a
+    /// builtin/module function. Emitted only when the script calls something
+    /// through a value.
     pub(super) fn function_dispatcher(&self, emit: &Emit) -> String {
         if !emit.uses_call_function.get() {
             return String::new();
@@ -185,26 +186,20 @@ impl Codegen {
                     call_args.join(", ")
                 ));
             }
-            ArmSpec::Builtin { name } => out.push_str(&self.builtin_arm(name)),
-            ArmSpec::Module {
+            ArmSpec::Native {
                 name,
                 runtime_fn,
-                arity,
-                max_arity,
+                arity: (min, max),
             } => {
-                out.push_str(&Self::range_arity_guard(name, *arity, *max_arity));
-                // Pad an omitted trailing optional argument with `Value::None`, so the
-                // runtime function always receives its full argument count.
-                if max_arity > arity {
-                    out.push_str(&format!(
-                        "            while args.len() < {max_arity} {{ args.push(Value::None); }}\n"
-                    ));
-                }
-                let call_args: Vec<String> =
-                    (0..*max_arity).map(|_| "&args.remove(0)".into()).collect();
+                let target = if *runtime_fn == crate::stdlib::PACK_ZOOM_RUNTIME_FN {
+                    emit.uses_pup_entry.set(true);
+                    format!("|a| natives::{runtime_fn}(pup_entry, snapshot_env(&*env), a)")
+                } else {
+                    format!("natives::{runtime_fn}")
+                };
                 out.push_str(&format!(
-                    "            {runtime_fn}({})\n",
-                    call_args.join(", ")
+                    "            call_native(\"{}\", {min}, {max}, &args, {target})\n",
+                    escape_str(name)
                 ));
             }
             ArmSpec::Ctor { file_id, name } => {
@@ -285,48 +280,6 @@ impl Codegen {
             ));
         }
         out
-    }
-
-    /// The runtime arity check for a fixed-arity target (a builtin or stdlib
-    /// module function): an exact count, raising a single-count arity error.
-    pub(super) fn fixed_arity_guard(name: &str, arity: usize) -> String {
-        Self::range_arity_guard(name, arity, arity)
-    }
-
-    /// A dispatcher-arm guard accepting an argument count in `min..=max` (equal for a
-    /// fixed-arity member), raising the same wording an indirect call raises.
-    pub(super) fn range_arity_guard(name: &str, min: usize, max: usize) -> String {
-        format!(
-            "            if args.len() < {min} || args.len() > {max} {{ return Err(function_arity_error(\"{}\", {min}usize, Some({max}usize), args.len())); }}\n",
-            escape_str(name)
-        )
-    }
-
-    /// The body of a builtin dispatcher arm, honoring each builtin's own signature
-    /// (some are infallible, `range` takes one or two arguments).
-    pub(super) fn builtin_arm(&self, name: &str) -> String {
-        let builtin = crate::builtins::builtin(name)
-            .expect("compiler bug: dispatcher arm for a name that is not a builtin");
-        match builtin.shape {
-            BuiltinShape::Fallible => format!(
-                "{}            {}(&args.remove(0))\n",
-                Self::fixed_arity_guard(name, 1),
-                builtin.runtime_fn
-            ),
-            BuiltinShape::Infallible => format!(
-                "{}            Ok({}(&args.remove(0)))\n",
-                Self::fixed_arity_guard(name, 1),
-                builtin.runtime_fn
-            ),
-            BuiltinShape::Range => {
-                "            if args.len() != 1 && args.len() != 2 { return Err(function_arity_error(\"range\", 1usize, Some(2usize), args.len())); }\n\
-                 \x20           if args.len() == 1 { range(&Value::int(0i64), &args.remove(0)) } else { range(&args.remove(0), &args.remove(0)) }\n".to_string()
-            }
-            BuiltinShape::Prompt => {
-                "            if args.len() > 1 { return Err(function_arity_error(\"gib\", 0usize, Some(1usize), args.len())); }\n\
-                 \x20           if args.is_empty() { gib(None) } else { gib(Some(&args.remove(0))) }\n".to_string()
-            }
-        }
     }
 }
 

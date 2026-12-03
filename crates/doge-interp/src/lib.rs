@@ -65,24 +65,14 @@ struct Template {
     method_class: Option<u32>,
 }
 
-/// How a builtin/stdlib native is invoked: the exact runtime function it wires to
-/// plus how many arguments it takes.
+/// A builtin or stdlib module function: its user-facing name, the runtime
+/// function the compiler table wires it to, the `(min, max)` arity, and its
+/// `natives` wrapper (none only for `pack.zoom`, which `call_id` handles).
 struct Native {
     name: String,
     runtime_fn: &'static str,
-    arity: Arity,
-}
-
-/// A native's accepted argument count: a fixed number, `range`'s one-or-two, or
-/// `gib`'s zero-or-one.
-#[derive(Clone, Copy)]
-enum Arity {
-    Exact(usize),
-    OneOrTwo,
-    ZeroOrOne,
-    /// A required count with one optional trailing argument (`min..=max`); an
-    /// omitted trailing argument is padded with `none` before dispatch.
-    Range(usize, usize),
+    arity: (usize, usize),
+    wrapper: Option<doge_runtime::NativeFn>,
 }
 
 /// Anything callable through a `fn_id`: a user definition, a runtime native, or a

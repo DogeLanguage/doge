@@ -16,7 +16,22 @@ fn module_call_emits_runtime_fn() {
 #[test]
 fn module_const_emits_value() {
     let out = gen("so nerd\nbark nerd.pi\nwow\n");
-    assert!(out.contains("Value::Float(std::f64::consts::PI)"));
+    assert!(out.contains("nerd_pi()"));
+}
+
+#[test]
+fn module_func_called_as_a_value_is_one_call_native() {
+    let out = gen("so json\nsuch p = json.parse\nbark p(\"1\")\nwow\n");
+    assert!(out.contains("call_native(\"json.parse\", 1, 2, &args, natives::json_parse)"));
+}
+
+#[test]
+fn zoom_called_as_a_value_hands_over_the_trampoline() {
+    let out = gen("so pack\nsuch z = pack.zoom\nz(1, [])\nwow\n");
+    assert!(out.contains(
+        "call_native(\"pack.zoom\", 2, 2, &args, |a| natives::pack_zoom(pup_entry, snapshot_env(&*env), a))"
+    ));
+    assert!(out.contains("fn pup_entry("));
 }
 
 #[test]

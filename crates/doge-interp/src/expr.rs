@@ -236,7 +236,7 @@ impl Interp {
     fn eval_module_member(&self, module: ModuleRef, base: &str, member: &str) -> DogeResult<Value> {
         match module {
             ModuleRef::Stdlib(m) => {
-                if let Some(value) = natives::module_const(m.name, member) {
+                if let Some(value) = natives::module_const(m, member) {
                     return Ok(value);
                 }
                 if let Some(id) = self

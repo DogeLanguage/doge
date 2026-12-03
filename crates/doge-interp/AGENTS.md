@@ -10,8 +10,8 @@
 - `exec.rs`: statements and `Flow`.
 - `expr.rs`: operators via a binop map.
 - `call.rs`: functions, methods, constructors, `super`, and `bind_args`.
-- `natives.rs`: builtins and stdlib adapters, driven by the compiler's `BUILTINS`/`MODULES` tables
-  (not a second copy).
+- `natives.rs`: registers each builtin and stdlib member from the compiler's `BUILTINS`/`MODULES`
+  tables, called through the runtime's `natives` registry (not a second copy).
 - `pack.rs`: `pack.zoom` spawns a fresh interpreter over the `Arc<Program>` on the pup's thread; the
   one native that needs engine state.
 

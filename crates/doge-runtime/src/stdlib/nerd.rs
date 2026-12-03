@@ -1,5 +1,5 @@
-//! The `nerd` module: numeric helpers over Int, Float, and Decimal. Consts
-//! `pi`/`e` never reach here — codegen emits them as `Value::Float` literals.
+//! The `nerd` module: numeric helpers over Int, Float, and Decimal, and the
+//! constants `pi` and `e`.
 
 use std::cmp::Ordering;
 
@@ -62,6 +62,16 @@ fn round_like(
         }
         _ => Err(needs(format_args!("nerd.{fname}"), "a number", x)),
     }
+}
+
+/// `nerd.pi`.
+pub fn nerd_pi() -> Value {
+    Value::Float(std::f64::consts::PI)
+}
+
+/// `nerd.e`.
+pub fn nerd_e() -> Value {
+    Value::Float(std::f64::consts::E)
 }
 
 /// `nerd.abs(x)` — magnitude, keeping the argument's own type. An Int stays an

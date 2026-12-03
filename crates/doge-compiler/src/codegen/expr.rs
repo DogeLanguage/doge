@@ -110,12 +110,12 @@ impl Codegen {
                 ..
             } => self.call(callee, args, kwargs, emit),
             Expr::Attr { obj, name, .. } => {
-                // `module.member` as a value: a const inlines, a function becomes
-                // a first-class function value.
+                // `module.member` as a value: a const calls its runtime fn, a function
+                // becomes a first-class function value.
                 if let Expr::Ident { name: base, .. } = obj.as_ref() {
                     if let Some(module) = emit.module(base) {
-                        if let Some(const_expr) = module.const_expr(name) {
-                            return const_expr.to_string();
+                        if let Some(const_fn) = module.const_fn(name) {
+                            return format!("{const_fn}()");
                         }
                         let id = *emit
                             .analysis

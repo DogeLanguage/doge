@@ -1,0 +1,41 @@
+# such native. much value. wow same rules.
+so nerd
+so nap
+so pack
+
+# A builtin with a short form keeps it through a variable.
+such count = range
+bark count(3)
+bark count(2, 5)
+
+# An optional trailing argument may be left off through a variable too.
+such stamp = nap.stamp
+bark stamp(0)
+bark stamp(0, "UTC")
+
+# A module constant read into a variable is a plain value.
+such circle = nerd.pi
+bark circle > 3
+
+# pack.zoom works through a variable like any other module function.
+such square much n:
+    return n * n
+wow
+
+such spawn = pack.zoom
+bark pack.fetch(spawn(square, [7]))
+
+# A wrong argument count through a variable is caught at run time.
+pls
+    count()
+oh no err!
+    bark err
+pls
+    stamp(0, "UTC", 1)
+oh no err!
+    bark err
+pls
+    spawn(square)
+oh no err!
+    bark err
+wow

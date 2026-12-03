@@ -6,6 +6,7 @@ mod display;
 mod error;
 mod functions;
 mod methods;
+pub mod natives;
 mod objects;
 mod ops;
 mod ordered_map;
@@ -21,6 +22,7 @@ pub use error::{
 };
 pub use functions::{callee_function, cell_get, cell_set, function_arity_error};
 pub use methods::{builtin_method, has_builtin_method, METHOD_TABLES};
+pub use natives::{call_native, NativeFn};
 pub use objects::{
     attr_get, attr_get_or_bind, attr_set, method_arity_error, no_such_method, object_class_id,
 };
@@ -52,7 +54,8 @@ pub use stdlib::hunt::{hunt_find, hunt_find_all, hunt_groups, hunt_replace, hunt
 pub use stdlib::json::{json_emit, json_parse};
 pub use stdlib::nap::{nap_mono, nap_now, nap_offset, nap_parse, nap_rest, nap_stamp};
 pub use stdlib::nerd::{
-    nerd_abs, nerd_ceil, nerd_floor, nerd_max, nerd_min, nerd_pow, nerd_round, nerd_sqrt,
+    nerd_abs, nerd_ceil, nerd_e, nerd_floor, nerd_max, nerd_min, nerd_pi, nerd_pow, nerd_round,
+    nerd_sqrt,
 };
 pub use stdlib::pack::{pack_bowl, pack_drop, pack_fetch, pack_sniff, pack_zoom, spawn_pup};
 pub use stdlib::roll::{roll_choice, roll_float, roll_int, roll_sample, roll_seed, roll_shuffle};

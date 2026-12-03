@@ -69,16 +69,12 @@ pub(super) enum ArmSpec {
         params: Params,
         captures: usize,
     },
-    /// A builtin used as a value: call the runtime builtin directly.
-    Builtin { name: &'static str },
-    /// A stdlib module function used as a value: call its runtime function. `arity`
-    /// is the required count and `max_arity` the largest accepted; when they differ
-    /// an omitted trailing argument is padded with `Value::None`.
-    Module {
+    /// A builtin or stdlib module function used as a value: one runtime
+    /// `call_native` with its `(min, max)` arity and its `natives` wrapper.
+    Native {
         name: String,
         runtime_fn: &'static str,
-        arity: usize,
-        max_arity: usize,
+        arity: (usize, usize),
     },
     /// A class name used as a value: call the class's constructor. `name` resolves
     /// to the class in `file_id`, whose `init` header drives the arm's arity check.
@@ -223,9 +219,11 @@ pub(super) fn analyze_program(program: &Program) -> Analysis {
     for builtin in BUILTINS {
         let id = analyzer.next_id;
         analyzer.next_id += 1;
-        analyzer
-            .registry
-            .push(ArmSpec::Builtin { name: builtin.name });
+        analyzer.registry.push(ArmSpec::Native {
+            name: builtin.name.to_string(),
+            runtime_fn: builtin.runtime_fn,
+            arity: builtin.arity_range(),
+        });
         builtin_ids.insert(builtin.name, id);
     }
     // A stdlib module can be imported by several files; its runtime functions
@@ -242,11 +240,10 @@ pub(super) fn analyze_program(program: &Program) -> Analysis {
             for func in module.funcs {
                 let id = analyzer.next_id;
                 analyzer.next_id += 1;
-                analyzer.registry.push(ArmSpec::Module {
+                analyzer.registry.push(ArmSpec::Native {
                     name: format!("{module_name}.{}", func.name),
                     runtime_fn: func.runtime_fn,
-                    arity: func.arity,
-                    max_arity: func.max_arity(),
+                    arity: func.arity_range(),
                 });
                 module_fn_ids.insert((module_name.clone(), func.name.to_string()), id);
             }
