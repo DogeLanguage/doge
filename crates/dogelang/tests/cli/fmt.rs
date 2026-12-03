@@ -218,3 +218,22 @@ fn fmt_reports_a_bad_file_and_still_formats_the_rest() {
     assert_eq!(output.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&output.stderr).starts_with("very missing. much file."));
 }
+
+#[test]
+fn fmt_warns_about_a_directory_with_no_doge_files() {
+    let dir = scratch_dir(
+        "empty",
+        &[
+            ("notes/readme.txt", "no doge here"),
+            ("ok.doge", "bark 1\nwow\n"),
+        ],
+    );
+    let output = fmt_in(&dir, &["notes", "ok.doge"]);
+    assert_eq!(output.status.code(), Some(0), "a warning never fails");
+    let stderr = String::from_utf8(output.stderr).expect("utf-8 stderr");
+    assert_eq!(
+        stderr,
+        "very folder. much empty. (warning)\n\n  doge found no .doge files in notes\n\n\
+         such fix: check the path; hidden directories and target/ are skipped\n"
+    );
+}

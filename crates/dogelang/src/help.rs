@@ -131,7 +131,7 @@ mod tests {
         let check = commands::command("check").expect("check is a command");
         let text = command_help(check, plain());
         assert!(
-            text.contains("Usage: doge check [options] [script.doge]"),
+            text.contains("Usage: doge check [options] [paths...]"),
             "{text}"
         );
         assert!(text.contains("--format <text|json>"), "{text}");

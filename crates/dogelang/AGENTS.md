@@ -9,8 +9,8 @@ Subcommands, caching, install hints. No language semantics here.
   `commands.rs`: the command and option table ([list](../../docs/CLI.md#commands)) read by
   `args.rs` (parser), `help.rs`, and doge-guards (by path, so it depends on nothing).
 - `style.rs`: `--color`, `✓`/ASCII symbols, report styling, `emit` to stdout.
-- `new.rs`: `doge new`/`init`. `format.rs`: `doge fmt`, with `diff.rs` (unified diff) and
-  `walk.rs` (finding `.doge` files, the default root). `atomic_write.rs`: replacing a file whole.
+- `new.rs`: `doge new`/`init`. `check.rs`: `doge check`. `format.rs`: `doge fmt`, with `diff.rs`
+  (unified diff); `walk.rs`: the `.doge` files that paths name. `atomic_write.rs`: replacing a file whole.
 - `test/`: `doge test` on the interpreter (`mod.rs`), its console report (`report.rs`), and JUnit
   XML (`junit.rs`). `repl/`: `mod` (terminal or piped), `input` (lines to entries), `session`
   (`:` commands), `editor` (completion, history).
@@ -24,7 +24,7 @@ Subcommands, caching, install hints. No language semantics here.
   `paths.rs`: the shown path of a script.
 - `fnv.rs` (FNV-1a), `runtime_hash.rs` (runtime source digest), `script_lock.rs` (the `Cargo.lock`
   to embed): shared with the crate-root `build.rs` via `#[path]`.
-- `rust_version.rs`: refuses a `rustc` older than `CARGO_PKG_RUST_VERSION` before a build.
+- `rust_version.rs`: refuses a `rustc` older than the crate's `rust-version`.
 - `DOGE_TEST_PANIC`: test-only seam, debug builds only: `main` panics after installing the hook.
 
 ## Rules specific to this crate

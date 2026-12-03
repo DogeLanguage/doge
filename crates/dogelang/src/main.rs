@@ -4,6 +4,7 @@ mod build;
 mod cache;
 mod cache_gc;
 mod cargo_failure;
+mod check;
 mod commands;
 mod deps;
 mod diff;
@@ -32,7 +33,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use args::{Invocation, Parsed};
-use commands::{AST, DENY_WARNINGS, FORMAT, LOCKED, OUTPUT, TARGET};
+use commands::{LOCKED, OUTPUT, TARGET};
 use deps::{Located, Problem};
 use doge_compiler::{DependencyMap, Diagnostics, Program, MANIFEST_NAME};
 use doge_runtime::on_big_stack;
@@ -91,7 +92,7 @@ fn handler(name: &str) -> Option<Handler> {
         "init" => new::run_init,
         "bark" => run_bark,
         "build" => run_build,
-        "check" => run_check,
+        "check" => check::run,
         "fmt" => format::run,
         "test" => test::run,
         "update" => run_update,
@@ -173,6 +174,7 @@ fn bark_script(operand: Option<&OsStr>, args: Vec<OsString>) -> Outcome {
         return on_big_stack(move || run_interpreted(script, args));
     }
     let binary = build_binary(script, None)?;
+    style::end_reports();
     let code = reported(build::spawn(&binary, &args))?;
     Ok(ExitCode::from(code))
 }
@@ -231,45 +233,6 @@ fn binary_stem(located: &Located) -> String {
         .to_string()
 }
 
-/// Silent when the script is clean, like a compiler: every error and warning
-/// prints (text on stderr, or JSON lines on stdout), and an error, or a warning
-/// under `--deny-warnings`, fails. `--ast` prints the syntax tree, for debugging
-/// the parser.
-fn run_check(parsed: Parsed) -> Outcome {
-    lock_if(&parsed);
-    let json = parsed.value(&FORMAT).is_some_and(|format| format == "json");
-    let ast = parsed.has(&AST);
-    let deny_warnings = parsed.has(&DENY_WARNINGS);
-    let script = parsed.operands.into_iter().next();
-    front_end(move || {
-        let script = load_script(script.as_deref(), json)?;
-        let entry = script.entry();
-        let (program, diags) = match doge_compiler::load_program_with_deps(
-            &entry,
-            &script.source,
-            script.located.deps,
-        ) {
-            Ok(program) => {
-                let diags = doge_compiler::check_program(&program);
-                (Some(program), diags)
-            }
-            Err(diags) => (None, diags),
-        };
-        if json {
-            print!("{}", diags.to_json_lines());
-        } else {
-            eprint_diagnostics(&diags);
-        }
-        if diags.has_errors() || (deny_warnings && diags.warning_count() > 0) {
-            return Err(ExitCode::from(EXIT_FAILURE));
-        }
-        if let (Some(program), true) = (program, ast) {
-            print!("{}", doge_compiler::dump(&program.files[0].script));
-        }
-        Ok(ExitCode::from(EXIT_OK))
-    })
-}
-
 /// `doge explain <code>`: the error index entry for a diagnostic code (`E0301`)
 /// or a runtime error kind (`ValueError`).
 fn run_explain(parsed: Parsed) -> Outcome {
@@ -320,6 +283,7 @@ fn run_interpreted(script: Script, args: Vec<OsString>) -> ExitCode {
         Ok(program) => program,
         Err(code) => return code,
     };
+    style::end_reports();
     let program = std::sync::Arc::new(program);
     let mut interp = doge_interp::Interp::new();
     let result = interp.run(program);
@@ -360,10 +324,7 @@ fn rendered<T>(result: Result<T, Diagnostics>) -> Result<T, ExitCode> {
 /// Every diagnostic, coloured as `--color` and the terminal decide
 /// ([`style::color`]).
 fn eprint_diagnostics(diags: &Diagnostics) {
-    eprint!(
-        "{}",
-        diags.render_styled(style::color(style::Stream::Stderr))
-    );
+    style::eprint_block(&diags.render_styled(style::color(style::Stream::Stderr)));
 }
 
 /// A diagnostic prints as JSON on stdout under `--format json`; anything else

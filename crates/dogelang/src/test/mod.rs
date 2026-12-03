@@ -21,7 +21,6 @@ use crate::{style, walk, Outcome};
 
 const TEST_PREFIX: &str = "test";
 const TEST_FILE_PREFIX: &str = "test_";
-const DOGE_EXT: &str = ".doge";
 /// The name a failure in a file's top-level code is reported under.
 const TOP_LEVEL: &str = "(top level)";
 
@@ -72,7 +71,11 @@ pub fn run(parsed: Parsed) -> Outcome {
 }
 
 fn run_suites(roots: Vec<PathBuf>, options: Options) -> Outcome {
-    let files = collect_files(roots)?;
+    let collected = walk::collect(roots, &is_test_file);
+    if collected.failed {
+        return Err(ExitCode::from(crate::EXIT_FAILURE));
+    }
+    let files = collected.files;
     let symbols = report::Symbols::for_stdout();
     let suites: Vec<Suite> = files
         .iter()
@@ -84,31 +87,8 @@ fn run_suites(roots: Vec<PathBuf>, options: Options) -> Outcome {
     report::finish(&suites, options.filter.as_deref(), &symbols)
 }
 
-/// Test files under each path (a file is used as it is), or under the project,
-/// else `.`, when none is given.
-fn collect_files(roots: Vec<PathBuf>) -> Result<Vec<PathBuf>, ExitCode> {
-    let roots = if roots.is_empty() {
-        vec![walk::default_root()]
-    } else {
-        roots
-    };
-    let mut files = Vec::new();
-    for root in roots {
-        let meta = std::fs::metadata(&root).map_err(|err| {
-            style::eprint_report(&crate::unreadable(&root, &err));
-            ExitCode::from(crate::EXIT_FAILURE)
-        })?;
-        if meta.is_dir() {
-            files.extend(crate::reported(walk::files_under(&root, &is_test_file))?);
-        } else {
-            files.push(root);
-        }
-    }
-    Ok(files)
-}
-
 fn is_test_file(name: &str) -> bool {
-    name.starts_with(TEST_FILE_PREFIX) && name.ends_with(DOGE_EXT)
+    name.starts_with(TEST_FILE_PREFIX) && name.ends_with(walk::DOGE_EXT)
 }
 
 fn run_file(path: &Path, options: &Options, symbols: &report::Symbols) -> Suite {

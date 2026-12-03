@@ -196,8 +196,12 @@ pub const COMMANDS: &[Command] = &[
     },
     Command {
         name: "check",
-        summary: "check a script for errors without building it",
-        operands: &[SCRIPT],
+        summary: "check scripts for errors without building them",
+        operands: &[Operand {
+            name: "paths",
+            arity: Arity::Many,
+            help: "scripts and directories, or - for stdin (default: the project's entry)",
+        }],
         actions: &[],
         flags: &[LOCKED, FORMAT, DENY_WARNINGS, AST],
     },

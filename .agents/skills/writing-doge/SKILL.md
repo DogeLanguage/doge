@@ -151,9 +151,9 @@ bark s.speak()
 
 Doge transpiles to Rust and caches the binary, so first run pays a compile cost, then it's instant.
 
-- `doge check script.doge`: every compile error and warning a build would report, no build; silent
-  when clean. **Fastest way to validate a script.** `--format json` for JSON lines; `--deny-warnings`
-  fails on a warning.
+- `doge check script.doge` (or files and directories): every compile error and warning a build
+  would report, no build; silent when clean. **Fastest way to validate a script.** `--format json`
+  for JSON lines; `--deny-warnings` fails on a warning.
 - `doge explain E0301`: what an error code (shown as `(error E0301)` after the headline) or a runtime
   error kind (`ValueError`) means and how to fix it.
 - `doge bark script.doge [args…]`: compile (cached) and run; `args…` reach the script via `env.args()`.

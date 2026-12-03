@@ -11,7 +11,7 @@ The `doge` binary and its build cache. Internals of the compile pipeline it driv
 | `doge init [path] [--name <name>]` | the same in an existing directory (default `.`), keeping every file already there |
 | `doge bark [--locked] [script.doge \| -] [args…]` | compile (cached) and run, forwarding `args…` to the script (`env.args()`); exits with the script's own code. `-` reads the script from stdin; with no path, runs the current project's entry. Options go before the path |
 | `doge build [--locked] [-o/--output <path>] [--target <triple>] [script.doge \| -]` | compile (cached) and write the binary to `./<name>` (the package name, or the script stem; `.exe` for Windows), to `<path>`, or into `<path>` when it is a directory. `--target` builds for an installed Rust target (`rustup target add <triple>`) |
-| `doge check [--locked] [--format text\|json] [--deny-warnings] [script.doge \| -]` | parse + checks only, no build: reports every compile error and warning a build would and prints nothing for a clean script. With `--format json`, prints each diagnostic as a JSON line on stdout instead ([Diagnostics](#diagnostics)); with `--deny-warnings`, a warning fails the check too (exit 1) |
+| `doge check [--locked] [--format text\|json] [--deny-warnings] [paths… \| -]` | parse + checks only, no build: reports every compile error and warning a build would and prints nothing for a clean script. Takes scripts and directories (searched for `*.doge` as [`doge fmt`](#formatting) searches them; a directory with none gets a warning), each diagnostic printed once even when several checked scripts import its file; `-` checks stdin; with no path, the project's entry. With `--format json`, prints each diagnostic as a JSON line on stdout instead ([Diagnostics](#diagnostics)); with `--deny-warnings`, a warning fails the check too (exit 1) |
 | `doge fmt [--check] [--diff] [paths… \| -]` | format files and directories in place to canonical style ([Formatting](#formatting)) |
 | `doge test [--locked] [--filter <text>] [--nocapture] [--junit <file>] [paths…]` | discover and run test functions, reporting aggregate pass/fail ([Testing](#testing)) |
 | `doge update [dependency]` | resolve the project's git dependencies again (all, or the one named) and rewrite `doge.lock` |
@@ -62,7 +62,10 @@ The `doge` binary and its build cache. Internals of the compile pipeline it driv
 ## Diagnostics
 
 Every compile error and warning a run finds prints to stderr in the [ERRORS.md](ERRORS.md) shape,
-in file and position order; past 20 errors the report stops with a note counting the rest. Any
+in file and position order; past 20 errors the report stops with a note counting the rest. One
+blank line separates each report from the one before it (a warning and the runtime error after it,
+one file's diagnostics and the next file's); `doge bark` also ends the reports before the script
+runs with one, as the script reports its own errors. Any
 error makes the command exit 1. A warning never does (`doge check --deny-warnings` aside) and never
 changes stdout: `doge check`, `bark`, `build`, `test`, and the REPL all print it and go on. A git
 dependency's warnings are not shown ([PACKAGING.md](PACKAGING.md#dependencies)). Colour
@@ -206,8 +209,10 @@ output through both engines (an enforced test).
 
 `doge fmt` rewrites files in canonical style. It takes any number of files and directories; a
 directory is searched for `*.doge` files, skipping hidden entries (a name starting with `.`),
-`target/` directories, and symbolic links to directories. With no path it formats the project
-around the current directory (the directory holding `doge.toml`), else the current directory. It
+`target/` directories, and symbolic links to directories; a directory with no `*.doge` file gets
+a warning on stderr naming it (`very folder. much empty. (warning)`), which does not fail the run.
+With no path it formats the project around the current directory (the directory holding
+`doge.toml`), else the current directory. It
 prints `such format: <path>` for each file it changed and never touches an already formatted
 one. A file is replaced whole: the new text goes to a temporary file in the same directory, which
 is renamed over the old one with its permissions (through a symbolic link, the target is
