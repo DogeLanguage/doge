@@ -1,0 +1,72 @@
+[package]
+name = "doge-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "cargo-fuzz targets for the Doge front end and the runtime parsers; see scripts/fuzz.sh."
+
+[package.metadata]
+cargo-fuzz = true
+
+# Its own workspace: fuzzing needs a nightly toolchain and sanitizer flags that
+# must never reach the repo workspace's builds or its lockfile.
+[workspace]
+members = ["."]
+
+[dependencies]
+# The coverage-guided libFuzzer engine and `fuzz_target!`, the harness cargo-fuzz drives.
+libfuzzer-sys = "0.4"
+doge-compiler = { path = "../crates/doge-compiler" }
+doge-runtime = { path = "../crates/doge-runtime" }
+
+[profile.release]
+debug = 1
+
+[[bin]]
+name = "complete"
+path = "fuzz_targets/complete.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "parse"
+path = "fuzz_targets/parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "check"
+path = "fuzz_targets/check.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "format"
+path = "fuzz_targets/format.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "json"
+path = "fuzz_targets/json.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "dson"
+path = "fuzz_targets/dson.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "nap"
+path = "fuzz_targets/nap.rs"
+test = false
+doc = false
+bench = false
