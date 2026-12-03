@@ -25,12 +25,29 @@ fn locked_packages(lock: &str) -> BTreeSet<(String, String, String)> {
         .collect()
 }
 
+/// The shared test cache's entries for [`SCRIPT`].
+fn script_entries() -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(cache_dir().join("scripts")) else {
+        return Vec::new();
+    };
+    entries
+        .map(|entry| entry.expect("readable cache entry").path())
+        .filter(|entry| {
+            std::fs::read_to_string(entry.join("src").join("main.rs"))
+                .is_ok_and(|stored| stored.contains("much pinned"))
+        })
+        .collect()
+}
+
 #[test]
 fn a_built_script_locks_the_workspace_dependency_versions() {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("script-lock");
     std::fs::create_dir_all(&dir).expect("create a scratch dir");
     let script = dir.join("pinned.doge");
     std::fs::write(&script, SCRIPT).expect("write the script");
+    for stale in script_entries() {
+        std::fs::remove_dir_all(stale).expect("remove an entry an older lock built");
+    }
 
     let output = Command::new(env!("CARGO_BIN_EXE_doge"))
         .arg("bark")
@@ -44,14 +61,9 @@ fn a_built_script_locks_the_workspace_dependency_versions() {
         String::from_utf8_lossy(&output.stderr)
     );
 
-    let entry = std::fs::read_dir(cache_dir().join("scripts"))
-        .expect("the scripts cache exists after a build")
-        .map(|entry| entry.expect("readable cache entry").path())
-        .find(|entry| {
-            std::fs::read_to_string(entry.join("src").join("main.rs"))
-                .is_ok_and(|stored| stored.contains("much pinned"))
-        })
-        .expect("a cache entry holds the script");
+    let entries = script_entries();
+    assert_eq!(entries.len(), 1, "one cache entry holds the script");
+    let entry = &entries[0];
     let script_lock =
         std::fs::read_to_string(entry.join("Cargo.lock")).expect("the script crate has a lock");
     let workspace_lock =
