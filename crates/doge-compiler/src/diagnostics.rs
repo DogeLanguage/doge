@@ -24,8 +24,9 @@ pub const DEFAULT_HEADLINE: &str = "very error. much confuse.";
 
 /// Split source into diagnostic lines: one `String` per line, each stripped of a
 /// trailing `\r` so caret columns line up on both `\n` and `\r\n` files. Every
-/// pass that anchors diagnostics splits its source through this.
-pub(crate) fn split_source_lines(source: &str) -> Vec<String> {
+/// pass that anchors diagnostics, and every engine that shows the source line of a
+/// runtime error, splits its source through this.
+pub fn split_source_lines(source: &str) -> Vec<String> {
     source
         .split('\n')
         .map(|line| line.strip_suffix('\r').unwrap_or(line).to_string())
