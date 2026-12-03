@@ -51,6 +51,36 @@ pub fn function_arity_error(name: &str, min: usize, max: Option<usize>, got: usi
     DogeError::type_error(arity_phrase(name, min, max, got))
 }
 
+/// Bind a compiled call through a value (a function value, method, or class) to
+/// its header: `required` parameters, then one optional parameter per entry of `defaults`,
+/// then a variadic when `variadic`. A count out of range is the arity error; an
+/// optional parameter no argument reached gets its default, evaluated only then
+/// and fresh each call; surplus arguments become the variadic's List. Returns one
+/// value per binding slot.
+pub fn bind_positional<const N: usize>(
+    label: &str,
+    mut args: Vec<Value>,
+    required: usize,
+    defaults: &[fn() -> DogeResult<Value>],
+    variadic: bool,
+) -> DogeResult<[Value; N]> {
+    let named = required + defaults.len();
+    let max = (!variadic).then_some(named);
+    let got = args.len();
+    if got < required || max.is_some_and(|max| got > max) {
+        return Err(function_arity_error(label, required, max, got));
+    }
+    let rest = args.split_off(got.min(named));
+    for default in &defaults[args.len() - required..] {
+        args.push(default()?);
+    }
+    if variadic {
+        args.push(Value::list(rest));
+    }
+    Ok(<[Value; N]>::try_from(args)
+        .expect("compiler bug: a dispatcher arm destructures a different slot count"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -89,6 +119,54 @@ mod tests {
         assert_eq!(
             function_arity_error("f", 1, Some(1), 0).message,
             "f takes 1 argument, got 0"
+        );
+    }
+
+    fn texts<const N: usize>(values: [Value; N]) -> Vec<String> {
+        values.iter().map(|v| v.to_string()).collect()
+    }
+
+    #[test]
+    fn bind_positional_fills_defaults_only_for_missing_slots() {
+        fn mood() -> DogeResult<Value> {
+            Ok(Value::str("happy"))
+        }
+        fn broken() -> DogeResult<Value> {
+            Err(DogeError::type_error("default evaluated"))
+        }
+        let bound: [Value; 2] =
+            bind_positional("greet", vec![Value::str("kabosu")], 1, &[mood], false).unwrap();
+        assert_eq!(texts(bound), ["kabosu", "happy"]);
+        let args = vec![Value::str("kabosu"), Value::str("sleepy")];
+        let bound: [Value; 2] = bind_positional("greet", args, 1, &[broken], false).unwrap();
+        assert_eq!(texts(bound), ["kabosu", "sleepy"]);
+        let err = bind_positional::<2>("greet", vec![Value::int(1)], 1, &[broken], false);
+        assert_eq!(err.unwrap_err().message, "default evaluated");
+    }
+
+    #[test]
+    fn bind_positional_packs_the_variadic() {
+        fn step() -> DogeResult<Value> {
+            Ok(Value::int(1))
+        }
+        let args = (1..=4).map(Value::int).collect();
+        let bound: [Value; 3] = bind_positional("tally", args, 1, &[step], true).unwrap();
+        assert_eq!(texts(bound), ["1", "2", "[3, 4]"]);
+        let bound: [Value; 3] =
+            bind_positional("tally", vec![Value::int(7)], 1, &[step], true).unwrap();
+        assert_eq!(texts(bound), ["7", "1", "[]"]);
+    }
+
+    #[test]
+    fn bind_positional_reports_the_arity_error() {
+        let too_few = bind_positional::<1>("party", Vec::new(), 1, &[], true).unwrap_err();
+        assert_eq!(too_few.kind, ErrorKind::TypeError);
+        assert_eq!(too_few.message, "party takes at least 1 argument, got 0");
+        let args = vec![Value::None, Value::None, Value::None];
+        let too_many = bind_positional::<2>("A.go", args, 1, &[|| Ok(Value::None)], false);
+        assert_eq!(
+            too_many.unwrap_err().message,
+            "A.go takes 1 or 2 arguments, got 3"
         );
     }
 

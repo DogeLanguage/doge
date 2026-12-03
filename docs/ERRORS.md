@@ -113,7 +113,8 @@ Parameters with defaults, keyword arguments, and variadics ([SYNTAX.md](SYNTAX.m
   or `party takes at least 1 argument, got 0` when a variadic makes the top
   unbounded. The hint echoes the call shape (`greet(name, mood = …, many rest)`).
   A direct call is caught at compile time; a call through a value at run time,
-  with the same wording.
+  with the same wording. A method is named by the class that defines it
+  (`Pup.greet`), even when a subclass instance calls it.
 - **Required after default** — `very order. much default.` — a parameter with no
   default follows one with a default; the hint is to move defaulted parameters to
   the end.

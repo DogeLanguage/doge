@@ -5,8 +5,8 @@
 
 use doge_compiler as dc;
 use doge_runtime::{
-    builtin_method, callee_function, enter_call, exit_call, function_arity_error, object_class_id,
-    DogeError, DogeResult, ErrorKind, Value,
+    builtin_method, callee_function, enter_call, exit_call, object_class_id, DogeError, DogeResult,
+    ErrorKind, Value,
 };
 
 use crate::natives::call_native;
@@ -189,9 +189,11 @@ impl Interp {
         }
     }
 
-    /// Run a user function/method/closure body: guard recursion, build its frame
-    /// (captures, `self`, parameters, hoisted locals), execute, and return the
-    /// value it `return`s (or `none` if it falls off the end).
+    /// Run a user function/method/closure: bind its arguments, then guard
+    /// recursion, build its frame (captures, `self`, parameters, hoisted locals),
+    /// execute, and return the value it `return`s (or `none` if it falls off the
+    /// end). Binding comes first because the compiled program binds at the call
+    /// site or in the dispatcher, before the callee counts against the limit.
     fn call_user(
         &mut self,
         template: &Template,
@@ -201,10 +203,11 @@ impl Interp {
         self_value: Option<Value>,
         label: &str,
     ) -> DogeResult<Value> {
+        let bound = self.bind_args(&template.params, args, kwargs, label, template.file_id)?;
         enter_call(&mut self.depth)?;
         let saved_class = self.current_method_class;
         self.current_method_class = template.method_class;
-        let result = self.user_body(template, captures, args, kwargs, self_value, label);
+        let result = self.user_body(template, captures, bound, self_value);
         self.current_method_class = saved_class;
         exit_call(&mut self.depth);
         result
@@ -214,13 +217,9 @@ impl Interp {
         &mut self,
         template: &Template,
         captures: &[crate::Cell],
-        args: Vec<Value>,
-        kwargs: Vec<(String, Value)>,
+        bound: Vec<Value>,
         self_value: Option<Value>,
-        label: &str,
     ) -> DogeResult<Value> {
-        let bound = self.bind_args(&template.params, args, kwargs, label, template.file_id)?;
-
         let frame = scope();
         {
             let mut f = frame.borrow_mut();
@@ -250,11 +249,10 @@ impl Interp {
         }
     }
 
-    /// Map a call's positional and keyword arguments onto a header's slots — filling
-    /// from positionals, then keywords, then defaults, and collecting any surplus
-    /// into the `many` variadic — returning the values in binding order. The arity
-    /// and keyword diagnostics match the compiler's wording.
-    fn bind_args(
+    /// Bind a call's arguments to a header as the compiler plans it
+    /// ([`dc::Params::bind_plan`]), returning one value per binding slot. A
+    /// default is evaluated only for a slot no argument reached.
+    pub(crate) fn bind_args(
         &mut self,
         params: &dc::Params,
         args: Vec<Value>,
@@ -262,55 +260,22 @@ impl Interp {
         label: &str,
         fid: u32,
     ) -> DogeResult<Vec<Value>> {
-        let n = params.params.len();
-        let has_vararg = params.has_vararg();
-        let required = params.required();
-        let max = params.max_positional();
-        let total = args.len() + kwargs.len();
-
-        if !has_vararg && args.len() > n {
-            return Err(function_arity_error(label, required, max, total));
+        let names: Vec<&str> = kwargs.iter().map(|(name, _)| name.as_str()).collect();
+        let plan = params
+            .bind_plan(args.len(), &names)
+            .map_err(|err| DogeError::type_error(err.message(label, params)))?;
+        let mut bound = Vec::with_capacity(plan.slots.len() + 1);
+        for slot in plan.slots {
+            bound.push(match slot {
+                dc::Slot::Arg(i) => args[i].clone(),
+                dc::Slot::Kw(j) => kwargs[j].1.clone(),
+                dc::Slot::Default(default) => self.eval(default, &scope(), fid)?,
+            });
         }
-
-        let mut slot: Vec<Option<Value>> = vec![None; n];
-        let mut extras: Vec<Value> = Vec::new();
-        for (i, arg) in args.into_iter().enumerate() {
-            if i < n {
-                slot[i] = Some(arg);
-            } else {
-                extras.push(arg);
-            }
+        if let Some(rest) = plan.rest {
+            bound.push(Value::list(args[rest].to_vec()));
         }
-        for (name, value) in kwargs {
-            match params.params.iter().position(|p| p.name == name) {
-                Some(idx) if slot[idx].is_none() => slot[idx] = Some(value),
-                Some(_) => {
-                    return Err(DogeError::type_error(format!(
-                        "{label} got parameter {name} twice"
-                    )))
-                }
-                None => {
-                    return Err(DogeError::type_error(format!(
-                        "{label} has no parameter {name}"
-                    )))
-                }
-            }
-        }
-
-        let mut out = Vec::with_capacity(n + has_vararg as usize);
-        for (i, filled) in slot.into_iter().enumerate() {
-            match filled {
-                Some(value) => out.push(value),
-                None => match &params.params[i].default {
-                    Some(default) => out.push(self.eval(default, &scope(), fid)?),
-                    None => return Err(function_arity_error(label, required, max, total)),
-                },
-            }
-        }
-        if has_vararg {
-            out.push(Value::list(extras));
-        }
-        Ok(out)
+        Ok(bound)
     }
 
     /// Dispatch a method call: an object routes through its class's method table

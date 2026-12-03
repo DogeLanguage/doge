@@ -203,15 +203,15 @@ fn mb_0_speak(mut v_self: Value, env: &mut Env) -> DogeResult<Value> {
     Ok(Value::None)
 }
 
-fn call_method(recv: Value, name: &str, mut args: Vec<Value>, env: &mut Env) -> DogeResult<Value> {
+fn call_method(recv: Value, name: &str, args: Vec<Value>, env: &mut Env) -> DogeResult<Value> {
     if !matches!(recv, Value::Object(_)) { return builtin_method(&recv, name, args, &mut |f, a| call_value(f, a, &mut *env)); }
     match (object_class_id(&recv)?, name) {
         (0u32, "init") => {
-            if args.len() != 2 { return Err(method_arity_error("Shibe", "init", 2usize, Some(2usize), args.len())); }
-            mf_0_init(recv, args.remove(0), args.remove(0), env)
+            let [b0, b1] = bind_positional("Shibe.init", args, 2usize, &[], false)?;
+            mf_0_init(recv, b0, b1, env)
         }
         (0u32, "speak") => {
-            if args.len() != 0 { return Err(method_arity_error("Shibe", "speak", 0usize, Some(0usize), args.len())); }
+            let [] = bind_positional("Shibe.speak", args, 0usize, &[], false)?;
             mf_0_speak(recv, env)
         }
         _ => Err(no_such_method(&recv, name)),

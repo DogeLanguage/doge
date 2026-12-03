@@ -12,7 +12,8 @@ in codegen. Generated Rust is thin glue over this crate (root rule 5).
   computed). Matches over `Value` are exhaustive on purpose: a new variant is compiler-forced to
   handle every op.
 - `builtins.rs`: the runtime side of every builtin, plus `bark` and string interpolation.
-- `functions.rs`: closure cells, callee resolution, and the indirect-call arity error.
+- `functions.rs`: closure cells, callee resolution, `bind_positional` (binding a call through a value
+  to its header), and the indirect-call arity error.
 - `objects.rs`: object fields, bound-method binding, and method-call errors.
 - `args.rs`: the one way to read arguments: `needs` (the `{label} needs {expected}, got {value}` type
   error), typed readers (`str_arg`, `bytes_arg`, `int_arg`, `index_arg`, `number_arg`, `seconds_arg`,

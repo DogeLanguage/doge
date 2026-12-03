@@ -259,10 +259,14 @@ Rules that make the generated Rust compile by construction (the "Rust never leak
 - Each object becomes a constructor plus a method pair per method. `n_<id>` builds a
   `Value::object(id, "Shibe")` and runs `init`; every method is an `mf_`/`mb_` wrapper+body pair with
   `self` as its first parameter (so it counts against the recursion limit like any call). A single
-  `call_method(recv, name, args, env)` dispatcher matches `(class_id, method_name)`, checks the
-  argument count, and calls the right `mf_`. Field access is `attr_get`/`attr_set`. Class ids are
+  `call_method(recv, name, args, env)` dispatcher matches `(class_id, method_name)`, binds the
+  arguments, and calls the right `mf_`. Field access is `attr_get`/`attr_set`. Class ids are
   program-wide, so a module's objects import and construct by member (`utils.Shibe(…)`) just like its
   functions.
+- Arguments bind to a header one way. `Params::bind_plan` (`ast/params.rs`) plans a call to a known
+  callee: the checker reports its errors, codegen emits the arguments in its slot order, and the
+  interpreter binds by it. A dispatcher arm binds at run time with the runtime's `bind_positional`,
+  which applies the same rules to positional arguments.
 - Inheritance is compile-time flattening. `many Child much Parent:` gives `Child` a dispatcher arm for
   every method up its ancestry: an inherited method's arm targets the ancestor's `mf_`, an override
   targets the child's own. A child with no `init` constructs through the nearest ancestor's, and

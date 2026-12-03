@@ -19,7 +19,7 @@ pub use error::{
     assert_error, bonk_error, enter_call, error_field, error_value, exit_call, DogeError,
     DogeResult, ErrorKind, BIG_STACK_BYTES,
 };
-pub use functions::{callee_function, cell_get, cell_set, function_arity_error};
+pub use functions::{bind_positional, callee_function, cell_get, cell_set, function_arity_error};
 pub use methods::{builtin_method, has_builtin_method, METHOD_TABLES};
 pub use objects::{
     attr_get, attr_get_or_bind, attr_set, method_arity_error, no_such_method, object_class_id,

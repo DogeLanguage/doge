@@ -1,0 +1,18 @@
+0..3 by 1
+1..5 by 1
+{"a": 1}
+{"b": 2}
+direct: dict keys must be a Str, got an Int
+through a value: dict keys must be a Str, got an Int
+kabosu naps, happy
+shibe: kabosu fetches ball x2 +1
+cheems fetches bone x3 +2
+cheems fetches ball x1 +0
+method: Pup.fetch takes at least 1 argument, got 0
+bound method: Pup.fetch takes at least 1 argument, got 0
+own method: Shibe.nap takes 0 arguments, got 1
+kabosu greets cheems
+inherited method: Pup.greet takes 1 argument, got 0
+walter naps, happy
+class value: Shibe takes 1 or 2 arguments, got 0
+TypeError: pair takes 2 arguments, got 1

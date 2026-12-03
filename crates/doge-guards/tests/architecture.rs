@@ -45,7 +45,7 @@ const PANIC_ALLOWLIST: &[&str] = &[
 
 const CODEGEN_USER_DIAGNOSTICS: usize = 0;
 
-const CODEGEN_EMITTED_CONTROL_FLOW: usize = 14;
+const CODEGEN_EMITTED_CONTROL_FLOW: usize = 9;
 
 /// Which internal crates each crate may depend on (normal and build dependencies).
 const DEPENDENCY_MATRIX: &[(&str, &[&str])] = &[
