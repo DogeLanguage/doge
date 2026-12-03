@@ -167,6 +167,7 @@ dependencies = [
  "regex-syntax",
  "sha2",
  "subtle",
+ "unicode-width",
  "ureq",
 ]
 
