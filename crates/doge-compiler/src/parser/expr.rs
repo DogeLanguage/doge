@@ -91,8 +91,22 @@ impl Parser<'_> {
         Ok(lhs)
     }
 
+    /// `not x`. A `!x` is reported with its doge spelling and read as `not x`.
     pub(super) fn parse_not(&mut self) -> Result<Expr, Diagnostic> {
-        if self.is(&TokenKind::Not) {
+        if self.is(&TokenKind::Bang) {
+            let bang = self.current_span();
+            let glued = self.tokens[self.pos + 1].span.start == bang.end;
+            let diag = self
+                .diag(codes::FOREIGN_SYNTAX, bang, "doge writes ! as not")
+                .with_suggestion(
+                    self.lines,
+                    bang,
+                    if glued { "not " } else { "not" },
+                    "write not",
+                );
+            self.errors.push(diag);
+        }
+        if self.is(&TokenKind::Not) || self.is(&TokenKind::Bang) {
             let start = self.current_span();
             self.advance();
             let operand = self.nested(Self::parse_not)?;

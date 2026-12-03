@@ -23,6 +23,36 @@ whole offending range, lined up under wide characters. A secondary label points 
 with `-` underlines, such as `first defined here` on a duplicate definition. `doge check --format
 json` gives the same as JSON ([CLI.md](CLI.md#diagnostics)).
 
+When the fix is one unambiguous edit (a misspelt name, another language's spelling such as `&&`
+or `print(x)`), the hint is followed by the line as it reads fixed, the new text marked with `~`,
+and the JSON carries the edit as a `suggestion` an editor can apply:
+
+```
+very foreign. much syntax. (error E0213)
+
+  examples/check.doge:2:11
+  2 | if x == 1 && x < 5:
+    |           ^^ doge writes && as and
+
+such fix: write and
+  2 | if x == 1 and x < 5:
+    |           ~~~
+```
+
+One run reports every problem it finds, ordered by file (the main script first, then each module
+in the order it loads) and then by position; an error in an imported module points into that
+module. Syntax and import errors come first: when any file fails to parse or import, those are
+all reported and the name and call checks wait until they are fixed, so a broken line never
+causes a second, made-up error. Each statement reports at most one error, and a block whose
+header is broken is skipped whole. A text report shows the first 20 errors and ends with a note
+counting the rest (`doge check --format json` lists every one).
+
+A warning (a `W` code) marks code that runs but is almost certainly a mistake: code after a
+`return`/`bork`/`continue`/`bonk` that can never run, an import nothing uses, or a function's
+local variable nothing reads (a name starting with `_` is exempt). Warnings print to stderr from
+`doge check`, `bark`, `build`, `test`, and the REPL, never change what the program prints, and
+never fail a run; `doge check --deny-warnings` makes them fail it.
+
 An uncaught runtime error names the file and line and shows that source line (embedded at compile
 time, so there is never a Rust backtrace), then the message. It has no caret, code, or hint; its
 kind is what `err.type` reads when it is caught, and the error index explains each kind too:
@@ -53,7 +83,8 @@ The value's fields and `bonk err` re-raise semantics live in
 
 Rules:
 
-- One issue at a time, never a wall of errors.
+- Every problem in one run, in file and position order, without a cascade: one error per
+  statement, nothing from a block whose header is broken, at most 20 errors shown in text.
 - A compile error has its code, `path:line:column`, and a caret under the offending range; a
   runtime error has its file, line, and source line.
 - A concrete fix hint (`such fix: …`) whenever one exists.

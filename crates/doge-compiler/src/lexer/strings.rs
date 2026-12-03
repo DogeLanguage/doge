@@ -5,12 +5,7 @@ impl Lexer {
     /// string with no `{…}` hole becomes a plain [`TokenKind::Str`]; one with at
     /// least one hole becomes a [`TokenKind::StrInterp`] whose holes are lexed
     /// into their own token streams (see [`Self::lex_hole`]).
-    pub(super) fn lex_string(
-        &mut self,
-        chars: &[char],
-        ln: u32,
-        start: usize,
-    ) -> Result<usize, Diagnostic> {
+    pub(super) fn lex_string(&mut self, chars: &[char], ln: u32, start: usize) -> usize {
         let mut i = start + 1; // past opening quote
         let mut lit = String::new();
         let mut segments: Vec<StrSegment> = Vec::new();
@@ -26,7 +21,7 @@ impl Lexer {
                     }
                     self.push(TokenKind::StrInterp(segments), span);
                 }
-                return Ok(i + 1);
+                return i + 1;
             }
             if c == '\\' {
                 let backslash = i;
@@ -44,19 +39,38 @@ impl Lexer {
                     '{' => lit.push('{'),
                     '}' => lit.push('}'),
                     'x' => {
-                        let ch = self.lex_hex_escape(chars, ln, backslash)?;
-                        lit.push(ch);
-                        i += 3; // past `x` and the two hex digits
+                        match self.lex_hex_escape(chars, ln, backslash) {
+                            Ok(ch) => {
+                                lit.push(ch);
+                                i += 3; // past `x` and the two hex digits
+                            }
+                            Err(diag) => {
+                                self.report(diag, false);
+                                i += 1;
+                                while i < backslash + 4
+                                    && chars.get(i).is_some_and(char::is_ascii_hexdigit)
+                                {
+                                    i += 1;
+                                }
+                            }
+                        }
                         continue;
                     }
                     'u' => {
-                        let (ch, consumed) = self.lex_unicode_escape(chars, ln, backslash)?;
-                        lit.push(ch);
-                        i += consumed; // past `u{…}`
+                        match self.lex_unicode_escape(chars, ln, backslash) {
+                            Ok((ch, consumed)) => {
+                                lit.push(ch);
+                                i += consumed; // past `u{…}`
+                            }
+                            Err((diag, stop)) => {
+                                self.report(diag, false);
+                                i = stop;
+                            }
+                        }
                         continue;
                     }
                     other => {
-                        return Err(self
+                        let diag = self
                             .diag(
                                 codes::UNKNOWN_ESCAPE,
                                 self.span(ln, backslash, i + 1),
@@ -64,7 +78,8 @@ impl Lexer {
                             )
                             .with_hint(
                                 "known escapes are \\n \\t \\r \\0 \\\" \\\\ \\{ \\} \\xNN and \\u{…}",
-                            ));
+                            );
+                        self.report(diag, false);
                     }
                 }
                 i += 1;
@@ -72,25 +87,38 @@ impl Lexer {
             }
             if c == '{' {
                 let content_start = i + 1;
-                let content_end = self.find_hole_end(chars, ln, i)?;
+                let Some(content_end) = find_hole_end(chars, i) else {
+                    let diag = self
+                        .unfinished(
+                            codes::UNCLOSED_HOLE,
+                            self.span(ln, i, chars.len()),
+                            "this {…} interpolation never closes",
+                        )
+                        .with_hint("add a closing } on this line");
+                    return self.cut_string(diag, ln, start, chars.len());
+                };
+                let hole_span = self.span(ln, i, content_end + 1);
+                i = content_end + 1; // past the closing `}`
                 if chars[content_start..content_end]
                     .iter()
                     .all(|c| c.is_whitespace())
                 {
-                    return Err(self
-                        .diag(
-                            codes::EMPTY_HOLE,
-                            self.span(ln, i, content_end + 1),
-                            "this {} has nothing to show",
-                        )
-                        .with_hint("put an expression inside, or write \\{ for a literal brace"));
+                    let diag = self
+                        .diag(codes::EMPTY_HOLE, hole_span, "this {} has nothing to show")
+                        .with_hint("put an expression inside, or write \\{ for a literal brace");
+                    self.report(diag, false);
+                    continue;
+                }
+                if self.hole_depth >= crate::parser::MAX_NESTING {
+                    let diag = crate::parser::too_deep(&self.path, &self.lines, hole_span);
+                    self.report(diag, false);
+                    continue;
                 }
                 if !lit.is_empty() {
                     segments.push(StrSegment::Lit(std::mem::take(&mut lit)));
                 }
-                let hole = self.lex_hole(chars, ln, content_start, content_end)?;
+                let hole = self.lex_hole(chars, ln, content_start, content_end);
                 segments.push(StrSegment::Hole(hole));
-                i = content_end + 1; // past the closing `}`
                 continue;
             }
             // A `}` outside a hole is an ordinary character; `\}` reaches the
@@ -100,13 +128,22 @@ impl Lexer {
         }
         // Reached end of line with no closing quote (a raw newline can't appear
         // inside `chars`, which is a single physical line).
-        Err(self
+        let diag = self
             .unfinished(
                 codes::UNTERMINATED_STRING,
                 self.span(ln, start, chars.len()),
                 "this string never closes",
             )
-            .with_hint("add a closing \" on this line"))
+            .with_hint("add a closing \" on this line");
+        self.cut_string(diag, ln, start, chars.len())
+    }
+
+    /// A string the line ended inside: report it and stand an empty string in
+    /// for the rest of the line.
+    fn cut_string(&mut self, diag: Diagnostic, ln: u32, start: usize, stop: usize) -> usize {
+        self.report(diag, true);
+        self.push(TokenKind::Str(String::new()), self.span(ln, start, stop));
+        stop
     }
 
     /// A string or `{…}` hole still open at the end of its line. When that line
@@ -165,7 +202,7 @@ impl Lexer {
         chars: &[char],
         ln: u32,
         backslash: usize,
-    ) -> Result<(char, usize), Diagnostic> {
+    ) -> Result<(char, usize), (Diagnostic, usize)> {
         let u_idx = backslash + 1;
         let bad = |me: &Self| {
             let end = chars[u_idx..]
@@ -174,12 +211,16 @@ impl Lexer {
                 .map_or(chars.len(), |at| {
                     u_idx + at + usize::from(chars[u_idx + at] == '}')
                 });
-            me.diag(
-                codes::BAD_UNICODE_ESCAPE,
-                me.span(ln, backslash, end),
-                "this \\u{…} escape names no valid character",
-            )
-            .with_hint("write \\u{…} with 1–6 hex digits naming a real character, like \\u{1f436}")
+            let diag = me
+                .diag(
+                    codes::BAD_UNICODE_ESCAPE,
+                    me.span(ln, backslash, end),
+                    "this \\u{…} escape names no valid character",
+                )
+                .with_hint(
+                    "write \\u{…} with 1–6 hex digits naming a real character, like \\u{1f436}",
+                );
+            (diag, end)
         };
         if chars.get(u_idx + 1) != Some(&'{') {
             return Err(bad(self));
@@ -205,50 +246,6 @@ impl Lexer {
         Ok((ch, consumed))
     }
 
-    /// Find the `}` that closes the interpolation hole whose `{` is at `open`.
-    /// Scans the rest of the physical line, matching nested `{ }` (dict literals)
-    /// and skipping over nested string literals so a `}` inside them does not
-    /// close the hole. Returns the index of the closing `}`.
-    pub(super) fn find_hole_end(
-        &self,
-        chars: &[char],
-        ln: u32,
-        open: usize,
-    ) -> Result<usize, Diagnostic> {
-        let mut depth = 1usize;
-        let mut in_string = false;
-        let mut j = open + 1;
-        while j < chars.len() {
-            let c = chars[j];
-            if in_string {
-                if c == '\\' {
-                    j += 2; // skip the escaped character
-                    continue;
-                }
-                if c == '"' {
-                    in_string = false;
-                }
-            } else if c == '"' {
-                in_string = true;
-            } else if c == '{' {
-                depth += 1;
-            } else if c == '}' {
-                depth -= 1;
-                if depth == 0 {
-                    return Ok(j);
-                }
-            }
-            j += 1;
-        }
-        Err(self
-            .unfinished(
-                codes::UNCLOSED_HOLE,
-                self.span(ln, open, chars.len()),
-                "this {…} interpolation never closes",
-            )
-            .with_hint("add a closing } on this line"))
-    }
-
     /// Lex the content of an interpolation hole (`[start, end)`) into its own
     /// token stream, using the same machinery as a normal line so every token
     /// keeps a real source span. The main token buffer and bracket stack are
@@ -259,18 +256,58 @@ impl Lexer {
         ln: u32,
         start: usize,
         end: usize,
-    ) -> Result<Vec<Token>, Diagnostic> {
+    ) -> Vec<Token> {
         let saved_tokens = std::mem::take(&mut self.tokens);
         let saved_brackets = std::mem::take(&mut self.bracket_stack);
         let saved_in_hole = std::mem::replace(&mut self.in_hole, true);
-        let result = self.lex_range(chars, ln, start, end);
+        self.hole_depth += 1;
+        self.lex_range(chars, ln, start, end);
+        self.hole_depth -= 1;
         self.in_hole = saved_in_hole;
-        result?;
-        if let Some(open) = self.bracket_stack.first() {
-            return Err(self.unclosed_bracket(*open));
+        if let Some(&open) = self.bracket_stack.first() {
+            let diag = self.unclosed_bracket(open);
+            self.report(diag, true);
         }
-        let hole = std::mem::replace(&mut self.tokens, saved_tokens);
         self.bracket_stack = saved_brackets;
-        Ok(hole)
+        std::mem::replace(&mut self.tokens, saved_tokens)
     }
+}
+
+/// The index of the `}` that closes the interpolation hole whose `{` is at
+/// `open`, or `None` when the line ends first. Scans the rest of the physical
+/// line, matching the brackets of a dict literal and stepping over every string
+/// inside, holes and escapes included, to any depth: a `}` inside a nested
+/// string does not close the hole.
+fn find_hole_end(chars: &[char], open: usize) -> Option<usize> {
+    #[derive(Clone, Copy)]
+    enum Frame {
+        Hole { braces: usize },
+        Str,
+    }
+    let mut stack = vec![Frame::Hole { braces: 0 }];
+    let mut j = open + 1;
+    while j < chars.len() {
+        let c = chars[j];
+        let top = stack.len() - 1;
+        match (stack[top], c) {
+            (Frame::Str, '\\') => j += 1,
+            (Frame::Str, '"') => {
+                stack.pop();
+            }
+            (Frame::Str, '{') => stack.push(Frame::Hole { braces: 0 }),
+            (Frame::Str, _) => {}
+            (Frame::Hole { .. }, '"') => stack.push(Frame::Str),
+            (Frame::Hole { braces }, '{') => stack[top] = Frame::Hole { braces: braces + 1 },
+            (Frame::Hole { braces: 0 }, '}') => {
+                stack.pop();
+                if stack.is_empty() {
+                    return Some(j);
+                }
+            }
+            (Frame::Hole { braces }, '}') => stack[top] = Frame::Hole { braces: braces - 1 },
+            (Frame::Hole { .. }, _) => {}
+        }
+        j += 1;
+    }
+    None
 }

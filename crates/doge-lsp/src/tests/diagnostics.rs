@@ -53,6 +53,28 @@ fn a_label_becomes_related_information() {
 }
 
 #[test]
+fn unused_and_unreachable_code_is_a_faded_warning() {
+    let workspace = Workspace::new("unnecessary");
+    let text =
+        "so nerd\nsuch f:\n    such spare = 1\n    return 1\n    bark 2\nwow\nbark f()\nwow\n";
+    let main = workspace.file("main.doge", text);
+    let mut client = Client::start(json!({}), None);
+    client.open(&main, text);
+    let diagnostics = client.diagnostics(&main).expect("published");
+    let mut codes: Vec<&str> = diagnostics
+        .iter()
+        .map(|diag| diag["code"].as_str().unwrap_or_default())
+        .collect();
+    codes.sort_unstable();
+    assert_eq!(codes, ["W0301", "W0302", "W0601"], "{diagnostics:?}");
+    for diag in &diagnostics {
+        assert_eq!(diag["severity"], 2, "{diag}");
+        assert_eq!(diag["tags"], json!([1]), "{diag}");
+    }
+    client.shutdown();
+}
+
+#[test]
 fn deep_nesting_is_a_diagnostic_and_the_server_survives() {
     let workspace = Workspace::new("deep");
     let main = workspace.file("main.doge", "");

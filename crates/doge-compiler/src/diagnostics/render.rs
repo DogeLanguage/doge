@@ -94,7 +94,7 @@ impl Diagnostic {
         out.push_str("\n\n");
         if self.is_file_level() {
             let _ = writeln!(out, "  {}\n  {}", self.path, self.message);
-            self.render_hint(&painter, &mut out);
+            self.render_hint(&painter, 1, &mut out);
             return out;
         }
         let _ = writeln!(out, "  {}:{}:{}", self.path, self.span.line, self.span.col);
@@ -143,14 +143,52 @@ impl Diagnostic {
             );
         }
 
-        self.render_hint(&painter, &mut out);
+        self.render_hint(&painter, gutter, &mut out);
         out
     }
 
-    fn render_hint(&self, painter: &Painter, out: &mut String) {
-        if let Some(hint) = &self.hint {
-            let _ = writeln!(out, "\n{} {hint}", painter.paint(GREEN, "such fix:"));
+    /// The `such fix:` line, then, for a one-line suggestion that inserts or
+    /// replaces text, its line as it reads with the fix applied, the new text
+    /// marked with `~`.
+    fn render_hint(&self, painter: &Painter, gutter: usize, out: &mut String) {
+        let Some(hint) = &self.hint else {
+            return;
+        };
+        let _ = writeln!(out, "\n{} {hint}", painter.paint(GREEN, "such fix:"));
+        let Some(fix) = &self.suggestion else {
+            return;
+        };
+        if fix.span.line != fix.span.end_line || fix.replacement.is_empty() {
+            return;
         }
+        let chars: Vec<char> = fix.source_line.chars().collect();
+        let start = (fix.span.col as usize).saturating_sub(1).min(chars.len());
+        let end = (fix.span.end_col as usize)
+            .saturating_sub(1)
+            .clamp(start, chars.len());
+        let before: String = chars[..start].iter().collect();
+        let after: String = chars[end..].iter().collect();
+        let fixed = format!("{before}{}{after}", fix.replacement);
+        let gutter = gutter.max(fix.span.line.to_string().len());
+        let shown = format!(
+            "  {:>gutter$} | {}",
+            fix.span.line,
+            fixed.replace('\t', TAB_SPACES)
+        );
+        out.push_str(shown.trim_end());
+        out.push('\n');
+        let inserted = fix.replacement.chars().count();
+        let (pad, width) = underline(
+            &fixed,
+            Span::on_line(fix.span.line, start + 1, 0, inserted, 0),
+        );
+        let _ = writeln!(
+            out,
+            "  {:gutter$} | {}{}",
+            "",
+            " ".repeat(pad),
+            painter.paint(GREEN, &"~".repeat(width))
+        );
     }
 
     /// A diagnostic about a whole file, such as one doge could not read, points at
@@ -174,8 +212,16 @@ impl Diagnostic {
                 )
             })
             .collect();
+        let suggestion = self.suggestion.as_ref().map_or("null".to_string(), |fix| {
+            format!(
+                "{{\"message\":{},\"range\":{},\"replacement\":{}}}",
+                json_string(&fix.message),
+                json_range(fix.span),
+                json_string(&fix.replacement)
+            )
+        });
         format!(
-            "{{\"code\":{},\"severity\":{},\"headline\":{},\"message\":{},\"hint\":{},\"file\":{},\"range\":{},\"labels\":[{}]}}",
+            "{{\"code\":{},\"severity\":{},\"headline\":{},\"message\":{},\"hint\":{},\"file\":{},\"range\":{},\"labels\":[{}],\"suggestion\":{}}}",
             json_string(self.code.id),
             json_string(self.severity().name()),
             json_string(self.headline()),
@@ -187,7 +233,8 @@ impl Diagnostic {
             } else {
                 json_range(self.span)
             },
-            labels.join(",")
+            labels.join(","),
+            suggestion
         )
     }
 }

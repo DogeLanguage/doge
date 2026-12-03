@@ -213,7 +213,7 @@ fn every_name_in_the_examples_resolves() {
         let Ok(program) = crate::load(&name, &source) else {
             continue;
         };
-        if crate::check_program(&program).is_err() {
+        if crate::check_program(&program).has_errors() {
             continue;
         }
         checked += 1;
@@ -230,7 +230,7 @@ fn every_name_in_the_examples_resolves() {
             assert_eq!(text, expected, "{}:{}", file.path, occurrence.span.line);
         }
         for file in &program.files {
-            let tokens = crate::lexer::lex(&file.path, &file.source).expect("lexes");
+            let tokens = crate::lexer::lex(&file.path, &file.source).tokens;
             for (at, token) in tokens.iter().enumerate() {
                 let crate::token::TokenKind::Ident(ident) = &token.kind else {
                     continue;

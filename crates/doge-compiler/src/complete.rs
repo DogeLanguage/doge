@@ -334,7 +334,7 @@ fn collect_imports(stmts: &[Stmt], out: &mut HashSet<String>) {
 /// `many Name`, `much` params, `for` vars, `oh no err!`). Flat, with no scoping,
 /// but enough to keep completion useful mid-edit.
 fn lexical_names(path: &str, source: &str) -> Vec<String> {
-    let tokens = crate::lexer::lex(path, source).unwrap_or_default();
+    let tokens = crate::lexer::lex(path, source).tokens;
     let mut out = Vec::new();
     for (i, token) in tokens.iter().enumerate() {
         match &token.kind {
@@ -364,7 +364,7 @@ fn lexical_names(path: &str, source: &str) -> Vec<String> {
 }
 
 fn lexical_imports(path: &str, source: &str) -> Vec<String> {
-    let tokens = crate::lexer::lex(path, source).unwrap_or_default();
+    let tokens = crate::lexer::lex(path, source).tokens;
     let mut out = Vec::new();
     for (i, token) in tokens.iter().enumerate() {
         if matches!(token.kind, TokenKind::So) {

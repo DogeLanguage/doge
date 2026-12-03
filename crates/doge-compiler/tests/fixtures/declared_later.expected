@@ -1,0 +1,9 @@
+very unknown. much name. (error E0301)
+
+  tests/fixtures/declared_later.doge:4:14
+  4 |         bark later
+    |              ^^^^^ doge does not know the name later
+  5 |     such later = "x"
+    |          ----- later is declared here, on line 5
+
+such fix: move this use below line 5

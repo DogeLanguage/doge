@@ -1,0 +1,7 @@
+let count = 1
+print "count is {count}"
+function add(a, b):
+    return a + b
+count++
+import nerd
+wow

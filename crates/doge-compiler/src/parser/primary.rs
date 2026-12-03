@@ -78,7 +78,9 @@ impl Parser<'_> {
                         span: end_span,
                     });
                     let mut sub = self.sub(tokens);
-                    let expr = sub.parse_expr()?;
+                    let expr = sub.parse_expr();
+                    self.errors.append(&mut sub.errors);
+                    let expr = expr?;
                     if !sub.is(&TokenKind::Eof) {
                         return Err(sub.unexpected("one expression in this {…} hole"));
                     }

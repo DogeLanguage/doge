@@ -1,7 +1,7 @@
 very unknown. much name. (error E0301)
 
   tests/fixtures/undeclared_name.doge:1:6
-  1 | bark nope
-    |      ^^^^ doge does not know the name nope
+  1 | bark zebra
+    |      ^^^^^ doge does not know the name zebra
 
-such fix: declare it first: such nope = …
+such fix: declare it first: such zebra = …

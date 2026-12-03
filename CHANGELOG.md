@@ -10,6 +10,19 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Added
 
+- Every compile error in one run: the lexer, parser, and checker recover after an error, so
+  `doge check`, `bark`, `build`, `test`, the REPL, and the language server report every problem in
+  file and position order (one per statement, nothing from a block whose header is broken). A text
+  report stops after 20 errors with a note counting the rest; `--format json` lists them all.
+- Warnings (`W` codes) for code that can never run, an unused import, and an unused local variable;
+  they print to stderr and never fail a run. `doge check --deny-warnings` fails on one. Editors
+  show them as warnings and fade the unused or unreachable code.
+- "Did you mean" hints for misspelt names, builtins, module members, `super` methods, parents, and
+  keywords, and doge spellings for another language's syntax (`print(x)`, `&&`, `else if`, `x++`,
+  `null`, `try:`, `function f(x):`, `=` in a condition, a trailing `;`, …). A fix that is one edit
+  is shown as the corrected line and carried in the JSON output as a `suggestion`.
+- An unknown name used before its declaration, or declared in another function, points at that
+  declaration instead of suggesting to declare it.
 - Exponent literals: `1e300`, `2.5e-3`, `1E5` and `6.02e+23` are Floats.
 - A Float literal past the largest Float is a compile error (`very float. much big.`), reported by
   `doge check`, the language server and the REPL; the hint names `dec("...")` for exact values.
@@ -51,6 +64,10 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Changed
 
+- **Breaking:** a decimal Int with a leading zero (`010`) is a compile error naming both readings;
+  write `0o10` or `10`. A number glued to a keyword (`1if`) is an error too; put a space between.
+- The front-end API returns every diagnostic: `parse`, `load`, and `format` fail with
+  `Diagnostics`, and `check`, `check_program`, and `check_snippet` return them (errors and warnings).
 - **Breaking:** an Int or Decimal result larger than 32 MiB (about 80 million digits) raises a
   catchable `Overflow` instead of exhausting memory. Keep huge numbers below that size.
 - **Breaking:** math that mixes an Int with a Float stays exact or raises a catchable `Overflow`;
@@ -107,6 +124,8 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - A malformed request to the language server gets an `InvalidParams` error, and a doge bug while
   answering one is an internal error with the bug report in the log; the server keeps running.
 - Language server columns are right after emoji and other text outside the Basic Multilingual Plane.
+- An escape inside a string nested two or more `{…}` holes deep (`"{"{"q\"q"}"}"`) lexes.
+- A `while` followed by `else` says loops have no `else` instead of asking for a value.
 - A panic anywhere in `doge` or a program it built is reported as a doge bug, never as raw Rust.
 - `howl.recv` respects `max_bytes` for text it already buffered.
 - Repeating an empty Str or List by a huge count returns at once instead of hanging.

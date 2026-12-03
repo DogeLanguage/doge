@@ -4,12 +4,16 @@ use crate::token::Span;
 
 pub mod codes;
 mod explain;
+mod list;
 mod render;
+mod similar;
 #[cfg(test)]
 mod tests;
 
 pub use explain::{explain, index_keys};
+pub use list::{Diagnostics, ERROR_LIMIT};
 pub use render::{render_source_line, use_color};
+pub use similar::best_match;
 
 /// How serious a diagnostic is. An error stops the build; a warning is reported
 /// and the build goes on.
@@ -47,11 +51,22 @@ pub struct Label {
     pub message: String,
 }
 
+/// A machine-applicable fix: replacing `span` (a range of the diagnostic's file)
+/// with `replacement` gives the code `message` describes. An editor can offer it
+/// as a quick fix; the text form shows the line as it reads after the fix.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Suggestion {
+    pub span: Span,
+    /// The source line `span` starts on, verbatim.
+    pub source_line: String,
+    pub replacement: String,
+    pub message: String,
+}
+
 /// A single compile diagnostic, read through its [`DiagnosticData`] fields. It
-/// carries the source lines it points at, so it renders on its own: `parse` and
-/// `check` stop at the first error (docs/ERRORS.md: "one issue at a time"), and
-/// every consumer can still take a list. Boxed, so a `Result` carrying one stays
-/// one pointer wide through the front end's deep recursion.
+/// carries the source lines it points at, so it renders on its own, and a run
+/// collects every one it finds into [`Diagnostics`]. Boxed, so a `Result`
+/// carrying one stays one pointer wide through the front end's deep recursion.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Diagnostic(Box<DiagnosticData>);
 
@@ -69,6 +84,8 @@ pub struct DiagnosticData {
     /// An optional concrete fix, rendered as `such fix: …`.
     pub hint: Option<String>,
     pub labels: Vec<Label>,
+    /// The fix as an edit, when one is unambiguous. Its message is also the hint.
+    pub suggestion: Option<Suggestion>,
     /// The input ended inside a construct a later line can still close (an open
     /// bracket, or a string or `{…}` hole on the last line). The REPL keeps
     /// reading instead of reporting it.
@@ -150,6 +167,7 @@ impl Diagnostic {
             message: message.into(),
             hint: None,
             labels: Vec::new(),
+            suggestion: None,
             incomplete_input: false,
         }))
     }
@@ -181,6 +199,26 @@ impl Diagnostic {
             span,
             source_line: source_line(lines, span.line),
             message: message.into(),
+        });
+        self
+    }
+
+    /// Attach the fix that replaces `span` (a range of the same file) with
+    /// `replacement`; `message` becomes the hint.
+    pub(crate) fn with_suggestion(
+        mut self,
+        lines: &[String],
+        span: Span,
+        replacement: impl Into<String>,
+        message: impl Into<String>,
+    ) -> Diagnostic {
+        let message = message.into();
+        self.hint = Some(message.clone());
+        self.suggestion = Some(Suggestion {
+            span,
+            source_line: source_line(lines, span.line),
+            replacement: replacement.into(),
+            message,
         });
         self
     }

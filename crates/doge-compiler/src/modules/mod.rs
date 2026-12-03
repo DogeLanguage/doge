@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 pub(super) use crate::ast::{Script, Stmt};
-pub(super) use crate::diagnostics::Diagnostic;
+pub(super) use crate::diagnostics::{Diagnostic, Diagnostics};
 pub(super) use crate::project::DependencyMap;
 pub(super) use crate::stdlib::{self, Module};
 pub(super) use crate::token::Span;
@@ -46,17 +46,19 @@ pub struct ProgramFile {
 /// Load the entry script and every module it imports into a [`Program`],
 /// resolving `so <name>` against the stdlib and sibling files only (no project
 /// dependencies).
-pub fn load_program(entry_path: &str, entry_source: &str) -> Result<Program, Diagnostic> {
+pub fn load_program(entry_path: &str, entry_source: &str) -> Result<Program, Diagnostics> {
     load_program_with_deps(entry_path, entry_source, DependencyMap::new())
 }
 
 /// Load a program, resolving bare imports against `deps` (a project's resolved
-/// dependency graph) in addition to the stdlib and sibling files.
+/// dependency graph) in addition to the stdlib and sibling files. Every file
+/// that can be reached is read and parsed even when another one fails, so `Err`
+/// holds every syntax and import error, each in its own file.
 pub fn load_program_with_deps(
     entry_path: &str,
     entry_source: &str,
     deps: DependencyMap,
-) -> Result<Program, Diagnostic> {
+) -> Result<Program, Diagnostics> {
     load_program_with_overlay(entry_path, entry_source, deps, &HashMap::new())
 }
 
@@ -68,8 +70,8 @@ pub fn load_program_with_overlay(
     entry_source: &str,
     deps: DependencyMap,
     overlay: &HashMap<PathBuf, String>,
-) -> Result<Program, Diagnostic> {
-    let entry_script = crate::parser::parse(entry_path, entry_source)?;
+) -> Result<Program, Diagnostics> {
+    let (entry_script, diags) = crate::parser::parse_recovering(entry_path, entry_source);
     let mut loader = Loader {
         overlay,
         modules: Vec::new(),
@@ -79,9 +81,17 @@ pub fn load_program_with_overlay(
         next_id: 1,
         entry_key: canonical_key(Path::new(entry_path)),
         deps,
+        diags,
+        file_ids: HashMap::from([(entry_path.to_string(), 0)]),
     };
     let (stdlib_imports, user_imports) =
-        loader.resolve_imports(entry_path, entry_source, &entry_script)?;
+        loader.resolve_imports(entry_path, entry_source, &entry_script);
+    if loader.diags.has_errors() {
+        let file_ids = loader.file_ids;
+        let mut diags = loader.diags;
+        diags.sort(|path| file_ids.get(path).map_or(usize::MAX, |&id| id as usize));
+        return Err(diags);
+    }
 
     let entry = ProgramFile {
         file_id: 0,
@@ -118,8 +128,9 @@ pub fn single_file_program(
     path: &str,
     source: &str,
     script: Script,
-) -> Result<Program, Diagnostic> {
+) -> Result<Program, Diagnostics> {
     let mut stdlib_imports = Vec::new();
+    let mut diags = Diagnostics::new();
     for stmt in &script.stmts {
         if let Stmt::Import {
             module,
@@ -130,9 +141,12 @@ pub fn single_file_program(
             // Single-file mode has no loader, so only stdlib imports resolve.
             match (import_path, stdlib::module(module)) {
                 (None, Some(m)) => stdlib_imports.push((module.clone(), m)),
-                _ => return Err(unknown_stdlib_module(path, source, module, *span)),
+                _ => diags.push(unknown_stdlib_module(path, source, module, *span)),
             }
         }
+    }
+    if diags.has_errors() {
+        return Err(diags);
     }
     let entry = ProgramFile {
         file_id: 0,
@@ -172,6 +186,10 @@ struct Loader<'a> {
     /// The project's resolved dependency graph, keyed by canonical package root.
     /// Empty for a bare script with no `doge.toml`.
     deps: DependencyMap,
+    /// Every error found so far, in any file.
+    diags: Diagnostics,
+    /// Each file's id by the path its diagnostics carry, to order them by file.
+    file_ids: HashMap<String, u32>,
 }
 
 /// A module currently being loaded on the DFS path: its binding name (for a
@@ -183,13 +201,14 @@ struct ActiveModule {
 
 impl Loader<'_> {
     /// Resolve one file's `so` imports, loading any user modules it names, and
-    /// return its `(stdlib imports, user imports)`.
+    /// return its `(stdlib imports, user imports)`. An import that fails is
+    /// recorded and left out.
     fn resolve_imports(
         &mut self,
         importer_path: &str,
         importer_source: &str,
         script: &Script,
-    ) -> Result<ResolvedImports, Diagnostic> {
+    ) -> ResolvedImports {
         let dir = Path::new(importer_path).parent();
         let mut stdlib_imports = Vec::new();
         let mut user_imports = Vec::new();
@@ -206,14 +225,22 @@ impl Loader<'_> {
                 None => {
                     if let Some(entry) = stdlib::module(module) {
                         if module_file_exists(dir, module) {
-                            return Err(shadow_diag(importer_path, importer_source, module, *span));
+                            self.diags.push(shadow_diag(
+                                importer_path,
+                                importer_source,
+                                module,
+                                *span,
+                            ));
+                            continue;
                         }
                         stdlib_imports.push((module.clone(), entry));
                         continue;
                     }
                 }
                 Some(_) if stdlib::module(module).is_some() => {
-                    return Err(shadow_diag(importer_path, importer_source, module, *span));
+                    self.diags
+                        .push(shadow_diag(importer_path, importer_source, module, *span));
+                    continue;
                 }
                 Some(_) => {}
             }
@@ -226,30 +253,33 @@ impl Loader<'_> {
                     // ambiguous, so it is an error rather than resolved silently.
                     Some(entry) => {
                         if module_file_exists(dir, module) {
-                            return Err(dep_conflict_diag(
+                            self.diags.push(dep_conflict_diag(
                                 importer_path,
                                 importer_source,
                                 module,
                                 *span,
                             ));
+                            continue;
                         }
                         entry
                     }
                     None => module_path(dir, module),
                 },
             };
-            let target_id = self.resolve_user_module(
+            match self.resolve_user_module(
                 importer_path,
                 importer_source,
                 module,
                 path.as_deref(),
                 &target,
                 *span,
-            )?;
-            user_imports.push((module.clone(), target_id));
+            ) {
+                Ok(target_id) => user_imports.push((module.clone(), target_id)),
+                Err(diag) => self.diags.push(diag),
+            }
         }
 
-        Ok((stdlib_imports, user_imports))
+        (stdlib_imports, user_imports)
     }
 
     /// The entry file a bare `so <alias>` binds when `alias` is a dependency of
@@ -360,17 +390,19 @@ impl Loader<'_> {
         };
 
         let path_str = target.to_string_lossy().into_owned();
-        let script = crate::parser::parse(&path_str, &source)?;
+        let (script, diags) = crate::parser::parse_recovering(&path_str, &source);
+        self.diags.extend(diags);
 
         let file_id = self.next_id;
         self.next_id += 1;
         self.by_path.insert(key.clone(), file_id);
+        self.file_ids.insert(path_str.clone(), file_id);
 
         self.active.push(ActiveModule {
             name: name.to_string(),
             key,
         });
-        let (stdlib_imports, user_imports) = self.resolve_imports(&path_str, &source, &script)?;
+        let (stdlib_imports, user_imports) = self.resolve_imports(&path_str, &source, &script);
         self.active.pop();
 
         self.modules.push(ProgramFile {

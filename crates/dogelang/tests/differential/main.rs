@@ -40,9 +40,10 @@ fn batch_size() -> usize {
 fn checked(path: &Path, source: &str) {
     let name = path.display().to_string();
     let program = doge_compiler::load(&name, source)
-        .unwrap_or_else(|diag| panic!("generator bug: {name} does not parse\n{}", diag.render()));
-    if let Err(diag) = doge_compiler::check_program(&program) {
-        panic!("generator bug: {name} does not check\n{}", diag.render());
+        .unwrap_or_else(|diags| panic!("generator bug: {name} does not parse\n{}", diags.render()));
+    let diags = doge_compiler::check_program(&program);
+    if diags.has_errors() {
+        panic!("generator bug: {name} does not check\n{}", diags.render());
     }
 }
 

@@ -1,0 +1,45 @@
+very foreign. much syntax. (error E0213)
+
+  tests/fixtures/foreign_blocks.doge:2:6
+  2 | if x = 1:
+    |      ^ a condition compares with ==, and = only assigns
+
+such fix: write ==
+  2 | if x == 1:
+    |      ~~
+
+very foreign. much syntax. (error E0213)
+
+  tests/fixtures/foreign_blocks.doge:4:1
+  4 | else if x == 2:
+    | ^^^^^^^ doge spells else if as elif
+
+such fix: write elif
+  4 | elif x == 2:
+    | ~~~~
+
+very foreign. much syntax. (error E0213)
+
+  tests/fixtures/foreign_blocks.doge:6:13
+  6 | while x < 3 {
+    |             ^ doge opens a block with : and indentation, not {
+
+such fix: end the line with :, indent the body below it, and drop the braces
+
+very foreign. much syntax. (error E0213)
+
+  tests/fixtures/foreign_blocks.doge:9:1
+  9 | try:
+    | ^^^ doge tries a block with pls
+
+such fix: write pls, with no colon
+  9 | pls
+    | ~~~
+
+very foreign. much syntax. (error E0213)
+
+  tests/fixtures/foreign_blocks.doge:11:1
+  11 | except:
+     | ^^^^^^ doge catches an error with oh no
+
+such fix: oh no err!, then the handler indented below

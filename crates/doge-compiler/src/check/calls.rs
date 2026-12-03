@@ -192,13 +192,17 @@ impl Resolver<'_> {
                 .with_hint(format!("give it a parent: many {name} much Parent:")));
         };
         let Some((def, params)) = self.index.resolve_method(parent, method) else {
-            return Err(self
-                .diag(
-                    codes::SUPER_UNKNOWN_METHOD,
-                    span,
-                    format!("no parent of {} has a method {method}", class.name),
-                )
-                .with_hint(format!("check the method name: super.{method}(…)")));
+            let diag = self.diag(
+                codes::SUPER_UNKNOWN_METHOD,
+                span,
+                format!("no parent of {} has a method {method}", class.name),
+            );
+            let methods = self.index.effective_methods(parent);
+            let names = methods.iter().map(|(name, ..)| *name);
+            return Err(match crate::diagnostics::best_match(method, names) {
+                Some(close) => diag.with_hint(format!("did you mean super.{close}(…)?")),
+                None => diag.with_hint(format!("check the method name: super.{method}(…)")),
+            });
         };
         let site = CallSite {
             args,
@@ -248,9 +252,21 @@ impl Resolver<'_> {
             BindError::UnknownKw { .. } | BindError::VarargKw { .. } => codes::KEYWORD_UNKNOWN,
             BindError::Repeated { .. } => codes::KEYWORD_REPEAT,
         };
+        let signature = params.render(label);
+        let close = match &err {
+            BindError::UnknownKw { name, .. } => crate::diagnostics::best_match(
+                name,
+                params.params.iter().map(|param| param.name.as_str()),
+            ),
+            _ => None,
+        };
+        let hint = match close {
+            Some(close) => format!("did you mean {close}? {signature}"),
+            None => signature,
+        };
         Err(self
             .diag(code, site.span, err.message(label, params))
-            .with_hint(params.render(label)))
+            .with_hint(hint))
     }
 
     /// Keyword arguments need a callee known at compile time; `hint` says what to

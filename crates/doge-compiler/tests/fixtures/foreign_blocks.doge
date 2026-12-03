@@ -1,0 +1,13 @@
+such x = 1
+if x = 1:
+    bark "one"
+else if x == 2:
+    bark "two"
+while x < 3 {
+    x += 1
+}
+try:
+    bark x
+except:
+    bark "no"
+wow

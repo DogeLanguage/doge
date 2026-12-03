@@ -1,0 +1,8 @@
+such count = 1
+if count = 1:
+    bark "one"
+else if count == 2:
+    bark "two"
+bark 1 $ 2
+brak count
+wow

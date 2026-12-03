@@ -261,9 +261,10 @@ the divisor's sign, a zero one too (`-4.0 % 2.0` is `0.0`).
 after `0x`, `0o`, or `0b` (`0xff`, `0o755`, `0b1010`; prefix and hex digits in either case).
 In any number literal a single `_` may separate two digits, or follow a base prefix, to group
 them: `1_000_000`, `0x_dead_beef`, `0.000_1`, `1e1_0`. A number glued to letters (`9lives`),
-a stray `_` (`1_`, `1__0`), or a digit outside its base (`0b12`) is a compile error; a keyword
-right after a number still reads as that keyword (`1if`). `doge fmt` keeps every literal as
-written.
+a stray `_` (`1_`, `1__0`), or a digit outside its base (`0b12`) is a compile error, and so is a
+keyword glued on (`1if`: write `1 if`). A decimal Int may not start with `0` (`010` is an error
+naming both readings, `0o10` and `10`), except for zeros alone (`0`, `00`); a Float may (`0.5`,
+`0e5`). `doge fmt` keeps every literal as written.
 
 **Float literals and printing.** A Float literal is digits with a fraction (`3.14`), an
 exponent (`1e300`, `2.5e-3`, `1E5`, `6.02e+23`), or both. A literal with an exponent is

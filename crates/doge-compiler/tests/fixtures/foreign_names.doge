@@ -1,0 +1,9 @@
+such f much xs:
+    for x in xs:
+        if x == null:
+            break
+    print(xs)
+    raise("done")
+wow
+f([1, None, True])
+wow

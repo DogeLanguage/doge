@@ -3,7 +3,7 @@
 //! net re-lexes the result and refuses any output whose token stream or comments
 //! differ from the input, so formatting can never change what a script means.
 
-use crate::diagnostics::{codes, split_source_lines, Diagnostic};
+use crate::diagnostics::{codes, split_source_lines, Diagnostic, Diagnostics};
 use crate::lexer::{self, Comment};
 use crate::token::{Span, StrSegment, Token, TokenKind};
 
@@ -12,17 +12,21 @@ mod tests;
 
 const INDENT: &str = "    ";
 
-pub(crate) fn format(path: &str, source: &str) -> Result<String, Diagnostic> {
+pub(crate) fn format(path: &str, source: &str) -> Result<String, Diagnostics> {
     // Reflowing broken source could only make its diagnostics harder to read.
     crate::parser::parse(path, source)?;
 
-    let (tokens, comments) = lexer::lex_with_comments(path, source)?;
+    let lexer::Lexed {
+        tokens, comments, ..
+    } = lexer::lex(path, source);
     let src_lines = split_source_lines(source);
     let formatted = render(&tokens, &comments, &src_lines);
 
     // A changed token stream or dropped comment is a compiler bug: report it
     // rather than emit a script that means something different.
-    if let Ok((new_tokens, new_comments)) = lexer::lex_with_comments(path, &formatted) {
+    let relexed = lexer::lex(path, &formatted);
+    if relexed.diags.is_empty() {
+        let (new_tokens, new_comments) = (relexed.tokens, relexed.comments);
         let tokens_match = tokens.len() == new_tokens.len()
             && tokens
                 .iter()
@@ -36,7 +40,7 @@ pub(crate) fn format(path: &str, source: &str) -> Result<String, Diagnostic> {
             return Ok(formatted);
         }
     }
-    Err(compiler_bug(path))
+    Err(compiler_bug(path).into())
 }
 
 /// One physical output line built from code tokens (a logical statement split

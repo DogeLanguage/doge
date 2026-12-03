@@ -166,7 +166,7 @@ pub fn lookup_command(name: &OsStr) -> Result<&'static Command, UsageError> {
     let fix = if text.ends_with(SCRIPT_EXT) || std::path::Path::new(name).is_file() {
         Some(format!("run a script with doge bark {text}"))
     } else {
-        closest(&text, COMMANDS.iter().map(|command| command.name))
+        doge_compiler::best_match(&text, COMMANDS.iter().map(|command| command.name))
             .map(|name| format!("did you mean doge {name}?"))
     };
     Err(UsageError::new(None, format!("doge has no command {text}")).fix(fix))
@@ -260,7 +260,7 @@ fn check_operands(parsed: &Parsed) -> Result<(), UsageError> {
         let action = action.to_string_lossy();
         if !command.actions.iter().any(|known| known.name == action) {
             let names: Vec<&str> = command.actions.iter().map(|known| known.name).collect();
-            let fix = closest(&action, names.iter().copied())
+            let fix = doge_compiler::best_match(&action, names.iter().copied())
                 .map(|name| format!("did you mean doge {} {name}?", command.name));
             return Err(parsed
                 .usage_error(format!(
@@ -314,7 +314,7 @@ fn read_option(
     });
     let Some(flag) = flag else {
         let name = text.split('=').next().unwrap_or(&text);
-        let fix = closest(
+        let fix = doge_compiler::best_match(
             name.trim_start_matches('-'),
             flags()
                 .filter(|flag| !flag.hidden)
@@ -348,7 +348,7 @@ fn read_option(
     if !flag.choices.is_empty() {
         let given = value.to_string_lossy();
         if !flag.choices.contains(&given.as_ref()) {
-            let fix = closest(&given, flag.choices.iter().copied())
+            let fix = doge_compiler::best_match(&given, flag.choices.iter().copied())
                 .map(|choice| format!("did you mean {} {choice}?", flag.long));
             return Err(UsageError::new(
                 command,
@@ -383,43 +383,6 @@ fn shown_flag(flag: &Flag) -> String {
         Some(short) => format!("-{short}/{}", flag.long),
         None => flag.long.to_string(),
     }
-}
-
-/// The candidate closest to `given`, when it is close enough to be a typo.
-fn closest<'a>(given: &str, candidates: impl Iterator<Item = &'a str>) -> Option<&'a str> {
-    candidates
-        .map(|candidate| (distance(given, candidate), candidate))
-        .filter(|(distance, candidate)| *distance <= (candidate.chars().count() / 3).max(1))
-        .min_by_key(|(distance, _)| *distance)
-        .map(|(_, candidate)| candidate)
-}
-
-/// Edit distance counting a swap of two neighbours as one edit (optimal string
-/// alignment), so `tset` is one edit from `test`.
-fn distance(a: &str, b: &str) -> usize {
-    let a: Vec<char> = a.chars().collect();
-    let b: Vec<char> = b.chars().collect();
-    let width = b.len() + 1;
-    let mut table: Vec<usize> = vec![0; (a.len() + 1) * width];
-    for (i, row) in table.chunks_mut(width).enumerate() {
-        row[0] = i;
-    }
-    for (j, cell) in table.iter_mut().take(width).enumerate() {
-        *cell = j;
-    }
-    for i in 1..=a.len() {
-        for j in 1..=b.len() {
-            let cost = usize::from(a[i - 1] != b[j - 1]);
-            let mut best = (table[(i - 1) * width + j] + 1)
-                .min(table[i * width + j - 1] + 1)
-                .min(table[(i - 1) * width + j - 1] + cost);
-            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
-                best = best.min(table[(i - 2) * width + j - 2] + 1);
-            }
-            table[i * width + j] = best;
-        }
-    }
-    table[a.len() * width + b.len()]
 }
 
 #[cfg(test)]
@@ -536,13 +499,5 @@ mod tests {
             text.contains("usage: doge check [options] [script.doge]"),
             "{text}"
         );
-    }
-
-    #[test]
-    fn distance_counts_a_swap_as_one_edit() {
-        assert_eq!(distance("test", "test"), 0);
-        assert_eq!(distance("tset", "test"), 1);
-        assert_eq!(distance("fomat", "format"), 1);
-        assert_eq!(distance("", "abc"), 3);
     }
 }

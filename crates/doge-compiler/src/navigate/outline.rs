@@ -90,6 +90,7 @@ impl Outliner<'_> {
                     rest,
                     expr,
                     span,
+                    ..
                 } => {
                     let mut from = span.start;
                     for name in names.iter().chain(rest) {

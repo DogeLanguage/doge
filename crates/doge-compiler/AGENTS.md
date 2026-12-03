@@ -9,14 +9,14 @@ value *means* belongs in `doge-runtime`, not here.
   second keyword list** (root rule 4).
 - `token.rs`: `TokenKind`, `Token`, and `Span` (byte range plus line/column).
 - `lexer/`: `mod` + `scan` + `strings`. Indentation-aware; fuses `oh no` into one token.
-- `parser/`: `mod` (`MAX_NESTING`) + `stmt` + `targets` (binding targets, parameters) + `expr` +
-  `primary`; `parse_repl` for snippets.
+- `parser/`: `mod` (`MAX_NESTING`, `parse_repl`) + `stmt` + `compound` + `targets` + `expr` +
+  `primary` + `foreign` (other languages' syntax) + `recover` (error recovery).
 - `ast/`: `mod` + `params` + `dump` + `analysis`: spans, `for_each_child_block`, hoisting, and
   capture facts, shared by check, codegen, **and** the interpreter.
 - `symbols.rs`: `ProgramIndex` (per-file `FileTable`, classes, methods, effective `init`) and
   `walk_ancestry`.
-- `check/`: `mod` + `stmt` + `scopes` (names), `resolve` + `calls` (uses and calls against the
-  `ProgramIndex`), `session` (`SessionScope`). Every user diagnostic lives here.
+- `check/`: `mod` + `stmt` + `scopes` + `unknown` (names), `resolve` + `calls` (against the
+  `ProgramIndex`), `lint` (warnings), `session`. Every user diagnostic lives here.
 - `modules/`: `mod` + `diag`. The import loader: stdlib, dependency, sibling, and string-path
   imports into one `Program`, with cycle detection.
 - `manifest.rs` parses and validates `doge.toml` (`semver.rs`: versions and the `doge` requirement);
@@ -27,10 +27,10 @@ value *means* belongs in `doge-runtime`, not here.
   `calls` + `dispatch`. Rust codegen.
 - `fmt/`: `mod`, the token-stream formatter behind `doge fmt`.
 - `complete.rs`: LSP completion over the keyword, builtin, and module tables and AST scope facts.
-- `navigate/`: `mod` (`Navigation`: definitions, uses) + `bind` + `declare` + `walk` +
-  `locate` + `outline` + `hover` + `docs` (`stdlib_docs.tsv`: guard `hover_docs` writes it).
-- `diagnostics/`: `mod` (`Diagnostic`, `Severity`, `Label`), `codes` (the code registry), `render`
-  (text, colour, JSON), `explain` (lookup in `ERROR_INDEX.md`, the error index built into `doge`).
+- `navigate/`: `mod` (`Navigation`) + `bind` + `declare` + `walk` + `locate` + `outline` + `hover`
+  + `docs` (`stdlib_docs.tsv`: guard `hover_docs` writes it).
+- `diagnostics/`: `mod` (`Diagnostic`, `Suggestion`), `list` (`Diagnostics`), `codes`, `render`
+  (text, colour, JSON), `similar` (did you mean), `explain` (`ERROR_INDEX.md`, built in).
 
 ## Rules specific to this crate
 

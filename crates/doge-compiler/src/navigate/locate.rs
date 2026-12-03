@@ -12,10 +12,7 @@ pub(super) struct Tokens {
 impl Tokens {
     pub(super) fn of(path: &str, source: &str) -> Tokens {
         let mut tokens = Vec::new();
-        flatten(
-            crate::lexer::lex(path, source).unwrap_or_default(),
-            &mut tokens,
-        );
+        flatten(crate::lexer::lex(path, source).tokens, &mut tokens);
         tokens.sort_by_key(|token| token.span.start);
         Tokens { tokens }
     }

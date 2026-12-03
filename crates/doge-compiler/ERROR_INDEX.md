@@ -8,7 +8,9 @@ for it from this file, which is built into `doge`. How the messages read is in
 
 Codes are grouped by what they are about: `E01xx` the characters of a script, `E02xx` its
 structure, `E03xx` names, `E04xx` functions and calls, `E05xx` objects, `E06xx` imports and
-modules, `E07xx` projects, `E09xx` doge's own bugs. A code is never reused.
+modules, `E07xx` projects, `E09xx` doge's own bugs. An `E` code is an error, which stops the build;
+a `W` code is a warning, which is reported while the program still builds and runs. A code is
+never reused.
 
 ## Compile diagnostics
 
@@ -173,9 +175,9 @@ such 9lives = 9
 wow
 ```
 
-Fix: start a name with a letter or `_` (`lives9`), put a space between a number and a name, keep
-each `_` between two digits (`1_000`), and use only the digits of the base (`0xff`, `0o755`,
-`0b1010`).
+Fix: start a name with a letter or `_` (`lives9`), put a space between a number and a name or
+keyword (`1 if`), keep each `_` between two digits (`1_000`), and use only the digits of the base
+(`0xff`, `0o755`, `0b1010`).
 
 ### E0113: exponent without digits
 
@@ -189,6 +191,21 @@ wow
 ```
 
 Fix: write the exponent's digits, like `1e5` or `2.5e-3`.
+
+### E0114: leading zero
+
+Headline: `very zero. much lead.`
+
+A whole number written with a leading `0`, such as `010`. Some languages read that as octal (8) and
+others as decimal (10), so doge reads it as neither. A number of zeros alone (`0`, `00`) is fine,
+and so is a Float (`0.5`, `0e5`).
+
+```doge
+bark 010
+wow
+```
+
+Fix: write `0o10` for the octal number, or `10` for the decimal one.
 
 ### E0201: unexpected token
 
@@ -355,6 +372,28 @@ wow
 
 Fix: give an inner part its own name with `such`, or move it into a function.
 
+### E0213: another language's syntax
+
+Headline: `very foreign. much syntax.`
+
+A spelling from another language where doge has its own: `print "x"` or `print(x)` (doge says
+`bark`), `else if` (`elif`), `&&` / `||` / `!` (`and` / `or` / `not`), `===` / `!==` (`==` / `!=`),
+`=` in an `if` or `while` condition (`==`), `x++` (`x += 1`), a `;` at a line end, a `{` opening a
+block (a `:` and an indented body), `let` / `var` / `const` (`such` / `so`), `function` / `fn` /
+`func` (`such`), `import` (`so`), `try` / `catch` / `except` (`pls` / `oh no`), `raise` / `throw`
+(`bonk`), `break` (`bork`), and `elsif` (`elif`). A user's own function named `print` or `raise`
+stays a plain call.
+
+```doge
+such x = 1
+if x == 1 && x < 2:
+    bark x
+wow
+```
+
+Fix: write the doge spelling the message names; where it is a plain swap, the fix shows the line
+rewritten, and `doge check --format json` carries it as an edit.
+
 ### E0301: unknown name
 
 Headline: `very unknown. much name.`
@@ -503,6 +542,45 @@ wow
 ```
 
 Fix: use `continue` inside a `for` or `while` loop.
+
+### W0301: unreachable code
+
+Headline: `very unreachable. much skip.`
+
+A warning: a statement after a `return`, `bork`, `continue`, or `bonk` in the same block, or after
+an `if`/`elif`/`else` or `pls`/`oh no` whose every branch leaves the block, can never run. A
+function or object defined there still counts, since doge defines those before running the block.
+
+```doge
+such f:
+    return 1
+    bark "never"
+wow
+bark f()
+wow
+```
+
+Fix: remove the code, or move it above the line that leaves the block.
+
+### W0302: unused variable
+
+Headline: `very unused. much lonely.`
+
+A warning: a variable a function binds (with `such`, `so`, or as a `for` loop variable) that it
+never reads. Reading it anywhere in the function, including in a nested function, counts as a use.
+Parameters, `oh no` error names, top-level names, and names starting with `_` are never reported.
+
+```doge
+such f:
+    such unused = 1
+    return 2
+wow
+bark f()
+wow
+```
+
+Fix: use the variable, remove it, or name it with a leading `_` (`_unused`, `for _ in …`) to show
+it is unused on purpose.
 
 ### E0401: wrong number of arguments
 
@@ -920,6 +998,21 @@ wow
 
 Fix: use a member of the module (`nerd.sqrt(2)`), and read a constant without calling it
 (`nerd.pi`).
+
+### W0601: unused import
+
+Headline: `very import. much unused.`
+
+A warning: a `so name` import whose name the file never uses. Importing a module never runs
+anything, so an unused one only adds to what the file appears to need.
+
+```doge
+so nerd
+bark 1
+wow
+```
+
+Fix: remove the `so` line, or use the module.
 
 ### E0701: invalid doge.toml
 

@@ -115,9 +115,10 @@ when the other operand is an Int; both operand orders use the same grammar.
 
   A `.` with no digit after it is not a fraction (`1.foo` is `1`, `.`, `foo`). Name
   characters glued to a number make one malformed literal (`9lives`, `1_`, `0b12`),
-  unless they spell a keyword (`1else` is `1`, `else`); `1e` with no exponent digits
-  is an error too. A leading `-`
-  is the unary operator, never part of the number.
+  a keyword included (`1if` is an error, never `1`, `if`); `1e` with no exponent
+  digits is an error too, and so is a decimal `int` with a leading `0` unless all its
+  digits are zeros (`010` is an error; `0`, `00`, `0.5`, `0e5` are fine). A leading
+  `-` is the unary operator, never part of the number.
 - Newlines end statements, except inside an unclosed `(`, `[`, or `{`, where lines
   join implicitly.
 - A double-quoted string with `{expr}` holes lexes to an interpolated string

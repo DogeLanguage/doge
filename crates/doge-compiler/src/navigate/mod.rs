@@ -194,17 +194,14 @@ impl Navigation {
 
 /// Whether `name` lexes as exactly one identifier: a name, not a keyword.
 fn is_plain_name(name: &str) -> bool {
-    match crate::lexer::lex("", name) {
-        Ok(tokens) => {
-            let mut kinds = tokens.iter().map(|t| &t.kind).filter(|k| {
-                !matches!(
-                    k,
-                    crate::token::TokenKind::Newline | crate::token::TokenKind::Eof
-                )
-            });
-            matches!(kinds.next(), Some(crate::token::TokenKind::Ident(ident)) if ident == name)
-                && kinds.next().is_none()
-        }
-        Err(_) => false,
-    }
+    let lexed = crate::lexer::lex("", name);
+    let mut kinds = lexed.tokens.iter().map(|t| &t.kind).filter(|k| {
+        !matches!(
+            k,
+            crate::token::TokenKind::Newline | crate::token::TokenKind::Eof
+        )
+    });
+    lexed.diags.is_empty()
+        && matches!(kinds.next(), Some(crate::token::TokenKind::Ident(ident)) if ident == name)
+        && kinds.next().is_none()
 }
