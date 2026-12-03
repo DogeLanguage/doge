@@ -96,7 +96,7 @@ fn fn_local_vs_global_resolution() {
 fn bare_return_and_missing_return_yield_none() {
     let out = gen("such f:\n    return\nwow\nf()\nwow\n");
     assert!(out.contains("return Ok(Value::None);"));
-    assert!(out.contains("    Ok(Value::None)\n}\n"));
+    assert!(out.contains("        Ok(Value::None)\n    }\n"));
 }
 
 /// Every failure is located at a static site: the failing expression or

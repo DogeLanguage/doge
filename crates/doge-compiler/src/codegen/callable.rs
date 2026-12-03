@@ -77,7 +77,7 @@ impl Codegen {
         } = spec;
         let wrapper_params = signature(captures, params, false);
         out.push_str(&format!(
-            "\nfn {wrapper_name}({wrapper_params}) -> DogeResult<Value> {{\n"
+            "\npub(crate) fn {wrapper_name}({wrapper_params}) -> DogeResult<Value> {{\n"
         ));
         out.push_str("    enter_call(&mut env.depth)?;\n");
         let call_args = {
@@ -96,7 +96,7 @@ impl Codegen {
 
         let body_params = signature(captures, params, true);
         out.push_str(&format!(
-            "\nfn {body_name}({body_params}) -> DogeResult<Value> {{\n"
+            "\npub(crate) fn {body_name}({body_params}) -> DogeResult<Value> {{\n"
         ));
 
         let mut locals: HashMap<String, Local> = HashMap::new();
@@ -156,7 +156,7 @@ impl Codegen {
             .unwrap_or_default();
         let ctor_params = signature(&[], &init_binding, false);
         out.push_str(&format!(
-            "\nfn {CTOR_PREFIX}{}({ctor_params}) -> DogeResult<Value> {{\n",
+            "\npub(crate) fn {CTOR_PREFIX}{}({ctor_params}) -> DogeResult<Value> {{\n",
             class.id
         ));
         out.push_str(&format!(

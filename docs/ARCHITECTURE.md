@@ -255,6 +255,10 @@ Rules that make the generated Rust compile by construction (the "Rust never leak
   locates the same operations at the same ranges. Each file's source lines are embedded in `FILES`,
   so the report shows them without any Rust backtrace, and `error_value` reads `err.file` and
   `err.line` from the raise site. A parameter default fails at the call that needed it.
+- Each function, object (constructor and methods), and closure is a unit in a module of its own
+  (`mod u_<n>`, items `pub(crate)`, imported back into the crate root by `use u_<n>::*`), so rustc
+  splits a large program into codegen units it optimizes on parallel threads. `run`, `main`, the
+  tables, and dispatch stay at the root.
 - Each function is a wrapper + body pair. `f_<name>` counts the call against the recursion limit
   (`enter_call`), calls `b_<name>`, then `exit_call`s on every exit path, so the depth is always
   restored, even when the body returns via `?`. User arguments are passed before the shared `&mut env`

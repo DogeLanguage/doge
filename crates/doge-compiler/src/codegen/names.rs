@@ -22,6 +22,8 @@ pub(super) const METHOD_BODY_PREFIX: &str = "mb_";
 pub(super) const METHOD_ARM_PREFIX: &str = "ma_";
 /// Prefix on a function value's dispatch arm (`fa_3`), keyed by its `fn_id`.
 pub(super) const FUNCTION_ARM_PREFIX: &str = "fa_";
+/// Prefix on the module holding one function, object, or closure (`u_3`).
+pub(super) const UNIT_PREFIX: &str = "u_";
 
 /// The dispatch arm of `method` as defined by class `class_id`.
 pub(super) fn method_arm(class_id: u32, method: &str) -> String {

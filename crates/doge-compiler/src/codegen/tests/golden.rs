@@ -88,17 +88,22 @@ fn run(env: &mut Env) -> DogeResult<()> {
     Ok(())
 }
 
-fn f_greet(v_name: Value, env: &mut Env) -> DogeResult<Value> {
-    enter_call(&mut env.depth)?;
-    let result = b_greet(v_name, env);
-    exit_call(&mut env.depth);
-    result
-}
+mod u_0 {
+    use super::*;
 
-fn b_greet(mut v_name: Value, env: &mut Env) -> DogeResult<Value> {
-    return Ok(v_name.clone());
-    Ok(Value::None)
+    pub(crate) fn f_greet(v_name: Value, env: &mut Env) -> DogeResult<Value> {
+        enter_call(&mut env.depth)?;
+        let result = b_greet(v_name, env);
+        exit_call(&mut env.depth);
+        result
+    }
+
+    pub(crate) fn b_greet(mut v_name: Value, env: &mut Env) -> DogeResult<Value> {
+        return Ok(v_name.clone());
+        Ok(Value::None)
+    }
 }
+use u_0::*;
 "#;
     assert_eq!(out, expected);
 }
@@ -163,36 +168,41 @@ fn run(env: &mut Env) -> DogeResult<()> {
     Ok(())
 }
 
-fn n_0(v_name: Value, v_age: Value, env: &mut Env) -> DogeResult<Value> {
-    let obj = Value::object(0u32, "Shibe");
-    mf_0_init(obj.clone(), v_name, v_age, env)?;
-    Ok(obj)
-}
+mod u_0 {
+    use super::*;
 
-fn mf_0_init(v_self: Value, v_name: Value, v_age: Value, env: &mut Env) -> DogeResult<Value> {
-    enter_call(&mut env.depth)?;
-    let result = mb_0_init(v_self, v_name, v_age, env);
-    exit_call(&mut env.depth);
-    result
-}
+    pub(crate) fn n_0(v_name: Value, v_age: Value, env: &mut Env) -> DogeResult<Value> {
+        let obj = Value::object(0u32, "Shibe");
+        mf_0_init(obj.clone(), v_name, v_age, env)?;
+        Ok(obj)
+    }
 
-fn mb_0_init(mut v_self: Value, mut v_name: Value, mut v_age: Value, env: &mut Env) -> DogeResult<Value> {
-    attr_set(&v_self.clone(), "name", v_name.clone()).at(&SITES[2])?;
-    attr_set(&v_self.clone(), "age", v_age.clone()).at(&SITES[3])?;
-    Ok(Value::None)
-}
+    pub(crate) fn mf_0_init(v_self: Value, v_name: Value, v_age: Value, env: &mut Env) -> DogeResult<Value> {
+        enter_call(&mut env.depth)?;
+        let result = mb_0_init(v_self, v_name, v_age, env);
+        exit_call(&mut env.depth);
+        result
+    }
 
-fn mf_0_speak(v_self: Value, env: &mut Env) -> DogeResult<Value> {
-    enter_call(&mut env.depth)?;
-    let result = mb_0_speak(v_self, env);
-    exit_call(&mut env.depth);
-    result
-}
+    pub(crate) fn mb_0_init(mut v_self: Value, mut v_name: Value, mut v_age: Value, env: &mut Env) -> DogeResult<Value> {
+        attr_set(&v_self.clone(), "name", v_name.clone()).at(&SITES[2])?;
+        attr_set(&v_self.clone(), "age", v_age.clone()).at(&SITES[3])?;
+        Ok(Value::None)
+    }
 
-fn mb_0_speak(mut v_self: Value, env: &mut Env) -> DogeResult<Value> {
-    let _ = bark(&{ let mut chain = attr_get_or_bind(&v_self, "name", &class_has_method).at(&SITES[4])?; chain = add(&chain, &Value::str(" says bork")).at(&SITES[5])?; chain }).at(&SITES[6])?;
-    Ok(Value::None)
+    pub(crate) fn mf_0_speak(v_self: Value, env: &mut Env) -> DogeResult<Value> {
+        enter_call(&mut env.depth)?;
+        let result = mb_0_speak(v_self, env);
+        exit_call(&mut env.depth);
+        result
+    }
+
+    pub(crate) fn mb_0_speak(mut v_self: Value, env: &mut Env) -> DogeResult<Value> {
+        let _ = bark(&{ let mut chain = attr_get_or_bind(&v_self, "name", &class_has_method).at(&SITES[4])?; chain = add(&chain, &Value::str(" says bork")).at(&SITES[5])?; chain }).at(&SITES[6])?;
+        Ok(Value::None)
+    }
 }
+use u_0::*;
 
 static DISPATCH: Dispatch<Env> = Dispatch {
     classes: &[
