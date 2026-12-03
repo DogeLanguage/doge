@@ -1,22 +1,35 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
-use doge_guards::repo::{crate_dirs, read, read_rel};
-use doge_guards::toml_lite::{self, dependency_name, entries, inline_get, is_dependency_section};
-use doge_guards::yaml_lite::{self, Job};
+use doge_guards::contract::fail_unless;
+use doge_guards::md::sections;
+use doge_guards::repo::read_rel;
+use doge_guards::toml_lite::{self, entries, inline_get};
+use doge_guards::yaml_lite::{self, step_input, steps_using, Job, Yaml};
 
 const HOME: &str = "crates/doge-guards/tests/workspace.rs";
 const CI: &str = ".github/workflows/ci.yml";
-const RELEASE: &str = ".github/workflows/release.yml";
 const VERIFY: &str = "scripts/verify.sh";
 const AGGREGATE_JOB: &str = "ci";
 const MSRV_JOB: &str = "msrv";
-const PUBLISH_JOB: &str = "publish-crates";
 const PACKAGE_JOB: &str = "package";
 const PACKAGE_DRY_RUN: &str = "scripts/package-dry-run.sh";
-const TOOLCHAIN_ACTION: &str = "dtolnay/rust-toolchain@";
+const TOOLCHAIN_ACTION: &str = "dtolnay/rust-toolchain";
 const TOOLCHAIN_ENV: &str = "RUSTUP_TOOLCHAIN";
 const JSCPD_CONFIG: &str = ".jscpd/rust.json";
-const JSCPD_COMMAND: &str = "npx --yes jscpd@4.3.0 --config .jscpd/rust.json";
+const JSCPD_PACKAGE: &str = "tools/jscpd/package.json";
+const JSCPD_LOCK: &str = "tools/jscpd/package-lock.json";
+const JSCPD_INSTALL: &str = "npm ci --ignore-scripts --no-audit --no-fund --prefix tools/jscpd";
+const JSCPD_COMMAND: &str = "tools/jscpd/node_modules/.bin/jscpd --config .jscpd/rust.json";
+const CHANGELOG: &str = "CHANGELOG.md";
+/// The change types of Keep a Changelog 1.1, the only `###` headings a release section may use.
+const CHANGE_TYPES: &[&str] = &[
+    "Added",
+    "Changed",
+    "Deprecated",
+    "Removed",
+    "Fixed",
+    "Security",
+];
 /// The duplication limits in `.jscpd/rust.json`. Each only goes down: a lower threshold, or a
 /// smaller clone it counts, is stricter. Raising one needs the owner's approval.
 const JSCPD_LIMITS: &[(&str, f64)] = &[("threshold", 0.0), ("minLines", 10.0), ("minTokens", 60.0)];
@@ -25,49 +38,19 @@ fn workspace_manifest() -> String {
     read_rel("Cargo.toml").expect("read the workspace Cargo.toml")
 }
 
-fn workflow_jobs(rel: &str) -> Vec<Job> {
+fn workflow(rel: &str) -> Yaml {
     let text = read_rel(rel).unwrap_or_else(|error| panic!("read {rel}: {error}"));
-    yaml_lite::jobs(&yaml_lite::parse(&text))
+    yaml_lite::parse(&text)
+}
+
+fn workflow_jobs(rel: &str) -> Vec<Job> {
+    yaml_lite::jobs(&workflow(rel))
 }
 
 fn job<'a>(jobs: &'a [Job], id: &str, workflow: &str) -> &'a Job {
     jobs.iter()
         .find(|job| job.id == id)
         .unwrap_or_else(|| panic!("{workflow} has no `{id}` job; {HOME} expects one"))
-}
-
-struct Crate {
-    name: String,
-    publish: bool,
-    internal_deps: BTreeSet<String>,
-}
-
-fn crates() -> Vec<Crate> {
-    let manifests: Vec<String> = crate_dirs()
-        .expect("list crates/*")
-        .iter()
-        .map(|dir| read(&dir.join("Cargo.toml")).expect("read a crate Cargo.toml"))
-        .collect();
-    let names: BTreeSet<String> = manifests
-        .iter()
-        .map(|text| toml_lite::get(text, "package", "name").expect("every crate names its package"))
-        .collect();
-    manifests
-        .iter()
-        .map(|text| Crate {
-            name: toml_lite::get(text, "package", "name").expect("every crate names its package"),
-            publish: toml_lite::get(text, "package", "publish").as_deref() != Some("false"),
-            internal_deps: entries(text)
-                .iter()
-                .filter(|entry| {
-                    is_dependency_section(&entry.section)
-                        && !entry.section.ends_with("dev-dependencies")
-                })
-                .map(|entry| dependency_name(entry).to_string())
-                .filter(|dep| names.contains(dep))
-                .collect(),
-        })
-        .collect()
 }
 
 #[test]
@@ -93,19 +76,21 @@ fn internal_dependency_versions_match_the_workspace() {
 fn ci_msrv_job_tests_the_declared_rust_version() {
     let rust_version = toml_lite::get(&workspace_manifest(), "workspace.package", "rust-version")
         .expect("[workspace.package] sets rust-version");
-    let jobs = workflow_jobs(CI);
-    let msrv = job(&jobs, MSRV_JOB, CI);
-    let toolchains: Vec<&str> = msrv
-        .steps
-        .iter()
-        .filter_map(|step| step.uses.as_deref()?.strip_prefix(TOOLCHAIN_ACTION))
+    let ci = workflow(CI);
+    let toolchains: Vec<Option<&str>> = steps_using(&ci, TOOLCHAIN_ACTION)
+        .into_iter()
+        .filter(|(job, _)| *job == MSRV_JOB)
+        .map(|(_, step)| step_input(step, "toolchain"))
         .collect();
     assert_eq!(
         toolchains,
-        vec![rust_version.as_str()],
-        "{CI} `{MSRV_JOB}` must install `{TOOLCHAIN_ACTION}{rust_version}`, the rust-version in \
-         Cargo.toml; update the workflow when the MSRV changes"
+        vec![Some(rust_version.as_str())],
+        "{CI} `{MSRV_JOB}` must install Rust {rust_version}, the rust-version in Cargo.toml, with \
+         one `{TOOLCHAIN_ACTION}` step whose `with: toolchain:` is \"{rust_version}\"; update the \
+         workflow when the MSRV changes"
     );
+    let jobs = workflow_jobs(CI);
+    let msrv = job(&jobs, MSRV_JOB, CI);
     let name = msrv.name.clone().unwrap_or_default();
     assert!(
         name.contains(&format!("({rust_version})")),
@@ -173,62 +158,6 @@ fn ci_msrv_job_runs_the_workspace_tests_on_the_declared_rust_version() {
         "{CI} `{MSRV_JOB}` must run `cargo test --workspace --locked`: a `cargo check` alone never \
          builds a script, so it misses dependencies of generated crates that need a newer Rust"
     );
-}
-
-#[test]
-fn release_publishes_every_public_crate_in_dependency_order() {
-    let jobs = workflow_jobs(RELEASE);
-    let publish = job(&jobs, PUBLISH_JOB, RELEASE);
-    let listed: Vec<String> = publish
-        .steps
-        .iter()
-        .filter_map(|step| step.run.as_deref())
-        .find_map(|run| {
-            let after = run.split("for crate in ").nth(1)?;
-            Some(
-                after
-                    .split(';')
-                    .next()?
-                    .split_whitespace()
-                    .map(str::to_string)
-                    .collect(),
-            )
-        })
-        .unwrap_or_else(|| panic!("{RELEASE} `{PUBLISH_JOB}` has no `for crate in …; do` loop"));
-    let crates = crates();
-    let public: BTreeSet<&str> = crates
-        .iter()
-        .filter(|krate| krate.publish)
-        .map(|krate| krate.name.as_str())
-        .collect();
-    let listed_set: BTreeSet<&str> = listed.iter().map(String::as_str).collect();
-    assert_eq!(
-        listed_set, public,
-        "{RELEASE} `{PUBLISH_JOB}` must publish exactly the crates without `publish = false`: \
-         add a new public crate to the loop, or mark an internal one `publish = false`"
-    );
-    let position: BTreeMap<&str, usize> = listed
-        .iter()
-        .enumerate()
-        .map(|(index, name)| (name.as_str(), index))
-        .collect();
-    for krate in crates.iter().filter(|krate| krate.publish) {
-        for dep in &krate.internal_deps {
-            let Some(dep_position) = position.get(dep.as_str()) else {
-                panic!(
-                    "{} is published but depends on {dep}, which is `publish = false`; publish \
-                     {dep} too, or drop the dependency",
-                    krate.name
-                );
-            };
-            assert!(
-                *dep_position < position[krate.name.as_str()],
-                "{RELEASE} `{PUBLISH_JOB}` publishes {} before its dependency {dep}: move {dep} \
-                 earlier; crates.io must have it first",
-                krate.name
-            );
-        }
-    }
 }
 
 #[test]
@@ -304,15 +233,92 @@ fn duplication_limits_only_go_down() {
 }
 
 #[test]
-fn ci_runs_the_duplication_check() {
+fn ci_runs_the_pinned_duplication_check() {
     let runs = workflow_jobs(CI)
         .iter()
-        .flat_map(|job| job.steps.iter().filter_map(|step| step.run.clone()))
-        .any(|run| run.lines().any(|line| line.trim() == JSCPD_COMMAND));
+        .find(|job| {
+            let lines: Vec<String> = job
+                .steps
+                .iter()
+                .filter_map(|step| step.run.as_deref())
+                .flat_map(str::lines)
+                .map(|line| line.trim().to_string())
+                .collect();
+            let install = lines.iter().position(|line| line == JSCPD_INSTALL);
+            let check = lines.iter().position(|line| line == JSCPD_COMMAND);
+            matches!((install, check), (Some(install), Some(check)) if install < check)
+        })
+        .map(|job| job.id.clone());
     assert!(
-        runs,
-        "{CI} must run `{JSCPD_COMMAND}` in a job listed in the `{AGGREGATE_JOB}` needs, so a new \
-         clone of 10+ lines fails the build"
+        runs.is_some(),
+        "{CI} must run `{JSCPD_INSTALL}` and then `{JSCPD_COMMAND}` in one job listed in the \
+         `{AGGREGATE_JOB}` needs, so a new clone of 10+ lines fails the build with the jscpd \
+         version and dependencies {JSCPD_LOCK} pins"
+    );
+    let package =
+        read_rel(JSCPD_PACKAGE).unwrap_or_else(|error| panic!("read {JSCPD_PACKAGE}: {error}"));
+    let version = package
+        .split("\"jscpd\"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').nth(1))
+        .unwrap_or_default();
+    assert!(
+        !version.is_empty() && version.chars().all(|c| c.is_ascii_digit() || c == '.'),
+        "{JSCPD_PACKAGE} must pin jscpd to an exact version, not {version:?}"
+    );
+    let lock = read_rel(JSCPD_LOCK).unwrap_or_else(|error| panic!("read {JSCPD_LOCK}: {error}"));
+    assert!(
+        lock.contains(&format!(
+            "\"node_modules/jscpd\": {{\n      \"version\": \"{version}\""
+        )),
+        "{JSCPD_LOCK} does not lock jscpd {version}; run `npm install --package-lock-only \
+         --ignore-scripts` in tools/jscpd and commit the lockfile"
+    );
+}
+
+#[test]
+fn changelog_keeps_an_unreleased_section_and_standard_headings() {
+    let text = read_rel(CHANGELOG).unwrap_or_else(|error| panic!("read {CHANGELOG}: {error}"));
+    let mut problems = Vec::new();
+    let releases: Vec<_> = sections(&text)
+        .into_iter()
+        .filter(|s| s.level == 2)
+        .collect();
+    if releases.first().map(|section| section.title) != Some("[Unreleased]") {
+        problems.push("the first `##` section must be `## [Unreleased]`".to_string());
+    }
+    for release in releases.iter().skip(1) {
+        let dated = release
+            .title
+            .split_once("] - ")
+            .is_some_and(|(version, date)| {
+                version.starts_with('[')
+                    && version[1..].split('.').count() == 3
+                    && date.len() == 10
+                    && date.chars().all(|c| c.is_ascii_digit() || c == '-')
+            });
+        if !dated {
+            problems.push(format!(
+                "line {}: `## {}` must read `## [X.Y.Z] - YYYY-MM-DD`",
+                release.line, release.title
+            ));
+        }
+    }
+    for change in sections(&text).into_iter().filter(|s| s.level == 3) {
+        if !CHANGE_TYPES.contains(&change.title) {
+            problems.push(format!(
+                "line {}: `### {}` is not one of {CHANGE_TYPES:?}; mark a breaking change with \
+                 a leading **Breaking:** under Changed or Removed",
+                change.line, change.title
+            ));
+        }
+    }
+    fail_unless(
+        problems,
+        &format!(
+            "{CHANGELOG} follows Keep a Changelog 1.1: user-visible changes go under \
+             `## [Unreleased]` as they merge, and a release renames it to its version and date."
+        ),
     );
 }
 

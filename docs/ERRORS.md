@@ -66,8 +66,13 @@ Rules:
     doge crashed. this is a doge bug, not your script.
     pls report it at https://github.com/DogeLanguage/doge/issues with this log:
 
+      doge <version> (<platform>)
       <the internal panic message and where it happened>
   ```
+
+  The first log line names the doge version and the platform it was built for,
+  as CPU, OS, and C library (`x86_64-linux-gnu`, `aarch64-macos`), so the report
+  pins down the build that crashed.
 
   A rustc rejection carries the same headline with `the Rust that doge generated
   failed to build. this is a doge bug, not your script.` and the path of the

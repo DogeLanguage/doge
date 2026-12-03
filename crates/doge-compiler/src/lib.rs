@@ -1,3 +1,10 @@
+//! The Doge compiler front end and Rust code generator: keywords, lexer, parser, AST, checks,
+//! diagnostics, formatter, completion, and codegen from `.doge` source to Rust.
+//!
+//! This crate is an internal component of the `doge` CLI
+//! ([`dogelang`](https://crates.io/crates/dogelang)), published only so `cargo install dogelang`
+//! can build it. It has no stable API: anything may change in any release.
+
 mod ast;
 mod builtins;
 mod check;

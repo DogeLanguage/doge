@@ -6,7 +6,7 @@ manifests, workflows) and fail with the exact fix. No language behaviour here; n
 ## Layout
 
 - `src/repo.rs`: `repo_root`, `read` (CRLF-normalised), `rel` (`/`-separated), `rs_files`,
-  `crate_dirs`, `doc_files`.
+  `crate_dirs`, `doc_files`, `workflow_files`.
 - `src/rust_src.rs`: lexical Rust view: code vs comments/literals, production vs `#[cfg(test)]` code,
   plain `//` blocks, panicking calls with their message, `enum_variants`.
 - `src/md.rs`: just enough Markdown: sections, table rows, backticked tokens, links, anchors.
@@ -16,8 +16,9 @@ manifests, workflows) and fail with the exact fix. No language behaviour here; n
 - `tests/architecture.rs`: file sizes, comment blocks, crate dependency matrix, check/codegen
   isolation, panic messages, em dashes in messages, codegen diagnostics and emitted control
   flow, dependency reasons.
-- `tests/workspace.rs`: version/MSRV invariants, release publish set and order, the CI package job,
-  the CI aggregate job, CI ↔ `scripts/verify.sh` parity, jscpd limits only going down.
+- `tests/workspace.rs`: version/MSRV invariants, CI package and aggregate jobs, CI ↔ `verify.sh`
+  parity, jscpd pin and limits, `CHANGELOG.md`.
+- `tests/workflows.rs`: workflow hardening, toolchain pin, release publish plan.
 - `tests/docs_contract.rs`: docs and editor files against the code: stdlib modules, builtins,
   methods, keywords, CLI subcommands, value types, error kinds, dependencies, arity wording.
 - `tests/docs_hygiene.rs`: crate layouts, paths and links, lists outside their owner doc, history
@@ -26,8 +27,8 @@ manifests, workflows) and fail with the exact fix. No language behaviour here; n
   arity ranges).
 - `tests/messages.rs`: runtime error messages over a sample grid against `snapshots/messages/`;
   bless with `DOGE_BLESS=1 cargo test -p doge-guards --test messages`. Linux only, in a temp dir.
-- `tests/agents_contract.rs`: skill mirrors, tool adapters, doc size caps, prose line length, a
-  crate-map row and `AGENTS.md` per crate.
+- `tests/agents_contract.rs`: skill mirrors, tool adapters, agent-file size caps, prose line
+  length, a crate-map row and `AGENTS.md` per crate.
 
 ## Rules specific to this crate
 

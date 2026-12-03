@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-STAGES="fmt clippy guards dup doc test release msrv vscode"
+STAGES="fmt clippy guards dup doc test deps release msrv vscode"
 FAST_STAGES="fmt clippy guards"
 
 usage() {
@@ -13,17 +13,22 @@ Runs every check CI runs, in order, and stops at the first failure:
   fmt     cargo fmt --all --check
   clippy  cargo clippy --workspace --all-targets --locked -- -D warnings
   guards  cargo test -p doge-guards --locked
-  dup     npx --yes jscpd@4.3.0 --config .jscpd/rust.json
-          (Rust code duplication; skipped without npx)
+  dup     npm ci in tools/jscpd, then jscpd --config .jscpd/rust.json
+          (Rust code duplication with the pinned jscpd; skipped without npm)
   doc     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
           --document-private-items
   test    cargo test --workspace --locked
+  deps    cargo deny --locked check (advisories, licenses, bans, sources per deny.toml;
+          skipped without cargo-deny)
   release scripts/package-dry-run.sh (crates.io publish rehearsal, nothing uploaded)
-          + actionlint on .github/workflows (via docker or podman; skipped without one)
+          + actionlint and zizmor on .github (via docker or podman; skipped without one)
   msrv    rustc -V and cargo test --workspace --locked on Rust <rust-version>
           (rust-version from Cargo.toml, selected with RUSTUP_TOOLCHAIN so the script
           builds the tests run use it too; CARGO_TARGET_DIR=target/msrv)
   vscode  node --test   (in editors/vscode)
+
+The cargo stages use the Rust release rust-toolchain.toml pins; install it with
+`rustup toolchain install`.
 
 Options:
   --fast          run only fmt, clippy, and guards (while iterating)
@@ -108,20 +113,38 @@ release_checks() {
   run release scripts/package-dry-run.sh
   if ! command -v docker >/dev/null; then
     if ! command -v podman >/dev/null; then
-      warnings+="release: actionlint skipped (install docker or podman to lint .github/workflows; CI runs it)"$'\n'
+      warnings+="release: actionlint and zizmor skipped (install docker or podman to lint .github; CI runs them)"$'\n'
       return
     fi
     docker() { podman "$@"; }
   fi
-  run release docker run --rm -v "$PWD":/repo:Z -w /repo docker.io/rhysd/actionlint:1.7.12 -color
+  run release docker run --rm -v "$PWD":/repo:Z -w /repo docker.io/rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
+  run release docker run --rm -v "$PWD":/repo:Z -w /repo ghcr.io/zizmorcore/zizmor:1.33.1@sha256:ecd3ffe6158de1322e05a044ed43749bee12b1dccb7e1a7859bc6ac4b2a1c516 --offline --no-progress .
 }
 
 duplication_check() {
-  if ! command -v npx >/dev/null; then
+  if ! command -v npm >/dev/null; then
     warnings+="dup: jscpd skipped, install Node.js 22 (https://nodejs.org) to check Rust duplication (CI runs it)"$'\n'
     return
   fi
-  run dup npx --yes jscpd@4.3.0 --config .jscpd/rust.json
+  run dup npm ci --ignore-scripts --no-audit --no-fund --prefix tools/jscpd
+  run dup tools/jscpd/node_modules/.bin/jscpd --config .jscpd/rust.json
+}
+
+dependency_check() {
+  if ! command -v cargo-deny >/dev/null; then
+    warnings+="deps: cargo-deny skipped, install it with \`cargo install --locked cargo-deny@0.22.2\` (CI runs it)"$'\n'
+    return
+  fi
+  run deps cargo deny --locked check
+}
+
+toolchain_check() {
+  command -v rustup >/dev/null || return 0
+  local channel
+  channel=$(awk -F'"' '/^\[toolchain\]/{in_section=1; next} /^\[/{in_section=0} in_section && /^channel[ =]/{print $2; exit}' rust-toolchain.toml)
+  rustup toolchain list 2>/dev/null | grep -q "^$channel[-. ]" ||
+    die "Rust $channel (rust-toolchain.toml) is not installed; install it with \`rustup toolchain install\`"
 }
 
 vscode_tests() {
@@ -131,12 +154,14 @@ vscode_tests() {
   run vscode node --test
 }
 
+toolchain_check
 wanted fmt && run fmt cargo fmt --all --check
 wanted clippy && run clippy cargo clippy --workspace --all-targets --locked -- -D warnings
 wanted guards && run guards cargo test -p doge-guards --locked
 wanted dup && duplication_check
 wanted doc && run doc env RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked --document-private-items
 wanted test && run test cargo test --workspace --locked
+wanted deps && dependency_check
 wanted release && release_checks
 wanted msrv && msrv_check
 wanted vscode && (vscode_tests)

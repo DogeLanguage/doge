@@ -1,6 +1,10 @@
 //! The Doge language server: diagnostics and completion for `.doge` files. Every
 //! language decision lives in `doge-compiler`; this crate speaks the protocol and
 //! tracks open buffers. `doge lsp` calls [`run_stdio`].
+//!
+//! This crate is an internal component of the `doge` CLI
+//! ([`dogelang`](https://crates.io/crates/dogelang)), published only so `cargo install dogelang`
+//! can build it. It has no stable API: anything may change in any release.
 
 use std::collections::HashMap;
 use std::error::Error;

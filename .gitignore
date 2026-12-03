@@ -8,3 +8,4 @@
 
 # Codex planner→executor handoff artifact — per-task scratch, not source.
 /.codex/plan.md
+/tools/jscpd/node_modules/

@@ -24,6 +24,11 @@ impl Yaml {
         }
     }
 
+    /// The scalar under `key` of a map.
+    pub fn str_at(&self, key: &str) -> Option<&str> {
+        self.get(key).and_then(Yaml::as_str)
+    }
+
     pub fn entries(&self) -> &[(String, Yaml)] {
         match self {
             Yaml::Map(entries) => entries,
@@ -288,6 +293,34 @@ pub fn jobs(workflow: &Yaml) -> Vec<Job> {
         .collect()
 }
 
+/// Every `(job id, step)` of a workflow whose step runs `action` (`uses: <action>@<ref>`).
+pub fn steps_using<'a>(workflow: &'a Yaml, action: &str) -> Vec<(&'a str, &'a Yaml)> {
+    let runs_action = |step: &&Yaml| {
+        step.str_at("uses")
+            .and_then(|uses| uses.split_once('@'))
+            .is_some_and(|(name, _)| name == action)
+    };
+    workflow
+        .get("jobs")
+        .map(Yaml::entries)
+        .unwrap_or_default()
+        .iter()
+        .flat_map(|(id, job)| {
+            job.get("steps")
+                .map(Yaml::items)
+                .unwrap_or_default()
+                .iter()
+                .filter(runs_action)
+                .map(move |step| (id.as_str(), step))
+        })
+        .collect()
+}
+
+/// A step's `with: <key>` input.
+pub fn step_input<'a>(step: &'a Yaml, key: &str) -> Option<&'a str> {
+    step.get("with")?.str_at(key)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -370,5 +403,15 @@ jobs:
             Some("echo \"a: b\"\ntar -czf x\n\necho done")
         );
         assert_eq!(jobs[2].needs, vec!["fmt", "build"]);
+    }
+
+    #[test]
+    fn steps_using_finds_an_action_and_its_inputs() {
+        let doc = parse(WORKFLOW);
+        let steps = steps_using(&doc, "dtolnay/rust-toolchain");
+        assert_eq!(steps.len(), 1);
+        assert_eq!(steps[0].0, "fmt");
+        assert_eq!(step_input(steps[0].1, "components"), Some("rustfmt"));
+        assert!(steps_using(&doc, "dtolnay").is_empty());
     }
 }

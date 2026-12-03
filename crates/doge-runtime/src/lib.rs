@@ -1,3 +1,12 @@
+//! The Doge runtime: the `Value` model, operators, builtins, objects, collection methods, the
+//! standard library, concurrency, and the catchable errors every fallible operation returns.
+//! Compiled Doge programs and the interpreter both run on it.
+//!
+//! This crate is an internal component of the `doge` CLI
+//! ([`dogelang`](https://crates.io/crates/dogelang)), published so `cargo install dogelang` can
+//! build it and the programs `doge` compiles can link it. It has no stable API: anything may
+//! change in any release.
+
 mod args;
 mod bug;
 mod builtins;

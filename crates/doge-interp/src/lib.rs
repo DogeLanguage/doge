@@ -1,6 +1,10 @@
 //! Doge's tree-walking interpreter: evaluates a checked AST through
 //! `doge-runtime`, so it behaves exactly like the compiled program without a
 //! rustc build. The examples parity suite enforces that.
+//!
+//! This crate is an internal component of the `doge` CLI
+//! ([`dogelang`](https://crates.io/crates/dogelang)), published only so `cargo install dogelang`
+//! can build it. It has no stable API: anything may change in any release.
 
 use std::cell::RefCell;
 use std::collections::HashMap;

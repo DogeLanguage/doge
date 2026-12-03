@@ -6,15 +6,65 @@ command surface is in [CLI.md](CLI.md); the import semantics are in
 
 ## Installing the compiler
 
-Doge needs a [Rust](https://rustup.rs) toolchain, Rust 1.86 or newer (it compiles
-scripts through `rustc`/`cargo`). Install the `doge` binary from crates.io:
+`doge bark` and `doge build` compile scripts through `rustc`/`cargo`, so they need a
+[Rust](https://rustup.rs) toolchain, Rust 1.86 or newer. `doge repl`, `doge test`,
+`doge check`, `doge fmt`, and `doge lsp` run without one.
+
+### Prebuilt binaries
+
+Every [release](https://github.com/DogeLanguage/doge/releases) attaches one archive per
+platform, named `doge-vX.Y.Z-<target>`:
+
+| Platform | Target |
+| --- | --- |
+| Linux x86_64, any distribution (static) | `x86_64-unknown-linux-musl` (`.tar.gz`) |
+| Linux x86_64, glibc 2.39 or newer | `x86_64-unknown-linux-gnu` (`.tar.gz`) |
+| Linux aarch64, any distribution (static) | `aarch64-unknown-linux-musl` (`.tar.gz`) |
+| macOS, Apple silicon | `aarch64-apple-darwin` (`.tar.gz`) |
+| macOS, Intel | `x86_64-apple-darwin` (`.tar.gz`) |
+| Windows x86_64 | `x86_64-pc-windows-msvc` (`.zip`) |
+
+Each archive holds one folder with the `doge` binary (`doge.exe` on Windows), `LICENSE`, and
+`THIRD-PARTY-LICENSES`; put the binary on your `PATH`.
+[`cargo binstall dogelang`](https://github.com/cargo-bins/cargo-binstall) downloads and
+installs the right one.
+
+### Verifying a download
+
+The release also carries `SHA256SUMS`, and every archive has a GitHub build provenance
+attestation that proves it was built by this repository's release workflow from the tagged
+commit:
 
 ```sh
-cargo install dogelang
+sha256sum --check --ignore-missing SHA256SUMS   # macOS: shasum -a 256 --check --ignore-missing SHA256SUMS
+gh attestation verify doge-vX.Y.Z-<target>.tar.gz --repo DogeLanguage/doge
 ```
 
-An installed `doge` builds scripts on its own — the generated crate depends on the
-matching published `doge-runtime` version, so no source checkout is required.
+Each binary also embeds the exact list of crates it was built from, so
+[`cargo audit bin`](https://crates.io/crates/cargo-audit) can check an installed `doge`
+against the RustSec advisory database.
+
+### From crates.io
+
+```sh
+cargo install --locked dogelang
+```
+
+`--locked` builds with the dependency versions the release was tested with. An installed
+`doge` builds scripts on its own: the generated crate depends on the matching published
+`doge-runtime` version, so no source checkout is required.
+
+### What a binary contains
+
+The `doge` binary contains Doge's own code (Apache-2.0, `LICENSE`), the Rust standard library
+(MIT or Apache-2.0), and the crates listed in `THIRD-PARTY-LICENSES`, each under its own
+license (MIT, Apache-2.0, ISC, BSD-3-Clause, Unicode-3.0, CDLA-Permissive-2.0). Passing the
+binary on means passing those two files on with it.
+
+A program `doge build` makes contains the Doge runtime (`doge-runtime`, Apache-2.0), its
+dependencies, and the Rust standard library. Its notices are the ones in the
+`THIRD-PARTY-LICENSES` of the same doge release, which covers the runtime's dependencies too;
+ship that file and `LICENSE` with a binary you give to others.
 
 ## Projects and the manifest
 

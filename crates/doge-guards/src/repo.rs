@@ -103,6 +103,16 @@ pub fn doc_files() -> io::Result<Vec<String>> {
     Ok(rels)
 }
 
+/// Every GitHub workflow file, repo-relative and sorted.
+pub fn workflow_files() -> io::Result<Vec<String>> {
+    let dir = path(".github/workflows");
+    let mut found = files_with_extension(&dir, "yml")?;
+    found.extend(files_with_extension(&dir, "yaml")?);
+    let mut rels: Vec<String> = found.iter().map(|file| rel(file)).collect();
+    rels.sort();
+    Ok(rels)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
