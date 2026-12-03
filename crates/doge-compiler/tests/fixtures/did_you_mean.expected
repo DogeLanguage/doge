@@ -1,0 +1,27 @@
+very unknown. much name. (error E0301)
+
+  tests/fixtures/did_you_mean.doge:3:6
+  3 | bark coutn
+    |      ^^^^^ doge does not know the name coutn
+
+such fix: did you mean count?
+  3 | bark count
+    |      ~~~~~
+
+very unknown. much name. (error E0301)
+
+  tests/fixtures/did_you_mean.doge:4:6
+  4 | bark lenn([1])
+    |      ^^^^ doge does not know the name lenn
+
+such fix: did you mean len?
+  4 | bark len([1])
+    |      ~~~
+
+very module. much unknown. (error E0611)
+
+  tests/fixtures/did_you_mean.doge:5:6
+  5 | bark nerd.sqr(4)
+    |      ^^^^^^^^^^^ nerd has no member sqr
+
+such fix: did you mean nerd.sqrt?

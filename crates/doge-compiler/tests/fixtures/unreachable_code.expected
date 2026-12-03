@@ -1,0 +1,19 @@
+very unreachable. much skip. (warning W0301)
+
+  tests/fixtures/unreachable_code.doge:6:5
+  2 |     if n > 0:
+    |     -- every way through this leaves the block
+  6 |     bark "never"
+    |     ^^^^^^^^^^^^ this code never runs
+
+such fix: remove it, or move it above the line that leaves the block
+
+very unreachable. much skip. (warning W0301)
+
+  tests/fixtures/unreachable_code.doge:10:5
+   9 |     continue
+     |     -------- the block always leaves here
+  10 |     bark i
+     |     ^^^^^^ this code never runs
+
+such fix: remove it, or move it above the line that leaves the block

@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use deps::Located;
-use doge_compiler::{DependencyMap, Diagnostic, Program};
+use doge_compiler::{DependencyMap, Diagnostic, Diagnostics, Program};
 use doge_runtime::on_big_stack;
 
 const EXIT_OK: u8 = 0;
@@ -105,6 +105,7 @@ const LOCKED: &str = "--locked";
 const OUTPUT: &str = "-o";
 const TARGET: &str = "--target";
 const FORMAT: &str = "--format";
+const DENY_WARNINGS: &str = "--deny-warnings";
 
 /// A command's options and its script path.
 #[derive(Default)]
@@ -113,6 +114,8 @@ struct Options {
     target: Option<String>,
     /// `--format json`: diagnostics print as JSON lines on stdout.
     json: bool,
+    /// `--deny-warnings`: a warning fails the command.
+    deny_warnings: bool,
     path: Option<PathBuf>,
     /// After the script path, for `bark`: the script's own arguments.
     rest: Vec<OsString>,
@@ -162,6 +165,10 @@ fn parse_options(
                 ))));
             }
             deps::require_locked();
+            continue;
+        }
+        if flag == DENY_WARNINGS && inline.is_none() {
+            options.deny_warnings = true;
             continue;
         }
         let value = match inline {
@@ -267,28 +274,36 @@ fn binary_stem(located: &Located) -> String {
 }
 
 fn run_check(args: &[OsString]) -> Result<ExitCode, ExitCode> {
-    let options = parse_options("check", args, &[LOCKED, FORMAT], false)?;
+    let options = parse_options("check", args, &[LOCKED, FORMAT, DENY_WARNINGS], false)?;
     front_end(move || check_script(options))
 }
 
+/// Reports every diagnostic (as text on stderr, or JSON lines on stdout), then
+/// fails on an error, or on a warning with `--deny-warnings`.
 fn check_script(options: Options) -> Result<ExitCode, ExitCode> {
     let located = reported(deps::locate(options.path.as_deref()))?;
-    if !options.json {
-        let program = load_checked(&located.entry, located.deps)?;
-        print!("{}", doge_compiler::dump(&program.files[0].script));
-        return Ok(ExitCode::from(EXIT_OK));
-    }
     let entry = located.entry.to_string_lossy().into_owned();
     let source = read_source(&entry)?;
-    let checked = doge_compiler::load_program_with_deps(&entry, &source, located.deps)
-        .and_then(|program| doge_compiler::check_program(&program));
-    match checked {
-        Ok(()) => Ok(ExitCode::from(EXIT_OK)),
-        Err(diag) => {
-            println!("{}", diag.to_json());
-            Ok(ExitCode::from(EXIT_FAILURE))
-        }
+    let (program, diags) =
+        match doge_compiler::load_program_with_deps(&entry, &source, located.deps) {
+            Ok(program) => {
+                let diags = doge_compiler::check_program(&program);
+                (Some(program), diags)
+            }
+            Err(diags) => (None, diags),
+        };
+    if options.json {
+        print!("{}", diags.to_json_lines());
+    } else {
+        eprint_diagnostics(&diags);
     }
+    if diags.has_errors() || (options.deny_warnings && diags.warning_count() > 0) {
+        return Ok(ExitCode::from(EXIT_FAILURE));
+    }
+    if let (Some(program), false) = (program, options.json) {
+        print!("{}", doge_compiler::dump(&program.files[0].script));
+    }
+    Ok(ExitCode::from(EXIT_OK))
 }
 
 /// `doge explain <code>`: the error index entry for a diagnostic code (`E0301`)
@@ -388,18 +403,28 @@ fn load_checked(entry: &Path, deps: DependencyMap) -> Result<Program, ExitCode> 
     checked_program(&entry, &source, deps)
 }
 
-/// Prints any diagnostic itself; the `Err` is the exit code.
+/// Prints every diagnostic itself, warnings included; the `Err` is the exit code.
 fn checked_program(entry: &str, source: &str, deps: DependencyMap) -> Result<Program, ExitCode> {
     let program = rendered(doge_compiler::load_program_with_deps(entry, source, deps))?;
-    rendered(doge_compiler::check_program(&program))?;
+    let diags = doge_compiler::check_program(&program);
+    eprint_diagnostics(&diags);
+    if diags.has_errors() {
+        return Err(ExitCode::from(EXIT_FAILURE));
+    }
     Ok(program)
 }
 
-fn rendered<T>(result: Result<T, Diagnostic>) -> Result<T, ExitCode> {
-    result.map_err(|diag| {
-        eprint_diagnostic(&diag);
+fn rendered<T>(result: Result<T, Diagnostics>) -> Result<T, ExitCode> {
+    result.map_err(|diags| {
+        eprint_diagnostics(&diags);
         ExitCode::from(EXIT_FAILURE)
     })
+}
+
+/// Every diagnostic, coloured as [`eprint_diagnostic`] colours one.
+fn eprint_diagnostics(diags: &Diagnostics) {
+    let color = doge_compiler::use_color(std::io::stderr().is_terminal());
+    eprint!("{}", diags.render_styled(color));
 }
 
 /// Coloured when stderr is a terminal (see [`doge_compiler::use_color`]).

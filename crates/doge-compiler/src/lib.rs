@@ -33,7 +33,7 @@ pub use check::{check_snippet, ClassInfo, FuncInfo, SessionScope, KEYWORD_DYNAMI
 pub use complete::{complete, Completion, CompletionKind};
 pub use diagnostics::{
     arity_phrase, codes, explain, index_keys, split_source_lines, use_color, Code, Diagnostic,
-    DiagnosticData, Label, Severity,
+    DiagnosticData, Diagnostics, Label, Severity, Suggestion, ERROR_LIMIT,
 };
 pub use keywords::keyword_names;
 pub use manifest::{
@@ -48,42 +48,50 @@ pub use stdlib::{module as stdlib_module, Module, ModuleFn, MODULES, PACK_ZOOM_R
 pub use symbols::walk_ancestry;
 pub use token::Span;
 
-/// Lex and parse `source` (named `path` for diagnostics) into a [`Script`].
-pub fn parse(path: &str, source: &str) -> Result<Script, Diagnostic> {
+/// Lex and parse `source` (named `path` for diagnostics) into a [`Script`], or
+/// every syntax error in it.
+pub fn parse(path: &str, source: &str) -> Result<Script, Diagnostics> {
     parser::parse(path, source)
 }
 
-pub fn check(path: &str, source: &str, script: &Script) -> Result<(), Diagnostic> {
+/// Check a single-file [`Script`]: every error and warning, in source order.
+pub fn check(path: &str, source: &str, script: &Script) -> Diagnostics {
     check::check(path, source, script)
 }
 
-/// Format `source` (named `path` for diagnostics) to canonical Doge style, or a
-/// diagnostic if it does not parse. Comments are preserved; the token stream is
-/// never changed.
-pub fn format(path: &str, source: &str) -> Result<String, Diagnostic> {
+/// Format `source` (named `path` for diagnostics) to canonical Doge style, or its
+/// syntax errors if it does not parse. Comments are preserved; the token stream
+/// is never changed.
+pub fn format(path: &str, source: &str) -> Result<String, Diagnostics> {
     fmt::format(path, source)
 }
 
 /// Check a single-file [`Script`] (stdlib imports only) and generate its complete
-/// Rust source file, or the first diagnostic it fails with.
-pub fn generate(path: &str, source: &str, script: &Script) -> Result<String, Diagnostic> {
+/// Rust source file, or every error it fails with. Warnings never stop it.
+pub fn generate(path: &str, source: &str, script: &Script) -> Result<String, Diagnostics> {
     let program = modules::single_file_program(path, source, script.clone())?;
-    check::check_program(&program)?;
+    let diags = check::check_program(&program);
+    if diags.has_errors() {
+        return Err(diags);
+    }
     Ok(codegen::generate_program(&program))
 }
 
-/// Load the entry script and every `.doge` module it transitively imports.
-pub fn load(entry_path: &str, entry_source: &str) -> Result<Program, Diagnostic> {
+/// Load the entry script and every `.doge` module it transitively imports, or
+/// every syntax and import error found across them.
+pub fn load(entry_path: &str, entry_source: &str) -> Result<Program, Diagnostics> {
     modules::load_program(entry_path, entry_source)
 }
 
-pub fn check_program(program: &Program) -> Result<(), Diagnostic> {
+/// Every error and warning in a loaded program, ordered by file and position.
+/// Code may be generated only when it [`has no errors`](Diagnostics::has_errors).
+pub fn check_program(program: &Program) -> Diagnostics {
     check::check_program(program)
 }
 
-/// Generate one Rust source file wiring together every file in a [`Program`] that
-/// passed [`check_program`]. Every compile error is the checker's: generating an
-/// unchecked program that has one panics as a compiler bug.
+/// Generate one Rust source file wiring together every file in a [`Program`]
+/// whose [`check_program`] found no error. Every compile error is the checker's:
+/// generating a program that has one panics as a compiler bug.
 pub fn generate_program(program: &Program) -> String {
     codegen::generate_program(program)
 }

@@ -8,17 +8,17 @@ use std::sync::{Mutex, PoisonError};
 
 use crate::Documents;
 
-/// At most one: the compiler stops at the first problem.
+/// Every error and warning the front end reports for the document.
 pub fn diagnostics_for(uri: &Url, text: &str) -> Vec<Diagnostic> {
     let path = document_path(uri);
-    let outcome = on_front_end_stack(|| match load_document(&path, text) {
+    let found = on_front_end_stack(|| match load_document(&path, text) {
         Ok(program) => doge_compiler::check_program(&program),
-        Err(diag) => Err(diag),
+        Err(diags) => diags,
     });
-    match outcome {
-        Ok(()) => Vec::new(),
-        Err(diag) => vec![to_lsp_diagnostic(uri, &path, text, &diag)],
-    }
+    found
+        .iter()
+        .map(|diag| to_lsp_diagnostic(uri, &path, text, diag))
+        .collect()
 }
 
 /// Runs `analyze` on a thread with the stack the front end needs, so a deeply
@@ -54,7 +54,7 @@ fn on_front_end_stack<T: Send>(analyze: impl FnOnce() -> T + Send) -> T {
 fn load_document(
     path: &str,
     text: &str,
-) -> Result<doge_compiler::Program, doge_compiler::Diagnostic> {
+) -> Result<doge_compiler::Program, doge_compiler::Diagnostics> {
     let start = std::path::Path::new(path)
         .parent()
         .map(std::path::Path::to_path_buf)
@@ -64,7 +64,8 @@ fn load_document(
             let mut git = |_url: &str, _rev: &doge_compiler::GitRev| {
                 Err("this git dependency isn't fetched yet".to_string())
             };
-            let deps = doge_compiler::resolve_project(&root, &mut git)?;
+            let deps = doge_compiler::resolve_project(&root, &mut git)
+                .map_err(doge_compiler::Diagnostics::from)?;
             doge_compiler::load_program_with_deps(path, text, deps)
         }
         None => doge_compiler::load(path, text),

@@ -1,5 +1,9 @@
 use super::*;
 
+/// A destructuring header's binding names, its `many` collector, and where each
+/// of them (names, then collector) is written.
+pub(super) type TargetNames = (Vec<String>, Option<String>, Vec<Span>);
+
 impl Parser<'_> {
     /// Finish a destructuring assignment once a `,` after the first target has
     /// revealed it: collect the remaining targets (with an optional trailing
@@ -60,23 +64,26 @@ impl Parser<'_> {
     /// must be the last target. Used where every target is a plain binding name.
     pub(super) fn parse_target_names(
         &mut self,
-        first: String,
-    ) -> Result<(Vec<String>, Option<String>), Diagnostic> {
-        let mut names = vec![first];
+        first: (String, Span),
+    ) -> Result<TargetNames, Diagnostic> {
+        let mut spans = vec![first.1];
+        let mut names = vec![first.0];
         let mut rest = None;
         while self.is(&TokenKind::Comma) {
             self.advance();
             if self.is(&TokenKind::Many) {
                 self.advance();
-                let (name, _) = self.eat_ident("a name after many")?;
+                let (name, span) = self.eat_ident("a name after many")?;
                 rest = Some(name);
+                spans.push(span);
                 self.reject_target_after_collector()?;
                 break;
             }
-            let (name, _) = self.eat_ident("a name after the comma")?;
+            let (name, span) = self.eat_ident("a name after the comma")?;
             names.push(name);
+            spans.push(span);
         }
-        Ok((names, rest))
+        Ok((names, rest, spans))
     }
 
     /// Like [`Self::parse_target_names`] but for a reassignment, where each target is a

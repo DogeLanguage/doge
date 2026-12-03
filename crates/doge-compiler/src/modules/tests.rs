@@ -26,7 +26,12 @@ impl Drop for TempDir {
     }
 }
 
+/// The program, or the first error loading it reports.
 fn load(entry: &str) -> Result<Program, Diagnostic> {
+    load_all(entry).map_err(|diags| diags[0].clone())
+}
+
+fn load_all(entry: &str) -> Result<Program, Diagnostics> {
     let source = std::fs::read_to_string(entry).unwrap();
     load_program(entry, &source)
 }
@@ -270,7 +275,7 @@ fn a_dependency_colliding_with_a_sibling_is_ambiguous() {
     );
 
     let err = match load_program_with_deps(&entry, &source, deps) {
-        Err(e) => e,
+        Err(e) => e[0].clone(),
         Ok(_) => panic!("a dependency/sibling collision should fail"),
     };
     assert_eq!(err.headline(), "very ambiguous. much confuse.");
@@ -280,7 +285,7 @@ fn a_dependency_colliding_with_a_sibling_is_ambiguous() {
 fn single_file_program_rejects_an_unknown_stdlib_module() {
     let script = crate::parser::parse("t.doge", "so bogus\nwow\n").unwrap();
     let err = match single_file_program("t.doge", "so bogus\nwow\n", script) {
-        Err(e) => e,
+        Err(e) => e[0].clone(),
         Ok(_) => panic!("unknown module should fail"),
     };
     assert_eq!(err.headline(), "very import. much unknown.");

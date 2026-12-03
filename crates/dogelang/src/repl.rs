@@ -81,8 +81,8 @@ fn evaluate(interp: &mut Interp, source: &str, force: bool) -> bool {
                 false
             }
         }
-        ReplParse::Error(diag) => {
-            crate::eprint_diagnostic(&diag);
+        ReplParse::Error(diags) => {
+            crate::eprint_diagnostics(&diags);
             true
         }
     }
@@ -90,8 +90,9 @@ fn evaluate(interp: &mut Interp, source: &str, force: bool) -> bool {
 
 fn run_checked(interp: &mut Interp, source: &str, script: &doge_compiler::Script) {
     let session = interp.session_scope();
-    if let Err(diag) = doge_compiler::check_snippet(REPL_PATH, source, script, &session) {
-        crate::eprint_diagnostic(&diag);
+    let diags = doge_compiler::check_snippet(REPL_PATH, source, script, &session);
+    crate::eprint_diagnostics(&diags);
+    if diags.has_errors() {
         return;
     }
     let outcome = interp.eval_snippet(REPL_PATH, script);

@@ -24,7 +24,9 @@ fn eval(source: &str) -> String {
             dc::ReplParse::Complete(script) => script,
             _ => panic!("snippet did not parse: {source:?}"),
         };
-        dc::check_snippet("test.doge", &source, &script, &SessionScope::empty()).expect("checks");
+        dc::check_snippet("test.doge", &source, &script, &SessionScope::empty())
+            .into_result()
+            .expect("checks");
         interp
             .eval_snippet("test.doge", &script)
             .expect("runs cleanly")
@@ -37,7 +39,7 @@ fn run_err(source: &str) -> ErrorKind {
     let source = source.to_string();
     on_big_stack(move || {
         let program = dc::load_program("test.doge", &source).expect("parses and loads");
-        dc::check_program(&program).expect("checks");
+        dc::check_program(&program).into_result().expect("checks");
         Interp::new()
             .run(std::sync::Arc::new(program))
             .expect_err("expected a runtime error")
@@ -452,7 +454,7 @@ fn prepare_then_call_entry_function_drives_tests() {
             .to_string();
     on_big_stack(move || {
         let program = dc::load_program("test.doge", &source).expect("parses and loads");
-        dc::check_program(&program).expect("checks");
+        dc::check_program(&program).into_result().expect("checks");
         let mut interp = Interp::new();
         interp
             .prepare(std::sync::Arc::new(program))
@@ -478,7 +480,7 @@ fn prepare_initializes_the_entry_files_own_top_level_constants() {
             .to_string();
     on_big_stack(move || {
         let program = dc::load_program("test.doge", &source).expect("parses and loads");
-        dc::check_program(&program).expect("checks");
+        dc::check_program(&program).into_result().expect("checks");
         let mut interp = Interp::new();
         interp
             .prepare(std::sync::Arc::new(program))
@@ -495,7 +497,7 @@ fn run(source: &str) -> Result<(), ErrorKind> {
     let source = source.to_string();
     on_big_stack(move || {
         let program = dc::load_program("test.doge", &source).expect("parses and loads");
-        dc::check_program(&program).expect("checks");
+        dc::check_program(&program).into_result().expect("checks");
         Interp::new()
             .run(std::sync::Arc::new(program))
             .map_err(|err| err.kind)
@@ -528,6 +530,7 @@ fn check_after(earlier: &'static [&'static str], next: &'static str) -> Result<(
                 panic!("snippet did not parse: {source:?}");
             };
             dc::check_snippet("repl.doge", source, &script, &interp.session_scope())
+                .into_result()
                 .expect("earlier snippet checks");
             interp.eval_snippet("repl.doge", &script).expect("runs");
         }
@@ -535,7 +538,9 @@ fn check_after(earlier: &'static [&'static str], next: &'static str) -> Result<(
             panic!("snippet did not parse: {next:?}");
         };
         dc::check_snippet("repl.doge", next, &script, &interp.session_scope())
-            .map_err(|diag| diag.message.clone())
+            .into_result()
+            .map(drop)
+            .map_err(|diags| diags[0].message.clone())
     })
 }
 
@@ -671,6 +676,7 @@ fn session(snippets: &'static [&'static str]) -> String {
                 panic!("snippet did not parse: {source:?}");
             };
             dc::check_snippet("repl.doge", source, &script, &interp.session_scope())
+                .into_result()
                 .expect("snippet checks");
             echo = interp.eval_snippet("repl.doge", &script).expect("runs");
         }

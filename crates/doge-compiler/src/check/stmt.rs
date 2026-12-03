@@ -2,32 +2,34 @@ use super::scopes::*;
 use super::*;
 
 impl Checker<'_> {
-    pub(super) fn check_stmts(&mut self, stmts: &[Stmt], ctx: &mut Ctx) -> Result<(), Diagnostic> {
+    pub(super) fn check_stmts(&mut self, stmts: &[Stmt], ctx: &mut Ctx) {
         for stmt in stmts {
-            self.check_stmt(stmt, ctx)?;
+            self.check_stmt(stmt, ctx);
         }
-        Ok(())
     }
 
-    pub(super) fn check_stmt(&mut self, stmt: &Stmt, ctx: &mut Ctx) -> Result<(), Diagnostic> {
+    /// Check one statement, keeping its first error and going on: a block's
+    /// statements are checked even when its header had an error, and every name
+    /// a statement binds is bound either way, so one mistake is reported once.
+    pub(super) fn check_stmt(&mut self, stmt: &Stmt, ctx: &mut Ctx) {
         match stmt {
             Stmt::Decl {
                 names,
                 rest,
                 expr,
                 span,
+                ..
             } => {
-                self.check_expr(expr, ctx)?;
-                self.check_distinct_targets(names, rest.as_deref(), *span)?;
-                for name in names {
-                    ctx.locals.insert(name.clone());
-                }
-                if let Some(rest) = rest {
-                    ctx.locals.insert(rest.clone());
-                }
+                let result = self
+                    .check_expr(expr, ctx)
+                    .and_then(|()| self.check_distinct_targets(names, rest.as_deref(), *span));
+                self.report(result);
+                ctx.locals.extend(names.iter().cloned());
+                ctx.locals.extend(rest.iter().cloned());
             }
             Stmt::ConstDecl { name, expr, .. } => {
-                self.check_expr(expr, ctx)?;
+                let result = self.check_expr(expr, ctx);
+                self.report(result);
                 ctx.locals.insert(name.clone());
                 self.consts.insert(name.clone());
             }
@@ -41,26 +43,30 @@ impl Checker<'_> {
                 span,
                 ..
             } => {
-                self.check_expr(expr, ctx)?;
-                for target in targets {
-                    self.check_assign_target(target, ctx, *span)?;
-                }
-                if let Some(rest) = rest {
-                    self.check_assign_target(rest, ctx, *span)?;
-                }
+                let result = self.check_expr(expr, ctx).and_then(|()| {
+                    targets
+                        .iter()
+                        .chain(rest)
+                        .try_for_each(|target| self.check_assign_target(target, ctx, *span))
+                });
+                self.report(result);
             }
-            Stmt::Bark { expr, .. } => self.check_expr(expr, ctx)?,
+            Stmt::Bark { expr, .. } | Stmt::Bonk { expr, .. } => {
+                let result = self.check_expr(expr, ctx);
+                self.report(result);
+            }
             Stmt::If {
                 branches,
                 else_body,
                 ..
             } => {
                 for (cond, body) in branches {
-                    self.check_expr(cond, ctx)?;
-                    self.check_stmts(body, ctx)?;
+                    let result = self.check_expr(cond, ctx);
+                    self.report(result);
+                    self.check_stmts(body, ctx);
                 }
                 if let Some(body) = else_body {
-                    self.check_stmts(body, ctx)?;
+                    self.check_stmts(body, ctx);
                 }
             }
             Stmt::For {
@@ -69,29 +75,30 @@ impl Checker<'_> {
                 iter,
                 body,
                 span,
+                ..
             } => {
-                self.check_expr(iter, ctx)?;
-                self.check_distinct_targets(vars, rest.as_deref(), *span)?;
-                for var in vars {
-                    ctx.locals.insert(var.clone());
-                }
-                if let Some(rest) = rest {
-                    ctx.locals.insert(rest.clone());
-                }
+                let result = self
+                    .check_expr(iter, ctx)
+                    .and_then(|()| self.check_distinct_targets(vars, rest.as_deref(), *span));
+                self.report(result);
+                ctx.locals.extend(vars.iter().cloned());
+                ctx.locals.extend(rest.iter().cloned());
                 ctx.loop_depth += 1;
-                let result = self.check_stmts(body, ctx);
+                self.check_stmts(body, ctx);
                 ctx.loop_depth -= 1;
-                result?;
             }
             Stmt::While { cond, body, .. } => {
-                self.check_expr(cond, ctx)?;
+                let result = self.check_expr(cond, ctx);
+                self.report(result);
                 ctx.loop_depth += 1;
-                let result = self.check_stmts(body, ctx);
+                self.check_stmts(body, ctx);
                 ctx.loop_depth -= 1;
-                result?;
             }
             Stmt::FuncDef {
-                name, params, body, ..
+                name,
+                params,
+                body,
+                span,
             } => {
                 ctx.locals.insert(name.clone());
                 // A nested function sees the enclosing function's locals; a
@@ -101,13 +108,18 @@ impl Checker<'_> {
                 } else {
                     HashSet::new()
                 };
-                self.check_function(params, body, false, &enclosing)?;
+                let mut owners = ctx.owners.clone();
+                owners.push(*span);
+                self.check_function(params, body, false, &enclosing, owners);
             }
             Stmt::ObjDef { name, methods, .. } => {
                 ctx.locals.insert(name.clone());
                 for method in methods {
-                    if let Stmt::FuncDef { params, body, .. } = method {
-                        self.check_function(params, body, true, &HashSet::new())?;
+                    if let Stmt::FuncDef {
+                        params, body, span, ..
+                    } = method
+                    {
+                        self.check_function(params, body, true, &HashSet::new(), vec![*span]);
                     }
                 }
             }
@@ -117,65 +129,74 @@ impl Checker<'_> {
                 handler,
                 ..
             } => {
-                self.check_stmts(body, ctx)?;
+                self.check_stmts(body, ctx);
                 ctx.locals.insert(err_name.clone());
-                self.check_stmts(handler, ctx)?;
+                self.check_stmts(handler, ctx);
             }
             Stmt::Return { expr, span } => {
-                if !ctx.in_function {
-                    return Err(self
+                let result = if ctx.in_function {
+                    expr.as_ref()
+                        .map_or(Ok(()), |expr| self.check_expr(expr, ctx))
+                } else {
+                    Err(self
                         .diag(
                             codes::RETURN_OUTSIDE_FUNCTION,
                             *span,
                             "return only makes sense inside a function",
                         )
-                        .with_hint("put this return inside a such …: function"));
-                }
-                if let Some(expr) = expr {
-                    self.check_expr(expr, ctx)?;
-                }
+                        .with_hint("put this return inside a such …: function"))
+                };
+                self.report(result);
             }
-            Stmt::Bonk { expr, .. } => self.check_expr(expr, ctx)?,
             Stmt::Amaze { cond, message, .. } => {
-                self.check_expr(cond, ctx)?;
-                if let Some(message) = message {
-                    self.check_expr(message, ctx)?;
-                }
+                let result = self.check_expr(cond, ctx).and_then(|()| {
+                    message
+                        .as_ref()
+                        .map_or(Ok(()), |message| self.check_expr(message, ctx))
+                });
+                self.report(result);
             }
             Stmt::Bork { span } => {
                 if ctx.loop_depth == 0 {
-                    return Err(self
+                    let diag = self
                         .diag(
                             codes::BORK_OUTSIDE_LOOP,
                             *span,
                             "bork can only break out of a loop",
                         )
-                        .with_hint("use bork inside a for or while loop"));
+                        .with_hint("use bork inside a for or while loop");
+                    self.diags.push(diag);
                 }
             }
             Stmt::Continue { span } => {
                 if ctx.loop_depth == 0 {
-                    return Err(self
+                    let diag = self
                         .diag(
                             codes::CONTINUE_OUTSIDE_LOOP,
                             *span,
                             "continue can only skip within a loop",
                         )
-                        .with_hint("use continue inside a for or while loop"));
+                        .with_hint("use continue inside a for or while loop");
+                    self.diags.push(diag);
                 }
             }
-            Stmt::ExprStmt { expr } => self.check_expr(expr, ctx)?,
+            Stmt::ExprStmt { expr } => {
+                let result = self
+                    .foreign_statement(expr, ctx)
+                    .and_then(|()| self.check_expr(expr, ctx));
+                self.report(result);
+            }
         }
-        Ok(())
     }
 
     /// Every top-level definition (function, object, or import) introduces a
     /// name that must be unique: not a builtin, not another definition, and not a
     /// hoisted variable/loop/error name. Within an object, method names must be
     /// unique too.
-    pub(super) fn check_unique_toplevel(&self, script: &Script) -> Result<(), Diagnostic> {
+    pub(super) fn check_unique_toplevel(&mut self, script: &Script) {
         let hoisted = crate::ast::toplevel_hoisted(&script.stmts);
         let hoisted: HashSet<&str> = hoisted.iter().map(String::as_str).collect();
+        let mut found = Vec::new();
 
         let mut seen: HashMap<&str, Span> = HashMap::new();
         for stmt in &script.stmts {
@@ -187,13 +208,17 @@ impl Checker<'_> {
                 _ => continue,
             };
             if crate::builtins::is_builtin(name) {
-                return Err(self.name_clash(span, format!("{name} is already a builtin"), None));
-            }
-            if seen.contains_key(name) || hoisted.contains(name) {
+                found.push(self.name_clash(span, format!("{name} is already a builtin"), None));
+            } else if seen.contains_key(name) || hoisted.contains(name) {
                 let message = format!("{name} is already defined");
-                return Err(self.name_clash(span, message, seen.get(name).copied()));
+                let first = seen
+                    .get(name)
+                    .copied()
+                    .or_else(|| self.declared.first_variable(name));
+                found.push(self.name_clash(span, message, first));
+            } else {
+                seen.insert(name, span);
             }
-            seen.insert(name, span);
 
             if let Stmt::ObjDef {
                 name: class,
@@ -209,18 +234,20 @@ impl Checker<'_> {
                         ..
                     } = method
                     {
-                        if let Some(first) = method_seen.insert(method_name, *method_span) {
-                            return Err(self.method_clash(
+                        if let Some(&first) = method_seen.get(method_name.as_str()) {
+                            found.push(self.method_clash(
                                 *method_span,
                                 format!("{class} already has a method {method_name}"),
                                 first,
                             ));
+                        } else {
+                            method_seen.insert(method_name, *method_span);
                         }
                     }
                 }
             }
         }
-        Ok(())
+        self.diags.extend(found);
     }
 
     /// Check a function or method body. Its scope starts from the enclosing
@@ -234,10 +261,11 @@ impl Checker<'_> {
         body: &[Stmt],
         is_method: bool,
         enclosing: &HashSet<String>,
-    ) -> Result<(), Diagnostic> {
-        self.check_duplicate_params(params)?;
+        owners: Vec<Span>,
+    ) {
+        self.check_duplicate_params(params);
         let binding = params.binding_names();
-        self.check_scope_collisions(&binding, body)?;
+        self.check_scope_collisions(&binding, body);
 
         let mut locals = enclosing.clone();
         if is_method {
@@ -253,18 +281,25 @@ impl Checker<'_> {
             locals,
             in_function: true,
             loop_depth: 0,
+            owners,
         };
-        self.check_stmts(body, &mut ctx)
+        self.check_stmts(body, &mut ctx);
     }
 
     /// Every parameter name in a header, including the trailing `many rest`, is
     /// distinct. A repeat would silently shadow the earlier binding.
-    pub(super) fn check_duplicate_params(&self, params: &Params) -> Result<(), Diagnostic> {
+    pub(super) fn check_duplicate_params(&mut self, params: &Params) {
         let mut seen: HashMap<&str, Span> = HashMap::new();
+        let mut found = Vec::new();
         for param in &params.params {
-            if let Some(first) = seen.insert(&param.name, param.span) {
-                let message = format!("parameter {} is named twice", param.name);
-                return Err(self.name_clash(param.span, message, Some(first)));
+            match seen.get(param.name.as_str()) {
+                Some(&first) => {
+                    let message = format!("parameter {} is named twice", param.name);
+                    found.push(self.name_clash(param.span, message, Some(first)));
+                }
+                None => {
+                    seen.insert(&param.name, param.span);
+                }
             }
         }
         if let Some(rest) = &params.vararg {
@@ -273,33 +308,38 @@ impl Checker<'_> {
             if let Some(last) = params.params.last() {
                 if let Some(&first) = seen.get(rest.as_str()) {
                     let message = format!("parameter {rest} is named twice");
-                    return Err(self.name_clash(last.span, message, Some(first)));
+                    found.push(self.name_clash(last.span, message, Some(first)));
                 }
             }
         }
-        Ok(())
+        self.diags.extend(found);
     }
 
     /// A nested-function name is a fixed binding: it may not repeat, clash with a
     /// parameter, or clash with a variable/loop/error name in the same body.
-    pub(super) fn check_scope_collisions(
-        &self,
-        params: &[String],
-        body: &[Stmt],
-    ) -> Result<(), Diagnostic> {
-        let mut others: HashSet<String> = params.iter().cloned().collect();
+    pub(super) fn check_scope_collisions(&mut self, params: &[String], body: &[Stmt]) {
+        let mut others: HashMap<String, Option<Span>> =
+            params.iter().map(|name| (name.clone(), None)).collect();
         collect_var_bindings(body, &mut others);
         let mut seen: HashMap<&str, Span> = HashMap::new();
+        let mut found = Vec::new();
         for (name, span) in nested_funcs_with_span(body) {
             if crate::builtins::is_builtin(name) {
-                return Err(self.name_clash(span, format!("{name} is already a builtin"), None));
+                found.push(self.name_clash(span, format!("{name} is already a builtin"), None));
+                continue;
             }
-            let first = seen.insert(name, span);
-            if others.contains(name) || first.is_some() {
-                return Err(self.name_clash(span, format!("{name} is already defined"), first));
+            let first = match seen.get(name) {
+                Some(&first) => Some(Some(first)),
+                None => {
+                    seen.insert(name, span);
+                    others.get(name).copied()
+                }
+            };
+            if let Some(first) = first {
+                found.push(self.name_clash(span, format!("{name} is already defined"), first));
             }
         }
-        Ok(())
+        self.diags.extend(found);
     }
 
     /// Verify an assignment target: the name must already be declared, and must
@@ -323,7 +363,7 @@ impl Checker<'_> {
                         .with_hint(format!("pick a new name, or declare {name} with such")));
                 }
                 if !self.in_scope(name, ctx) {
-                    return Err(self.undeclared_assign(name, span));
+                    return Err(self.undeclared_assign(name, span, ctx));
                 }
                 Ok(())
             }
@@ -363,13 +403,7 @@ impl Checker<'_> {
                 if self.in_scope(name, ctx) {
                     Ok(())
                 } else {
-                    Err(self
-                        .diag(
-                            codes::UNKNOWN_NAME,
-                            *span,
-                            format!("doge does not know the name {name}"),
-                        )
-                        .with_hint(format!("declare it first: such {name} = …")))
+                    Err(self.unknown_name(name, *span, ctx))
                 }
             }
             Expr::List { items, .. } => {

@@ -1,5 +1,5 @@
-//! Each `tests/fixtures/<case>.doge` fails to compile, and `<case>.expected` holds
-//! its full rendered diagnostic, compared exactly. `DOGE_BLESS=1 cargo test -p
+//! Each `tests/fixtures/<case>.doge` raises at least one diagnostic, and
+//! `<case>.expected` holds the full rendered report, compared exactly. `DOGE_BLESS=1 cargo test -p
 //! doge-compiler --test diagnostic_fixtures` rewrites every `.expected` from the
 //! current output; review the diff before committing it.
 
@@ -30,12 +30,16 @@ fn rendered(name: &str) -> String {
         .unwrap_or_else(|err| panic!("fixture {name}.doge should be readable: {err}"));
     std::thread::Builder::new()
         .stack_size(doge_compiler::FRONT_END_STACK_BYTES)
-        .spawn(move || match doge_compiler::load(&rel, &source) {
-            Err(diag) => diag.render(),
-            Ok(program) => match doge_compiler::check_program(&program) {
-                Err(diag) => diag.render(),
-                Ok(()) => panic!("{rel} should fail, but it loaded and checked clean"),
-            },
+        .spawn(move || {
+            let diags = match doge_compiler::load(&rel, &source) {
+                Err(diags) => diags,
+                Ok(program) => doge_compiler::check_program(&program),
+            };
+            assert!(
+                !diags.is_empty(),
+                "{rel} should report, but it loaded and checked clean"
+            );
+            diags.render()
         })
         .expect("spawn a fixture thread")
         .join()
@@ -99,12 +103,22 @@ fixtures! {
     collector_not_last,
     const_reassign,
     continue_outside_loop,
+    declared_in_other_function,
+    declared_later,
     default_not_literal,
     default_order,
+    did_you_mean,
     duplicate_function,
+    duplicate_nested_function,
     emoji_caret,
+    error_limit,
+    errors_in_two_files,
     exponent_without_digits,
     float_literal_past_range,
+    foreign_blocks,
+    foreign_names,
+    foreign_operators,
+    foreign_statements,
     import_cycle,
     import_entry,
     import_interpolated,
@@ -130,6 +144,7 @@ fixtures! {
     kwargs_user_module_unknown,
     kwargs_value,
     kwargs_vararg,
+    leading_zero,
     missing_block,
     missing_wow,
     module_as_value,
@@ -147,10 +162,12 @@ fixtures! {
     return_outside_function,
     single_target_comma_value,
     slice_is_not_a_target,
+    stray_else,
     super_as_value,
     super_outside_method,
     super_unknown_method,
     super_without_parent,
+    syntax_errors_recover,
     tab_indent,
     ternary_needs_else,
     unclosed_bracket,
@@ -160,7 +177,10 @@ fixtures! {
     unknown_character,
     unknown_escape,
     unpack_without_values,
+    unreachable_code,
     unterminated_string,
+    unused_import,
+    unused_variable,
     user_module_unknown_member,
     user_module_unknown_member_value,
 }

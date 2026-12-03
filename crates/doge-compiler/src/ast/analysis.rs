@@ -81,6 +81,16 @@ fn child_exprs(expr: &Expr) -> Vec<&Expr> {
 /// contains (which the enclosing scope must supply). A nested function's own
 /// body is folded in through its free set, not descended into.
 pub fn collect_used(stmts: &[Stmt], used: &mut HashSet<String>) {
+    collect_names(stmts, used, true);
+}
+
+/// Like [`collect_used`], but a name only assigned with a plain `=` is not
+/// counted: the names a body reads.
+pub(crate) fn collect_reads(stmts: &[Stmt], read: &mut HashSet<String>) {
+    collect_names(stmts, read, false);
+}
+
+fn collect_names(stmts: &[Stmt], used: &mut HashSet<String>, plain_targets: bool) {
     for stmt in stmts {
         match stmt {
             Stmt::Decl { expr, .. }
@@ -92,13 +102,14 @@ pub fn collect_used(stmts: &[Stmt], used: &mut HashSet<String>) {
                 targets,
                 rest,
                 expr,
+                op,
                 ..
             } => {
-                for target in targets {
-                    expr_idents(target, used);
-                }
-                if let Some(rest) = rest {
-                    expr_idents(rest, used);
+                for target in targets.iter().chain(rest) {
+                    let plain = op.is_none() && matches!(target, Expr::Ident { .. });
+                    if plain_targets || !plain {
+                        expr_idents(target, used);
+                    }
                 }
                 expr_idents(expr, used);
             }
@@ -109,23 +120,23 @@ pub fn collect_used(stmts: &[Stmt], used: &mut HashSet<String>) {
             } => {
                 for (cond, body) in branches {
                     expr_idents(cond, used);
-                    collect_used(body, used);
+                    collect_names(body, used, plain_targets);
                 }
                 if let Some(body) = else_body {
-                    collect_used(body, used);
+                    collect_names(body, used, plain_targets);
                 }
             }
             Stmt::For { iter, body, .. } => {
                 expr_idents(iter, used);
-                collect_used(body, used);
+                collect_names(body, used, plain_targets);
             }
             Stmt::While { cond, body, .. } => {
                 expr_idents(cond, used);
-                collect_used(body, used);
+                collect_names(body, used, plain_targets);
             }
             Stmt::Try { body, handler, .. } => {
-                collect_used(body, used);
-                collect_used(handler, used);
+                collect_names(body, used, plain_targets);
+                collect_names(handler, used, plain_targets);
             }
             Stmt::Return { expr, .. } => {
                 if let Some(expr) = expr {

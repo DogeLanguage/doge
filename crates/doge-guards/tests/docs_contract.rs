@@ -692,13 +692,13 @@ fn owner_arity(min: usize, max: usize) -> String {
 }
 
 fn compile_error(source: &str) -> Option<String> {
-    let program = match doge_compiler::load("parity.doge", source) {
-        Ok(program) => program,
-        Err(diagnostic) => return Some(diagnostic.message.clone()),
-    };
-    doge_compiler::check_program(&program)
-        .err()
-        .map(|diagnostic| diagnostic.message.clone())
+    let diags = doge_compiler::load("parity.doge", source).map_or_else(
+        |diags| diags,
+        |program| doge_compiler::check_program(&program),
+    );
+    let error =
+        |diag: &&doge_compiler::Diagnostic| diag.severity() == doge_compiler::Severity::Error;
+    diags.iter().find(error).map(|diag| diag.message.clone())
 }
 
 fn args(count: usize) -> String {

@@ -136,8 +136,102 @@ fn json_carries_code_severity_ranges_and_labels() {
          once\",\"file\":\"k.doge\",\"range\":{\"start\":{\"line\":1,\"column\":10,\"offset\":9},\
          \"end\":{\"line\":1,\"column\":11,\"offset\":10}},\"labels\":[{\"message\":\"first given \
          here\",\"range\":{\"start\":{\"line\":1,\"column\":3,\"offset\":2},\"end\":{\"line\":1,\
-         \"column\":4,\"offset\":3}}}]}"
+         \"column\":4,\"offset\":3}}}],\"suggestion\":null}"
     );
+}
+
+#[test]
+fn a_suggestion_renders_the_fixed_line_and_its_json() {
+    let source = "if x = 1:\n";
+    let eq = Span::on_line(1, 6, 5, 1, 1);
+    let diag = Diagnostic::at(
+        codes::FOREIGN_SYNTAX,
+        "c.doge",
+        &lines(source),
+        eq,
+        "a condition compares with ==",
+    )
+    .with_suggestion(&lines(source), eq, "==", "write ==");
+    let expected = "\
+very foreign. much syntax. (error E0213)
+
+  c.doge:1:6
+  1 | if x = 1:
+    |      ^ a condition compares with ==
+
+such fix: write ==
+  1 | if x == 1:
+    |      ~~
+";
+    assert_eq!(diag.render(), expected);
+    assert!(diag.to_json().ends_with(
+        "\"suggestion\":{\"message\":\"write ==\",\"range\":{\"start\":{\"line\":1,\"column\":6,\
+         \"offset\":5},\"end\":{\"line\":1,\"column\":7,\"offset\":6}},\"replacement\":\"==\"}}"
+    ));
+}
+
+fn numbered(count: usize, code: Code) -> Diagnostics {
+    let source = "x\n".repeat(count);
+    let lines = lines(&source);
+    (1..=count as u32)
+        .map(|line| {
+            Diagnostic::at(
+                code,
+                "n.doge",
+                &lines,
+                Span::on_line(line, 1, 0, 1, 1),
+                "no",
+            )
+        })
+        .collect::<Vec<_>>()
+        .into()
+}
+
+#[test]
+fn a_report_stops_after_the_error_limit_and_counts_the_rest() {
+    let mut diags = numbered(ERROR_LIMIT + 3, codes::UNKNOWN_NAME);
+    diags.extend(numbered(2, codes::UNUSED_IMPORT).into_vec());
+    let text = diags.render();
+    assert_eq!(text.matches("(error E0301)").count(), ERROR_LIMIT);
+    assert!(!text.contains("W0601"));
+    assert!(text.ends_with(
+        "very many. much more.\n\n  doge shows the first 20 errors; 3 more errors and 2 warnings are \
+         not shown\n\nsuch fix: fix these first, or list every one with doge check --format json\n"
+    ));
+    assert_eq!(diags.to_json_lines().lines().count(), ERROR_LIMIT + 5);
+    let under = numbered(ERROR_LIMIT, codes::UNKNOWN_NAME);
+    assert!(!under.render().contains("very many"));
+    assert_eq!(
+        (under.error_count(), under.warning_count()),
+        (ERROR_LIMIT, 0)
+    );
+}
+
+#[test]
+fn sorting_orders_by_file_then_position_and_drops_repeats() {
+    let source = "a\nb\n";
+    let at = |path: &str, line: u32| {
+        let start = (line as usize - 1) * 2;
+        Diagnostic::at(
+            codes::UNKNOWN_NAME,
+            path,
+            &lines(source),
+            Span::on_line(line, 1, start, 1, 1),
+            "x",
+        )
+    };
+    let mut diags = Diagnostics::from(vec![
+        at("m.doge", 1),
+        at("e.doge", 2),
+        at("e.doge", 1),
+        at("e.doge", 2),
+    ]);
+    diags.sort(|path| usize::from(path == "m.doge"));
+    let order: Vec<(&str, u32)> = diags
+        .iter()
+        .map(|d| (d.path.as_str(), d.span.line))
+        .collect();
+    assert_eq!(order, [("e.doge", 1), ("e.doge", 2), ("m.doge", 1)]);
 }
 
 #[test]
@@ -202,10 +296,16 @@ fn every_index_entry_names_its_headline_and_its_example_raises_its_code() {
             continue;
         }
         let example = rest.split("```").next().unwrap_or_default();
-        let outcome = crate::load("index_example.doge", example)
-            .and_then(|program| crate::check_program(&program));
-        let raised = outcome.err().map(|diag| diag.code.id);
-        assert_eq!(raised, Some(code.id), "the {} example:\n{example}", code.id);
+        let diags = match crate::load("index_example.doge", example) {
+            Ok(program) => crate::check_program(&program),
+            Err(diags) => diags,
+        };
+        let raised: Vec<&str> = diags.iter().map(|diag| diag.code.id).collect();
+        assert!(
+            !raised.is_empty() && raised.iter().all(|id| *id == code.id),
+            "the {} example raises {raised:?}:\n{example}",
+            code.id
+        );
     }
 }
 

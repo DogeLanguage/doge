@@ -4,9 +4,31 @@ use crate::parser::parse;
 mod calls;
 mod session;
 
+/// The first error a check finds, if any (warnings are not errors).
+pub(super) fn first_error(diags: Diagnostics) -> Result<(), Diagnostic> {
+    match diags
+        .into_vec()
+        .into_iter()
+        .find(|d| d.severity() == crate::Severity::Error)
+    {
+        Some(diag) => Err(diag),
+        None => Ok(()),
+    }
+}
+
 pub(super) fn check_src(source: &str) -> Result<(), Diagnostic> {
     let script = parse("test.doge", source).expect("parse should succeed");
+    first_error(check("test.doge", source, &script))
+}
+
+/// Every diagnostic, errors and warnings, rendered.
+pub(super) fn all(source: &str) -> Vec<(&'static str, String)> {
+    let script = parse("test.doge", source).expect("parse should succeed");
     check("test.doge", source, &script)
+        .into_vec()
+        .into_iter()
+        .map(|d| (d.code.id, d.message.clone()))
+        .collect()
 }
 
 #[test]
@@ -302,7 +324,7 @@ pub(super) fn snippet(source: &str, session: &SessionScope) -> Result<(), Diagno
         crate::parser::ReplParse::Complete(script) => script,
         _ => panic!("snippet did not parse: {source:?}"),
     };
-    check_snippet("repl.doge", source, &script, session)
+    first_error(check_snippet("repl.doge", source, &script, session))
 }
 
 fn session_with_globals(names: &[&str]) -> SessionScope {
@@ -340,4 +362,153 @@ fn reassigning_a_session_constant_stays_an_error() {
     };
     let err = snippet("PI = 4\n", &session).unwrap_err();
     assert_eq!(err.headline(), "very const. much fixed.");
+}
+
+#[test]
+fn every_statement_with_an_error_is_reported_once() {
+    let found = all("bark a + b\nbark c\nsuch f much x, x:\n    return y\nwow\nbork\nwow\n");
+    let codes: Vec<&str> = found.iter().map(|(code, _)| *code).collect();
+    assert_eq!(codes, ["E0301", "E0301", "E0302", "E0301", "E0309"]);
+    assert_eq!(found[0].1, "doge does not know the name a");
+}
+
+#[test]
+fn a_name_bound_by_a_failing_statement_is_still_bound() {
+    let found = all("such x = nope\nbark x\nfor i in nada:\n    bark i\nwow\n");
+    let codes: Vec<&str> = found.iter().map(|(code, _)| *code).collect();
+    assert_eq!(codes, ["E0301", "E0301"]);
+}
+
+#[test]
+fn every_duplicate_and_parent_problem_is_reported() {
+    let found = all(
+        "such f:\n    return 1\nwow\nsuch f:\n    return 2\nwow\nsuch f:\n    return 3\nwow\n\
+         many A much Nope:\n    such go:\n        return 1\n    wow\nwow\n\
+         many B much Missing:\n    such go:\n        return 1\n    wow\nwow\nwow\n",
+    );
+    let codes: Vec<&str> = found.iter().map(|(code, _)| *code).collect();
+    assert_eq!(codes, ["E0302", "E0302", "E0501", "E0501"]);
+}
+
+#[test]
+fn an_unknown_name_says_why() {
+    let hint = |source: &str| {
+        check_src(source)
+            .unwrap_err()
+            .hint
+            .clone()
+            .unwrap_or_default()
+    };
+    assert_eq!(
+        hint("such count = 1\nbark coutn\nwow\n"),
+        "did you mean count?"
+    );
+    assert_eq!(hint("bark True\nwow\n"), "did you mean true?");
+    assert_eq!(
+        hint("bark nil\nwow\n"),
+        "doge writes nothing as none: write none"
+    );
+    assert_eq!(
+        hint("bark g\nsuch g = 5\nwow\n"),
+        "move this use below line 2"
+    );
+    assert_eq!(hint("bark zzz\nwow\n"), "declare it first: such zzz = …");
+    let this = "many P:\n    such go:\n        return this\n    wow\nwow\nwow\n";
+    assert_eq!(
+        hint(this),
+        "a method reaches its object through self: write self"
+    );
+    let elsewhere = check_src(
+        "such f:\n    such inner = 1\n    return inner\nwow\nsuch g:\n    return inner\nwow\nwow\n",
+    )
+    .unwrap_err();
+    assert_eq!(elsewhere.labels[0].span.line, 2);
+    assert_eq!(
+        elsewhere.labels[0].message,
+        "inner belongs to another function here"
+    );
+}
+
+#[test]
+fn member_and_super_typos_suggest_the_close_name() {
+    let hint = |source: &str| {
+        check_src(source)
+            .unwrap_err()
+            .hint
+            .clone()
+            .unwrap_or_default()
+    };
+    assert_eq!(
+        hint("so nerd\nbark nerd.sqr(4)\nwow\n"),
+        "did you mean nerd.sqrt?"
+    );
+    let sup = "many A:\n    such greet:\n        return 1\n    wow\nwow\nmany B much A:\n    such go:\n        return super.gret()\n    wow\nwow\nwow\n";
+    assert_eq!(hint(sup), "did you mean super.greet(…)?");
+}
+
+#[test]
+fn a_users_own_print_or_break_is_a_plain_name() {
+    let source = "such print much x:\n    return x\nwow\nprint(1)\nwow\n";
+    assert!(all(source).is_empty());
+    let foreign = all("print(1)\nwow\n");
+    assert_eq!(foreign[0].0, "E0213");
+}
+
+/// The warnings a source raises, as `(code, line of the message)` pairs.
+fn warnings(source: &str) -> Vec<(&'static str, String)> {
+    all(source)
+        .into_iter()
+        .filter(|(code, _)| code.starts_with('W'))
+        .collect()
+}
+
+#[test]
+fn code_after_a_block_exit_is_unreachable() {
+    let source = "such f much n:\n    if n:\n        return 1\n    elif n == 2:\n        bonk \"x\"\n    else:\n        return 3\n    bark n\nwow\n\
+                  for i in range(2):\n    pls\n        bork\n    oh no e!\n        continue\n    bark i\nwhile true:\n    bork\n    such later:\n        return 1\n    wow\nbark f(1)\nwow\n";
+    let found = warnings(source);
+    assert_eq!(
+        found,
+        [
+            ("W0301", "this code never runs".into()),
+            ("W0301", "this code never runs".into())
+        ]
+    );
+    // An if without an else, and a pls whose handler falls through, can still go on.
+    let open = "such f much n:\n    if n:\n        return 1\n    pls\n        return 2\n    oh no e!\n        bark e\n    return 3\nwow\nbark f(1)\nwow\n";
+    assert!(warnings(open).is_empty());
+}
+
+#[test]
+fn unused_locals_are_reported_but_not_params_error_names_or_underscores() {
+    let source = "such f much a, b = 1:\n    such x = 1\n    such _y = 2\n    such z = 3\n    z = 4\n    such used = 5\n    such closure:\n        return used\n    wow\n    for i in range(2):\n        pls\n            bark closure()\n        oh no e!\n            bark 0\n    return a\nwow\nsuch top = 1\nbark f(1)\nwow\n";
+    let found = warnings(source);
+    assert_eq!(
+        found,
+        [
+            ("W0302", "x is never used".into()),
+            ("W0302", "z is assigned but never read".into()),
+            ("W0302", "i is never used".into()),
+        ]
+    );
+    assert!(
+        warnings("such f:\n    such n = 0\n    n += 1\n    return 1\nwow\nbark f()\nwow\n")
+            .is_empty()
+    );
+}
+
+#[test]
+fn an_import_is_used_by_any_mention_even_in_a_method() {
+    assert_eq!(
+        warnings("so nerd\nwow\n"),
+        [("W0601", "nerd is imported but never used".into())]
+    );
+    let method = "so nerd\nmany P:\n    such go:\n        return nerd.pi\n    wow\nwow\nwow\n";
+    assert!(warnings(method).is_empty());
+    let session = SessionScope::empty();
+    let script = match crate::parser::parse_repl("repl.doge", "so nerd\n") {
+        crate::parser::ReplParse::Complete(script) => script,
+        _ => panic!("parses"),
+    };
+    assert!(check_snippet("repl.doge", "so nerd\n", &script, &session).is_empty());
 }

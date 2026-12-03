@@ -39,6 +39,7 @@ codes! {
     FLOAT_TOO_BIG = "E0111", "very float. much big.";
     MALFORMED_NUMBER = "E0112", "very number. much confuse.";
     EXPONENT_WITHOUT_DIGITS = "E0113", "very exponent. much empty.";
+    LEADING_ZERO = "E0114", "very zero. much lead.";
 
     UNEXPECTED_TOKEN = "E0201", "very error. much confuse.";
     MISSING_WOW = "E0202", "very incomplete. such missing wow.";
@@ -52,6 +53,7 @@ codes! {
     EXTRA_VALUES = "E0210", "very many. much value.";
     UNPACK_WITHOUT_VALUES = "E0211", "very unpack. much incomplete.";
     NESTED_TOO_DEEP = "E0212", "very deep. much nest.";
+    FOREIGN_SYNTAX = "E0213", "very foreign. much syntax.";
 
     UNKNOWN_NAME = "E0301", "very unknown. much name.";
     DUPLICATE_NAME = "E0302", "very twice. much name.";
@@ -63,6 +65,8 @@ codes! {
     RETURN_OUTSIDE_FUNCTION = "E0308", "very return. much lost.";
     BORK_OUTSIDE_LOOP = "E0309", "very bork. much nowhere.";
     CONTINUE_OUTSIDE_LOOP = "E0310", "very continue. much nowhere.";
+    UNREACHABLE_CODE = "W0301", "very unreachable. much skip.";
+    UNUSED_VARIABLE = "W0302", "very unused. much lonely.";
 
     ARITY = "E0401", "very args. much wrong.";
     DEFAULT_ORDER = "E0402", "very order. much default.";
@@ -94,6 +98,7 @@ codes! {
     IMPORT_INTERPOLATED = "E0610", "very import. much confuse.";
     MODULE_UNKNOWN_MEMBER = "E0611", "very module. much unknown.";
     MODULE_MISUSE = "E0612", "very module. much confuse.";
+    UNUSED_IMPORT = "W0601", "very import. much unused.";
 
     MANIFEST_INVALID = "E0701", "very manifest. much confuse.";
     DEPENDENCY_UNRESOLVED = "E0702", "very dependency. much missing.";
