@@ -84,6 +84,52 @@ fn float_needs_a_digit_after_the_dot() {
 }
 
 #[test]
+fn an_exponent_makes_a_float() {
+    for (source, value) in [
+        ("1e300", 1e300),
+        ("2.5e-3", 2.5e-3),
+        ("1E5", 100_000.0),
+        ("6.02e+23", 6.02e23),
+        ("1e5", 100_000.0),
+        ("1.0000000000000006e-10", 1.000_000_000_000_000_6e-10),
+        ("5e-324", f64::from_bits(1)),
+        ("1e-400", 0.0),
+    ] {
+        assert_eq!(kinds(source)[0], TokenKind::Float(value), "{source}");
+    }
+}
+
+#[test]
+fn an_e_without_exponent_digits_is_a_name() {
+    let one = || TokenKind::Int(num_bigint::BigInt::from(1));
+    assert_eq!(kinds("1e")[..2], [one(), TokenKind::Ident("e".into())]);
+    assert_eq!(
+        kinds("1e+")[..3],
+        [one(), TokenKind::Ident("e".into()), TokenKind::Plus]
+    );
+    assert_eq!(kinds("1else")[..2], [one(), TokenKind::Else]);
+    assert_eq!(
+        kinds("1.5e-x")[..3],
+        [
+            TokenKind::Float(1.5),
+            TokenKind::Ident("e".into()),
+            TokenKind::Minus
+        ]
+    );
+}
+
+#[test]
+fn an_exponent_literal_past_the_largest_float_is_an_error() {
+    let err = lex("test.doge", "bark 1.5e400\n").unwrap_err();
+    assert_eq!(err.headline, "very float. much big.");
+    assert_eq!((err.line, err.col), (1, 6));
+    assert_eq!(
+        err.hint.as_deref(),
+        Some("write dec(\"1.5e400\") for an exact Decimal")
+    );
+}
+
+#[test]
 fn a_float_literal_past_the_largest_float_is_an_error() {
     let huge = format!("bark {}.5\n", "9".repeat(400));
     let err = lex("test.doge", &huge).unwrap_err();

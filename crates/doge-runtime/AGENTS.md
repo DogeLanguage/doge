@@ -51,7 +51,7 @@ The user never meets Rust's rough edges. Each row has integration tests:
 | `String` vs `&str`, byte slicing mid-UTF-8 | One `Str`; indexing and `len()` are character-based — `"héllo"[1]` is `"é"` |
 | Integer division truncates | `/` always returns Float; `//` is explicit integer division |
 | Mixed-type math needs casts | Int, Float, Decimal auto-promote (Int↔Decimal exact; Int↔Float exact or `Overflow`, never inf; Float↔Decimal a `TypeError`) |
-| `f64` inf, NaN | Kept (IEEE 754); NaN equals nothing, ordering it is a `TypeError`; `/` by 0.0 is `DivisionByZero` |
+| `f64` inf, NaN | Kept (IEEE 754); NaN equals nothing, orders false, sorts last; `/` by 0.0 is `DivisionByZero` |
 | Overflow panics/wraps | `Int` is arbitrary precision. Past 32 MiB per Int or Decimal (`ops/size.rs`), a catchable `Overflow` is raised before computing. Spots needing a machine int (index, `range` bound) raise a catchable error, never wrap |
 | `unwrap()`/`Option`/`Result` ceremony | `none` is an ordinary value; every runtime error is catchable |
 | Out-of-bounds indexing kills the program | Catchable runtime error with file/line/caret |

@@ -166,6 +166,19 @@ test('scanLine skips comment tails', () => {
   assert.deepEqual(toks.map((t) => t.text), ['bark', 'x']);
 });
 
+test('a number is one token, so an exponent is never a name', () => {
+  assert.deepEqual(
+    scanLine('bark 1e5 + 2.5E-3 + 6.02e+23 + 7').map((t) => t.text),
+    ['bark', '1e5', '+', '2.5E-3', '+', '6.02e+23', '+', '7'],
+  );
+  assert.deepEqual(
+    scanLine('1.foo 1else 1e+').map((t) => t.text),
+    ['1', '.', 'foo', '1', 'else', '1', 'e', '+'],
+  );
+  const c = coloursByText('such e5 = 1\nbark 1e5 + e5\nwow');
+  assert.equal(c.get('e5').length, 2, 'only the name e5 is painted, not the 1e5 exponent');
+});
+
 test('super is not rainbow-coloured as a name', () => {
   // `super` is a keyword (themed by the TextMate grammar), never a bound name, so
   // the rainbow tokenizer leaves it — and the method after it — uncoloured.

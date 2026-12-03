@@ -1,9 +1,8 @@
 use std::cmp::Ordering;
 
-use bigdecimal::{FromPrimitive, RoundingMode, Signed, ToPrimitive};
-use num_bigint::BigInt;
+use bigdecimal::{RoundingMode, Signed, ToPrimitive};
 
-use crate::args::{finite_float, needs};
+use crate::args::{finite_float, float_to_int, needs};
 use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
 
@@ -25,18 +24,6 @@ fn ensure_number(fname: &str, v: &Value) -> DogeResult<()> {
     }
 }
 
-/// Only an infinity or NaN fails, as a catchable `Overflow`; floor/ceil/round
-/// never produce one from a finite input.
-fn float_to_int(f: f64) -> DogeResult {
-    if f.is_finite() {
-        BigInt::from_f64(f)
-            .map(Value::Int)
-            .ok_or_else(|| DogeError::overflow("the result is outside the Int range"))
-    } else {
-        Err(DogeError::overflow("the result is outside the Int range"))
-    }
-}
-
 /// A Decimal rounds exactly with `mode`; a Float goes through `float_op`.
 fn round_like(
     fname: &str,
@@ -46,7 +33,9 @@ fn round_like(
 ) -> DogeResult {
     match x {
         Value::Int(n) => Ok(Value::Int(n.clone())),
-        Value::Float(f) => float_to_int(float_op(*f)),
+        Value::Float(f) => {
+            float_to_int(Some(&format_args!("nerd.{fname}")), float_op(*f)).map(Value::Int)
+        }
         Value::Decimal(d) => {
             let (digits, _) = d.with_scale_round(0, mode).into_bigint_and_exponent();
             Ok(Value::Int(digits))
@@ -95,26 +84,37 @@ pub fn nerd_round(x: &Value) -> DogeResult {
     round_like("round", x, f64::round, RoundingMode::HalfUp)
 }
 
-/// Keeps the winner's type; a tie returns `a`. Compares like `<`.
+/// Keeps the winner's type; a tie returns `a`. Compares like `<`. A NaN on
+/// either side is the result, as IEEE 754-2019 `minimum` gives.
 pub fn nerd_min(a: &Value, b: &Value) -> DogeResult {
     ensure_number("min", a)?;
     ensure_number("min", b)?;
-    Ok(if crate::ops::order(a, b)? == Ordering::Greater {
-        b.clone()
-    } else {
-        a.clone()
+    Ok(match crate::ops::order(a, b)? {
+        Some(Ordering::Greater) => b.clone(),
+        Some(_) => a.clone(),
+        None => the_nan(a, b),
     })
 }
 
-/// Keeps the winner's type; a tie returns `a`.
+/// Keeps the winner's type; a tie returns `a`. A NaN on either side is the
+/// result, as IEEE 754-2019 `maximum` gives.
 pub fn nerd_max(a: &Value, b: &Value) -> DogeResult {
     ensure_number("max", a)?;
     ensure_number("max", b)?;
-    Ok(if crate::ops::order(a, b)? == Ordering::Less {
-        b.clone()
-    } else {
-        a.clone()
+    Ok(match crate::ops::order(a, b)? {
+        Some(Ordering::Less) => b.clone(),
+        Some(_) => a.clone(),
+        None => the_nan(a, b),
     })
+}
+
+/// For two unordered numbers: whichever is the NaN, `a` when both are.
+fn the_nan(a: &Value, b: &Value) -> Value {
+    if crate::ops::is_nan(a) {
+        a.clone()
+    } else {
+        b.clone()
+    }
 }
 
 /// Exactly the `**` operator.
@@ -127,6 +127,7 @@ mod tests {
     use super::*;
     use crate::error::ErrorKind;
     use crate::ops::values_equal;
+    use num_bigint::BigInt;
 
     fn dec(s: &str) -> Value {
         Value::decimal(s.parse().unwrap())
@@ -210,11 +211,25 @@ mod tests {
     }
 
     #[test]
-    fn round_of_a_non_finite_float_is_overflow() {
-        assert_eq!(
-            nerd_floor(&Value::Float(f64::INFINITY)).unwrap_err().kind,
-            ErrorKind::Overflow
-        );
+    fn rounding_nan_is_a_value_error_and_infinity_an_overflow() {
+        for (name, op) in [
+            ("floor", nerd_floor as fn(&Value) -> DogeResult),
+            ("ceil", nerd_ceil),
+            ("round", nerd_round),
+        ] {
+            let err = op(&Value::Float(f64::NAN)).unwrap_err();
+            assert_eq!(err.kind, ErrorKind::ValueError);
+            assert_eq!(
+                err.message,
+                format!("nerd.{name} cannot turn NaN into an Int")
+            );
+            let err = op(&Value::Float(f64::INFINITY)).unwrap_err();
+            assert_eq!(err.kind, ErrorKind::Overflow);
+            assert_eq!(
+                err.message,
+                format!("nerd.{name} cannot turn inf into an Int: an Int is always finite")
+            );
+        }
     }
 
     #[test]
@@ -240,6 +255,24 @@ mod tests {
                 .kind,
             ErrorKind::TypeError
         );
+    }
+
+    #[test]
+    fn min_max_of_a_nan_are_nan() {
+        let is_nan = |v: Value| matches!(v, Value::Float(f) if f.is_nan());
+        let nan = Value::Float(f64::NAN);
+        for other in [
+            Value::int(3),
+            Value::Float(2.5),
+            Value::Float(f64::NEG_INFINITY),
+            dec("1.5"),
+            nan.clone(),
+        ] {
+            assert!(is_nan(nerd_min(&nan, &other).unwrap()));
+            assert!(is_nan(nerd_min(&other, &nan).unwrap()));
+            assert!(is_nan(nerd_max(&nan, &other).unwrap()));
+            assert!(is_nan(nerd_max(&other, &nan).unwrap()));
+        }
     }
 
     #[test]

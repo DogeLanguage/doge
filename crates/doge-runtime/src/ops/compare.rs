@@ -201,22 +201,18 @@ fn contains(needle: &Value, container: &Value) -> DogeResult<bool> {
 }
 
 /// Numbers compare across types; Str and Bytes compare lexicographically;
-/// anything else is a `TypeError`. `List.sort` reuses this so it matches `<`.
-pub(crate) fn order(a: &Value, b: &Value) -> DogeResult<Ordering> {
+/// anything else is a `TypeError`. `None` when a NaN is involved, as IEEE 754
+/// gives a NaN no order. `List.sort` and `nerd.min`/`nerd.max` reuse this so
+/// they match `<`.
+pub(crate) fn order(a: &Value, b: &Value) -> DogeResult<Option<Ordering>> {
     if is_numeric(a) && is_numeric(b) {
-        return numeric_cmp(a, b).ok_or_else(|| {
-            DogeError::type_error(format!(
-                "cannot compare {} and {}",
-                a.describe(),
-                b.describe()
-            ))
-        });
+        return Ok(numeric_cmp(a, b));
     }
     if let (Value::Str(x), Value::Str(y)) = (a, b) {
-        return Ok(x.as_ref().cmp(y.as_ref()));
+        return Ok(Some(x.as_ref().cmp(y.as_ref())));
     }
     if let (Value::Bytes(x), Value::Bytes(y)) = (a, b) {
-        return Ok(x.as_ref().cmp(y.as_ref()));
+        return Ok(Some(x.as_ref().cmp(y.as_ref())));
     }
     Err(DogeError::type_error(format!(
         "cannot compare {} and {}",
@@ -226,24 +222,24 @@ pub(crate) fn order(a: &Value, b: &Value) -> DogeResult<Ordering> {
 }
 
 pub fn lt(a: Value, b: Value) -> DogeResult {
-    Ok(Value::Bool(order(&a, &b)? == Ordering::Less))
+    Ok(Value::Bool(order(&a, &b)? == Some(Ordering::Less)))
 }
 
 pub fn le(a: Value, b: Value) -> DogeResult {
     Ok(Value::Bool(matches!(
         order(&a, &b)?,
-        Ordering::Less | Ordering::Equal
+        Some(Ordering::Less | Ordering::Equal)
     )))
 }
 
 pub fn gt(a: Value, b: Value) -> DogeResult {
-    Ok(Value::Bool(order(&a, &b)? == Ordering::Greater))
+    Ok(Value::Bool(order(&a, &b)? == Some(Ordering::Greater)))
 }
 
 pub fn ge(a: Value, b: Value) -> DogeResult {
     Ok(Value::Bool(matches!(
         order(&a, &b)?,
-        Ordering::Greater | Ordering::Equal
+        Some(Ordering::Greater | Ordering::Equal)
     )))
 }
 
@@ -276,7 +272,7 @@ mod tests {
         ));
         assert_eq!(
             order(&Value::bytes([1, 2]), &Value::bytes([1, 3])).unwrap(),
-            Ordering::Less
+            Some(Ordering::Less)
         );
     }
 
@@ -285,32 +281,60 @@ mod tests {
         let two_53 = BigInt::from(1u64 << 53);
         let above = Value::Int(&two_53 + 1);
         let float = Value::Float(9_007_199_254_740_992.0);
-        assert_eq!(order(&above, &float).unwrap(), Ordering::Greater);
-        assert_eq!(order(&float, &above).unwrap(), Ordering::Less);
+        assert_eq!(order(&above, &float).unwrap(), Some(Ordering::Greater));
+        assert_eq!(order(&float, &above).unwrap(), Some(Ordering::Less));
         assert!(!values_equal(&above, &float));
         assert!(values_equal(&Value::Int(two_53), &float));
         assert!(values_equal(&Value::int(1), &Value::Float(1.0)));
         assert_eq!(
             order(&Value::int(1), &Value::Float(1.5)).unwrap(),
-            Ordering::Less
+            Some(Ordering::Less)
         );
         assert_eq!(
             order(&Value::int(-2), &Value::Float(-1.5)).unwrap(),
-            Ordering::Less
+            Some(Ordering::Less)
         );
         assert_eq!(
             order(&Value::int(-1), &Value::Float(-1.5)).unwrap(),
-            Ordering::Greater
+            Some(Ordering::Greater)
         );
         assert_eq!(
             order(&Value::int(i64::MAX), &Value::Float(f64::INFINITY)).unwrap(),
-            Ordering::Less
+            Some(Ordering::Less)
         );
         assert_eq!(
             order(&Value::int(i64::MIN), &Value::Float(f64::NEG_INFINITY)).unwrap(),
-            Ordering::Greater
+            Some(Ordering::Greater)
         );
-        assert!(order(&Value::int(0), &Value::Float(f64::NAN)).is_err());
+        assert_eq!(
+            order(&Value::int(0), &Value::Float(f64::NAN)).unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn every_ordering_comparison_with_a_nan_is_false() {
+        let nan = || Value::Float(f64::NAN);
+        let others = [
+            nan(),
+            Value::int(1),
+            Value::Float(2.5),
+            Value::Float(f64::INFINITY),
+            Value::Float(f64::NEG_INFINITY),
+            Value::decimal("1.5".parse().unwrap()),
+        ];
+        for other in others {
+            for (x, y) in [(nan(), other.clone()), (other.clone(), nan())] {
+                for op in [lt, le, gt, ge] {
+                    assert!(matches!(
+                        op(x.clone(), y.clone()).unwrap(),
+                        Value::Bool(false)
+                    ));
+                }
+            }
+        }
+        let err = lt(nan(), Value::str("x")).unwrap_err();
+        assert_eq!(err.message, "cannot compare a Float and a Str");
     }
 
     #[test]

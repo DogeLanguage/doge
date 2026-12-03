@@ -609,10 +609,6 @@ not in(3, "x") TypeError: can only check if a Str is in a Str, not an Int
 >>(3, -1) ValueError: cannot shift by -1: the shift count must be 0 or more
 **(3, 2 ** 70) Overflow: the result of ** would be larger than 32 MiB (about 80 million digits), the size limit for one number; use a smaller exponent, or a Float if an approximate answer is enough
 <<(3, 2 ** 70) Overflow: the result of << would be larger than 32 MiB (about 80 million digits), the size limit for one number; use a smaller shift count
-<(3, nan) TypeError: cannot compare an Int and a Float
-<=(3, nan) TypeError: cannot compare an Int and a Float
->(3, nan) TypeError: cannot compare an Int and a Float
->=(3, nan) TypeError: cannot compare an Int and a Float
 +(2.5, none) TypeError: cannot + a Float and a None
 -(2.5, none) TypeError: cannot - a Float and a None
 *(2.5, none) TypeError: cannot * a Float and a None
@@ -760,10 +756,6 @@ not in(2.5, bytes([255])) TypeError: can only check if an Int or Bytes is in a B
 //(2.5, 10 ** 400) Overflow: cannot // a Float and an Int: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float; make the Float a Decimal with dec() to keep the math exact
 %(2.5, 10 ** 400) Overflow: cannot % a Float and an Int: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float; make the Float a Decimal with dec() to keep the math exact
 **(2.5, 10 ** 400) Overflow: cannot ** a Float and an Int: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float
-<(2.5, nan) TypeError: cannot compare a Float and a Float
-<=(2.5, nan) TypeError: cannot compare a Float and a Float
->(2.5, nan) TypeError: cannot compare a Float and a Float
->=(2.5, nan) TypeError: cannot compare a Float and a Float
 +(dec("1.5"), none) TypeError: cannot + a Decimal and a None
 -(dec("1.5"), none) TypeError: cannot - a Decimal and a None
 *(dec("1.5"), none) TypeError: cannot * a Decimal and a None
@@ -906,10 +898,6 @@ not in(dec("1.5"), bytes([255])) TypeError: can only check if an Int or Bytes is
 >(dec("1.5"), Shibe()) TypeError: cannot compare a Decimal and an Object
 >=(dec("1.5"), Shibe()) TypeError: cannot compare a Decimal and an Object
 **(dec("1.5"), -1) TypeError: cannot raise a Decimal to an Int: a Decimal power needs a non-negative Int exponent
-<(dec("1.5"), nan) TypeError: cannot compare a Decimal and a Float
-<=(dec("1.5"), nan) TypeError: cannot compare a Decimal and a Float
->(dec("1.5"), nan) TypeError: cannot compare a Decimal and a Float
->=(dec("1.5"), nan) TypeError: cannot compare a Decimal and a Float
 +("x", none) TypeError: cannot + a Str and a None
 -("x", none) TypeError: cannot - a Str and a None
 *("x", none) TypeError: cannot * a Str and a None
@@ -1796,14 +1784,6 @@ not in(Shibe(), bytes([255])) TypeError: can only check if an Int or Bytes is in
 //(10 ** 400, 2.5) Overflow: cannot // an Int and a Float: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float; make the Float a Decimal with dec() to keep the math exact
 %(10 ** 400, 2.5) Overflow: cannot % an Int and a Float: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float; make the Float a Decimal with dec() to keep the math exact
 **(10 ** 400, 2.5) Overflow: cannot ** an Int and a Float: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float
-<(nan, 3) TypeError: cannot compare a Float and an Int
-<=(nan, 3) TypeError: cannot compare a Float and an Int
->(nan, 3) TypeError: cannot compare a Float and an Int
->=(nan, 3) TypeError: cannot compare a Float and an Int
-<(nan, dec("1.5")) TypeError: cannot compare a Float and a Decimal
-<=(nan, dec("1.5")) TypeError: cannot compare a Float and a Decimal
->(nan, dec("1.5")) TypeError: cannot compare a Float and a Decimal
->=(nan, dec("1.5")) TypeError: cannot compare a Float and a Decimal
 []("", 3) IndexOutOfBounds: index 3 is out of bounds for length 0
 []("", 0) IndexOutOfBounds: index 0 is out of bounds for length 0
 []("", -1) IndexOutOfBounds: index -1 is out of bounds for length 0

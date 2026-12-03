@@ -82,7 +82,7 @@ Dynamic value types (all runtime-checked):
 | Type | Literal examples |
 |---|---|
 | Int | `42`, `-7` (arbitrary precision: an Int never wraps, it just grows, up to 32 MiB per number) |
-| Float | `3.14` (f64) |
+| Float | `3.14`, `2.5e-3`, `1e300` (an IEEE 754 double; see §3, numeric semantics) |
 | Decimal | exact base-10 from `dec("19.99")` — no literal; for money and any exact fractional maths (see §3 and [STDLIB.md](STDLIB.md)) |
 | Str | `"much wow"` (double quotes, escapes below, `{expr}` interpolation) |
 | Bytes | raw binary data from `bytes(...)` or a binary `fetch` read — no literal; byte-based, so `b[i]` is an Int 0–255 and `len` counts bytes; sub-sequence search with `b.find` / `b.split` / `b.contains`; renders to text with `b.hex()` / `b.b64()` and back with `s.from_hex()` / `s.from_b64()` (see [STDLIB.md](STDLIB.md)) |
@@ -241,9 +241,24 @@ and `float("inf") - float("inf")` and `(-1.0) ** 0.5` are NaN. A result too smal
 a Float is `0.0`. `bark` prints them as `inf`, `-inf`, and `NaN`, and `float()` reads
 `"inf"`, `"infinity"`, and `"nan"` in any case, with an optional sign. NaN equals
 nothing, not even itself (`nan == nan` is `false`, `nan in [nan]` is `false`), and it
-has no order: `<`, `<=`, `>`, `>=` with a NaN, and sorting a list that holds one, are
-a catchable `TypeError`. Infinity compares and sorts like any other number. Float `/`,
-`//`, and `%` by zero are a catchable `DivisionByZero`, never infinity.
+has no order, so `<`, `<=`, `>`, `>=` with a NaN on either side are `false`. Sorting
+puts every NaN after all the other numbers, and `nerd.min`/`nerd.max` of a NaN are NaN.
+Infinity compares and sorts like any other number. No Int is NaN or infinite, so `int()`,
+`nerd.floor`, `nerd.ceil`, and `nerd.round` of a NaN are a catchable `ValueError` and of an
+infinity a catchable `Overflow`. Float `/`, `//`, and `%` by zero are a catchable
+`DivisionByZero`, never infinity.
+
+**Float literals and printing.** A Float literal is digits with a fraction (`3.14`), an
+exponent (`1e300`, `2.5e-3`, `1E5`, `6.02e+23`), or both. A literal with an exponent is
+always a Float, so `1e5` is `100000.0`. A literal past the largest Float (`1e400`) is a
+compile error; one too small for a Float (`1e-400`) is `0.0`, as in Float math. A Float
+prints as the shortest digits that read back as the same Float: in plain notation, a whole
+number keeping its `.0`, when its decimal exponent is from -4 to 15 (`0.0001`, `3.0`,
+`1000000000000000.0`), and in scientific notation otherwise (`1e-5`, `1e16`,
+`1.152921504606847e18`, `-2.5e-7`), with no `+` in the exponent. Negative zero prints as
+`-0.0`. `bark`, `str()`, interpolation, `json.emit`, the REPL, and error messages all
+print a Float this way, and the printed text written as a literal (or read by `float()`)
+is the same Float again.
 
 **Size limit.** One Int or Decimal holds at most 32 MiB: 2^28 bits for an Int, about
 80 million digits for a Decimal. A Decimal counts every digit it takes to write it out

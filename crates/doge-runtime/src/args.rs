@@ -4,9 +4,10 @@
 use std::fmt::Display;
 use std::time::Duration;
 
-use bigdecimal::ToPrimitive;
+use bigdecimal::{FromPrimitive, ToPrimitive};
+use num_bigint::BigInt;
 
-use crate::display::brief_int;
+use crate::display::{brief, brief_int};
 use crate::error::{DogeError, DogeResult};
 use crate::objects::method_arity_error;
 use crate::value::Value;
@@ -72,6 +73,24 @@ pub(crate) fn finite_float(
     })
 }
 
+/// `f` truncated toward zero. NaN has no Int, a catchable `ValueError`; an
+/// infinity is past every Int, an `Overflow`. A library member names itself in
+/// the message (`nerd.floor cannot turn NaN into an Int`), `int()` does not.
+pub(crate) fn float_to_int(label: Option<&dyn Display>, f: f64) -> DogeResult<BigInt> {
+    if let Some(n) = BigInt::from_f64(f.trunc()) {
+        return Ok(n);
+    }
+    let who = label.map(|l| format!("{l} ")).unwrap_or_default();
+    Err(if f.is_nan() {
+        DogeError::value_error(format!("{who}cannot turn NaN into an Int"))
+    } else {
+        DogeError::overflow(format!(
+            "{who}cannot turn {} into an Int: an Int is always finite",
+            Value::Float(f)
+        ))
+    })
+}
+
 /// An Int past the largest Float is a catchable `Overflow`, never infinity.
 pub(crate) fn number_arg(label: impl Display, v: &Value) -> DogeResult<f64> {
     match v {
@@ -92,7 +111,8 @@ pub(crate) fn seconds_arg(label: impl Display, v: &Value) -> DogeResult<Duration
     };
     if !secs.is_finite() || secs < 0.0 {
         return Err(DogeError::value_error(format!(
-            "{label} cannot wait {secs} seconds: the duration must be finite and not negative"
+            "{label} cannot wait {} seconds: the duration must be finite and not negative",
+            brief(v)
         )));
     }
     Duration::try_from_secs_f64(secs).map_err(|_| {
@@ -205,5 +225,14 @@ mod tests {
         );
         let big = Value::int(num_bigint::BigInt::from(10).pow(300));
         assert_eq!(number_arg("nap.stamp", &big).unwrap(), 1e300);
+    }
+
+    #[test]
+    fn a_bad_duration_shows_the_seconds_as_bark_prints_them() {
+        let err = seconds_arg("nap.rest", &Value::Float(-1e300)).unwrap_err();
+        assert_eq!(
+            err.message,
+            "nap.rest cannot wait -1e300 seconds: the duration must be finite and not negative"
+        );
     }
 }

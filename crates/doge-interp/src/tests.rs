@@ -54,6 +54,27 @@ fn arithmetic_and_precedence() {
 }
 
 #[test]
+fn every_float_reads_back_from_the_literal_bark_prints() {
+    let mut state = 0x9E37_79B9_7F4A_7C15u64;
+    let mut bits = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state
+    };
+    let edges = [0.0, -0.0, 1e-4, 1e16, f64::MAX, f64::MIN_POSITIVE, 5e-324];
+    let random = (0..5_000).map(|_| f64::from_bits(bits()));
+    let shown: Vec<String> = edges
+        .into_iter()
+        .chain(random)
+        .filter(|x| x.is_finite())
+        .map(|x| Value::Float(x).to_string())
+        .collect();
+    let list = format!("[{}]", shown.join(", "));
+    assert_eq!(eval(&format!("{list}\n")), list);
+}
+
+#[test]
 fn strings_and_collections() {
     assert_eq!(eval("\"much \" + \"wow\"\n"), "much wow");
     assert_eq!(eval("len([1, 2, 3])\n"), "3");

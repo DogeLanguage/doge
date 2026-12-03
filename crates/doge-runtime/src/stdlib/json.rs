@@ -95,13 +95,9 @@ fn emit(value: &Value, out: &mut String, depth: usize) -> Result<(), DogeError> 
                     "json.emit cannot serialize a Float that is not finite",
                 ));
             }
-            // Keeps the decimal point so it re-parses as a Float, as `bark`
-            // prints it (3.0, never 3).
-            if x.fract() == 0.0 {
-                let _ = write!(out, "{x:.1}");
-            } else {
-                let _ = write!(out, "{x}");
-            }
+            // As `bark` prints it, which always re-parses as a Float: a point
+            // or an exponent (3.0, never 3; 1e300).
+            let _ = write!(out, "{value}");
         }
         Value::Str(s) => escape_str(s, out, |o, cp| {
             let _ = write!(o, "\\u{cp:04x}");
@@ -428,6 +424,21 @@ mod tests {
     fn deep_nesting_is_a_catchable_error_not_a_stack_overflow() {
         let deep = "[".repeat(MAX_DEPTH + 5);
         assert_eq!(parse(&deep).unwrap_err().kind, ErrorKind::ValueError);
+    }
+
+    #[test]
+    fn a_float_emits_as_bark_prints_it_and_parses_back_exactly() {
+        for (x, text) in [
+            (3.0, "3.0"),
+            (-0.0, "-0.0"),
+            (1e300, "1e300"),
+            (2f64.powi(60), "1.152921504606847e18"),
+            (-2.5e-7, "-2.5e-7"),
+            (f64::from_bits(1), "5e-324"),
+        ] {
+            assert_eq!(emit_str(&Value::Float(x)), text);
+            assert!(matches!(parse(text).unwrap(), Value::Float(y) if y.to_bits() == x.to_bits()));
+        }
     }
 
     #[test]

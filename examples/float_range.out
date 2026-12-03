@@ -1,5 +1,5 @@
 10.0
-1267650600228229401496703205376.0
+1.2676506002282294e30
 0.3333333333333333
 0.0
 0.5
@@ -24,7 +24,15 @@ false
 true
 false
 true
-TypeError: cannot compare a Float and a Float
-[-inf, 1.5, inf]
-TypeError: List.sort needs all numbers, all Strs, all Bytes, or all Lists, but found a NaN
+false
+false
+false
+false
+[-inf, 1.5, 2, inf, NaN]
+NaN
+NaN
+ValueError: cannot turn NaN into an Int
+Overflow: cannot turn -inf into an Int: an Int is always finite
+ValueError: nerd.round cannot turn NaN into an Int
+Overflow: nerd.floor cannot turn inf into an Int: an Int is always finite
 DivisionByZero: cannot / by zero

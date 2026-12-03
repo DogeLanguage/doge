@@ -101,6 +101,11 @@ when the other operand is an Int; both operand orders use the same grammar.
 - Operators lex longest-match first, so `**=` beats `**` beats `*`, and `<<`/`>>`
   beat `<`/`>`. Every arithmetic and bitwise operator has an `op=` augmented form.
 - `oh no` is a compound keyword: the lexer fuses adjacent `oh` + `no` tokens.
+- A number is `digits , [ "." , digits ] , [ ( "e" | "E" ) , [ "+" | "-" ] , digits ]`
+  (`digits` is one or more ASCII digits). A fraction or an exponent makes it a Float,
+  otherwise it is an Int. A `.` with no digit after it is not a fraction (`1.foo` is
+  `1`, `.`, `foo`), and an `e` with no digits after it is not an exponent (`1else` is
+  `1`, `else`). A leading `-` is the unary operator, never part of the number.
 - Newlines end statements, except inside an unclosed `(`, `[`, or `{`, where lines
   join implicitly.
 - A double-quoted string with `{expr}` holes lexes to an interpolated string
