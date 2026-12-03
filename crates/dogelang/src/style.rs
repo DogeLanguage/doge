@@ -58,9 +58,7 @@ pub fn color(stream: Stream) -> bool {
 /// elsewhere a locale (the first set of `LC_ALL`, `LC_CTYPE`, `LANG`) naming
 /// UTF-8. Piped output and logs get ASCII.
 pub fn unicode(stream: Stream) -> bool {
-    stream.is_terminal()
-        && (cfg!(windows)
-            || utf8_locale(LOCALE_VARS.iter().map(std::env::var_os)))
+    stream.is_terminal() && (cfg!(windows) || utf8_locale(LOCALE_VARS.iter().map(std::env::var_os)))
 }
 
 fn utf8_locale(values: impl Iterator<Item = Option<std::ffi::OsString>>) -> bool {
@@ -82,9 +80,7 @@ pub struct Painter {
 
 impl Painter {
     pub fn new(stream: Stream) -> Painter {
-        Painter {
-            on: color(stream),
-        }
+        Painter { on: color(stream) }
     }
 
     #[cfg(test)]
@@ -142,7 +138,9 @@ pub fn styled_report(text: &str, painter: Painter) -> String {
 /// any other write failure is ignored, as there is nowhere left to report it.
 pub fn emit(text: &str) {
     let mut stdout = std::io::stdout().lock();
-    let written = stdout.write_all(text.as_bytes()).and_then(|()| stdout.flush());
+    let written = stdout
+        .write_all(text.as_bytes())
+        .and_then(|()| stdout.flush());
     if written.is_err_and(|err| err.kind() == std::io::ErrorKind::BrokenPipe) {
         std::process::exit(doge_runtime::BROKEN_PIPE_STATUS);
     }

@@ -83,10 +83,7 @@ pub const COLOR: Flag = Flag {
         "when to colour output (default auto: on a terminal, unless NO_COLOR is set)",
     )
 };
-pub const LOCKED: Flag = switch(
-    "--locked",
-    "fail instead of changing doge.lock (for CI)",
-);
+pub const LOCKED: Flag = switch("--locked", "fail instead of changing doge.lock (for CI)");
 pub const OUTPUT: Flag = Flag {
     short: Some('o'),
     ..valued(
@@ -139,10 +136,7 @@ pub const NAME: Flag = valued(
     "name",
     "the package name (default: the directory's name)",
 );
-pub const STDIO: Flag = switch(
-    "--stdio",
-    "speak LSP over stdin and stdout (the default)",
-);
+pub const STDIO: Flag = switch("--stdio", "speak LSP over stdin and stdout (the default)");
 
 /// Accepted by `doge` itself and by every command.
 pub const GLOBAL_FLAGS: &[Flag] = &[HELP, COLOR];

@@ -60,7 +60,11 @@ pub fn broken_file(problem: Problem) -> String {
 /// Prints every failure and the totals. Exits `0` only when at least one test
 /// ran and every test passed.
 pub fn finish(suites: &[Suite], filter: Option<&str>, symbols: &Symbols) -> Outcome {
-    let cases = || suites.iter().flat_map(|suite| suite.cases.iter().map(move |case| (suite, case)));
+    let cases = || {
+        suites
+            .iter()
+            .flat_map(|suite| suite.cases.iter().map(move |case| (suite, case)))
+    };
     let passed = cases().filter(|(_, case)| case.failure.is_none()).count();
     let failed = cases().filter(|(_, case)| case.failure.is_some()).count()
         + suites.iter().filter(|suite| suite.broken.is_some()).count();

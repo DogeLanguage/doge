@@ -130,10 +130,16 @@ mod tests {
     fn command_help_shows_usage_operands_and_visible_options_only() {
         let check = commands::command("check").expect("check is a command");
         let text = command_help(check, plain());
-        assert!(text.contains("Usage: doge check [options] [script.doge]"), "{text}");
+        assert!(
+            text.contains("Usage: doge check [options] [script.doge]"),
+            "{text}"
+        );
         assert!(text.contains("--format <text|json>"), "{text}");
         assert!(text.contains("-h, --help"), "{text}");
-        assert!(!text.contains("--ast"), "the debugging flag stays out of help: {text}");
+        assert!(
+            !text.contains("--ast"),
+            "the debugging flag stays out of help: {text}"
+        );
         let build = commands::command("build").expect("build is a command");
         assert!(command_help(build, plain()).contains("-o, --output <path>"));
         let cache = commands::command("cache").expect("cache is a command");

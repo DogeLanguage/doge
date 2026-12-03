@@ -16,7 +16,11 @@ pub fn files_under(dir: &Path, wanted: &dyn Fn(&str) -> bool) -> Result<Vec<Path
     Ok(found)
 }
 
-fn visit(dir: &Path, wanted: &dyn Fn(&str) -> bool, found: &mut Vec<PathBuf>) -> Result<(), String> {
+fn visit(
+    dir: &Path,
+    wanted: &dyn Fn(&str) -> bool,
+    found: &mut Vec<PathBuf>,
+) -> Result<(), String> {
     let unreadable = |err: std::io::Error| {
         format!(
             "very folder. much locked.\n\n  doge cannot read the directory {}: {}\n\n\
@@ -78,7 +82,10 @@ pub fn shown(path: &Path) -> PathBuf {
         .flatten()
         .find_map(|cwd| path.strip_prefix(cwd).ok().map(Path::to_path_buf))
         .unwrap_or_else(|| path.to_path_buf());
-    let relative = relative.strip_prefix(".").unwrap_or(&relative).to_path_buf();
+    let relative = relative
+        .strip_prefix(".")
+        .unwrap_or(&relative)
+        .to_path_buf();
     if relative.as_os_str().is_empty() {
         PathBuf::from(".")
     } else {
@@ -105,7 +112,14 @@ mod tests {
     #[test]
     fn hidden_entries_and_build_output_are_skipped() {
         let dir = scratch("skip");
-        for file in ["a.doge", "sub/b.doge", ".hidden/c.doge", "target/d.doge", ".e.doge", "f.txt"] {
+        for file in [
+            "a.doge",
+            "sub/b.doge",
+            ".hidden/c.doge",
+            "target/d.doge",
+            ".e.doge",
+            "f.txt",
+        ] {
             touch(&dir.join(file));
         }
         let found = files_under(&dir, &|name| name.ends_with(".doge")).expect("walk");
@@ -113,7 +127,10 @@ mod tests {
             .iter()
             .map(|path| path.strip_prefix(&dir).expect("under dir").to_path_buf())
             .collect();
-        assert_eq!(found, vec![PathBuf::from("a.doge"), PathBuf::from("sub/b.doge")]);
+        assert_eq!(
+            found,
+            vec![PathBuf::from("a.doge"), PathBuf::from("sub/b.doge")]
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

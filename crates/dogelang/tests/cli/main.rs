@@ -16,6 +16,8 @@ mod modules;
 mod new;
 mod repl;
 mod script_lock;
+mod stdin;
 mod test_cmd;
 #[cfg(unix)]
 mod toolchain;
+mod usage;

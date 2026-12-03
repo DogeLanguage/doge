@@ -76,8 +76,8 @@ fn main() -> ExitCode {
         Ok(Invocation::Bare) => run_bare(),
         Ok(Invocation::Run(parsed)) => {
             let name = parsed.command.name;
-            let run = handler(name)
-                .unwrap_or_else(|| panic!("compiler bug: doge {name} has no handler"));
+            let run =
+                handler(name).unwrap_or_else(|| panic!("compiler bug: doge {name} has no handler"));
             run(parsed)
         }
     };
@@ -341,7 +341,10 @@ fn rendered<T>(result: Result<T, Diagnostic>) -> Result<T, ExitCode> {
 
 /// Coloured as `--color` and the terminal decide ([`style::color`]).
 fn eprint_diagnostic(diag: &Diagnostic) {
-    eprint!("{}", diag.render_styled(style::color(style::Stream::Stderr)));
+    eprint!(
+        "{}",
+        diag.render_styled(style::color(style::Stream::Stderr))
+    );
 }
 
 /// A diagnostic prints as JSON on stdout under `--format json`; anything else

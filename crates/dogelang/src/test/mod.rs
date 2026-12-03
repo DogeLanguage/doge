@@ -226,11 +226,6 @@ fn failure(err: &DogeError, interp: &Interp, program: &Program) -> Failure {
         kind: err.kind.as_str(),
         message: err.message.clone(),
         location: doge_compiler::render_source_line(&file.path, &file.source, line, false),
-        location_styled: doge_compiler::render_source_line(
-            &file.path,
-            &file.source,
-            line,
-            styled,
-        ),
+        location_styled: doge_compiler::render_source_line(&file.path, &file.source, line, styled),
     }
 }

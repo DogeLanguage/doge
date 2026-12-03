@@ -192,7 +192,12 @@ fn parse_command(command: &'static Command, args: &[OsString]) -> Result<Invocat
             continue;
         }
         if let Some(text) = option_text(arg).filter(|_| !options_done) {
-            let (flag, value) = read_option(text, &mut rest, &[command.flags, GLOBAL_FLAGS], Some(command))?;
+            let (flag, value) = read_option(
+                text,
+                &mut rest,
+                &[command.flags, GLOBAL_FLAGS],
+                Some(command),
+            )?;
             if flag.long == HELP.long {
                 return Ok(Invocation::Help(Some(command)));
             }
@@ -261,7 +266,7 @@ fn check_operands(parsed: &Parsed) -> Result<(), UsageError> {
                 .usage_error(format!(
                     "doge {} takes {}, not {action}",
                     command.name,
-                    names.join(" or ")
+                    one_of(&names)
                 ))
                 .fix(fix));
         }
@@ -304,19 +309,26 @@ fn read_option(
             }
         }
     };
-    let who = command.map_or("doge".to_string(), |command| format!("doge {}", command.name));
+    let who = command.map_or("doge".to_string(), |command| {
+        format!("doge {}", command.name)
+    });
     let Some(flag) = flag else {
         let name = text.split('=').next().unwrap_or(&text);
         let fix = closest(
             name.trim_start_matches('-'),
-            flags().filter(|flag| !flag.hidden).map(|flag| &flag.long[2..]),
+            flags()
+                .filter(|flag| !flag.hidden)
+                .map(|flag| &flag.long[2..]),
         )
         .map(|long| format!("did you mean --{long}?"));
         return Err(UsageError::new(command, format!("{who} has no option {name}")).fix(fix));
     };
     let Some(value_name) = flag.value else {
         if inline.is_some() {
-            return Err(UsageError::new(command, format!("{} takes no value", flag.long)));
+            return Err(UsageError::new(
+                command,
+                format!("{} takes no value", flag.long),
+            ));
         }
         return Ok((flag, None));
     };
@@ -325,7 +337,11 @@ fn read_option(
         None => rest.next().cloned().ok_or_else(|| {
             UsageError::new(
                 command,
-                format!("{} needs a value: {} <{value_name}>", shown_flag(flag), flag.long),
+                format!(
+                    "{} needs a value: {} <{value_name}>",
+                    shown_flag(flag),
+                    flag.long
+                ),
             )
         })?,
     };
@@ -336,11 +352,7 @@ fn read_option(
                 .map(|choice| format!("did you mean {} {choice}?", flag.long));
             return Err(UsageError::new(
                 command,
-                format!(
-                    "{} takes {}, not {given}",
-                    flag.long,
-                    flag.choices.join(", ")
-                ),
+                format!("{} takes {}, not {given}", flag.long, one_of(flag.choices)),
             )
             .fix(fix));
         }
@@ -353,6 +365,15 @@ fn apply_global(flag: &Flag, value: Option<&OsStr>) {
         if let Some(choice) = value.and_then(OsStr::to_str) {
             crate::style::set_color(choice);
         }
+    }
+}
+
+/// `a`, `a or b`, `a, b or c`.
+fn one_of(words: &[&str]) -> String {
+    match words.split_last() {
+        Some((last, [])) => last.to_string(),
+        Some((last, rest)) => format!("{} or {last}", rest.join(", ")),
+        None => String::new(),
     }
 }
 
@@ -426,7 +447,13 @@ mod tests {
 
     #[test]
     fn values_follow_a_space_or_an_equals_sign() {
-        let parsed = run(&["build", "-o", "out", "--target=x86_64-unknown-linux-gnu", "a.doge"]);
+        let parsed = run(&[
+            "build",
+            "-o",
+            "out",
+            "--target=x86_64-unknown-linux-gnu",
+            "a.doge",
+        ]);
         assert_eq!(parsed.value(&commands::OUTPUT), Some(OsStr::new("out")));
         assert_eq!(
             parsed.value(&commands::TARGET),
@@ -456,11 +483,16 @@ mod tests {
 
     #[test]
     fn help_and_version_win_wherever_they_appear() {
-        assert!(matches!(parse(&args(&["new", "--help"])), Ok(Invocation::Help(Some(c))) if c.name == "new"));
+        assert!(
+            matches!(parse(&args(&["new", "--help"])), Ok(Invocation::Help(Some(c))) if c.name == "new")
+        );
         assert!(matches!(parse(&args(&["-h"])), Ok(Invocation::Help(None))));
         assert_eq!(run(&["help", "fmt"]).operands, args(&["fmt"]));
         assert!(matches!(parse(&args(&["-V"])), Ok(Invocation::Version)));
-        assert!(matches!(parse(&args(&["--color", "never"])), Ok(Invocation::Bare)));
+        assert!(matches!(
+            parse(&args(&["--color", "never"])),
+            Ok(Invocation::Bare)
+        ));
         let parsed = run(&["bark", "s.doge", "--help"]);
         assert_eq!(parsed.forwarded, args(&["--help"]));
     }
@@ -473,11 +505,16 @@ mod tests {
         assert!(problem(&["check", "--fomat", "json"]).contains("did you mean --format?"));
         assert!(problem(&["check", "--format", "jsno"]).contains("did you mean --format json?"));
         assert!(problem(&["cache", "clen"]).contains("did you mean doge cache clean?"));
-        let help = lookup_command(OsStr::new("fnt")).err().map(|err| err.render());
+        let help = lookup_command(OsStr::new("fnt"))
+            .err()
+            .map(|err| err.render());
         assert!(help.is_some_and(|text| text.contains("did you mean doge fmt?")));
         let unrelated = problem(&["check", "--zzzzzz"]);
         assert!(!unrelated.contains("did you mean"), "{unrelated}");
-        assert!(!problem(&["check", "--as"]).contains("--ast"), "hidden flags are never suggested");
+        assert!(
+            !problem(&["check", "--as"]).contains("--ast"),
+            "hidden flags are never suggested"
+        );
     }
 
     #[test]
@@ -495,7 +532,10 @@ mod tests {
     fn every_problem_names_the_usage_line() {
         let text = problem(&["check", "--fomat"]);
         assert!(text.starts_with(USAGE_HEADLINE), "{text}");
-        assert!(text.contains("usage: doge check [options] [script.doge]"), "{text}");
+        assert!(
+            text.contains("usage: doge check [options] [script.doge]"),
+            "{text}"
+        );
     }
 
     #[test]

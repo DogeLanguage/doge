@@ -23,7 +23,12 @@ fn render(suites: &[Suite]) -> String {
     let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
     let (tests, failures, errors, time) = suites.iter().fold((0, 0, 0, 0.0), |acc, suite| {
         let (tests, failures, errors, time) = totals(suite);
-        (acc.0 + tests, acc.1 + failures, acc.2 + errors, acc.3 + time)
+        (
+            acc.0 + tests,
+            acc.1 + failures,
+            acc.2 + errors,
+            acc.3 + time,
+        )
     });
     let _ = writeln!(
         out,
@@ -41,7 +46,11 @@ fn render(suites: &[Suite]) -> String {
 fn totals(suite: &Suite) -> (usize, usize, usize, f64) {
     let assertion = |case: &&Case| case.failure.as_ref().is_some_and(|f| f.kind == ASSERT_KIND);
     let failures = suite.cases.iter().filter(assertion).count();
-    let failed = suite.cases.iter().filter(|case| case.failure.is_some()).count();
+    let failed = suite
+        .cases
+        .iter()
+        .filter(|case| case.failure.is_some())
+        .count();
     let broken = usize::from(suite.broken.is_some());
     let time = suite.cases.iter().map(|case| case.seconds).sum();
     (
@@ -99,7 +108,11 @@ fn render_suite(out: &mut String, suite: &Suite) {
             );
         }
         if !case.output.is_empty() {
-            let _ = writeln!(out, "      <system-out>{}</system-out>", escape(&case.output));
+            let _ = writeln!(
+                out,
+                "      <system-out>{}</system-out>",
+                escape(&case.output)
+            );
         }
         out.push_str("    </testcase>\n");
     }
@@ -152,7 +165,11 @@ mod tests {
                 path: "test_a.doge".to_string(),
                 cases: vec![
                     case("test_ok", None, ""),
-                    case("test_bad", Some(("AssertError", "1 < 2 & \"x\"")), "hi\x1b[0m\n"),
+                    case(
+                        "test_bad",
+                        Some(("AssertError", "1 < 2 & \"x\"")),
+                        "hi\x1b[0m\n",
+                    ),
                     case("test_boom", Some(("KeyError", "no key")), ""),
                 ],
                 broken: None,
@@ -168,9 +185,18 @@ mod tests {
         let xml = render(&suites);
         assert!(xml.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"doge test\" tests=\"4\" failures=\"1\" errors=\"2\" time=\"0.750\">"), "{xml}");
         assert!(xml.contains("<testcase name=\"test_ok\" classname=\"test_a.doge\" file=\"test_a.doge\" line=\"3\" time=\"0.250\"/>"), "{xml}");
-        assert!(xml.contains("<failure message=\"1 &lt; 2 &amp; &quot;x&quot;\" type=\"AssertError\">"), "{xml}");
-        assert!(xml.contains("<error message=\"no key\" type=\"KeyError\">"), "{xml}");
-        assert!(xml.contains("<system-out>hi\u{FFFD}[0m\n</system-out>"), "{xml}");
+        assert!(
+            xml.contains("<failure message=\"1 &lt; 2 &amp; &quot;x&quot;\" type=\"AssertError\">"),
+            "{xml}"
+        );
+        assert!(
+            xml.contains("<error message=\"no key\" type=\"KeyError\">"),
+            "{xml}"
+        );
+        assert!(
+            xml.contains("<system-out>hi\u{FFFD}[0m\n</system-out>"),
+            "{xml}"
+        );
         assert!(xml.contains("<error message=\"the file did not load\" type=\"CompileError\">very unknown. &lt;x&gt;</error>"), "{xml}");
         assert!(xml.ends_with("</testsuites>\n"));
     }

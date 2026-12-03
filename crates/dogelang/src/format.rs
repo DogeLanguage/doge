@@ -27,7 +27,10 @@ pub fn run(parsed: Parsed) -> Outcome {
         report_only: parsed.has(&CHECK) || parsed.has(&DIFF),
         diff: parsed.has(&DIFF),
     };
-    let stdin = parsed.operands.iter().any(|operand| operand == STDIN_OPERAND);
+    let stdin = parsed
+        .operands
+        .iter()
+        .any(|operand| operand == STDIN_OPERAND);
     if stdin && parsed.operands.len() > 1 {
         return Err(parsed
             .usage_error("- formats stdin, so it takes no other paths")
@@ -56,7 +59,9 @@ fn format_stdin(mode: Mode) -> Outcome {
     }
     if mode.diff {
         let painter = Painter::new(Stream::Stdout);
-        style::emit(&crate::diff::unified(STDIN_NAME, &source, &formatted, painter));
+        style::emit(&crate::diff::unified(
+            STDIN_NAME, &source, &formatted, painter,
+        ));
     }
     report_unformatted(&[STDIN_NAME.to_string()]);
     Err(ExitCode::from(EXIT_FAILURE))

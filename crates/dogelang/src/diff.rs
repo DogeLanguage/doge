@@ -339,7 +339,10 @@ mod tests {
 
     #[test]
     fn an_insertion_into_an_empty_file_names_line_zero() {
-        assert_eq!(plain("", "wow\n"), "--- a.doge\n+++ a.doge\n@@ -0,0 +1 @@\n+wow\n");
+        assert_eq!(
+            plain("", "wow\n"),
+            "--- a.doge\n+++ a.doge\n@@ -0,0 +1 @@\n+wow\n"
+        );
     }
 
     #[test]
@@ -347,7 +350,13 @@ mod tests {
         let old: String = (0..2000).map(|i| format!("line {i}\r\n")).collect();
         let new: String = (0..2000).map(|i| format!("line {i}\n")).collect();
         let text = plain(&old, &new);
-        assert_eq!(text.lines().filter(|line| line.starts_with('-')).count(), 2001);
-        assert_eq!(text.lines().filter(|line| line.starts_with('+')).count(), 2001);
+        assert_eq!(
+            text.lines().filter(|line| line.starts_with('-')).count(),
+            2001
+        );
+        assert_eq!(
+            text.lines().filter(|line| line.starts_with('+')).count(),
+            2001
+        );
     }
 }
