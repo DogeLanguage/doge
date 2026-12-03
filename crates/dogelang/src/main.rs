@@ -1,27 +1,37 @@
 mod build;
 mod cache;
+mod cache_gc;
+mod cargo_failure;
 mod deps;
+mod file_lock;
 mod fnv;
+mod git;
+mod lockfile;
 mod new;
+mod paths;
 mod repl;
-#[cfg(test)]
 mod runtime_hash;
 mod rust_version;
+mod script_crate;
 #[cfg(test)]
 mod script_lock;
+mod signal;
 mod test;
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use deps::Located;
 use doge_compiler::{DependencyMap, Diagnostic, Program};
+use doge_runtime::on_big_stack;
 
 const EXIT_OK: u8 = 0;
 const EXIT_FAILURE: u8 = 1;
 const EXIT_USAGE: u8 = 2;
 
-const USAGE: &str = "such usage: doge <new|bark|build|check|fmt|test|lsp|repl> [name|script.doge]";
+const USAGE: &str =
+    "such usage: doge <new|bark|build|check|fmt|test|lsp|repl|update|cache> [options] [name|script.doge]";
 const LSP_ERROR_HEADLINE: &str = "very server. much broken.";
 const MISSING_FILE_HEADLINE: &str = "very missing. much file.";
 const UNFORMATTED_HEADLINE: &str = "very messy. much unformatted.";
@@ -35,10 +45,6 @@ const INTERP_ENV: &str = "DOGE_INTERP";
 /// installing the bug-report hook, so a test can see exactly what a user would.
 #[cfg(debug_assertions)]
 const TEST_PANIC_ENV: &str = "DOGE_TEST_PANIC";
-/// The exit code of a process that panicked, kept when the panic happens on a
-/// worker thread whose bug report the hook has already printed.
-const EXIT_PANIC: u8 = 101;
-const NO_THREAD_HEADLINE: &str = "very thread. much refuse.";
 
 fn main() -> ExitCode {
     doge_runtime::report_panics_as_bugs();
@@ -47,69 +53,172 @@ fn main() -> ExitCode {
         return on_big_stack(|| -> ExitCode { panic!("compiler bug: forced by {TEST_PANIC_ENV}") })
             .unwrap_or_else(|code| code);
     }
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     let outcome = match args.as_slice() {
-        [cmd, name] if cmd == "new" => Ok(new::run(name)),
-        [cmd, path, rest @ ..] if cmd == "bark" => run_bark(Some(path), rest),
-        [cmd] if cmd == "bark" => run_bark(None, &[]),
-        [cmd, path] if cmd == "build" => run_build(Some(path)),
-        [cmd] if cmd == "build" => run_build(None),
-        [cmd, path] if cmd == "check" => run_check(Some(path)),
-        [cmd] if cmd == "check" => run_check(None),
-        [cmd, path] if cmd == "fmt" => run_fmt(path, false),
-        [cmd, flag, path] if cmd == "fmt" && flag == "--check" => run_fmt(path, true),
-        [cmd, path] if cmd == "test" => {
-            let path = path.to_string();
-            on_big_stack(move || test::run_test(&path))
+        [cmd, name] if cmd == "new" => Ok(new::run(&name.to_string_lossy())),
+        [cmd, rest @ ..] if cmd == "bark" => run_bark(rest),
+        [cmd, rest @ ..] if cmd == "build" => run_build(rest),
+        [cmd, rest @ ..] if cmd == "check" => run_check(rest),
+        [cmd, path] if cmd == "fmt" => run_fmt(&path.to_string_lossy(), false),
+        [cmd, flag, path] if cmd == "fmt" && flag == "--check" => {
+            run_fmt(&path.to_string_lossy(), true)
         }
+        [cmd, rest @ ..] if cmd == "test" => run_test(rest),
         [cmd] if cmd == "lsp" => Ok(run_lsp()),
         // LSP clients append `--stdio` when they spawn a server over stdio; the VS
         // Code extension's client always does.
         [cmd, flag] if cmd == "lsp" && flag == "--stdio" => Ok(run_lsp()),
         [cmd] if cmd == "repl" => on_big_stack(repl::run),
+        [cmd, rest @ ..] if cmd == "update" => run_update(rest),
+        [cmd, rest @ ..] if cmd == "cache" => run_cache(rest),
         [] => on_big_stack(repl::run),
-        _ => {
-            eprintln!("{USAGE}");
-            Ok(ExitCode::from(EXIT_USAGE))
-        }
+        _ => Err(usage(None)),
     };
     outcome.unwrap_or_else(|code| code)
 }
 
-fn run_bark(path: Option<&str>, args: &[String]) -> Result<ExitCode, ExitCode> {
-    let located = reported(deps::locate(path))?;
-    if std::env::var_os(INTERP_ENV).is_some() {
-        let args = args.to_vec();
-        return on_big_stack(move || run_interpreted(located, args));
+/// The usage line, after what was wrong with the arguments when there is a reason.
+fn usage(problem: Option<String>) -> ExitCode {
+    if let Some(problem) = problem {
+        eprintln!("{problem}");
     }
-    let binary = build_binary(located)?;
-    let code = reported(build::spawn(&binary, args))?;
-    Ok(ExitCode::from(code as u8))
+    eprintln!("{USAGE}");
+    ExitCode::from(EXIT_USAGE)
 }
 
-fn run_build(path: Option<&str>) -> Result<ExitCode, ExitCode> {
-    let located = reported(deps::locate(path))?;
-    let stem = binary_stem(&located);
-    let binary = build_binary(located)?;
-    reported(build::copy_to_cwd(&binary, &stem))?;
-    println!("such binary: ./{stem}");
+const LOCKED: &str = "--locked";
+const OUTPUT: &str = "-o";
+const TARGET: &str = "--target";
+
+/// A command's options and its script path.
+#[derive(Default)]
+struct Options {
+    output: Option<PathBuf>,
+    target: Option<String>,
+    path: Option<PathBuf>,
+    /// After the script path, for `bark`: the script's own arguments.
+    rest: Vec<OsString>,
+}
+
+/// Reads the options `allowed` lists, in any order, around at most one script
+/// path. With `forward`, everything after the path is the script's (so `bark`
+/// options go before the path). `--locked` takes effect for the whole run.
+fn parse_options(
+    command: &str,
+    args: &[OsString],
+    allowed: &[&str],
+    forward: bool,
+) -> Result<Options, ExitCode> {
+    let mut options = Options::default();
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        let flag = arg
+            .to_str()
+            .filter(|text| text.starts_with('-') && text.len() > 1);
+        match flag {
+            Some(flag) if !allowed.contains(&flag) => {
+                return Err(usage(Some(format!("doge {command} has no option {flag}"))));
+            }
+            Some(LOCKED) => deps::require_locked(),
+            Some(flag) => {
+                let value = args
+                    .next()
+                    .ok_or_else(|| usage(Some(format!("doge {command} {flag} needs a value"))))?;
+                if flag == OUTPUT {
+                    options.output = Some(PathBuf::from(value));
+                } else {
+                    let triple = value.to_str().ok_or_else(|| {
+                        usage(Some(format!("doge {command} {TARGET} needs a target name")))
+                    })?;
+                    options.target = Some(triple.to_string());
+                }
+            }
+            None if options.path.is_none() => {
+                options.path = Some(PathBuf::from(arg));
+                if forward {
+                    options.rest = args.cloned().collect();
+                    break;
+                }
+            }
+            None => {
+                return Err(usage(Some(format!(
+                    "doge {command} takes one script path, got a second: {}",
+                    arg.to_string_lossy()
+                ))));
+            }
+        }
+    }
+    Ok(options)
+}
+
+fn run_bark(args: &[OsString]) -> Result<ExitCode, ExitCode> {
+    let options = parse_options("bark", args, &[LOCKED], true)?;
+    let located = reported(deps::locate(options.path.as_deref()))?;
+    if std::env::var_os(INTERP_ENV).is_some() {
+        let args = options.rest;
+        return on_big_stack(move || run_interpreted(located, args));
+    }
+    let binary = build_binary(located, None)?;
+    let code = reported(build::spawn(&binary, &options.rest))?;
+    Ok(ExitCode::from(code))
+}
+
+fn run_build(args: &[OsString]) -> Result<ExitCode, ExitCode> {
+    let options = parse_options("build", args, &[LOCKED, OUTPUT, TARGET], false)?;
+    let located = reported(deps::locate(options.path.as_deref()))?;
+    let target = options.target.as_deref();
+    let name = format!("{}{}", binary_stem(&located), cache::exe_suffix(target));
+    let dest = match options.output {
+        Some(dir) if dir.is_dir() => dir.join(&name),
+        Some(path) => path,
+        None => Path::new(".").join(&name),
+    };
+    let binary = build_binary(located, target)?;
+    reported(build::install_binary(&binary, &dest))?;
+    println!("such binary: {}", dest.display());
     Ok(ExitCode::from(EXIT_OK))
 }
 
-fn binary_stem(located: &Located) -> String {
-    if let Some(name) = &located.package_name {
-        return name.clone();
+/// `doge update [alias]`: re-resolve git dependencies into `doge.lock`.
+fn run_update(args: &[OsString]) -> Result<ExitCode, ExitCode> {
+    let alias = match args {
+        [] => None,
+        [alias] if !alias.to_string_lossy().starts_with('-') => Some(alias.to_string_lossy()),
+        _ => {
+            return Err(usage(Some(
+                "doge update takes at most one dependency name".into(),
+            )))
+        }
+    };
+    reported(deps::update(alias.as_deref()))?;
+    Ok(ExitCode::from(EXIT_OK))
+}
+
+/// `doge cache clean` empties the build cache; `doge cache dir` prints where it is.
+fn run_cache(args: &[OsString]) -> Result<ExitCode, ExitCode> {
+    match args {
+        [action] if action == "clean" => reported(cache_gc::clean())?,
+        [action] if action == "dir" => reported(cache_gc::print_dir())?,
+        _ => return Err(usage(Some("doge cache takes clean or dir".into()))),
     }
-    located
-        .entry
-        .file_stem()
-        .and_then(|s| s.to_str())
+    Ok(ExitCode::from(EXIT_OK))
+}
+
+/// The package name, else the script's stem; never anything but a plain file name,
+/// so `doge build` writes inside the current directory.
+fn binary_stem(located: &Located) -> String {
+    let stem = match &located.package_name {
+        Some(name) => Some(name.as_str()),
+        None => located.entry.file_stem().and_then(|s| s.to_str()),
+    };
+    stem.filter(|stem| paths::is_plain_file_name(stem))
         .unwrap_or(DEFAULT_BINARY_STEM)
         .to_string()
 }
 
-fn run_check(path: Option<&str>) -> Result<ExitCode, ExitCode> {
-    let located = reported(deps::locate(path))?;
+fn run_check(args: &[OsString]) -> Result<ExitCode, ExitCode> {
+    let options = parse_options("check", args, &[LOCKED], false)?;
+    let located = reported(deps::locate(options.path.as_deref()))?;
     let program = load_checked(&located.entry, located.deps)?;
     print!("{}", doge_compiler::dump(&program.files[0].script));
     Ok(ExitCode::from(EXIT_OK))
@@ -152,9 +261,18 @@ fn run_lsp() -> ExitCode {
     }
 }
 
-fn run_interpreted(located: Located, args: Vec<String>) -> ExitCode {
+fn run_test(args: &[OsString]) -> Result<ExitCode, ExitCode> {
+    let options = parse_options("test", args, &[LOCKED], false)?;
+    let path = options
+        .path
+        .ok_or_else(|| usage(Some("doge test needs a test file or directory".into())))?;
+    let path = path.to_string_lossy().into_owned();
+    on_big_stack(move || test::run_test(&path))
+}
+
+fn run_interpreted(located: Located, args: Vec<OsString>) -> ExitCode {
     // So `env.args()` sees the same list the compiled program's `main` would.
-    doge_runtime::set_script_args(args);
+    doge_runtime::set_script_args(doge_runtime::script_args(args));
     let program = match load_checked(&located.entry, located.deps) {
         Ok(program) => program,
         Err(code) => return code,
@@ -169,11 +287,13 @@ fn run_interpreted(located: Located, args: Vec<String>) -> ExitCode {
     doge_runtime::finish_run(result, &file.path, &lines, line)
 }
 
-fn build_binary(located: Located) -> Result<PathBuf, ExitCode> {
+fn build_binary(located: Located, target: Option<&str>) -> Result<PathBuf, ExitCode> {
     let program = load_checked(&located.entry, located.deps)?;
-    reported(build::ensure_binary(&doge_compiler::generate_program(
-        &program,
-    )))
+    reported(build::ensure_binary(&build::Request {
+        generated: &doge_compiler::generate_program(&program),
+        features: &script_crate::runtime_features(&program),
+        target,
+    }))
 }
 
 fn load_checked(entry: &Path, deps: DependencyMap) -> Result<Program, ExitCode> {
@@ -201,26 +321,6 @@ fn reported<T>(result: Result<T, String>) -> Result<T, ExitCode> {
         eprintln!("{message}");
         ExitCode::from(EXIT_FAILURE)
     })
-}
-
-/// One Doge call nests several Rust frames in the interpreter, so a deep but
-/// within-limit recursion needs far more than the default stack; the big stack
-/// makes the catchable recursion limit, never a stack overflow, stop runaway
-/// recursion. The `Rc`-based interpreter never leaves the thread. A panic inside
-/// has already been reported by the panic hook, so it only sets the exit code.
-fn on_big_stack<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T, ExitCode> {
-    let worker = std::thread::Builder::new()
-        .stack_size(doge_runtime::BIG_STACK_BYTES)
-        .spawn(f)
-        .map_err(|err| {
-            eprintln!(
-                "{NO_THREAD_HEADLINE}\n\n  \
-                 doge could not start its interpreter thread: {err}\n\n\
-                 such fix: free some memory or raise the process/thread limit (ulimit -u), then try again"
-            );
-            ExitCode::from(EXIT_FAILURE)
-        })?;
-    worker.join().map_err(|_| ExitCode::from(EXIT_PANIC))
 }
 
 fn read_source(path: &str) -> Result<String, ExitCode> {

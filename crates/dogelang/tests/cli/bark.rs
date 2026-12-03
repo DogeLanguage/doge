@@ -140,3 +140,123 @@ fn concurrent_builds_of_one_script_all_succeed() {
         assert_eq!(String::from_utf8_lossy(&output.stdout), expected);
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn a_non_utf8_argument_reaches_the_script_lossily_on_both_engines() {
+    use std::os::unix::ffi::OsStringExt;
+    let fixture = cli_fixtures_dir().join("args_echo.doge");
+    let arg = std::ffi::OsString::from_vec(vec![b'a', 0xff, b'b']);
+    for interp in [false, true] {
+        let mut cmd = doge_cached();
+        cmd.arg("bark").arg(&fixture).arg("plain").arg(&arg);
+        if interp {
+            cmd.env("DOGE_INTERP", "1");
+        }
+        let output = cmd.output().expect("the doge binary should run");
+        assert!(
+            output.status.success(),
+            "interp={interp}, stderr:\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(
+            String::from_utf8(output.stdout).expect("utf-8 stdout"),
+            "plain\na\u{fffd}b\n",
+            "interp={interp}"
+        );
+    }
+}
+
+/// 990 calls deep, each frame evaluating a 120-deep expression: within the
+/// recursion limit, but past an 8 MiB native stack in a release build.
+#[test]
+fn compiled_code_runs_on_a_stack_as_big_as_the_interpreters() {
+    let dir = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("big-stack");
+    std::fs::create_dir_all(&dir).expect("create the scratch dir");
+    let nested = format!("{}down(k - 1){}", "(0 + ".repeat(120), ")".repeat(120));
+    let script = dir.join("deep_frames.doge");
+    std::fs::write(
+        &script,
+        format!(
+            "such down much k:\n    if k == 0:\n        return 0\n    return 1 + {nested}\nwow\nbark down(990)\nwow\n"
+        ),
+    )
+    .expect("write the probe");
+    let output = doge_cached()
+        .arg("bark")
+        .arg(&script)
+        .output()
+        .expect("the doge binary should run");
+    assert!(
+        output.status.success(),
+        "stderr:\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "990\n");
+}
+
+/// The script's pid is found as the child of `doge`, then signalled from outside.
+/// SIGABRT stands for a crash: Rust's own SIGSEGV handler resumes a process that
+/// was only sent the signal.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_script_killed_by_a_signal_exits_with_128_plus_the_signal() {
+    use std::process::Stdio;
+
+    let dir = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("signalled");
+    std::fs::create_dir_all(&dir).expect("create the scratch dir");
+    let script = dir.join("waits.doge");
+    std::fs::write(&script, "such line = gib()\nbark \"much signalled\"\nwow\n")
+        .expect("write the script");
+    for (signal, number) in [("TERM", 15), ("ABRT", 6)] {
+        let doge = doge_cached()
+            .arg("bark")
+            .arg(&script)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("the doge binary should start");
+        let child = child_of(doge.id());
+        let killed = std::process::Command::new("kill")
+            .arg(format!("-{signal}"))
+            .arg(child.to_string())
+            .status()
+            .expect("kill should run");
+        assert!(killed.success());
+        let output = doge.wait_with_output().expect("doge should finish");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(128 + number), "{stderr}");
+        if number == 15 {
+            assert_eq!(
+                stderr,
+                "very stop. much signal.\n\n  your script was stopped by signal 15 (SIGTERM).\n"
+            );
+        } else {
+            assert!(stderr.starts_with("very bug. much sorry."), "{stderr}");
+            assert!(stderr.contains("signal 6 (SIGABRT)"), "{stderr}");
+        }
+    }
+}
+
+/// Waits (through a possible first build) for `parent`'s child process.
+#[cfg(target_os = "linux")]
+fn child_of(parent: u32) -> u32 {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(600);
+    while std::time::Instant::now() < deadline {
+        let children = std::fs::read_to_string(format!("/proc/{parent}/task/{parent}/children"))
+            .unwrap_or_default();
+        let script = children
+            .split_whitespace()
+            .filter_map(|pid| pid.parse::<u32>().ok())
+            .find(|pid| {
+                std::fs::read_to_string(format!("/proc/{pid}/comm"))
+                    .is_ok_and(|comm| comm.starts_with("doge_script_"))
+            });
+        if let Some(pid) = script {
+            return pid;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    panic!("doge never started the script");
+}

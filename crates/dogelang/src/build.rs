@@ -1,10 +1,13 @@
 //! Each script gets its own tiny Cargo project under the cache, all sharing one
 //! target dir so `doge-runtime` compiles once.
+use std::ffi::OsString;
+use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::cache::{self, BuildInputs, CachePaths};
-use crate::rust_version;
+use crate::cache::{self, disk_err, BuildInputs, CachePaths};
+use crate::script_crate::{self, RuntimeSource, SCRIPT_LOCK};
+use crate::{cache_gc, cargo_failure, file_lock, rust_version};
 
 const RUST_MISSING: &str = "\
 very rust. much missing.
@@ -13,104 +16,97 @@ very rust. much missing.
 
 such fix: install Rust from https://rustup.rs";
 
-/// The `Cargo.lock` this compiler was tested with (embedded by `build.rs`), written into
-/// every generated crate so scripts build with exactly those dependency versions.
-pub const SCRIPT_LOCK: &str = include_str!(concat!(env!("OUT_DIR"), "/script.Cargo.lock"));
+/// Printed (on a terminal) before a cache miss starts cargo.
+const COMPILING: &str = "such compile. much wait.";
+const WAITING: &str = "such wait. another doge is building this script.";
 
-/// After this long a peer's build lock is assumed to belong to a crashed process.
-/// A single tiny script builds in seconds, so this is far longer than any real build.
-const BUILD_LOCK_STALE_AFTER: std::time::Duration = std::time::Duration::from_secs(300);
-
-const BUILD_LOCK_POLL: std::time::Duration = std::time::Duration::from_millis(50);
+/// What to build: the generated program, the runtime features it needs, and an
+/// optional `--target` triple.
+pub struct Request<'a> {
+    pub generated: &'a str,
+    pub features: &'a [&'a str],
+    pub target: Option<&'a str>,
+}
 
 /// Every error is a fully rendered, doge-flavored message ready to print.
-pub fn ensure_binary(generated: &str) -> Result<PathBuf, String> {
-    let runtime = runtime_path();
-    let manifest_shape = cargo_manifest("", runtime.as_deref());
+pub fn ensure_binary(request: &Request) -> Result<PathBuf, String> {
+    let source = script_crate::runtime_source();
+    let runtime = source.path();
+    let manifest_shape = script_crate::cargo_manifest("", runtime, request.features);
     let paths = cache::resolve(&BuildInputs {
-        generated,
+        generated: request.generated,
         manifest: &manifest_shape,
+        target: request.target,
     })?;
-    let manifest = cargo_manifest(&paths.package, runtime.as_deref());
-    if cache::cache_hit(&paths, generated, &manifest) {
-        return Ok(paths.binary);
-    }
-    detect_toolchain()?;
+    let manifest = script_crate::cargo_manifest(&paths.package, runtime, request.features);
+    let binary = if cache::cache_hit(&paths, request.generated, &manifest) {
+        paths.binary.clone()
+    } else {
+        let stale = matches!(source, RuntimeSource::PublishedForStaleCheckout);
+        build(&paths, &manifest, request, stale)?
+    };
+    cache_gc::collect_if_due(&paths.root);
+    Ok(binary)
+}
 
+fn build(
+    paths: &CachePaths,
+    manifest: &str,
+    request: &Request,
+    stale_checkout: bool,
+) -> Result<PathBuf, String> {
+    detect_toolchain()?;
     // Two concurrent `cargo build`s of one cache entry can relink the binary under
     // each other ("os error 2"), so the lock holder builds and late arrivals reuse
     // its binary.
-    let _lock = BuildLock::acquire(&paths.entry_dir)?;
-    if cache::cache_hit(&paths, generated, &manifest) {
-        return Ok(paths.binary);
-    }
-    rust_version::check(&paths.entry_dir)?;
-    write_entry(&paths, &manifest, generated)?;
-    compile(&paths)?;
-    Ok(paths.binary)
-}
-
-struct BuildLock {
-    path: PathBuf,
-}
-
-impl BuildLock {
-    fn acquire(entry_dir: &Path) -> Result<BuildLock, String> {
-        std::fs::create_dir_all(entry_dir).map_err(disk_err)?;
-        let path = entry_dir.join("build.lock");
-        loop {
-            match std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&path)
-            {
-                Ok(_) => return Ok(BuildLock { path }),
-                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
-                    if lock_is_stale(&path) {
-                        let _ = std::fs::remove_file(&path);
-                        continue;
-                    }
-                    std::thread::sleep(BUILD_LOCK_POLL);
-                }
-                Err(err) => return Err(disk_err(err)),
-            }
+    file_lock::exclusive(&paths.entry_dir.join("build.lock"), WAITING, || {
+        if cache::cache_hit(paths, request.generated, manifest) {
+            return Ok(paths.binary.clone());
         }
-    }
+        rust_version::check(&paths.entry_dir)?;
+        write_entry(paths, manifest, request.generated)?;
+        cache::mark_used(&paths.entry_dir);
+        compile(paths, request.target, stale_checkout)?;
+        Ok(paths.binary.clone())
+    })
+    .map_err(disk_err)?
 }
 
-impl Drop for BuildLock {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.path);
-    }
-}
-
-/// A lock we cannot stat counts as stale too: its holder is gone.
-fn lock_is_stale(path: &Path) -> bool {
-    match std::fs::metadata(path).and_then(|meta| meta.modified()) {
-        Ok(created) => created
-            .elapsed()
-            .map(|age| age > BUILD_LOCK_STALE_AFTER)
-            .unwrap_or(false),
-        Err(_) => true,
-    }
-}
-
-/// Returns the script's exit code, so `doge bark` exits exactly as the script did.
-pub fn spawn(binary: &Path, args: &[String]) -> Result<i32, String> {
+/// Returns the exit code `doge bark` should end with: the script's own, or 128 plus
+/// the signal that killed it.
+pub fn spawn(binary: &Path, args: &[OsString]) -> Result<u8, String> {
     match Command::new(binary).args(args).status() {
-        Ok(status) => Ok(status.code().unwrap_or(1)),
+        Ok(status) => Ok(crate::signal::exit_code(status)),
         Err(err) => Err(format!(
             "very run. much fail.\n\n  doge built your script but could not run it: {err}"
         )),
     }
 }
 
-pub fn copy_to_cwd(binary: &Path, stem: &str) -> Result<(), String> {
-    let name = format!("{stem}{}", std::env::consts::EXE_SUFFIX);
-    let dest = PathBuf::from(format!("./{name}"));
-    std::fs::copy(binary, &dest)
-        .map(|_| ())
-        .map_err(|err| format!("very disk. much sad.\n\n  doge could not write ./{name}: {err}"))
+/// Copies through a temporary file in the destination directory and renames it
+/// into place, so the destination is never half-written and a running binary
+/// there is replaced rather than overwritten.
+pub fn install_binary(binary: &Path, dest: &Path) -> Result<(), String> {
+    let fail = |err: std::io::Error| {
+        format!(
+            "very disk. much sad.\n\n  doge could not write {}: {err}",
+            dest.display()
+        )
+    };
+    let dir = match dest.parent() {
+        Some(dir) if !dir.as_os_str().is_empty() => dir.to_path_buf(),
+        _ => PathBuf::from("."),
+    };
+    let name = dest
+        .file_name()
+        .unwrap_or(dest.as_os_str())
+        .to_string_lossy();
+    let staging = dir.join(format!(".{name}.doge-{}.tmp", std::process::id()));
+    std::fs::copy(binary, &staging).map_err(fail)?;
+    std::fs::rename(&staging, dest).map_err(|err| {
+        let _ = std::fs::remove_file(&staging);
+        fail(err)
+    })
 }
 
 fn detect_toolchain() -> Result<(), String> {
@@ -118,42 +114,6 @@ fn detect_toolchain() -> Result<(), String> {
         Ok(output) if output.status.success() => Ok(()),
         _ => Err(RUST_MISSING.to_string()),
     }
-}
-
-/// `None` once installed: the source tree beside the compiler is absent.
-fn runtime_path() -> Option<PathBuf> {
-    let raw = concat!(env!("CARGO_MANIFEST_DIR"), "/../doge-runtime");
-    std::fs::canonicalize(raw).ok()
-}
-
-/// The version-pinned crates.io release is what lets a `cargo install`ed compiler
-/// build scripts without the source tree.
-fn runtime_dependency(runtime: Option<&Path>) -> String {
-    match runtime {
-        Some(path) => format!("doge-runtime = {{ path = {:?} }}", path.to_string_lossy()),
-        None => format!("doge-runtime = \"={}\"", env!("CARGO_PKG_VERSION")),
-    }
-}
-
-/// The empty `[workspace]` makes the generated crate its own workspace root, so it
-/// never attaches to a repo workspace when the cache happens to live inside one.
-fn cargo_manifest(package: &str, runtime: Option<&Path>) -> String {
-    format!(
-        "[package]\n\
-         name = \"{package}\"\n\
-         version = \"0.0.0\"\n\
-         edition = \"2021\"\n\
-         \n\
-         [workspace]\n\
-         \n\
-         [dependencies]\n\
-         {dependency}\n\
-         \n\
-         [[bin]]\n\
-         name = \"{package}\"\n\
-         path = \"src/main.rs\"\n",
-        dependency = runtime_dependency(runtime),
-    )
 }
 
 fn write_entry(paths: &CachePaths, manifest: &str, generated: &str) -> Result<(), String> {
@@ -168,11 +128,16 @@ fn write_entry(paths: &CachePaths, manifest: &str, generated: &str) -> Result<()
     Ok(())
 }
 
-fn compile(paths: &CachePaths) -> Result<(), String> {
-    let output = Command::new("cargo")
-        .arg("build")
-        .arg("--release")
-        .arg("--quiet")
+fn compile(paths: &CachePaths, target: Option<&str>, stale_checkout: bool) -> Result<(), String> {
+    if std::io::stderr().is_terminal() {
+        eprintln!("{COMPILING}");
+    }
+    let mut cargo = Command::new("cargo");
+    cargo.args(["build", "--release", "--quiet"]);
+    if let Some(triple) = target {
+        cargo.arg("--target").arg(triple);
+    }
+    let output = cargo
         .current_dir(&paths.entry_dir)
         .env("CARGO_TARGET_DIR", &paths.target_dir)
         .output()
@@ -181,51 +146,16 @@ fn compile(paths: &CachePaths) -> Result<(), String> {
         return Ok(());
     }
 
-    // A rustc rejection of generated code is a doge bug: log it and report it as
-    // one, never spill it on screen.
+    // Cargo's output is logged, never spilled on screen: the report names the
+    // cause and points at the log.
     let log = paths.entry_dir.join("build.log");
     let mut captured = output.stdout;
     captured.extend_from_slice(&output.stderr);
     let _ = std::fs::write(&log, &captured);
-    Err(format!(
-        "very bug. much sorry.\n\n\
-         the Rust that doge generated failed to build. this is a doge bug, not your script.\n\
-         pls report it and attach: {}",
-        log.display()
+    Err(cargo_failure::report(
+        &String::from_utf8_lossy(&captured),
+        &log,
+        target,
+        stale_checkout,
     ))
-}
-
-fn disk_err(err: std::io::Error) -> String {
-    format!("very disk. much sad.\n\n  doge could not write its build cache: {err}")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn installed_build_uses_the_versioned_runtime() {
-        let manifest = cargo_manifest("doge_script_abc", None);
-        assert!(
-            manifest.contains(&format!(
-                "doge-runtime = \"={}\"",
-                env!("CARGO_PKG_VERSION")
-            )),
-            "expected a version-pinned runtime dep, got:\n{manifest}"
-        );
-        assert!(
-            !manifest.contains("doge-runtime = { path"),
-            "no path runtime dep when installed, got:\n{manifest}"
-        );
-    }
-
-    #[test]
-    fn dev_build_uses_the_path_runtime() {
-        let runtime = PathBuf::from("/checkout/doge-runtime");
-        let manifest = cargo_manifest("doge_script_abc", Some(&runtime));
-        assert!(
-            manifest.contains("doge-runtime = { path = "),
-            "expected a path runtime dep, got:\n{manifest}"
-        );
-    }
 }

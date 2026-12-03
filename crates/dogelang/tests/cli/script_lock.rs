@@ -69,10 +69,63 @@ fn a_built_script_locks_the_workspace_dependency_versions() {
         unpinned.is_empty(),
         "the script crate locked versions the workspace Cargo.lock does not: {unpinned:?}"
     );
-    for name in ["doge-runtime", "regex", "ureq", "icu_normalizer"] {
+    for name in ["doge-runtime", "regex", "num-bigint"] {
         assert!(
             script_packages.iter().any(|(locked, _, _)| locked == name),
             "the script crate should lock {name}"
         );
     }
+    assert!(
+        !script_packages
+            .iter()
+            .any(|(locked, _, _)| locked == "ureq"),
+        "a script without howl never builds the HTTP client"
+    );
+}
+
+#[test]
+fn only_a_script_importing_howl_builds_the_http_client() {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("script-lock-howl");
+    std::fs::create_dir_all(&dir).expect("create a scratch dir");
+    std::fs::write(
+        dir.join("helper.doge"),
+        "so howl\nsuch port:\n    return 80\nwow\nwow\n",
+    )
+    .expect("write the module");
+    let script = dir.join("howling.doge");
+    std::fs::write(&script, "so helper\nbark \"much howl\"\nwow\n").expect("write the script");
+
+    let output = Command::new(env!("CARGO_BIN_EXE_doge"))
+        .arg("bark")
+        .arg(&script)
+        .env("DOGE_CACHE_DIR", cache_dir())
+        .output()
+        .expect("the doge binary should run");
+    assert!(
+        output.status.success(),
+        "doge bark failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let entry = std::fs::read_dir(cache_dir().join("scripts"))
+        .expect("the scripts cache exists after a build")
+        .map(|entry| entry.expect("readable cache entry").path())
+        .find(|entry| {
+            std::fs::read_to_string(entry.join("src").join("main.rs"))
+                .is_ok_and(|stored| stored.contains("much howl"))
+        })
+        .expect("a cache entry holds the script");
+    let manifest =
+        std::fs::read_to_string(entry.join("Cargo.toml")).expect("the script crate has a manifest");
+    assert!(
+        manifest.contains("default-features = false, features = [\"http\"]"),
+        "an imported module's howl turns the feature on:\n{manifest}"
+    );
+    let lock =
+        std::fs::read_to_string(entry.join("Cargo.lock")).expect("the script crate has a lock");
+    assert!(
+        locked_packages(&lock)
+            .iter()
+            .any(|(name, _, _)| name == "ureq"),
+        "the HTTP client is locked once howl is used"
+    );
 }

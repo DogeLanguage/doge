@@ -23,3 +23,7 @@ doge-compiler.workspace = true
 doge-interp.workspace = true
 doge-lsp.workspace = true
 doge-runtime.workspace = true
+# The per-script build lock. An OS advisory lock is released by the kernel when its
+# holder dies, so a crashed build never strands the next one; std's `File::lock`
+# needs Rust 1.89, above the 1.86 MSRV.
+fd-lock = "4"

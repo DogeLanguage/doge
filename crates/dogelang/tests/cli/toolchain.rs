@@ -61,3 +61,60 @@ fn an_outdated_rustc_is_refused_before_the_build() {
     assert!(started.is_empty(), "no build may start: {started:?}");
     assert!(!cache.join("target").exists(), "cargo must not have run");
 }
+
+/// A fresh cache, so cargo starts from nothing and fails at the first step that
+/// needs the broken tool.
+fn bark_with_env(name: &str, vars: &[(&str, &str)]) -> (Option<i32>, String) {
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).expect("create the scratch dir");
+    let script = root.join("setup.doge");
+    std::fs::write(&script, format!("bark \"much {name}\"\nwow\n")).expect("write the script");
+    let mut doge = Command::new(env!("CARGO_BIN_EXE_doge"));
+    doge.arg("bark")
+        .arg(&script)
+        .env("DOGE_CACHE_DIR", root.join("cache"));
+    for (var, value) in vars {
+        doge.env(var, value);
+    }
+    let output = doge.output().expect("the doge binary should run");
+    (
+        output.status.code(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
+}
+
+#[test]
+fn a_broken_rustc_is_a_setup_error_not_a_doge_bug() {
+    let (code, stderr) = bark_with_env("broken-rustc", &[("RUSTC", "/bin/false")]);
+    assert_eq!(code, Some(1), "{stderr}");
+    assert!(stderr.starts_with("very rust. much broken."), "{stderr}");
+    assert!(
+        stderr.contains("such fix: check your Rust install"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("doge bug"), "{stderr}");
+}
+
+#[test]
+fn a_missing_linker_is_a_setup_error_with_an_install_hint() {
+    let host = Command::new("rustc")
+        .arg("-vV")
+        .output()
+        .ok()
+        .and_then(|out| {
+            String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .find_map(|line| line.strip_prefix("host: ").map(str::to_string))
+        })
+        .expect("rustc -vV names the host");
+    let var = format!(
+        "CARGO_TARGET_{}_LINKER",
+        host.to_uppercase().replace(['-', '.'], "_")
+    );
+    let (code, stderr) = bark_with_env("missing-linker", &[(&var, "/nonexistent/doge-cc")]);
+    assert_eq!(code, Some(1), "{stderr}");
+    assert!(stderr.starts_with("very linker. much missing."), "{stderr}");
+    assert!(stderr.contains("such fix: install"), "{stderr}");
+    assert!(!stderr.contains("doge bug"), "{stderr}");
+}
