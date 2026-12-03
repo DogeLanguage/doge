@@ -715,7 +715,7 @@ fn http_get_response_includes_headers() {
 }
 
 #[test]
-fn a_bad_url_is_reported_in_plain_words() {
+fn a_bad_url_is_a_value_error_in_plain_words() {
     let full = "it needs a scheme and host, like https://example.com";
     let cases = [
         ("x", format!("\"x\" is not a full URL: {full}")),
@@ -738,12 +738,15 @@ fn a_bad_url_is_reported_in_plain_words() {
     ];
     for (url, message) in cases {
         let err = howl_get(&Value::str(url)).unwrap_err();
-        assert_eq!(err.kind, ErrorKind::IOError);
+        assert_eq!(err.kind, ErrorKind::ValueError, "{url}");
         assert_eq!(err.message, message);
+        let err = howl_request(&Value::str("GET"), &Value::str(url), &Value::None).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::ValueError, "{url}");
     }
     let (port, _held) = dead_port();
     let url = format!("http://127.0.0.1:{port}/");
     let err = howl_get(&Value::str(url.as_str())).unwrap_err();
+    assert_eq!(err.kind, ErrorKind::IOError);
     assert!(err
         .message
         .starts_with(&format!("cannot fetch {url}: could not connect: ")));

@@ -751,3 +751,24 @@ fn a_non_numeric_base_with_a_decimal_exponent_is_a_plain_type_error() {
         "cannot raise a Decimal to a Decimal: a Decimal power needs a non-negative Int exponent"
     );
 }
+
+#[test]
+fn a_huge_int_in_an_operator_message_is_abbreviated() {
+    let huge = big(BigInt::from(10).pow(400));
+    let short = "1000000000…0000000000 (401 digits)";
+    let err = index_get(&Value::str("abc"), &huge).unwrap_err();
+    assert_eq!(
+        err.message,
+        format!("index {short} is out of bounds for length 3")
+    );
+    let err = mul(Value::str("x"), huge.clone()).unwrap_err();
+    assert_eq!(
+        err.message,
+        format!("repeat count {short} produces a sequence that is too large")
+    );
+    let err = crate::ops::shl(int(1), big(-BigInt::from(10).pow(400))).unwrap_err();
+    assert_eq!(
+        err.message,
+        format!("cannot shift by -{short}: the shift count must be 0 or more")
+    );
+}

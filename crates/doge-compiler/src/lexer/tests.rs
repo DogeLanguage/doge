@@ -84,6 +84,26 @@ fn float_needs_a_digit_after_the_dot() {
 }
 
 #[test]
+fn a_float_literal_past_the_largest_float_is_an_error() {
+    let huge = format!("bark {}.5\n", "9".repeat(400));
+    let err = lex("test.doge", &huge).unwrap_err();
+    assert_eq!(err.headline, "very float. much big.");
+    assert_eq!((err.line, err.col), (1, 6));
+    assert_eq!(
+        err.message,
+        "this Float is past the largest Float (about 1.8e308)"
+    );
+    assert_eq!(
+        err.hint.as_deref(),
+        Some("drop the fraction for an exact Int, or write dec(\"...\") for an exact Decimal")
+    );
+    let largest = format!("{}.0", f64::MAX);
+    assert_eq!(kinds(&largest)[0], TokenKind::Float(f64::MAX));
+    let tiny = format!("0.{}1", "0".repeat(400));
+    assert_eq!(kinds(&tiny)[0], TokenKind::Float(0.0));
+}
+
+#[test]
 fn string_escapes_and_unterminated() {
     let toks = kinds("bark \"a\\nb\\t\\\"c\"\n");
     assert_eq!(toks[1], TokenKind::Str("a\nb\t\"c".into()));

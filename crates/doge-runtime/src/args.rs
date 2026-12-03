@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use bigdecimal::ToPrimitive;
 
+use crate::display::brief_int;
 use crate::error::{DogeError, DogeResult};
 use crate::objects::method_arity_error;
 use crate::value::Value;
@@ -37,7 +38,10 @@ pub(crate) fn int_arg(label: impl Display, v: &Value) -> DogeResult<i64> {
 pub(crate) fn index_arg(label: impl Display, expected: &str, v: &Value) -> DogeResult<i64> {
     match v {
         Value::Int(n) => n.to_i64().ok_or_else(|| {
-            DogeError::value_error(format!("{label} needs {expected}, but {n} is too large"))
+            DogeError::value_error(format!(
+                "{label} needs {expected}, but {} is too large",
+                brief_int(n)
+            ))
         }),
         _ => Err(needs(label, expected, v)),
     }
@@ -60,17 +64,12 @@ pub(crate) fn finite_float(
     v: &Value,
     converted: Option<f64>,
 ) -> DogeResult<f64> {
-    converted
-        .filter(|f| f.is_finite())
-        .ok_or_else(|| float_overflow(label, format_args!("this {}", v.type_name())))
-}
-
-/// `subject` names the number too large for a Float: `this Int`, or a Str's text.
-pub(crate) fn float_overflow(label: impl Display, subject: impl Display) -> DogeError {
-    DogeError::overflow(format!(
-        "{label} needs a number a Float can hold, but {}",
-        past_largest_float(subject)
-    ))
+    converted.filter(|f| f.is_finite()).ok_or_else(|| {
+        DogeError::overflow(format!(
+            "{label} needs a number a Float can hold, but {}",
+            past_largest_float(format_args!("this {}", v.type_name()))
+        ))
+    })
 }
 
 /// An Int past the largest Float is a catchable `Overflow`, never infinity.

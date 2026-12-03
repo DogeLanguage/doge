@@ -76,6 +76,13 @@ pls
 oh no err!
     bark err.type + ": " + err.message
 
+# The time zone rules end at 9999-12-30T22:00:00Z, so a zoned stamp or offset
+# after that is a catchable ValueError too.
+pls
+    nap.offset(last, "UTC")
+oh no err!
+    bark err.type + ": " + err.message
+
 # So is a negative sleep — the duration must be finite and not negative.
 pls
     nap.rest(-1)

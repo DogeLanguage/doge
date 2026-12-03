@@ -30,6 +30,7 @@ int(nan) ValueError: cannot turn NaN into an Int
 int(inf) ValueError: cannot turn inf into an Int
 int("") ValueError: cannot turn "" into an Int
 int("1e999") ValueError: cannot turn "1e999" into an Int
+int("UTC") ValueError: cannot turn "UTC" into an Int
 int("1very777") ValueError: cannot turn "1very777" into an Int
 float() TypeError: float takes 1 argument, got 0
 float(none, none) TypeError: float takes 1 argument, got 2
@@ -47,7 +48,7 @@ float(pack.bowl()) TypeError: cannot turn a Bowl into a Float
 float(10 ** 400) Overflow: float needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
 float(dec("1e400")) Overflow: float needs a number a Float can hold, but this Decimal is past the largest Float (about 1.8e308)
 float("") ValueError: cannot turn "" into a Float
-float("1e999") Overflow: float needs a number a Float can hold, but "1e999" is past the largest Float (about 1.8e308)
+float("UTC") ValueError: cannot turn "UTC" into a Float
 float("1very777") ValueError: cannot turn "1very777" into a Float
 bytes() TypeError: bytes takes 1 argument, got 0
 bytes(none, none) TypeError: bytes takes 1 argument, got 2
@@ -79,6 +80,7 @@ dec(pack.bowl()) TypeError: cannot turn a Bowl into a Decimal
 dec(nan) ValueError: cannot turn NaN into a Decimal
 dec(inf) ValueError: cannot turn inf into a Decimal
 dec("") ValueError: cannot turn "" into a Decimal
+dec("UTC") ValueError: cannot turn "UTC" into a Decimal
 dec("1very777") ValueError: cannot turn "1very777" into a Decimal
 range() TypeError: range takes 1 or 2 arguments, got 0
 range(none, none, none) TypeError: range takes 1 or 2 arguments, got 3
@@ -97,7 +99,7 @@ range(Shibe().wag) TypeError: range needs Int bounds, got a Method
 range(err) TypeError: range needs Int bounds, got an Error
 range(pack.bowl()) TypeError: range needs Int bounds, got a Bowl
 range(2 ** 70) ValueError: range bound 1180591620717411303424 is too large
-range(10 ** 400) ValueError: range bound 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 is too large
+range(10 ** 400) ValueError: range bound 1000000000…0000000000 (401 digits) is too large
 range(253402300800) Overflow: range(0, 253402300800) would hold 253402300800 Ints, more than fits in memory; count with a while loop instead
 range(3, 253402300800) Overflow: range(3, 253402300800) would hold 253402300797 Ints, more than fits in memory; count with a while loop instead
 range(-1, 253402300800) Overflow: range(-1, 253402300800) would hold 253402300801 Ints, more than fits in memory; count with a while loop instead

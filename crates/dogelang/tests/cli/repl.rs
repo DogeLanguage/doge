@@ -63,6 +63,19 @@ fn repl_reports_a_runtime_error_like_an_uncaught_one() {
 }
 
 #[test]
+fn repl_rejects_a_float_literal_past_the_float_range() {
+    let (_, stderr) = repl_output(&format!("bark {}.0\nbark 7\nwow\n", "9".repeat(400)));
+    assert!(
+        stderr.starts_with("very float. much big.\n\n  <repl>:1\n"),
+        "a Float literal past the Float range should be a diagnostic, got:\n{stderr}"
+    );
+    assert!(
+        stderr.contains("^ this Float is past the largest Float (about 1.8e308)"),
+        "got:\n{stderr}"
+    );
+}
+
+#[test]
 fn repl_names_the_import_line_and_how_to_run_a_user_module() {
     let (_, stderr) = repl_output("if true:\n    bark 1 // 0\n\nso mylib\nwow\n");
     assert!(

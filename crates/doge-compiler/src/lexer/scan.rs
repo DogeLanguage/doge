@@ -62,6 +62,21 @@ impl Lexer {
             let value: f64 = text
                 .parse()
                 .expect("compiler bug: digit-only float must parse");
+            if value.is_infinite() {
+                return Err(self
+                    .diag(
+                        ln,
+                        col,
+                        format!(
+                            "this Float is past the largest Float (about {:.1e})",
+                            f64::MAX
+                        ),
+                    )
+                    .with_headline("very float. much big.")
+                    .with_hint(
+                        "drop the fraction for an exact Int, or write dec(\"...\") for an exact Decimal",
+                    ));
+            }
             self.push(TokenKind::Float(value), ln, col);
             return Ok(end);
         }

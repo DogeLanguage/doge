@@ -223,7 +223,7 @@ arbitrary precision** — arithmetic never overflows, it just keeps more digits
 exact). The one place a whole number must still fit a machine
 int is where the runtime unavoidably needs one — a list/string index or
 a `range` bound — and a value too large there is a **catchable** error (`IndexOutOfBounds`
-or `ValueError`), never a crash. Likewise `float()` of an Int, Decimal, or Str number (`"1e999"`) past the
+or `ValueError`), never a crash. Likewise `float()` of an Int or Decimal past the
 largest Float (about 1.8e308), or such an Int or Decimal passed to a library member that needs a Float
 (such as `nerd.sqrt` or `nap.rest`), is a catchable `Overflow`, never infinity.
 
@@ -234,6 +234,16 @@ silent infinity or NaN. `/` on two Ints divides the exact numbers and rounds onc
 (`+ - * / // % **`) raises an `Overflow` when that Int is past the largest Float
 (`10 ** 400 + 0.5`); make the Float a Decimal to keep such math exact
 (`10 ** 400 + dec("0.5")`).
+
+**A Float is an IEEE 754 double**, so Float math itself can give infinity and NaN
+("not a number"): `10.0 ** 400` is `inf`, `-(10.0 ** 300) * 10.0 ** 300` is `-inf`,
+and `float("inf") - float("inf")` and `(-1.0) ** 0.5` are NaN. A result too small for
+a Float is `0.0`. `bark` prints them as `inf`, `-inf`, and `NaN`, and `float()` reads
+`"inf"`, `"infinity"`, and `"nan"` in any case, with an optional sign. NaN equals
+nothing, not even itself (`nan == nan` is `false`, `nan in [nan]` is `false`), and it
+has no order: `<`, `<=`, `>`, `>=` with a NaN, and sorting a list that holds one, are
+a catchable `TypeError`. Infinity compares and sorts like any other number. Float `/`,
+`//`, and `%` by zero are a catchable `DivisionByZero`, never infinity.
 
 **Size limit.** One Int or Decimal holds at most 32 MiB: 2^28 bits for an Int, about
 80 million digits for a Decimal. A Decimal counts every digit it takes to write it out

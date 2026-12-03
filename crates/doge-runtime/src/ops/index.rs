@@ -3,6 +3,7 @@ use std::cell::RefCell;
 use bigdecimal::{ToPrimitive, Zero};
 use num_bigint::BigInt;
 
+use crate::display::brief_int;
 use crate::error::{DogeError, DogeResult};
 use crate::ordered_map::OrderedMap;
 use crate::value::Value;
@@ -26,7 +27,8 @@ fn normalize_bigindex(i: &BigInt, len: usize) -> DogeResult<usize> {
     match i.to_i64() {
         Some(v) => normalize_index(v, len),
         None => Err(DogeError::index_out_of_bounds(format!(
-            "index {i} is out of bounds for length {len}"
+            "index {} is out of bounds for length {len}",
+            brief_int(i)
         ))),
     }
 }

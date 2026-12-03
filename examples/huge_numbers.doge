@@ -51,4 +51,12 @@ bark len(str(dec("1.5") ** 1000))
 bark 1 ** 4000000000
 bark (-1) ** 4000000001
 bark 0 << 2 ** 62
+
+# An error message shortens an Int past 40 digits; bark prints it in full.
+such shibes = ["kabosu"]
+pls
+    bark shibes[10 ** 400]
+oh no err!
+    bark err.type + ": " + err.message
+bark len(str(10 ** 400))
 wow

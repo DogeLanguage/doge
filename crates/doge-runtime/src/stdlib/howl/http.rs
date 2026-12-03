@@ -114,8 +114,9 @@ fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new().timeout(HTTP_TIMEOUT).build()
 }
 
-/// A non-2xx status (`Error::Status`) is a normal result; every other failure is
-/// an `IOError` in plain words, never the HTTP client's own wording.
+/// A non-2xx status (`Error::Status`) is a normal result. A malformed URL is a
+/// `ValueError` and every other failure an `IOError`, in plain words, never the
+/// HTTP client's own wording.
 fn request_result(url: &str, result: Result<ureq::Response, ureq::Error>) -> DogeResult {
     match result {
         Ok(response) | Err(ureq::Error::Status(_, response)) => response_dict(url, response),
@@ -127,7 +128,7 @@ fn transport_error(url: &str, transport: &ureq::Transport) -> DogeError {
     let source = std::error::Error::source(transport);
     let problem = match transport.kind() {
         ErrorKind::InvalidUrl if !url.contains("://") => {
-            return DogeError::io_error(format!(
+            return DogeError::value_error(format!(
                 "{url:?} is not a full URL: it needs a scheme and host, like https://example.com"
             ));
         }
@@ -151,7 +152,11 @@ fn transport_error(url: &str, transport: &ureq::Transport) -> DogeError {
         },
         _ => "the request failed".to_string(),
     };
-    DogeError::io_error(format!("cannot fetch {url}: {problem}"))
+    let message = format!("cannot fetch {url}: {problem}");
+    match transport.kind() {
+        ErrorKind::InvalidUrl | ErrorKind::UnknownScheme => DogeError::value_error(message),
+        _ => DogeError::io_error(message),
+    }
 }
 
 /// The operating system's own words when it gave the error; otherwise a fixed

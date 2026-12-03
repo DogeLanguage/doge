@@ -12,7 +12,7 @@ below is a **catchable** error (`pls`/`oh no`), never a crash.
 | `len(x)` | char count of Str, byte count of Bytes, element count of List/Dict |
 | `str(x)` | Str (the display form `bark` prints) |
 | `int(x)` | Int: parse any-size whole from Str (past 32 MiB → `Overflow`); truncate Float/Decimal toward zero; Bool→0/1 |
-| `float(x)` | Float (an Int/Decimal/Str number past ~1.8e308 → `Overflow`, never inf) |
+| `float(x)` | Float (an Int/Decimal past ~1.8e308 → `Overflow`; a Str reads IEEE: `"inf"`, `"nan"`, `"1e999"` → inf) |
 | `dec(x)` | exact Decimal from Str/Int; from Float via its shortest decimal form (past 32 MiB written out in full, e.g. `dec("1e999999999")` → `Overflow`) |
 | `bytes(x)` | Bytes: UTF-8-encode a Str, or a List of Ints 0–255; a Bytes is returned unchanged |
 | `range(n)` / `range(a, b)` | List of Ints `0…n-1` or `a…b-1` (bounds must be Ints; a span too big for memory → `Overflow`) |
@@ -92,7 +92,7 @@ OS failures are `IOError`; `join`/`basename`/`ext` are pure string ops.
 `set_timeout(conn, secs)` (`none` clears) · `close(sock)` ·
 `get(url)`→`{status, body, headers}` · `post(url, body)`→`{status, body, headers}` ·
 `request(method, url[, opts])`→`{status, body, headers}`.
-Network failures are `IOError`; a non-2xx HTTP response is a normal Dict, not an error.
+Network failures are `IOError`, a malformed URL a `ValueError`; a non-2xx HTTP response is a normal Dict.
 Response `headers` keys are lowercased. `request` `method` is `GET`/`POST`/`PUT`/`PATCH`/`DELETE`/`HEAD`/`OPTIONS`
 (else `ValueError`); optional `opts` Dict takes `"headers"` (Str→Str) and `"body"` (Str→UTF-8 or Bytes→raw),
 any other key → `ValueError`, bad header/body type → `TypeError`.
