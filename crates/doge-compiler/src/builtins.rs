@@ -7,6 +7,7 @@
 #[derive(Clone, Copy)]
 pub enum BuiltinShape {
     /// Returns `Result` at runtime, so the emitted call threads `?`/labeled-break.
+    /// Arguments pass by reference; an omitted optional one passes as `none`.
     Fallible,
     /// Cannot fail: the emitted call is used directly.
     Infallible,
@@ -65,9 +66,9 @@ pub const BUILTINS: &[BuiltinFn] = &[
         name: "int",
         runtime_fn: "to_int",
         min_arity: 1,
-        max_arity: 1,
+        max_arity: 2,
         shape: BuiltinShape::Fallible,
-        hint: "int(thing)",
+        hint: "int(thing) or int(text, base)",
     },
     BuiltinFn {
         name: "float",

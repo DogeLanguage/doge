@@ -207,12 +207,20 @@ impl Codegen {
         }
         match builtin.shape {
             BuiltinShape::Fallible => {
-                let arg = self.expr(&args[0], emit);
-                self.fail(emit, format!("{}(&{arg})", builtin.runtime_fn))
+                let mut refs: Vec<String> = args
+                    .iter()
+                    .enumerate()
+                    .map(|(at, arg)| {
+                        let later_call = args[at + 1..].iter().any(contains_call);
+                        self.operand(arg, emit, later_call)
+                    })
+                    .collect();
+                refs.resize(builtin.max_arity, "&Value::None".to_string());
+                self.fail(emit, format!("{}({})", builtin.runtime_fn, refs.join(", ")))
             }
             BuiltinShape::Infallible => {
-                let arg = self.expr(&args[0], emit);
-                format!("{}(&{arg})", builtin.runtime_fn)
+                let arg = self.operand(&args[0], emit, false);
+                format!("{}({arg})", builtin.runtime_fn)
             }
             BuiltinShape::Range if args.len() == 1 => self.fail(
                 emit,

@@ -13,40 +13,9 @@ pub mod roll;
 mod serialize;
 pub mod strings;
 
-use std::io;
-
 use crate::args::str_arg;
 use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
-
-/// What went wrong in an I/O error, in words a Doge user can act on: the
-/// operating system's own text without its `(os error N)` tag, or a plain phrase
-/// for the errors Rust itself raises, whose wording names Rust's types.
-pub(crate) fn os_problem(err: &io::Error) -> String {
-    if err.raw_os_error().is_some() {
-        let text = err.to_string();
-        return match text.rfind(" (os error ") {
-            Some(tag) => text[..tag].to_string(),
-            None => text,
-        };
-    }
-    match err.kind() {
-        io::ErrorKind::NotFound => "not found",
-        io::ErrorKind::PermissionDenied => "permission denied",
-        io::ErrorKind::AlreadyExists => "it already exists",
-        io::ErrorKind::InvalidData => "the data is not valid UTF-8 text",
-        io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock => "it timed out",
-        io::ErrorKind::UnexpectedEof => "the data ended early",
-        io::ErrorKind::WriteZero => "nothing more could be written",
-        io::ErrorKind::BrokenPipe
-        | io::ErrorKind::ConnectionReset
-        | io::ErrorKind::ConnectionAborted => "the connection was cut off",
-        io::ErrorKind::Unsupported => "this system does not support it",
-        io::ErrorKind::OutOfMemory => "there is not enough memory",
-        _ => "the operating system refused",
-    }
-    .to_string()
-}
 
 /// A Str argument the operating system receives as a C string, so a NUL in it
 /// is a `ValueError` here rather than a puzzling OS failure. `what` names it in
@@ -86,19 +55,6 @@ pub(crate) fn escaped_lossless(bytes: &[u8]) -> String {
 mod tests {
     use super::*;
     use crate::error::ErrorKind;
-
-    #[test]
-    fn os_problem_drops_the_tag_and_never_shows_rust_wording() {
-        let missing = io::Error::from_raw_os_error(2);
-        let text = os_problem(&missing);
-        assert!(!text.contains("os error"), "{text}");
-        assert!(!text.is_empty());
-        let custom = io::Error::new(
-            io::ErrorKind::InvalidData,
-            "stream did not contain valid UTF-8",
-        );
-        assert_eq!(os_problem(&custom), "the data is not valid UTF-8 text");
-    }
 
     #[test]
     fn a_nul_in_an_os_string_is_a_value_error() {

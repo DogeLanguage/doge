@@ -8,9 +8,8 @@ use ureq::ErrorKind;
 
 use crate::args::{byte_count, needs, seconds_arg, str_arg};
 use crate::display::brief;
-use crate::error::{DogeError, DogeResult};
+use crate::error::{os_problem, DogeError, DogeResult};
 use crate::ordered_map::OrderedMap;
-use crate::stdlib::os_problem;
 use crate::value::Value;
 
 /// Bounds every HTTP request unless `opts` says otherwise, so a script never
@@ -163,7 +162,7 @@ fn header_list(value: &Value) -> DogeResult<Vec<(String, String)>> {
             ));
         };
         check_header(name, header)?;
-        headers.push((name.clone(), header.to_string()));
+        headers.push((name.to_string(), header.to_string()));
     }
     Ok(headers)
 }

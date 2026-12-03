@@ -205,6 +205,12 @@ is a substring. `in` does not chain, so write `a in b and b in c`, not
 `not (x in xs)` — the same as `x not in xs`. Any other right-hand type, and a
 non-Str left-hand side of a Str test, is a catchable type error (`pls`/`oh no`).
 
+A List or Dict may contain itself (`xs.append(xs)`). Printing marks the spot where
+it loops, `[1, [...]]` or `{"me": {...}}`. Comparing one (`==`, `in`, `List.index_of`,
+`List.remove`, sorting) never ends, so Lists and Dicts nested more than 1000 deep raise
+a catchable `RecursionLimit`. Any depth prints, and freeing a value never overflows the
+stack.
+
 ```doge
 such pets = ["kabosu", "cheems"]
 bark "cheems" in pets                 # true
@@ -246,7 +252,10 @@ puts every NaN after all the other numbers, and `nerd.min`/`nerd.max` of a NaN a
 Infinity compares and sorts like any other number. No Int is NaN or infinite, so `int()`,
 `nerd.floor`, `nerd.ceil`, and `nerd.round` of a NaN are a catchable `ValueError` and of an
 infinity a catchable `Overflow`. Float `/`, `//`, and `%` by zero are a catchable
-`DivisionByZero`, never infinity.
+`DivisionByZero`, never infinity. Float `//` is derived from the IEEE remainder, so it
+agrees with `%`: `1 // 0.1` is `9.0`, because `1 % 0.1` is `0.09999999999999995`, and
+`a == (a // b) * b + a % b` holds as closely as Float math allows. A `%` result takes
+the divisor's sign, a zero one too (`-4.0 % 2.0` is `0.0`).
 
 **Int literals.** An Int literal is decimal digits (`42`), or hex, octal, or binary digits
 after `0x`, `0o`, or `0b` (`0xff`, `0o755`, `0b1010`; prefix and hex digits in either case).
@@ -286,7 +295,8 @@ literal), prints at its own scale (`dec("0.10")` shows `0.10`), and compares by 
 (`dec("0.10") == dec("0.1")`). It mixes with `Int` — both are exact, so `1 + dec("0.5")`
 is `dec("1.5")` — but **not** with `Float`: mixing an exact Decimal with an inexact
 Float in arithmetic is a catchable `TypeError` (convert one with `dec()`/`float()`).
-`Decimal / Decimal` stays a Decimal, exact when the division terminates.
+`Decimal / Decimal` stays a Decimal, exact when the division terminates within 100
+significant digits and rounded there otherwise ([STDLIB.md](STDLIB.md#decimal)).
 
 Builtins such as `len`, `str`, `int`, and `range` are always in scope, with no
 import; the list and their exact behaviour are in

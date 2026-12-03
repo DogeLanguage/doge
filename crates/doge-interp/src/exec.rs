@@ -1,6 +1,7 @@
 use doge_compiler as dc;
 use doge_runtime::{
-    assert_error, bonk_error, error_value, index_set, iter_value, unpack_value, DogeResult, Value,
+    add, add_assign, assert_error, bonk_error, error_value, index_set, iter_value, unpack_value,
+    DogeResult, Value,
 };
 
 use crate::{cell, Ctx, Flow, Interp, Scope};
@@ -45,7 +46,7 @@ impl Interp {
             }
             dc::Stmt::Bark { expr, .. } => {
                 let value = self.eval(expr, cx)?;
-                doge_runtime::bark(&value);
+                doge_runtime::bark(&value)?;
                 Ok(Flow::Normal)
             }
             dc::Stmt::If {
@@ -144,7 +145,7 @@ impl Interp {
         cx: Ctx,
     ) -> DogeResult<Flow> {
         let iterable = self.eval(iter, cx)?;
-        for item in iter_value(&iterable)? {
+        for item in iter_value(iterable)? {
             self.bind_destructure(vars, rest, item, cx)?;
             match self.exec_stmts(body, cx)? {
                 Flow::Normal | Flow::Continue => {}
@@ -166,7 +167,7 @@ impl Interp {
             self.bind_name(cx.frame, &names[0], value);
             return Ok(());
         }
-        let mut values = unpack_value(&value, names.len(), rest.is_some())?;
+        let mut values = unpack_value(value, names.len(), rest.is_some())?;
         if let Some(rest) = rest {
             let collector = values
                 .pop()
@@ -191,11 +192,18 @@ impl Interp {
             // Augmented assignment is single-target (parser-guaranteed).
             return self.exec_augmented(&targets[0], op, expr, cx);
         }
+        if let ([target], None) = (targets, rest) {
+            if let Some((name, tail)) = dc::self_append(target, expr) {
+                let old = self.read_name(cx, name)?;
+                let tail = self.eval(tail, cx)?;
+                return self.append_to(cx, name, old, &tail);
+            }
+        }
         let value = self.eval(expr, cx)?;
         if targets.len() == 1 && rest.is_none() {
             return self.assign_target(&targets[0], value, cx);
         }
-        let mut values = unpack_value(&value, targets.len(), rest.is_some())?;
+        let mut values = unpack_value(value, targets.len(), rest.is_some())?;
         if let Some(rest) = rest {
             let collector = values
                 .pop()
@@ -220,7 +228,10 @@ impl Interp {
         match target {
             dc::Expr::Ident { name, .. } => {
                 let current = self.read_name(cx, name)?;
-                let updated = self.binop(op, current, rhs)?;
+                if op == dc::BinOp::Add {
+                    return self.append_to(cx, name, current, &rhs);
+                }
+                let updated = self.binop(op, &current, &rhs)?;
                 self.store_name(cx, name, updated);
                 Ok(())
             }
@@ -228,17 +239,30 @@ impl Interp {
                 let recv = self.eval(obj, cx)?;
                 let idx = self.eval(index, cx)?;
                 let current = doge_runtime::index_get(&recv, &idx)?;
-                let updated = self.binop(op, current, rhs)?;
+                let updated = self.binop(op, &current, &rhs)?;
                 index_set(&recv, &idx, updated)
             }
             dc::Expr::Attr { obj, name, .. } => {
                 let recv = self.eval(obj, cx)?;
                 let current = doge_runtime::attr_get(&recv, name)?;
-                let updated = self.binop(op, current, rhs)?;
+                let updated = self.binop(op, &current, &rhs)?;
                 doge_runtime::attr_set(&recv, name, updated)
             }
             // The parser guarantees a valid augmented target.
             _ => Ok(()),
+        }
+    }
+
+    /// `name += tail` (or `name = name + tail`) with `old`, the value `name` held
+    /// when the statement read it: appends in place when nothing else shares it.
+    fn append_to(&self, cx: Ctx, name: &str, old: Value, tail: &Value) -> DogeResult<()> {
+        match self.lookup(cx, name) {
+            Some(cell) => add_assign(&mut cell.borrow_mut(), old, tail),
+            None => {
+                let updated = add(&old, tail)?;
+                self.store_name(cx, name, updated);
+                Ok(())
+            }
         }
     }
 

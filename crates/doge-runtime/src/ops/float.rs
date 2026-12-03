@@ -8,7 +8,7 @@ use num_bigint::{BigInt, BigUint};
 use super::as_f64;
 use crate::args::past_largest_float;
 use crate::error::{DogeError, DogeResult};
-use crate::value::Value;
+use crate::value::{Int, Value};
 
 /// Every Int up to this magnitude is exactly a Float, so one Float division of
 /// two such Ints is already the correctly rounded quotient.
@@ -62,8 +62,13 @@ fn int_past_float(sym: &str, a: &Value, b: &Value) -> DogeError {
 
 /// `x / y` for a non-zero `y`, rounded once to the nearest Float. A quotient
 /// past the largest Float is a catchable `Overflow`.
-pub(super) fn int_quotient(x: &BigInt, y: &BigInt) -> DogeResult<f64> {
-    exact_quotient(x, y).ok_or_else(|| {
+pub(super) fn int_quotient(x: &Int, y: &Int) -> DogeResult<f64> {
+    if let (Some(a), Some(b)) = (x.small(), y.small()) {
+        if let Some(q) = machine_quotient(a, b) {
+            return Ok(q);
+        }
+    }
+    exact_quotient(&x.big(), &y.big()).ok_or_else(|| {
         DogeError::overflow(format!(
             "cannot / an Int and an Int: {}; use // for a whole-number result, or dec() for an exact Decimal",
             past_largest_float("the result")
@@ -73,11 +78,15 @@ pub(super) fn int_quotient(x: &BigInt, y: &BigInt) -> DogeResult<f64> {
 
 /// `base ** exp` for a non-zero `base` and a negative `exp`: `1 / base ** -exp`,
 /// rounded once. Its magnitude is at most 1, so it never overflows.
-pub(super) fn int_negative_power(base: &BigInt, exp: &BigInt) -> f64 {
+pub(super) fn int_negative_power(base: &Int, exp: &Int) -> f64 {
+    let (base, exp) = (base.big(), exp.big());
     let count = exp.magnitude();
     let negative = base.is_negative() && count.bit(0);
     if let (Some(b), Some(n)) = (base.to_i64(), count.to_u32()) {
-        if let Some(power) = b.checked_pow(n).filter(|p| p.abs() <= EXACT_FLOAT_INT) {
+        if let Some(power) = b
+            .checked_pow(n)
+            .filter(|p| p.unsigned_abs() <= EXACT_FLOAT_INT.unsigned_abs())
+        {
             return 1.0 / power as f64;
         }
     }
@@ -95,13 +104,21 @@ pub(super) fn int_negative_power(base: &BigInt, exp: &BigInt) -> f64 {
     }
 }
 
+/// One Float division, when both operands are exactly Floats.
+fn machine_quotient(a: i64, b: i64) -> Option<f64> {
+    let exact = |n: i64| n.unsigned_abs() <= EXACT_FLOAT_INT.unsigned_abs();
+    (exact(a) && exact(b)).then(|| a as f64 / b as f64)
+}
+
 /// The nearest Float to `x / y` (ties to even), or `None` past the largest one.
 /// `y` must be non-zero.
 fn exact_quotient(x: &BigInt, y: &BigInt) -> Option<f64> {
-    if let (Some(a), Some(b)) = (x.to_i64(), y.to_i64()) {
-        if a.abs() <= EXACT_FLOAT_INT && b.abs() <= EXACT_FLOAT_INT {
-            return Some(a as f64 / b as f64);
-        }
+    if let Some(q) = x
+        .to_i64()
+        .zip(y.to_i64())
+        .and_then(|(a, b)| machine_quotient(a, b))
+    {
+        return Some(q);
     }
     let negative = x.is_negative() != y.is_negative();
     let magnitude = magnitude_quotient(x.magnitude(), y.magnitude())?;
@@ -266,38 +283,41 @@ mod tests {
 
     #[test]
     fn int_division_rounds_the_exact_quotient_once() {
-        assert_eq!(as_float(div(ten_to(400), ten_to(399))), 10.0);
-        assert_eq!(as_float(div(int(1), int(3))), 1.0 / 3.0);
+        assert_eq!(as_float(div(&ten_to(400), &ten_to(399))), 10.0);
+        assert_eq!(as_float(div(&int(1), &int(3))), 1.0 / 3.0);
         let big = Value::int(two_to(1100u32) + 1);
-        assert_eq!(as_float(div(big, Value::int(two_to(1000)))), 2f64.powi(100));
-        assert_eq!(as_float(div(int(1), ten_to(400))), 0.0);
         assert_eq!(
-            as_float(div(int(-1), ten_to(400))).to_bits(),
+            as_float(div(&big, &Value::int(two_to(1000)))),
+            2f64.powi(100)
+        );
+        assert_eq!(as_float(div(&int(1), &ten_to(400))), 0.0);
+        assert_eq!(
+            as_float(div(&int(-1), &ten_to(400))).to_bits(),
             (-0.0f64).to_bits()
         );
         assert_eq!(
-            as_float(div(Value::int(two_to(1023)), int(1))),
+            as_float(div(&Value::int(two_to(1023)), &int(1))),
             2f64.powi(1023)
         );
     }
 
     #[test]
     fn an_int_quotient_past_the_largest_float_is_an_overflow() {
-        let err = div(ten_to(400), int(3)).unwrap_err();
+        let err = div(&ten_to(400), &int(3)).unwrap_err();
         assert_eq!(err.kind, ErrorKind::Overflow);
         assert_eq!(
             err.message,
             "cannot / an Int and an Int: the result is past the largest Float (about 1.8e308); use // for a whole-number result, or dec() for an exact Decimal"
         );
         assert_eq!(
-            div(Value::int(two_to(1024)), int(1)).unwrap_err().kind,
+            div(&Value::int(two_to(1024)), &int(1)).unwrap_err().kind,
             ErrorKind::Overflow
         );
     }
 
     #[test]
     fn an_int_past_the_largest_float_never_mixes_into_float_math() {
-        type Binary = fn(Value, Value) -> DogeResult;
+        type Binary = fn(&Value, &Value) -> DogeResult;
         let ops: [(&str, Binary); 6] = [
             ("+", add),
             ("-", sub),
@@ -307,45 +327,45 @@ mod tests {
             ("%", rem),
         ];
         for (sym, op) in ops {
-            let err = op(ten_to(400), float(0.5)).unwrap_err();
+            let err = op(&ten_to(400), &float(0.5)).unwrap_err();
             assert_eq!(err.kind, ErrorKind::Overflow, "{sym}");
             assert_eq!(
                 err.message,
                 format!("cannot {sym} an Int and a Float: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float; make the Float a Decimal with dec() to keep the math exact")
             );
             assert_eq!(
-                op(float(0.5), ten_to(400)).unwrap_err().kind,
+                op(&float(0.5), &ten_to(400)).unwrap_err().kind,
                 ErrorKind::Overflow,
                 "{sym}"
             );
         }
         for (base, exp) in [(ten_to(400), float(0.5)), (float(2.0), ten_to(400))] {
-            let err = pow(base, exp).unwrap_err();
+            let err = pow(&base, &exp).unwrap_err();
             assert_eq!(err.kind, ErrorKind::Overflow);
             assert!(err.message.ends_with("so it cannot mix with a Float"));
         }
-        assert_eq!(as_float(add(ten_to(300), float(0.5))), 1e300);
+        assert_eq!(as_float(add(&ten_to(300), &float(0.5))), 1e300);
     }
 
     #[test]
     fn an_int_to_a_negative_int_power_rounds_the_exact_value_once() {
-        assert_eq!(as_float(pow(int(2), int(-1))), 0.5);
-        assert_eq!(as_float(pow(int(-2), int(-3))), -0.125);
-        assert_eq!(as_float(pow(int(10), int(-2))), 0.01);
-        assert_eq!(as_float(pow(int(1), int(-7))), 1.0);
-        assert_eq!(as_float(pow(int(-1), int(-7))), -1.0);
+        assert_eq!(as_float(pow(&int(2), &int(-1))), 0.5);
+        assert_eq!(as_float(pow(&int(-2), &int(-3))), -0.125);
+        assert_eq!(as_float(pow(&int(10), &int(-2))), 0.01);
+        assert_eq!(as_float(pow(&int(1), &int(-7))), 1.0);
+        assert_eq!(as_float(pow(&int(-1), &int(-7))), -1.0);
         assert_eq!(
-            as_float(pow(Value::int(two_to(1024)), int(-1))),
+            as_float(pow(&Value::int(two_to(1024)), &int(-1))),
             f64::from_bits(1 << 50)
         );
-        assert_eq!(as_float(pow(ten_to(400), int(-1))), 0.0);
-        assert_eq!(as_float(pow(int(10), int(-400))), 0.0);
+        assert_eq!(as_float(pow(&ten_to(400), &int(-1))), 0.0);
+        assert_eq!(as_float(pow(&int(10), &int(-400))), 0.0);
         let huge_negative = Value::int(-BigInt::from(10).pow(400));
-        assert_eq!(as_float(pow(int(2), huge_negative.clone())), 0.0);
+        assert_eq!(as_float(pow(&int(2), &huge_negative.clone())), 0.0);
         assert_eq!(
-            as_float(pow(int(-2), huge_negative)).to_bits(),
+            as_float(pow(&int(-2), &huge_negative)).to_bits(),
             0.0f64.to_bits()
         );
-        assert_eq!(as_float(pow(int(3), int(-40))), 1.0 / 3f64.powi(40));
+        assert_eq!(as_float(pow(&int(3), &int(-40))), 1.0 / 3f64.powi(40));
     }
 }

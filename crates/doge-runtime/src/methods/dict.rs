@@ -15,7 +15,7 @@ pub(super) fn dict_method(recv: &Value, name: &str, args: Vec<Value>) -> DogeRes
             let keys = entries
                 .borrow()
                 .iter()
-                .map(|(k, _)| Value::str(k))
+                .map(|(k, _)| Value::Str(k.clone()))
                 .collect();
             Ok(Value::list(keys))
         }
@@ -29,7 +29,7 @@ pub(super) fn dict_method(recv: &Value, name: &str, args: Vec<Value>) -> DogeRes
             let items = entries
                 .borrow()
                 .iter()
-                .map(|(k, v)| Value::list(vec![Value::str(k), v.clone()]))
+                .map(|(k, v)| Value::list(vec![Value::Str(k.clone()), v.clone()]))
                 .collect();
             Ok(Value::list(items))
         }
@@ -38,7 +38,7 @@ pub(super) fn dict_method(recv: &Value, name: &str, args: Vec<Value>) -> DogeRes
             let Value::Str(k) = &key else {
                 return Err(needs("Dict.has", "a Str key", &key));
             };
-            Ok(Value::Bool(entries.borrow().contains_key(k.as_ref())))
+            Ok(Value::Bool(entries.borrow().contains_key(k)))
         }
         "remove" => {
             let [key] = take("Dict", name, args)?;
@@ -47,7 +47,7 @@ pub(super) fn dict_method(recv: &Value, name: &str, args: Vec<Value>) -> DogeRes
             };
             entries
                 .borrow_mut()
-                .remove(k.as_ref())
+                .remove(k)
                 .ok_or_else(|| DogeError::key_error(format!("no such key: {k:?}")))
         }
         "clear" => {

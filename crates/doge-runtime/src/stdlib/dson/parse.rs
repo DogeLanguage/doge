@@ -1,9 +1,8 @@
-use num_bigint::BigInt;
-
 use crate::error::{DogeError, DogeResult};
 use crate::ops::check_int_bits;
 use crate::ordered_map::OrderedMap;
 use crate::stdlib::serialize::{char_offset, finite_number, too_deep, StringScanner, MAX_DEPTH};
+use crate::value::int_text::parse_int_text;
 use crate::value::Value;
 
 pub(super) fn document(text: &str) -> DogeResult {
@@ -197,7 +196,14 @@ impl Lexer<'_> {
         }
 
         if !is_float {
-            return Ok(Tok::Num(Value::Int(octal_to_bigint(&int_digits, neg)?)));
+            check_int_bits(
+                int_digits.len() as u128 * u128::from(8u32.ilog2()),
+                "dson.parse: a number in this DSON",
+                "store it as a string instead",
+            )?;
+            return parse_int_text(&self.text[start..self.pos], 8, false)
+                .map(|n| Tok::Num(Value::int(n)))
+                .ok_or_else(|| self.error("expected an octal digit"));
         }
         let value = octal_to_f64(&int_digits, &frac_digits, exponent, neg);
         finite_number(
@@ -221,16 +227,6 @@ impl Lexer<'_> {
             }
         }
     }
-}
-
-fn octal_to_bigint(digits: &[u32], neg: bool) -> DogeResult<BigInt> {
-    check_int_bits(
-        digits.len() as u128 * u128::from(8u32.ilog2()),
-        "dson.parse: a number in this DSON",
-        "store it as a string instead",
-    )?;
-    let magnitude = digits.iter().fold(BigInt::from(0), |acc, &d| acc * 8 + d);
-    Ok(if neg { -magnitude } else { magnitude })
 }
 
 /// Digits past this only shift the scale: they lie far below a Float's precision,

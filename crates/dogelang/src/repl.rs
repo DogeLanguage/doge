@@ -94,7 +94,9 @@ fn run_checked(interp: &mut Interp, source: &str, script: &doge_compiler::Script
         crate::eprint_diagnostic(&diag);
         return;
     }
-    match interp.eval_snippet(REPL_PATH, script) {
+    let outcome = interp.eval_snippet(REPL_PATH, script);
+    let _ = doge_runtime::flush_stdout();
+    match outcome {
         Ok(Some(Value::None)) | Ok(None) => {}
         Ok(Some(value)) => println!("{value}"),
         Err(err) => {

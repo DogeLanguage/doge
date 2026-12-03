@@ -11,9 +11,9 @@ use std::time::{Duration, Instant};
 
 use crate::args::{needs, seconds_arg};
 use crate::display::brief;
-use crate::error::{DogeError, DogeResult};
+use crate::error::{os_problem, DogeError, DogeResult};
 use crate::ordered_map::OrderedMap;
-use crate::stdlib::{not_utf8, os_problem, os_str_arg};
+use crate::stdlib::{not_utf8, os_str_arg};
 use crate::value::Value;
 
 /// A child gone without an exit status (killed by a signal on a platform that
@@ -269,7 +269,7 @@ fn env_changes(value: &Value) -> DogeResult<Vec<(String, Option<String>)>> {
                 ))
             }
         };
-        changes.push((name.clone(), value));
+        changes.push((name.to_string(), value));
     }
     Ok(changes)
 }

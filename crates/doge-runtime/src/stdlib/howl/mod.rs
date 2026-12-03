@@ -9,9 +9,8 @@ use std::time::{Duration, Instant};
 
 use crate::args::{byte_count, bytes_arg, int_arg, needs, seconds_arg, str_arg};
 use crate::display::brief;
-use crate::error::{DogeError, DogeResult};
+use crate::error::{os_problem, DogeError, DogeResult};
 use crate::ordered_map::OrderedMap;
-use crate::stdlib::os_problem;
 use crate::value::{SocketData, SocketState, Value};
 
 #[cfg(feature = "http")]

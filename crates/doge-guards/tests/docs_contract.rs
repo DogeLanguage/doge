@@ -18,7 +18,7 @@ const README: &str = "README.md";
 const SKILL: &str = ".agents/skills/writing-doge/SKILL.md";
 const SKILL_STDLIB: &str = ".agents/skills/writing-doge/references/stdlib.md";
 const MAIN_RS: &str = "crates/dogelang/src/main.rs";
-const VALUE_RS: &str = "crates/doge-runtime/src/value.rs";
+const VALUE_RS: &str = "crates/doge-runtime/src/value/mod.rs";
 const ERROR_RS: &str = "crates/doge-runtime/src/error.rs";
 const ERROR_INDEX: &str = "crates/doge-compiler/ERROR_INDEX.md";
 const CODES_RS: &str = "crates/doge-compiler/src/diagnostics/codes.rs";
@@ -501,7 +501,7 @@ fn skill_stdlib_mirror() {
     );
 }
 
-/// The user-facing type names `Value::type_name` returns, scanned from value.rs.
+/// The user-facing type names `Value::type_name` returns, scanned from value/mod.rs.
 fn value_type_names() -> BTreeSet<String> {
     let source = read(VALUE_RS);
     let body = source
@@ -546,7 +546,7 @@ fn value_variants() {
         problems,
         &format!(
             "The Value variants live in {VALUE_RS}: the {SYNTAX} §3 type table lists every \
-             `type_name`, and a doc naming `Value::X` names a real variant (link to value.rs \
+             `type_name`, and a doc naming `Value::X` names a real variant (link to value/mod.rs \
              rather than copying the enum)."
         ),
     );

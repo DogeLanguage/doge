@@ -14,7 +14,7 @@ use num_bigint::{BigInt, BigUint};
 use crate::args::{int_arg, needs};
 use crate::display::brief_int;
 use crate::error::{DogeError, DogeResult};
-use crate::value::Value;
+use crate::value::{Int, Value};
 
 /// Turns 53 random bits into a uniform Float without ever reaching `1.0`.
 const FLOAT_DIVISOR: f64 = (1u64 << 53) as f64;
@@ -142,7 +142,7 @@ impl Xoshiro256ss {
 }
 
 /// An Int of any size, unlike the machine-sized readers in `args`.
-fn whole<'a>(label: &str, v: &'a Value) -> DogeResult<&'a BigInt> {
+fn whole<'a>(label: &str, v: &'a Value) -> DogeResult<&'a Int> {
     match v {
         Value::Int(n) => Ok(n),
         _ => Err(needs(label, "an Int", v)),
@@ -178,9 +178,12 @@ pub fn roll_int(low: &Value, high: &Value) -> DogeResult {
             brief_int(high)
         )));
     }
-    let span = (high - low + 1u32).magnitude().clone();
+    let low = low.big();
+    let span = (high.big().as_ref() - low.as_ref() + 1u32)
+        .magnitude()
+        .clone();
     let draw = with_rng(|rng| rng.below_big(&span));
-    Ok(Value::int(low + BigInt::from(draw)))
+    Ok(Value::int(low.as_ref() + BigInt::from(draw)))
 }
 
 pub fn roll_float() -> DogeResult {
@@ -294,7 +297,7 @@ mod tests {
         seed(3);
         for _ in 0..200 {
             let n = match roll_int(&Value::int(-huge.clone()), &Value::int(huge.clone())).unwrap() {
-                Value::Int(n) => n,
+                Value::Int(n) => n.to_bigint(),
                 other => panic!("expected an Int, got {other:?}"),
             };
             assert!(-huge.clone() <= n && n <= huge, "{n}");

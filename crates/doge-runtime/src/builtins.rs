@@ -1,36 +1,37 @@
-use std::io::Write;
+use std::fmt::Write as _;
 
 use bigdecimal::{BigDecimal, RoundingMode, ToPrimitive};
-use num_bigint::BigInt;
 
 use crate::args::{finite_float, float_to_int, needs};
-use crate::display::brief_int;
+use crate::display::{brief, brief_int};
 use crate::error::{DogeError, DogeResult};
 use crate::ops::{
     check_decimal_digits, check_int_bits, decimal_digits, decimal_text_bits, try_vec_with_capacity,
 };
-use crate::value::Value;
+use crate::value::int_text::{parse_int_text, underscores_between_digits};
+use crate::value::{Int, Str, Value};
 
 const INT_TEXT_HINT: &str = "use fewer digits";
 const DECIMAL_HINT: &str = "use fewer digits or a smaller exponent";
 
 /// Evaluates to `none`, so `bark` can sit anywhere an expression is expected.
-pub fn bark(v: &Value) -> Value {
-    println!("{v}");
-    Value::None
+pub fn bark(v: &Value) -> DogeResult {
+    crate::stdout::print(format_args!("{v}"), true)?;
+    Ok(Value::None)
 }
 
-/// The prompt is written without a newline and flushed first. The trailing
-/// newline is stripped; end of input is `none`.
+/// The prompt is written without a newline, and everything printed so far is
+/// flushed before reading. The trailing newline is stripped; end of input is
+/// `none`.
 pub fn gib(prompt: Option<&Value>) -> DogeResult {
     if let Some(p) = prompt {
         let text = match p {
             Value::Str(s) => s,
             _ => return Err(needs("gib", "a Str prompt", p)),
         };
-        print!("{text}");
-        let _ = std::io::stdout().flush();
+        crate::stdout::print(format_args!("{text}"), false)?;
     }
+    crate::stdout::flush_stdout()?;
     let mut line = String::new();
     match std::io::stdin().read_line(&mut line) {
         Ok(0) => Ok(Value::None),
@@ -39,14 +40,17 @@ pub fn gib(prompt: Option<&Value>) -> DogeResult {
             let line = line.strip_suffix('\r').unwrap_or(line);
             Ok(Value::str(line))
         }
-        Err(err) => Err(DogeError::io_error(format!("could not read input: {err}"))),
+        Err(err) => Err(DogeError::io_error(format!(
+            "could not read input: {}",
+            crate::error::os_problem(&err)
+        ))),
     }
 }
 
 /// Characters for a Str, bytes for a Bytes.
 pub fn len(v: &Value) -> DogeResult {
     match v {
-        Value::Str(s) => Ok(Value::int(s.chars().count())),
+        Value::Str(s) => Ok(Value::int(s.char_len())),
         Value::Bytes(b) => Ok(Value::int(b.len())),
         Value::List(items) => Ok(Value::int(items.borrow().len())),
         Value::Dict(entries) => Ok(Value::int(entries.borrow().len())),
@@ -58,66 +62,114 @@ pub fn len(v: &Value) -> DogeResult {
 }
 
 pub fn to_str(v: &Value) -> Value {
-    Value::str(v.to_string())
+    match v {
+        Value::Str(_) => v.clone(),
+        other => Value::str(other.to_string()),
+    }
 }
 
 /// String interpolation: each part shows as `bark` would print it.
 pub fn interp(parts: &[Value]) -> Value {
     let mut out = String::new();
     for part in parts {
-        out.push_str(&part.to_string());
+        match part {
+            Value::Str(s) => out.push_str(s),
+            other => {
+                let _ = write!(out, "{other}");
+            }
+        }
     }
     Value::str(out)
 }
 
-/// Floats and Decimals truncate toward zero. A non-numeric Str or a NaN is a
-/// catchable `ValueError`, an infinity an `Overflow`; other non-numbers are a
-/// `TypeError`.
-pub fn to_int(v: &Value) -> DogeResult {
-    match v {
-        Value::Int(n) => Ok(Value::Int(n.clone())),
-        Value::Float(f) => float_to_int(None, *f).map(Value::Int),
-        Value::Decimal(d) => {
+/// Floats and Decimals truncate toward zero. A Str reads as a whole number,
+/// with `_` allowed between digits; with a `base` (2 to 36) its digits are in that
+/// base, after an optional `0b`, `0o`, or `0x` naming it. A non-numeric Str or a
+/// NaN is a catchable `ValueError`, an infinity an `Overflow`; other non-numbers
+/// are a `TypeError`.
+pub fn to_int(v: &Value, base: &Value) -> DogeResult {
+    let radix = match base {
+        Value::None => None,
+        Value::Int(b) => match b.small().filter(|b| (MIN_RADIX..=MAX_RADIX).contains(b)) {
+            Some(b) => Some(b as u32),
+            None => {
+                return Err(DogeError::value_error(format!(
+                    "int needs a base from {MIN_RADIX} to {MAX_RADIX}, got {}",
+                    brief_int(b)
+                )))
+            }
+        },
+        other => return Err(needs("int", "an Int base", other)),
+    };
+    match (v, radix) {
+        (Value::Str(s), Some(radix)) => str_to_int(s, radix),
+        (Value::Str(s), None) => str_to_int(s, 10),
+        (other, Some(_)) => Err(needs("int with a base", "a Str of digits", other)),
+        (Value::Int(_), None) => Ok(v.clone()),
+        (Value::Float(f), None) => float_to_int(None, *f).map(Value::Int),
+        (Value::Decimal(d), None) => {
             let (digits, _) = d
                 .with_scale_round(0, RoundingMode::Down)
                 .into_bigint_and_exponent();
-            Ok(Value::Int(digits))
+            Ok(Value::int(digits))
         }
-        Value::Bool(b) => Ok(Value::int(i64::from(*b))),
-        Value::Str(s) => {
-            let text = s.trim();
-            check_int_bits(
-                decimal_text_bits(text.len()),
-                "int() of this Str",
-                INT_TEXT_HINT,
-            )?;
-            text.parse::<BigInt>()
-                .map(Value::Int)
-                .map_err(|_| DogeError::value_error(format!("cannot turn {s:?} into an Int")))
-        }
-        _ => Err(crate::error::DogeError::type_error(format!(
+        (Value::Bool(b), None) => Ok(Value::int(i64::from(*b))),
+        (_, None) => Err(DogeError::type_error(format!(
             "cannot turn {} into an Int",
             v.describe()
         ))),
     }
 }
 
+const MIN_RADIX: i64 = 2;
+const MAX_RADIX: i64 = 36;
+
+/// Base 10 takes no prefix; another base takes the one that names it, if any.
+fn str_to_int(s: &Str, radix: u32) -> DogeResult {
+    let text = s.trim();
+    let bits = if radix == 10 {
+        decimal_text_bits(text.len())
+    } else {
+        (text.len() as u128).saturating_mul(u128::from(u32::BITS - (radix - 1).leading_zeros()))
+    };
+    check_int_bits(bits, "int() of this Str", INT_TEXT_HINT)?;
+    parse_int_text(text, radix, radix != 10)
+        .map(Value::int)
+        .ok_or_else(|| {
+            let in_base = if radix == 10 {
+                String::new()
+            } else {
+                format!(" in base {radix}")
+            };
+            DogeError::value_error(format!("cannot turn {s:?} into an Int{in_base}"))
+        })
+}
+
+/// The text with its `_` separators removed, or `None` when one is not between
+/// two digits.
+fn without_separators(text: &str) -> Option<std::borrow::Cow<'_, str>> {
+    if !text.contains('_') {
+        return Some(std::borrow::Cow::Borrowed(text));
+    }
+    underscores_between_digits(text, |b| b.is_ascii_digit())
+        .then(|| std::borrow::Cow::Owned(text.replace('_', "")))
+}
+
 /// A Decimal rounds to the nearest Float, and an Int or Decimal past the largest
 /// Float is a catchable `Overflow`. A Str reads as IEEE 754 does: past the
-/// largest Float it is infinity, and `"inf"` and `"nan"` spell those values. A
-/// non-numeric Str is a catchable `ValueError`; other non-numbers are a
-/// `TypeError`.
+/// largest Float it is infinity, and `"inf"` and `"nan"` spell those values; `_`
+/// may sit between digits. A non-numeric Str is a catchable `ValueError`; other
+/// non-numbers are a `TypeError`.
 pub fn to_float(v: &Value) -> DogeResult {
     match v {
         Value::Int(n) => finite_float("float", v, n.to_f64()).map(Value::Float),
         Value::Float(f) => Ok(Value::Float(*f)),
         Value::Decimal(d) => finite_float("float", v, d.to_f64()).map(Value::Float),
         Value::Bool(b) => Ok(Value::Float(if *b { 1.0 } else { 0.0 })),
-        Value::Str(s) => s
-            .trim()
-            .parse::<f64>()
+        Value::Str(s) => without_separators(s.trim())
+            .and_then(|text| text.parse::<f64>().ok())
             .map(Value::Float)
-            .map_err(|_| DogeError::value_error(format!("cannot turn {s:?} into a Float"))),
+            .ok_or_else(|| DogeError::value_error(format!("cannot turn {s:?} into a Float"))),
         _ => Err(crate::error::DogeError::type_error(format!(
             "cannot turn {} into a Float",
             v.describe()
@@ -126,13 +178,22 @@ pub fn to_float(v: &Value) -> DogeResult {
 }
 
 /// A Float converts via its shortest decimal form, so `dec(0.1)` is exactly
-/// `0.1`, not the binary noise a raw cast would carry. A non-numeric Str is a
-/// catchable `ValueError`; other non-numbers are a `TypeError`.
+/// `0.1`, not the binary noise a raw cast would carry; a Decimal is always
+/// finite, so infinity is an `Overflow` and NaN a `ValueError`. A Str may have
+/// `_` between digits. A non-numeric Str is a catchable `ValueError`; other
+/// non-numbers are a `TypeError`.
 pub fn to_decimal(v: &Value) -> DogeResult {
     match v {
         Value::Decimal(_) => Ok(v.clone()),
-        Value::Int(n) => sized_decimal(BigDecimal::from(n.clone()), "dec() of this Int"),
+        Value::Int(n) => sized_decimal(n.to_decimal(), "dec() of this Int"),
         Value::Bool(b) => Ok(Value::decimal(BigDecimal::from(i64::from(*b)))),
+        Value::Float(f) if f.is_nan() => {
+            Err(DogeError::value_error("cannot turn NaN into a Decimal"))
+        }
+        Value::Float(f) if f.is_infinite() => Err(DogeError::overflow(format!(
+            "cannot turn {} into a Decimal: a Decimal is always finite",
+            brief(v)
+        ))),
         Value::Float(f) => format!("{f}")
             .parse::<BigDecimal>()
             .map(Value::decimal)
@@ -140,9 +201,11 @@ pub fn to_decimal(v: &Value) -> DogeResult {
         Value::Str(s) => {
             let text = s.trim();
             check_decimal_digits(text.len() as u128, "dec() of this Str", DECIMAL_HINT)?;
-            let d = text
-                .parse::<BigDecimal>()
-                .map_err(|_| DogeError::value_error(format!("cannot turn {s:?} into a Decimal")))?;
+            let d = without_separators(text)
+                .and_then(|text| text.parse::<BigDecimal>().ok())
+                .ok_or_else(|| {
+                    DogeError::value_error(format!("cannot turn {s:?} into a Decimal"))
+                })?;
             sized_decimal(d, "dec() of this Str")
         }
         _ => Err(DogeError::type_error(format!(
@@ -219,7 +282,7 @@ pub fn range(start: &Value, end: &Value) -> DogeResult {
     }
 }
 
-fn range_bound_too_large(n: &BigInt) -> DogeError {
+fn range_bound_too_large(n: &Int) -> DogeError {
     DogeError::value_error(format!("range bound {} is too large", brief_int(n)))
 }
 
@@ -232,7 +295,7 @@ mod tests {
     #[test]
     fn numbers_past_the_size_limit_are_refused_on_conversion() {
         let digits = Value::str("7".repeat(81_000_000));
-        let err = to_int(&digits).unwrap_err();
+        let err = to_int(&digits, &Value::None).unwrap_err();
         assert_eq!(err.kind, ErrorKind::Overflow);
         assert!(err
             .message
@@ -244,7 +307,7 @@ mod tests {
         assert_eq!(tiny.kind, ErrorKind::Overflow);
         assert!(to_decimal(&Value::str("1e1000")).is_ok());
         assert_eq!(
-            to_int(&Value::str("9".repeat(100_000)))
+            to_int(&Value::str("9".repeat(100_000)), &Value::None)
                 .unwrap()
                 .to_string()
                 .len(),
@@ -267,7 +330,7 @@ mod tests {
 
     #[test]
     fn bark_returns_none() {
-        assert!(matches!(bark(&Value::str("much hello")), Value::None));
+        assert!(matches!(bark(&Value::str("much hello")), Ok(Value::None)));
     }
 
     #[test]
@@ -301,11 +364,11 @@ mod tests {
     fn conversions_round_trip() {
         assert!(matches!(to_str(&Value::int(7)), Value::Str(s) if &*s == "7"));
         assert!(values_equal(
-            &to_int(&Value::Float(3.9)).unwrap(),
+            &to_int(&Value::Float(3.9), &Value::None).unwrap(),
             &Value::int(3)
         ));
         assert!(values_equal(
-            &to_int(&Value::str(" 42 ")).unwrap(),
+            &to_int(&Value::str(" 42 "), &Value::None).unwrap(),
             &Value::int(42)
         ));
         assert!(matches!(to_float(&Value::int(4)).unwrap(), Value::Float(f) if f == 4.0));
@@ -314,7 +377,7 @@ mod tests {
     #[test]
     fn int_parses_arbitrary_precision_strings() {
         let big = "123456789012345678901234567890";
-        let parsed = to_int(&Value::str(big)).unwrap();
+        let parsed = to_int(&Value::str(big), &Value::None).unwrap();
         assert_eq!(parsed.to_string(), big);
     }
 
@@ -335,11 +398,11 @@ mod tests {
     #[test]
     fn int_truncates_a_decimal_toward_zero() {
         assert!(values_equal(
-            &to_int(&to_decimal(&Value::str("3.9")).unwrap()).unwrap(),
+            &to_int(&to_decimal(&Value::str("3.9")).unwrap(), &Value::None).unwrap(),
             &Value::int(3)
         ));
         assert!(values_equal(
-            &to_int(&to_decimal(&Value::str("-3.9")).unwrap()).unwrap(),
+            &to_int(&to_decimal(&Value::str("-3.9")).unwrap(), &Value::None).unwrap(),
             &Value::int(-3)
         ));
     }
@@ -347,7 +410,7 @@ mod tests {
     #[test]
     fn bad_conversions_are_catchable_value_errors() {
         assert_eq!(
-            to_int(&Value::str("dog")).unwrap_err().kind,
+            to_int(&Value::str("dog"), &Value::None).unwrap_err().kind,
             ErrorKind::ValueError
         );
         assert_eq!(
@@ -358,18 +421,18 @@ mod tests {
 
     #[test]
     fn int_of_nan_is_a_value_error_and_of_infinity_an_overflow() {
-        let err = to_int(&Value::Float(f64::NAN)).unwrap_err();
+        let err = to_int(&Value::Float(f64::NAN), &Value::None).unwrap_err();
         assert_eq!(err.kind, ErrorKind::ValueError);
         assert_eq!(err.message, "cannot turn NaN into an Int");
-        let err = to_int(&Value::Float(f64::NEG_INFINITY)).unwrap_err();
+        let err = to_int(&Value::Float(f64::NEG_INFINITY), &Value::None).unwrap_err();
         assert_eq!(err.kind, ErrorKind::Overflow);
         assert_eq!(
             err.message,
             "cannot turn -inf into an Int: an Int is always finite"
         );
         assert!(values_equal(
-            &to_int(&Value::Float(-(2f64.powi(70)))).unwrap(),
-            &Value::Int(-BigInt::from(2).pow(70))
+            &to_int(&Value::Float(-(2f64.powi(70))), &Value::None).unwrap(),
+            &Value::int(-num_bigint::BigInt::from(2).pow(70))
         ));
     }
 
@@ -466,12 +529,12 @@ mod tests {
     fn a_huge_int_in_a_builtin_message_is_abbreviated() {
         let huge = num_bigint::BigInt::from(10).pow(400);
         let short = "1000000000…0000000000 (401 digits)";
-        let err = to_bytes(&Value::list(vec![Value::Int(-huge.clone())])).unwrap_err();
+        let err = to_bytes(&Value::list(vec![Value::int(-huge.clone())])).unwrap_err();
         assert_eq!(
             err.message,
             format!("bytes needs each Int in 0..=255, got -{short}")
         );
-        let err = range(&Value::int(0), &Value::Int(huge)).unwrap_err();
+        let err = range(&Value::int(0), &Value::int(huge)).unwrap_err();
         assert_eq!(err.message, format!("range bound {short} is too large"));
     }
 

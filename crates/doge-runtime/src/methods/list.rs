@@ -1,7 +1,7 @@
 use super::sort::sort_list;
 use crate::args::{index_arg, take, take_opt};
 use crate::error::{DogeError, DogeResult};
-use crate::ops::{slice_contains, values_equal};
+use crate::ops::position_of;
 use crate::value::Value;
 
 /// Kept in step with the `match` below by a unit test.
@@ -47,10 +47,7 @@ pub(super) fn list_method(
         }
         "remove" => {
             let [target] = take("List", name, args)?;
-            let pos = items
-                .borrow()
-                .iter()
-                .position(|element| values_equal(element, &target));
+            let pos = position_of(&items.borrow(), &target)?;
             match pos {
                 Some(p) => {
                     items.borrow_mut().remove(p);
@@ -61,10 +58,7 @@ pub(super) fn list_method(
         }
         "index_of" => {
             let [target] = take("List", name, args)?;
-            let pos = items
-                .borrow()
-                .iter()
-                .position(|element| values_equal(element, &target));
+            let pos = position_of(&items.borrow(), &target)?;
             match pos {
                 Some(p) => Ok(Value::int(p)),
                 None => Err(DogeError::value_error("List.index_of: item not found")),
@@ -72,7 +66,9 @@ pub(super) fn list_method(
         }
         "contains" => {
             let [target] = take("List", name, args)?;
-            Ok(Value::Bool(slice_contains(&items.borrow(), &target)))
+            Ok(Value::Bool(
+                position_of(&items.borrow(), &target)?.is_some(),
+            ))
         }
         "sort" => {
             let ([], key) = take_opt("List", name, args)?;

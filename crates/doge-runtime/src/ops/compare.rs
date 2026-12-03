@@ -1,13 +1,30 @@
 use std::cmp::Ordering;
 use std::rc::Rc;
 
-use bigdecimal::{BigDecimal, FromPrimitive, ToPrimitive};
+use bigdecimal::{FromPrimitive, ToPrimitive};
 use num_bigint::BigInt;
 
 use super::index::{collection, Collection};
 use super::is_numeric;
-use crate::error::{DogeError, DogeResult};
-use crate::value::Value;
+use crate::error::{DogeError, DogeResult, ErrorKind};
+use crate::ordered_map::OrderedMap;
+use crate::value::{Int, Shared, Value};
+
+/// How deep `==`, `in`, and sorting follow Lists and Dicts inside each other. A
+/// List or Dict that contains itself reaches it, so comparing one is a
+/// catchable `RecursionLimit` instead of a crash.
+pub(crate) const NESTING_LIMIT: usize = 1000;
+
+/// `doing` names the operation: `"compare"`, `"sort"`.
+#[cold]
+pub(crate) fn nested_too_deep(doing: &str) -> DogeError {
+    DogeError::new(
+        ErrorKind::RecursionLimit,
+        format!(
+            "cannot {doing} values nested more than {NESTING_LIMIT} deep (a List or Dict that contains itself nests forever)"
+        ),
+    )
+}
 
 /// Only for pairing a `Float` with a `Decimal`. `None` for a non-number or NaN.
 fn numeric_f64(v: &Value) -> Option<f64> {
@@ -25,18 +42,22 @@ fn numeric_cmp(a: &Value, b: &Value) -> Option<Ordering> {
     match (a, b) {
         (Value::Int(x), Value::Int(y)) => Some(x.cmp(y)),
         (Value::Decimal(x), Value::Decimal(y)) => Some(x.cmp(y)),
-        (Value::Int(x), Value::Decimal(y)) => Some(BigDecimal::from(x.clone()).cmp(y)),
-        (Value::Decimal(x), Value::Int(y)) => Some(x.cmp(&BigDecimal::from(y.clone()))),
+        (Value::Int(x), Value::Decimal(y)) => Some(x.to_decimal().cmp(y)),
+        (Value::Decimal(x), Value::Int(y)) => Some((**x).cmp(&y.to_decimal())),
         (Value::Int(x), Value::Float(y)) => int_float_cmp(x, *y),
         (Value::Float(x), Value::Int(y)) => int_float_cmp(y, *x).map(Ordering::reverse),
         _ => numeric_f64(a)?.partial_cmp(&numeric_f64(b)?),
     }
 }
 
+/// The least `i64`, exactly a Float: every whole Float in `I64_FLOOR..-I64_FLOOR`
+/// converts to an `i64` exactly.
+const I64_FLOOR: f64 = i64::MIN as f64;
+
 /// An Int against a Float without rounding the Int to `f64`, which would make
 /// `2 ** 53 + 1` equal `2.0 ** 53` and so break transitivity. A finite Float's
-/// floor is a whole number and converts to a `BigInt` exactly.
-fn int_float_cmp(x: &BigInt, f: f64) -> Option<Ordering> {
+/// floor is a whole number and converts to an Int exactly.
+fn int_float_cmp(x: &Int, f: f64) -> Option<Ordering> {
     if f.is_nan() {
         return None;
     }
@@ -48,7 +69,11 @@ fn int_float_cmp(x: &BigInt, f: f64) -> Option<Ordering> {
         });
     }
     let floor = f.floor();
-    let whole = BigInt::from_f64(floor)?;
+    let whole = if (I64_FLOOR..-I64_FLOOR).contains(&floor) {
+        Int::from(floor as i64)
+    } else {
+        Int::from(BigInt::from_f64(floor)?)
+    };
     Some(match x.cmp(&whole) {
         Ordering::Equal if f > floor => Ordering::Less,
         other => other,
@@ -65,28 +90,111 @@ fn numeric_equal(a: &Value, b: &Value) -> Option<bool> {
     }
 }
 
-/// Numbers compare across types and lists/dicts deeply; any other cross-type
-/// pair is unequal.
-pub fn values_equal(a: &Value, b: &Value) -> bool {
-    if let Some(numeric) = numeric_equal(a, b) {
-        return numeric;
+/// Numbers compare across types and Lists/Dicts deeply; any other cross-type
+/// pair is unequal. Lists or Dicts nested more than 1000 deep (as one that
+/// contains itself is) are a catchable `RecursionLimit`. The walk keeps its own
+/// stack, so no depth can overflow the native one.
+pub fn try_values_equal(a: &Value, b: &Value) -> DogeResult<bool> {
+    let mut open = Vec::new();
+    if !descend(a, b, &mut open)? {
+        return Ok(false);
     }
+    while let Some(pair) = open.last_mut() {
+        match pair.next_pair() {
+            Next::Pair(p, q) => {
+                if !descend(&p, &q, &mut open)? {
+                    return Ok(false);
+                }
+            }
+            Next::Differs => return Ok(false),
+            Next::Done => {
+                open.pop();
+            }
+        }
+    }
+    Ok(true)
+}
+
+/// [`try_values_equal`] for tests, where the values nest shallowly.
+#[cfg(test)]
+pub(crate) fn values_equal(a: &Value, b: &Value) -> bool {
+    matches!(try_values_equal(a, b), Ok(true))
+}
+
+/// Two Lists or Dicts of one size being compared, and how far along.
+enum OpenPair {
+    Lists(Shared<Vec<Value>>, Shared<Vec<Value>>, usize),
+    Dicts(Shared<OrderedMap>, Shared<OrderedMap>, usize),
+}
+
+enum Next {
+    Pair(Value, Value),
+    /// A key of the left Dict is missing from the right one.
+    Differs,
+    Done,
+}
+
+impl OpenPair {
+    fn next_pair(&mut self) -> Next {
+        match self {
+            OpenPair::Lists(x, y, at) => {
+                let pair = x
+                    .borrow()
+                    .get(*at)
+                    .cloned()
+                    .zip(y.borrow().get(*at).cloned());
+                *at += 1;
+                pair.map_or(Next::Done, |(p, q)| Next::Pair(p, q))
+            }
+            OpenPair::Dicts(x, y, slot) => {
+                let x = x.borrow();
+                let Some((found, key, value)) = x.next_entry(*slot) else {
+                    return Next::Done;
+                };
+                *slot = found + 1;
+                match y.borrow().get(key) {
+                    Some(other) => Next::Pair(value.clone(), other.clone()),
+                    None => Next::Differs,
+                }
+            }
+        }
+    }
+}
+
+/// Compares `a` and `b` as far as one level goes: `Ok(false)` when they already
+/// differ; for two Lists or Dicts of one size, opens them on `open` to compare
+/// their contents next.
+fn descend(a: &Value, b: &Value, open: &mut Vec<OpenPair>) -> DogeResult<bool> {
+    if let Some(numeric) = numeric_equal(a, b) {
+        return Ok(numeric);
+    }
+    let pair = match (a, b) {
+        (Value::List(x), Value::List(y)) if x.borrow().len() == y.borrow().len() => {
+            OpenPair::Lists(x.clone(), y.clone(), 0)
+        }
+        (Value::Dict(x), Value::Dict(y)) if x.borrow().len() == y.borrow().len() => {
+            OpenPair::Dicts(x.clone(), y.clone(), 0)
+        }
+        (Value::List(_), Value::List(_)) | (Value::Dict(_), Value::Dict(_)) => return Ok(false),
+        (Value::BoundMethod(x), Value::BoundMethod(y)) => {
+            return Ok(x.method == y.method && same_instance(&x.receiver, &y.receiver));
+        }
+        _ => return Ok(scalar_equal(a, b)),
+    };
+    if open.len() >= NESTING_LIMIT {
+        return Err(nested_too_deep("compare"));
+    }
+    open.push(pair);
+    Ok(true)
+}
+
+/// Every pair [`descend`] does not open.
+fn scalar_equal(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Str(x), Value::Str(y)) => x == y,
         (Value::Bytes(x), Value::Bytes(y)) => x == y,
         (Value::Bool(x), Value::Bool(y)) => x == y,
         (Value::None, Value::None) => true,
-        (Value::List(x), Value::List(y)) => {
-            let (xb, yb) = (x.borrow(), y.borrow());
-            xb.len() == yb.len() && xb.iter().zip(yb.iter()).all(|(p, q)| values_equal(p, q))
-        }
-        (Value::Dict(x), Value::Dict(y)) => {
-            let (xb, yb) = (x.borrow(), y.borrow());
-            xb.len() == yb.len()
-                && xb
-                    .iter()
-                    .all(|(k, v)| yb.get(k).is_some_and(|w| values_equal(v, w)))
-        }
         (Value::Object(x), Value::Object(y)) => Rc::ptr_eq(x, y),
         (Value::Function(x), Value::Function(y)) => {
             x.fn_id == y.fn_id
@@ -97,9 +205,6 @@ pub fn values_equal(a: &Value, b: &Value) -> bool {
                     .all(|(p, q)| Rc::ptr_eq(p, q))
         }
         (Value::Class(x), Value::Class(y)) => x.fn_id == y.fn_id,
-        (Value::BoundMethod(x), Value::BoundMethod(y)) => {
-            x.method == y.method && same_instance(&x.receiver, &y.receiver)
-        }
         (Value::Error(x), Value::Error(y)) => {
             x.kind == y.kind && x.message == y.message && x.file == y.file && x.line == y.line
         }
@@ -127,50 +232,56 @@ pub fn values_equal(a: &Value, b: &Value) -> bool {
     }
 }
 
-/// A List or Dict receiver compares by identity too, so `xs.append` on two
-/// equal but distinct lists names two different bound methods.
+/// A receiver compares by identity, so `xs.append` on two equal but distinct
+/// Lists names two different bound methods.
 fn same_instance(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Object(x), Value::Object(y)) => Rc::ptr_eq(x, y),
         (Value::List(x), Value::List(y)) => Rc::ptr_eq(x, y),
         (Value::Dict(x), Value::Dict(y)) => Rc::ptr_eq(x, y),
-        _ => values_equal(a, b),
+        _ => scalar_equal(a, b),
     }
 }
 
-pub fn eq(a: Value, b: Value) -> DogeResult {
-    Ok(Value::Bool(values_equal(&a, &b)))
+pub fn eq(a: &Value, b: &Value) -> DogeResult {
+    try_values_equal(a, b).map(Value::Bool)
 }
 
-pub fn ne(a: Value, b: Value) -> DogeResult {
-    Ok(Value::Bool(!values_equal(&a, &b)))
+pub fn ne(a: &Value, b: &Value) -> DogeResult {
+    try_values_equal(a, b).map(|equal| Value::Bool(!equal))
 }
 
-/// Shared by `in` and `List.contains` so their membership rule is identical.
-pub(crate) fn slice_contains(items: &[Value], target: &Value) -> bool {
-    items.iter().any(|element| values_equal(element, target))
+/// The position of the first element equal to `target`. Shared by `in`,
+/// `List.contains`, `List.index_of`, and `List.remove` so their rule is identical.
+pub(crate) fn position_of(items: &[Value], target: &Value) -> DogeResult<Option<usize>> {
+    for (at, element) in items.iter().enumerate() {
+        if try_values_equal(element, target)? {
+            return Ok(Some(at));
+        }
+    }
+    Ok(None)
 }
 
 /// A List tests elements, a Dict keys, a Str substrings, Bytes a byte or a
 /// sub-slice. Any other container is a catchable `TypeError`.
-pub fn in_(needle: Value, container: Value) -> DogeResult {
-    contains(&needle, &container).map(Value::Bool)
+pub fn in_(needle: &Value, container: &Value) -> DogeResult {
+    contains(needle, container).map(Value::Bool)
 }
 
-pub fn not_in(needle: Value, container: Value) -> DogeResult {
-    contains(&needle, &container).map(|found| Value::Bool(!found))
+pub fn not_in(needle: &Value, container: &Value) -> DogeResult {
+    contains(needle, container).map(|found| Value::Bool(!found))
 }
 
 fn contains(needle: &Value, container: &Value) -> DogeResult<bool> {
     let found = match collection(container) {
-        Some(Collection::List(items)) => slice_contains(&items.borrow(), needle),
+        Some(Collection::List(items)) => position_of(&items.borrow(), needle)?.is_some(),
         // A non-Str cannot be a Dict key, so it is absent rather than an error.
         Some(Collection::Dict(entries)) => match needle {
-            Value::Str(k) => entries.borrow().contains_key(k.as_ref()),
+            Value::Str(k) => entries.borrow().contains_key(k),
             _ => false,
         },
         Some(Collection::Str(haystack)) => match needle {
-            Value::Str(sub) => haystack.contains(sub.as_ref()),
+            Value::Str(sub) => haystack.contains(sub.as_str()),
             _ => {
                 return Err(DogeError::type_error(format!(
                     "can only check if a Str is in a Str, not {}",
@@ -209,7 +320,7 @@ pub(crate) fn order(a: &Value, b: &Value) -> DogeResult<Option<Ordering>> {
         return Ok(numeric_cmp(a, b));
     }
     if let (Value::Str(x), Value::Str(y)) = (a, b) {
-        return Ok(Some(x.as_ref().cmp(y.as_ref())));
+        return Ok(Some(x.cmp(y)));
     }
     if let (Value::Bytes(x), Value::Bytes(y)) = (a, b) {
         return Ok(Some(x.as_ref().cmp(y.as_ref())));
@@ -221,24 +332,24 @@ pub(crate) fn order(a: &Value, b: &Value) -> DogeResult<Option<Ordering>> {
     )))
 }
 
-pub fn lt(a: Value, b: Value) -> DogeResult {
-    Ok(Value::Bool(order(&a, &b)? == Some(Ordering::Less)))
+pub fn lt(a: &Value, b: &Value) -> DogeResult {
+    Ok(Value::Bool(order(a, b)? == Some(Ordering::Less)))
 }
 
-pub fn le(a: Value, b: Value) -> DogeResult {
+pub fn le(a: &Value, b: &Value) -> DogeResult {
     Ok(Value::Bool(matches!(
-        order(&a, &b)?,
+        order(a, b)?,
         Some(Ordering::Less | Ordering::Equal)
     )))
 }
 
-pub fn gt(a: Value, b: Value) -> DogeResult {
-    Ok(Value::Bool(order(&a, &b)? == Some(Ordering::Greater)))
+pub fn gt(a: &Value, b: &Value) -> DogeResult {
+    Ok(Value::Bool(order(a, b)? == Some(Ordering::Greater)))
 }
 
-pub fn ge(a: Value, b: Value) -> DogeResult {
+pub fn ge(a: &Value, b: &Value) -> DogeResult {
     Ok(Value::Bool(matches!(
-        order(&a, &b)?,
+        order(a, b)?,
         Some(Ordering::Greater | Ordering::Equal)
     )))
 }
@@ -251,23 +362,23 @@ mod tests {
     fn bytes_membership_subslice_and_ordering() {
         let hay = Value::bytes([104, 105, 33]);
         assert!(matches!(
-            in_(Value::int(105), hay.clone()).unwrap(),
+            in_(&Value::int(105), &hay.clone()).unwrap(),
             Value::Bool(true)
         ));
         assert!(matches!(
-            in_(Value::int(200), hay.clone()).unwrap(),
+            in_(&Value::int(200), &hay.clone()).unwrap(),
             Value::Bool(false)
         ));
         assert!(matches!(
-            in_(Value::int(999), hay.clone()).unwrap(),
+            in_(&Value::int(999), &hay.clone()).unwrap(),
             Value::Bool(false)
         ));
         assert!(matches!(
-            in_(Value::bytes([105, 33]), hay.clone()).unwrap(),
+            in_(&Value::bytes([105, 33]), &hay.clone()).unwrap(),
             Value::Bool(true)
         ));
         assert!(matches!(
-            in_(Value::bytes([104, 33]), hay.clone()).unwrap(),
+            in_(&Value::bytes([104, 33]), &hay.clone()).unwrap(),
             Value::Bool(false)
         ));
         assert_eq!(
@@ -279,12 +390,12 @@ mod tests {
     #[test]
     fn int_float_comparison_is_exact_past_f64_precision() {
         let two_53 = BigInt::from(1u64 << 53);
-        let above = Value::Int(&two_53 + 1);
+        let above = Value::int(&two_53 + 1);
         let float = Value::Float(9_007_199_254_740_992.0);
         assert_eq!(order(&above, &float).unwrap(), Some(Ordering::Greater));
         assert_eq!(order(&float, &above).unwrap(), Some(Ordering::Less));
         assert!(!values_equal(&above, &float));
-        assert!(values_equal(&Value::Int(two_53), &float));
+        assert!(values_equal(&Value::int(two_53), &float));
         assert!(values_equal(&Value::int(1), &Value::Float(1.0)));
         assert_eq!(
             order(&Value::int(1), &Value::Float(1.5)).unwrap(),
@@ -327,14 +438,59 @@ mod tests {
             for (x, y) in [(nan(), other.clone()), (other.clone(), nan())] {
                 for op in [lt, le, gt, ge] {
                     assert!(matches!(
-                        op(x.clone(), y.clone()).unwrap(),
+                        op(&x.clone(), &y.clone()).unwrap(),
                         Value::Bool(false)
                     ));
                 }
             }
         }
-        let err = lt(nan(), Value::str("x")).unwrap_err();
+        let err = lt(&nan(), &Value::str("x")).unwrap_err();
         assert_eq!(err.message, "cannot compare a Float and a Str");
+    }
+
+    #[test]
+    fn comparing_a_value_that_contains_itself_is_a_recursion_limit() {
+        let xs = crate::value::self_containing_list();
+        let err = eq(&xs, &xs).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::RecursionLimit);
+        assert_eq!(
+            err.message,
+            "cannot compare values nested more than 1000 deep (a List or Dict that contains itself nests forever)"
+        );
+        let holder = Value::list(vec![xs.clone()]);
+        assert_eq!(
+            in_(&xs, &holder).unwrap_err().kind,
+            ErrorKind::RecursionLimit
+        );
+        assert!(matches!(in_(&Value::int(1), &xs), Ok(Value::Bool(true))));
+        let other = crate::value::self_containing_list();
+        assert_eq!(ne(&xs, &other).unwrap_err().kind, ErrorKind::RecursionLimit);
+        let d = Value::dict(crate::ordered_map::OrderedMap::new());
+        if let Value::Dict(entries) = &d {
+            entries.borrow_mut().insert("me", d.clone());
+        }
+        assert_eq!(eq(&d, &d).unwrap_err().kind, ErrorKind::RecursionLimit);
+    }
+
+    #[test]
+    fn nesting_up_to_the_limit_compares_and_past_it_raises() {
+        let nested = |depth: usize| {
+            let mut v = Value::int(0);
+            for _ in 0..depth {
+                v = Value::list(vec![v]);
+            }
+            v
+        };
+        let at_limit = nested(NESTING_LIMIT);
+        assert!(matches!(
+            eq(&at_limit, &nested(NESTING_LIMIT)),
+            Ok(Value::Bool(true))
+        ));
+        let past = nested(NESTING_LIMIT + 1);
+        assert_eq!(
+            eq(&past, &nested(NESTING_LIMIT + 1)).unwrap_err().kind,
+            ErrorKind::RecursionLimit
+        );
     }
 
     #[test]

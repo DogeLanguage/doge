@@ -15,7 +15,7 @@ use num_bigint::BigInt;
 
 use crate::error::{DogeError, DogeResult, ErrorKind, ErrorLocation};
 use crate::ordered_map::OrderedMap;
-use crate::value::{ObjectData, SocketData, SocketState, Value};
+use crate::value::{ObjectData, Shared, SocketData, SocketState, Value};
 
 /// Turns a self-referential value into a catchable error instead of unbounded
 /// recursion. Far below the call recursion limit because packing may run on the
@@ -128,9 +128,9 @@ fn pack_at(value: &Value, mode: PackMode, depth: usize) -> DogeResult<Packed> {
     }
     let next = depth + 1;
     Ok(match value {
-        Value::Int(n) => Packed::Int(n.clone()),
+        Value::Int(n) => Packed::Int(n.to_bigint()),
         Value::Float(f) => Packed::Float(*f),
-        Value::Decimal(d) => Packed::Decimal(d.clone()),
+        Value::Decimal(d) => Packed::Decimal(BigDecimal::clone(d)),
         Value::Str(s) => Packed::Str(s.to_string()),
         Value::Bytes(b) => Packed::Bytes(b.to_vec()),
         Value::Bool(b) => Packed::Bool(*b),
@@ -205,9 +205,9 @@ fn pack_socket(socket: &Rc<SocketData>, mode: PackMode) -> SocketState {
 /// Builds brand-new `Rc`s and cells: no sharing survives the trip (bowls aside).
 pub fn unpack_packed(packed: Packed) -> Value {
     match packed {
-        Packed::Int(n) => Value::Int(n),
+        Packed::Int(n) => Value::int(n),
         Packed::Float(f) => Value::Float(f),
-        Packed::Decimal(d) => Value::Decimal(d),
+        Packed::Decimal(d) => Value::decimal(d),
         Packed::Str(s) => Value::str(s),
         Packed::Bytes(b) => Value::bytes(b),
         Packed::Bool(b) => Value::Bool(b),
@@ -229,11 +229,11 @@ pub fn unpack_packed(packed: Packed) -> Value {
                 .into_iter()
                 .map(|(name, val)| (name, unpack_packed(val)))
                 .collect();
-            Value::Object(Rc::new(std::cell::RefCell::new(ObjectData {
+            Value::Object(Shared::new(ObjectData {
                 class_id,
                 class_name: Rc::from(class_name.as_str()),
                 fields,
-            })))
+            }))
         }
         Packed::Function {
             fn_id,
@@ -290,7 +290,7 @@ mod tests {
     #[test]
     fn scalars_and_collections_survive_a_round_trip() {
         let mut map = OrderedMap::new();
-        map.insert("k".to_string(), Value::int(1));
+        map.insert("k", Value::int(1));
         let value = Value::list(vec![
             Value::int(7),
             Value::Float(2.5),

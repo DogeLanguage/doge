@@ -55,7 +55,7 @@ impl Codegen {
             }
             Expr::Binary { op, lhs, rhs, .. } => self.binary(*op, lhs, rhs, emit),
             Expr::Unary { op, operand, .. } => {
-                let inner = self.expr(operand, emit);
+                let inner = self.operand(operand, emit, false);
                 match op {
                     UnOp::Neg => self.fail(emit, format!("neg({inner})")),
                     UnOp::Not => self.fail(emit, format!("not_({inner})")),
@@ -64,9 +64,9 @@ impl Codegen {
             }
             Expr::Index { obj, index, .. } => {
                 let call = format!(
-                    "index_get(&{}, &{})",
-                    self.expr(obj, emit),
-                    self.expr(index, emit)
+                    "index_get({}, {})",
+                    self.operand(obj, emit, contains_call(index)),
+                    self.operand(index, emit, false)
                 );
                 self.fail(emit, call)
             }
@@ -77,18 +77,17 @@ impl Codegen {
                 step,
                 ..
             } => {
-                let part = |part: &Option<Box<Expr>>, emit: &Emit| match part {
-                    Some(expr) => self.expr(expr, emit),
-                    None => "Value::None".to_string(),
-                };
-                let call = format!(
-                    "slice_get(&{}, &{}, &{}, &{})",
-                    self.expr(obj, emit),
-                    part(start, emit),
-                    part(end, emit),
-                    part(step, emit)
-                );
-                self.fail(emit, call)
+                let parts = [start, end, step].map(Option::as_deref);
+                let later_call =
+                    |from: usize| parts[from..].iter().flatten().any(|e| contains_call(e));
+                let mut refs = vec![self.operand(obj, emit, later_call(0))];
+                for (at, part) in parts.iter().enumerate() {
+                    refs.push(match part {
+                        Some(expr) => self.operand(expr, emit, later_call(at + 1)),
+                        None => "&Value::None".to_string(),
+                    });
+                }
+                self.fail(emit, format!("slice_get({})", refs.join(", ")))
             }
             Expr::Ternary {
                 cond,
@@ -149,8 +148,8 @@ impl Codegen {
                 // the gate for object receivers, collections gate themselves.
                 emit.uses_attr_read.set(true);
                 let call = format!(
-                    "attr_get_or_bind(&{}, \"{}\", &class_has_method)",
-                    self.expr(obj, emit),
+                    "attr_get_or_bind({}, \"{}\", &class_has_method)",
+                    self.operand(obj, emit, false),
                     escape_str(name)
                 );
                 self.fail(emit, call)
@@ -178,13 +177,40 @@ impl Codegen {
             BinOp::Or => Some(("l.truthy()", true)),
             _ => None,
         };
-        let l = self.expr(lhs, emit);
-        let r = self.expr(rhs, emit);
-        match short_circuit {
-            Some((decided, value)) => format!(
+        if let Some((decided, value)) = short_circuit {
+            let l = self.expr(lhs, emit);
+            let r = self.expr(rhs, emit);
+            return format!(
                 "{{ let l = {l}; if {decided} {{ Value::Bool({value}) }} else {{ Value::Bool(({r}).truthy()) }} }}"
-            ),
-            None => self.fail(emit, format!("{}({l}, {r})", binop_call(op))),
+            );
         }
+        let l = self.operand(lhs, emit, contains_call(rhs));
+        let r = self.operand(rhs, emit, false);
+        self.fail(emit, format!("{}({l}, {r})", binop_call(op)))
+    }
+
+    /// A Rust `&Value` for an operator's operand. A variable is borrowed in place
+    /// rather than cloned, except a captured cell (its borrow must not outlive the
+    /// read) and a top-level variable when a later operand calls something (that
+    /// call needs the whole `env`).
+    pub(super) fn operand(&self, expr: &Expr, emit: &Emit, later_call: bool) -> String {
+        if let Expr::Ident { name, .. } = expr {
+            match emit.locals.get(name) {
+                Some(Local::Plain) => return format!("&{NAME_PREFIX}{name}"),
+                None if !later_call && self.is_env_value(name, emit) => {
+                    return format!("&env.{}", field_name(emit.file_id, name));
+                }
+                _ => {}
+            }
+        }
+        format!("&{}", self.expr(expr, emit))
+    }
+
+    /// A name that reads as a plain `Env` field: not a function, class, or module.
+    fn is_env_value(&self, name: &str, emit: &Emit) -> bool {
+        emit.func_value_id(name).is_none()
+            && emit.class(name).is_none()
+            && emit.module(name).is_none()
+            && emit.user_module(name).is_none()
     }
 }

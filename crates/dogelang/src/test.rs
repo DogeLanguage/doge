@@ -85,7 +85,9 @@ fn run_file(path: &Path, totals: &mut Totals) {
     let program = std::sync::Arc::new(program);
     let mut interp = doge_interp::Interp::new();
     println!("such test: {display}");
-    if let Err(err) = interp.prepare(program.clone()) {
+    let prepared = interp.prepare(program.clone());
+    let _ = doge_runtime::flush_stdout();
+    if let Err(err) = prepared {
         let (_, line) = interp.error_site();
         println!(
             "  ✗ (setup): {}: {} ({display}:{line})",
@@ -98,7 +100,9 @@ fn run_file(path: &Path, totals: &mut Totals) {
 
     for name in &tests {
         totals.discovered += 1;
-        match interp.call_entry_function(name) {
+        let outcome = interp.call_entry_function(name);
+        let _ = doge_runtime::flush_stdout();
+        match outcome {
             Ok(_) => {
                 println!("  ✓ {name}");
                 totals.passed += 1;

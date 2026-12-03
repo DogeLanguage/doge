@@ -8,11 +8,16 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use crate::error::{DogeError, DogeResult};
-use crate::ops::{is_nan, order};
+use crate::ops::{is_nan, nested_too_deep, order, NESTING_LIMIT};
 use crate::value::Value;
 
-/// A List that contains itself would otherwise make validation recurse forever.
-const MAX_KEY_DEPTH: usize = 128;
+/// Why a column of keys cannot be sorted.
+enum Unsortable {
+    /// What was wrong, e.g. `an Int and a Str at position [1]`.
+    Mixed(String),
+    /// Lists nested past [`NESTING_LIMIT`], as a List that contains itself is.
+    TooDeep,
+}
 
 #[derive(Clone, Copy, PartialEq)]
 enum SortClass {
@@ -47,15 +52,18 @@ pub(super) fn sort_list(
         None => pairs.extend(elements.into_iter().map(|e| (e.clone(), e))),
     }
     let keys: Vec<Value> = pairs.iter().map(|(k, _)| k.clone()).collect();
-    validate_keys(&keys, &mut Vec::new()).map_err(|what| {
-        let subject = if key.is_some() {
-            "List.sort keys must be"
-        } else {
-            "List.sort needs"
-        };
-        DogeError::type_error(format!(
-            "{subject} all numbers, all Strs, all Bytes, or all Lists, but found {what}"
-        ))
+    validate_keys(&keys, &mut Vec::new()).map_err(|problem| match problem {
+        Unsortable::TooDeep => nested_too_deep("sort"),
+        Unsortable::Mixed(what) => {
+            let subject = if key.is_some() {
+                "List.sort keys must be"
+            } else {
+                "List.sort needs"
+            };
+            DogeError::type_error(format!(
+                "{subject} all numbers, all Strs, all Bytes, or all Lists, but found {what}"
+            ))
+        }
     })?;
     pairs.sort_by(|a, b| sort_order(&a.0, &b.0));
     *items.borrow_mut() = pairs.into_iter().map(|(_, e)| e).collect();
@@ -63,8 +71,7 @@ pub(super) fn sort_list(
 }
 
 /// Recurses into List positions so item `i` of every List shares one class too.
-/// On failure returns what was wrong, e.g. `an Int and a Str at position [1]`.
-fn validate_keys(column: &[Value], path: &mut Vec<usize>) -> Result<(), String> {
+fn validate_keys(column: &[Value], path: &mut Vec<usize>) -> Result<(), Unsortable> {
     let at = || {
         if path.is_empty() {
             String::new()
@@ -73,29 +80,29 @@ fn validate_keys(column: &[Value], path: &mut Vec<usize>) -> Result<(), String> 
             format!(" at position {indices}")
         }
     };
-    if path.len() > MAX_KEY_DEPTH {
-        return Err(format!("Lists nested past {MAX_KEY_DEPTH} levels"));
+    if path.len() >= NESTING_LIMIT {
+        return Err(Unsortable::TooDeep);
     }
     let Some(first) = column.first() else {
         return Ok(());
     };
-    let class = sort_class(first).ok_or_else(|| format!("{}{}", first.describe(), at()))?;
+    let mixed = |what: String| Unsortable::Mixed(format!("{what}{}", at()));
+    let class = sort_class(first).ok_or_else(|| mixed(first.describe()))?;
     for value in column {
         match sort_class(value) {
             Some(c) if c == class => {}
             Some(_) => {
-                return Err(format!(
-                    "{} and {}{}",
+                return Err(mixed(format!(
+                    "{} and {}",
                     first.describe(),
-                    value.describe(),
-                    at()
-                ))
+                    value.describe()
+                )))
             }
-            None => return Err(format!("{}{}", value.describe(), at())),
+            None => return Err(mixed(value.describe())),
         }
     }
     if class == SortClass::Number {
-        return check_exactness(column).map_err(|what| format!("{what}{}", at()));
+        return check_exactness(column).map_err(mixed);
     }
     if class != SortClass::List {
         return Ok(());
@@ -305,19 +312,19 @@ mod tests {
         let two_53 = num_bigint::BigInt::from(1u64 << 53);
         let float = Value::Float(9_007_199_254_740_992.0);
         let got = sorted(vec![
-            Value::Int(&two_53 + 1),
+            Value::int(&two_53 + 1),
             float.clone(),
-            Value::Int(two_53.clone()),
-            Value::Int(&two_53 - 1),
+            Value::int(two_53.clone()),
+            Value::int(&two_53 - 1),
         ])
         .unwrap();
         assert!(same(
             &got,
             &[
-                Value::Int(&two_53 - 1),
+                Value::int(&two_53 - 1),
                 float,
-                Value::Int(two_53.clone()),
-                Value::Int(&two_53 + 1),
+                Value::int(two_53.clone()),
+                Value::int(&two_53 + 1),
             ]
         ));
     }
@@ -329,8 +336,11 @@ mod tests {
             l.borrow_mut().push(xs.clone());
         }
         let err = sorted(vec![xs.clone(), xs]).unwrap_err();
-        assert_eq!(err.kind, ErrorKind::TypeError);
-        assert!(err.message.contains("Lists nested past 128 levels"));
+        assert_eq!(err.kind, ErrorKind::RecursionLimit);
+        assert_eq!(
+            err.message,
+            "cannot sort values nested more than 1000 deep (a List or Dict that contains itself nests forever)"
+        );
     }
 
     #[test]

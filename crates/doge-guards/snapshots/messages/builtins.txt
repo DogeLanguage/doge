@@ -13,8 +13,8 @@ len(err) TypeError: cannot take the len of an Error
 len(pack.bowl()) TypeError: cannot take the len of a Bowl
 str() TypeError: str takes 1 argument, got 0
 str(none, none) TypeError: str takes 1 argument, got 2
-int() TypeError: int takes 1 argument, got 0
-int(none, none) TypeError: int takes 1 argument, got 2
+int() TypeError: int takes 1 or 2 arguments, got 0
+int(none, none, none) TypeError: int takes 1 or 2 arguments, got 3
 int(none) TypeError: cannot turn a None into an Int
 int("x") ValueError: cannot turn "x" into an Int
 int(bytes([255])) TypeError: cannot turn a Bytes into an Int
@@ -32,6 +32,33 @@ int("") ValueError: cannot turn "" into an Int
 int("1e999") ValueError: cannot turn "1e999" into an Int
 int("UTC") ValueError: cannot turn "UTC" into an Int
 int("1very777") ValueError: cannot turn "1very777" into an Int
+int(none, true) TypeError: int needs an Int base, got a Bool
+int(none, 3) TypeError: int with a base needs a Str of digits, got a None
+int(none, 2.5) TypeError: int needs an Int base, got a Float
+int(none, dec("1.5")) TypeError: int needs an Int base, got a Decimal
+int(none, "x") TypeError: int needs an Int base, got a Str
+int(none, bytes([255])) TypeError: int needs an Int base, got a Bytes
+int(none, [1]) TypeError: int needs an Int base, got a List
+int(none, {a: 1}) TypeError: int needs an Int base, got a Dict
+int(none, Shibe()) TypeError: int needs an Int base, got an Object
+int(none, 0) ValueError: int needs a base from 2 to 36, got 0
+int(none, -1) ValueError: int needs a base from 2 to 36, got -1
+int(none, 2 ** 70) ValueError: int needs a base from 2 to 36, got 1180591620717411303424
+int(none, 10 ** 400) ValueError: int needs a base from 2 to 36, got 1000000000…0000000000 (401 digits)
+int(none, 253402300800) ValueError: int needs a base from 2 to 36, got 253402300800
+int(true, 3) TypeError: int with a base needs a Str of digits, got a Bool
+int(3, 3) TypeError: int with a base needs a Str of digits, got an Int
+int(2.5, 3) TypeError: int with a base needs a Str of digits, got a Float
+int(dec("1.5"), 3) TypeError: int with a base needs a Str of digits, got a Decimal
+int("x", 3) ValueError: cannot turn "x" into an Int in base 3
+int(bytes([255]), 3) TypeError: int with a base needs a Str of digits, got a Bytes
+int([1], 3) TypeError: int with a base needs a Str of digits, got a List
+int({a: 1}, 3) TypeError: int with a base needs a Str of digits, got a Dict
+int(Shibe(), 3) TypeError: int with a base needs a Str of digits, got an Object
+int("", 3) ValueError: cannot turn "" into an Int in base 3
+int("1e999", 3) ValueError: cannot turn "1e999" into an Int in base 3
+int("UTC", 3) ValueError: cannot turn "UTC" into an Int in base 3
+int("1very777", 3) ValueError: cannot turn "1very777" into an Int in base 3
 float() TypeError: float takes 1 argument, got 0
 float(none, none) TypeError: float takes 1 argument, got 2
 float(none) TypeError: cannot turn a None into a Float
@@ -78,7 +105,7 @@ dec(Shibe().wag) TypeError: cannot turn a Method into a Decimal
 dec(err) TypeError: cannot turn an Error into a Decimal
 dec(pack.bowl()) TypeError: cannot turn a Bowl into a Decimal
 dec(nan) ValueError: cannot turn NaN into a Decimal
-dec(inf) ValueError: cannot turn inf into a Decimal
+dec(inf) Overflow: cannot turn inf into a Decimal: a Decimal is always finite
 dec("") ValueError: cannot turn "" into a Decimal
 dec("UTC") ValueError: cannot turn "UTC" into a Decimal
 dec("1very777") ValueError: cannot turn "1very777" into a Decimal

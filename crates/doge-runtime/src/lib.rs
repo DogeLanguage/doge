@@ -22,6 +22,7 @@ mod ops;
 mod ordered_map;
 mod pack;
 mod stdlib;
+mod stdout;
 mod value;
 
 pub use bug::{bug_report, report_panics_as_bugs};
@@ -40,10 +41,12 @@ pub use natives::{call_native, NativeFn};
 pub use objects::{
     attr_get, attr_get_or_bind, attr_set, method_arity_error, no_such_method, object_class_id,
 };
+#[cfg(test)]
+pub(crate) use ops::values_equal;
 pub use ops::{
-    add, bitand, bitnot, bitor, bitxor, div, eq, floordiv, ge, gt, in_, index_get, index_set,
-    iter_value, le, lt, mul, ne, neg, not_, not_in, pow, rem, shl, shr, slice_get, sub,
-    unpack_value, values_equal,
+    add, add_assign, bitand, bitnot, bitor, bitxor, div, eq, floordiv, ge, gt, in_, index_get,
+    index_set, iter_value, le, lt, mul, ne, neg, not_, not_in, pow, rem, shl, shr, slice_get, sub,
+    try_values_equal, unpack_value,
 };
 pub use ordered_map::OrderedMap;
 pub use pack::{
@@ -83,7 +86,8 @@ pub use stdlib::strings::{
     strings_beeg, strings_contains, strings_index, strings_join, strings_replace, strings_smoll,
     strings_split, strings_trim,
 };
-pub use value::{BoundMethodData, Cell, FunctionData, Value};
+pub use stdout::{flush_stdout, BROKEN_PIPE_STATUS};
+pub use value::{BoundMethodData, Cell, FunctionData, Int, Shared, Str, Value};
 
 // Generated glue imports only `doge_runtime::*` when building capture cells.
 pub use std::cell::RefCell;

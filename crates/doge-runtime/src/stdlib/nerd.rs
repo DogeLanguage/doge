@@ -43,7 +43,7 @@ fn round_like(
         }
         Value::Decimal(d) => {
             let (digits, _) = d.with_scale_round(0, mode).into_bigint_and_exponent();
-            Ok(Value::Int(digits))
+            Ok(Value::int(digits))
         }
         _ => Err(needs(format_args!("nerd.{fname}"), "a number", x)),
     }
@@ -153,12 +153,14 @@ fn fits_float(x: &Value) -> bool {
 /// `ln(x)`, reading an Int past the largest Float as `m * 2^k`.
 fn natural_log(x: &Value) -> DogeResult<f64> {
     if let Value::Int(n) = x {
-        if !n.is_positive() {
+        if n.is_negative() || n.is_zero() {
             return Err(outside_domain("log", POSITIVE.1, x));
         }
         if n.bits() > LOG_SHIFT_BITS {
             let shift = n.bits() - LOG_SHIFT_BITS;
-            let mantissa = (n >> shift).to_f64().unwrap_or(f64::INFINITY);
+            let mantissa = (n.big().as_ref() >> shift)
+                .to_f64()
+                .unwrap_or(f64::INFINITY);
             return Ok(mantissa.ln() + shift as f64 * std::f64::consts::LN_2);
         }
     }
@@ -255,7 +257,7 @@ fn the_nan(a: &Value, b: &Value) -> Value {
 
 /// Exactly the `**` operator.
 pub fn nerd_pow(a: &Value, b: &Value) -> DogeResult {
-    crate::ops::pow(a.clone(), b.clone())
+    crate::ops::pow(a, b)
 }
 
 #[cfg(test)]
@@ -277,7 +279,7 @@ mod tests {
         ));
         assert!(matches!(nerd_abs(&Value::Float(-2.5)).unwrap(), Value::Float(f) if f == 2.5));
         assert!(values_equal(&nerd_abs(&dec("-2.5")).unwrap(), &dec("2.5")));
-        let expected = Value::Int(-BigInt::from(i64::MIN));
+        let expected = Value::int(-BigInt::from(i64::MIN));
         assert!(values_equal(
             &nerd_abs(&Value::int(i64::MIN)).unwrap(),
             &expected
@@ -540,7 +542,7 @@ mod tests {
             nerd_pow(&Value::int(2), &Value::Float(0.5)).unwrap(),
             Value::Float(_)
         ));
-        let expected = Value::Int(BigInt::from(10).pow(100u32));
+        let expected = Value::int(BigInt::from(10).pow(100u32));
         assert!(values_equal(
             &nerd_pow(&Value::int(10), &Value::int(100)).unwrap(),
             &expected

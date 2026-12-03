@@ -1,10 +1,9 @@
+use std::collections::HashSet;
 use std::fmt;
 use std::ops::Range;
+use std::rc::Rc;
 
-use bigdecimal::Signed;
-use num_bigint::BigInt;
-
-use crate::value::Value;
+use crate::value::{Int, Shared, Str, Value};
 
 /// An instance shows its class (`<method Shibe.speak>`), a collection its type
 /// (`<method List.append>`).
@@ -12,15 +11,6 @@ fn receiver_label(v: &Value) -> String {
     match v {
         Value::Object(o) => o.borrow().class_name.to_string(),
         other => other.type_name().to_string(),
-    }
-}
-
-/// Nested inside a container, strings gain quotes; everything else prints as it
-/// would on its own.
-fn repr(v: &Value) -> String {
-    match v {
-        Value::Str(s) => format!("\"{s}\""),
-        other => other.to_string(),
     }
 }
 
@@ -68,20 +58,7 @@ impl fmt::Display for Value {
             Value::Bytes(b) => write!(f, "{}", bytes_repr(b)),
             Value::Bool(b) => write!(f, "{b}"),
             Value::None => write!(f, "none"),
-            Value::List(items) => {
-                let items = items.borrow();
-                let inner = items.iter().map(repr).collect::<Vec<_>>().join(", ");
-                write!(f, "[{inner}]")
-            }
-            Value::Dict(entries) => {
-                let entries = entries.borrow();
-                let inner = entries
-                    .iter()
-                    .map(|(k, v)| format!("\"{k}\": {}", repr(v)))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                write!(f, "{{{inner}}}")
-            }
+            Value::List(_) | Value::Dict(_) => write_container(f, self),
             Value::Object(o) => write!(f, "<{}>", o.borrow().class_name),
             Value::Function(func) => write!(f, "<function {}>", func.name),
             Value::Class(class) => write!(f, "<class {}>", class.name),
@@ -96,6 +73,92 @@ impl fmt::Display for Value {
     }
 }
 
+/// A List or Dict being printed, and how far along it is. A Dict is walked from
+/// a snapshot of its entries.
+enum Open {
+    List(Shared<Vec<Value>>, usize),
+    Dict(Vec<(Str, Value)>, usize),
+}
+
+/// Prints nested Lists and Dicts with a loop over an explicit stack rather than
+/// recursion, so any depth prints. A container met again while it is still
+/// open contains itself, and prints as `[...]` or `{...}` there.
+fn write_container(f: &mut fmt::Formatter<'_>, root: &Value) -> fmt::Result {
+    let mut stack: Vec<(Open, *const ())> = Vec::new();
+    let mut open: HashSet<*const ()> = HashSet::new();
+    write_item(f, root, &mut stack, &mut open)?;
+    while let Some((frame, id)) = stack.last_mut() {
+        let next = match frame {
+            Open::List(items, at) => {
+                let item = items.borrow().get(*at).cloned();
+                item.map(|item| (*at, None, item))
+            }
+            Open::Dict(entries, at) => entries
+                .get(*at)
+                .map(|(key, value)| (*at, Some(key.clone()), value.clone())),
+        };
+        match next {
+            Some((at, key, item)) => {
+                match frame {
+                    Open::List(_, at) | Open::Dict(_, at) => *at += 1,
+                }
+                if at > 0 {
+                    f.write_str(", ")?;
+                }
+                if let Some(key) = key {
+                    write!(f, "\"{key}\": ")?;
+                }
+                write_item(f, &item, &mut stack, &mut open)?;
+            }
+            None => {
+                f.write_str(if matches!(frame, Open::List(..)) {
+                    "]"
+                } else {
+                    "}"
+                })?;
+                open.remove(id);
+                stack.pop();
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Writes one value as it shows inside a container (a Str gains quotes), or
+/// opens a nested List or Dict on the stack.
+fn write_item(
+    f: &mut fmt::Formatter<'_>,
+    v: &Value,
+    stack: &mut Vec<(Open, *const ())>,
+    open: &mut HashSet<*const ()>,
+) -> fmt::Result {
+    match v {
+        Value::List(items) => {
+            let id = Rc::as_ptr(items) as *const ();
+            if !open.insert(id) {
+                return f.write_str("[...]");
+            }
+            stack.push((Open::List(items.clone(), 0), id));
+            f.write_str("[")
+        }
+        Value::Dict(entries) => {
+            let id = Rc::as_ptr(entries) as *const ();
+            if !open.insert(id) {
+                return f.write_str("{...}");
+            }
+            let snapshot = entries
+                .borrow()
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect();
+            stack.push((Open::Dict(snapshot, 0), id));
+            f.write_str("{")
+        }
+        Value::Str(s) => write!(f, "\"{s}\""),
+        other => write!(f, "{other}"),
+    }
+}
+
 /// Past this many digits an Int in an error message is abbreviated.
 const BRIEF_INT_DIGITS: usize = 40;
 
@@ -105,8 +168,11 @@ const BRIEF_INT_EDGE: usize = 10;
 /// An Int as an error message shows it: up to 40 digits in full, a longer one
 /// as its first and last ten digits and its digit count,
 /// `1000000000…0000000000 (401 digits)`.
-pub(crate) fn brief_int(n: &BigInt) -> String {
-    let digits = n.magnitude().to_string();
+pub(crate) fn brief_int(n: &Int) -> String {
+    if n.small().is_some() {
+        return n.to_string();
+    }
+    let digits = n.abs().to_string();
     if digits.len() <= BRIEF_INT_DIGITS {
         return n.to_string();
     }
@@ -134,22 +200,23 @@ mod tests {
 
     #[test]
     fn a_long_int_in_a_message_is_abbreviated() {
-        let ten_to = |exp: u32| -> BigInt { BigInt::from(10).pow(exp) };
+        use num_bigint::BigInt;
+        let ten_to = |exp: u32| -> Int { Int::from(BigInt::from(10).pow(exp)) };
         assert_eq!(
             brief_int(&ten_to(400)),
             "1000000000…0000000000 (401 digits)"
         );
         assert_eq!(
-            brief_int(&-(ten_to(400) + BigInt::from(7))),
+            brief_int(&Int::from(-(BigInt::from(10).pow(400) + BigInt::from(7)))),
             "-1000000000…0000000007 (401 digits)"
         );
-        let forty = ten_to(40) - 1;
-        assert_eq!(brief_int(&forty), forty.to_string());
-        assert_eq!(brief_int(&-forty.clone()), format!("-{forty}"));
+        let forty = BigInt::from(10).pow(40) - 1;
+        assert_eq!(brief_int(&Int::from(&forty)), forty.to_string());
+        assert_eq!(brief_int(&Int::from(-forty.clone())), format!("-{forty}"));
         assert_eq!(brief_int(&ten_to(40)), "1000000000…0000000000 (41 digits)");
-        assert_eq!(brief(&Value::Int(ten_to(400))), brief_int(&ten_to(400)));
+        assert_eq!(brief(&Value::int(ten_to(400))), brief_int(&ten_to(400)));
         assert_eq!(brief(&Value::Float(2.5)), "2.5");
-        assert_eq!(Value::Int(ten_to(400)).to_string(), ten_to(400).to_string());
+        assert_eq!(Value::int(ten_to(400)).to_string(), ten_to(400).to_string());
     }
 
     #[test]
@@ -258,6 +325,36 @@ mod tests {
             Value::dict(map).to_string(),
             "{\"name\": \"kabosu\", \"age\": 7}"
         );
+    }
+
+    #[test]
+    fn a_container_that_contains_itself_prints_a_marker_there() {
+        let xs = crate::value::self_containing_list();
+        assert_eq!(xs.to_string(), "[1, [...]]");
+        assert_eq!(
+            Value::list(vec![xs.clone(), xs]).to_string(),
+            "[[1, [...]], [1, [...]]]"
+        );
+        let d = Value::dict(crate::ordered_map::OrderedMap::new());
+        if let Value::Dict(entries) = &d {
+            entries.borrow_mut().insert("me", d.clone());
+            entries
+                .borrow_mut()
+                .insert("list", Value::list(vec![d.clone()]));
+        }
+        assert_eq!(d.to_string(), "{\"me\": {...}, \"list\": [{...}]}");
+        assert_eq!(format!("{d:?}"), "Dict({\"me\": {...}, \"list\": [{...}]})");
+    }
+
+    #[test]
+    fn a_very_deep_structure_prints_without_recursing() {
+        let mut deep = Value::list(Vec::new());
+        for _ in 0..200_000 {
+            deep = Value::list(vec![deep]);
+        }
+        let text = deep.to_string();
+        assert_eq!(text.len(), 2 * 200_001);
+        assert!(text.starts_with("[[[") && text.ends_with("]]]"));
     }
 
     #[test]

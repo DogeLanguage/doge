@@ -60,7 +60,13 @@ pub fn attr_get_or_bind(
 pub fn attr_set(obj: &Value, name: &str, value: Value) -> DogeResult<()> {
     match obj {
         Value::Object(o) => {
-            o.borrow_mut().fields.insert(name.to_string(), value);
+            let mut data = o.borrow_mut();
+            match data.fields.get_mut(name) {
+                Some(slot) => *slot = value,
+                None => {
+                    data.fields.insert(name.to_string(), value);
+                }
+            }
             Ok(())
         }
         _ => Err(DogeError::type_error(format!(

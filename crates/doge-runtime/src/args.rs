@@ -10,7 +10,7 @@ use num_bigint::BigInt;
 use crate::display::{brief, brief_int};
 use crate::error::{DogeError, DogeResult};
 use crate::objects::method_arity_error;
-use crate::value::Value;
+use crate::value::{Int, Value};
 
 pub(crate) fn needs(label: impl Display, expected: impl Display, got: &Value) -> DogeError {
     DogeError::type_error(format!("{label} needs {expected}, got {}", got.describe()))
@@ -76,9 +76,9 @@ pub(crate) fn finite_float(
 /// `f` truncated toward zero. NaN has no Int, a catchable `ValueError`; an
 /// infinity is past every Int, an `Overflow`. A library member names itself in
 /// the message (`nerd.floor cannot turn NaN into an Int`), `int()` does not.
-pub(crate) fn float_to_int(label: Option<&dyn Display>, f: f64) -> DogeResult<BigInt> {
+pub(crate) fn float_to_int(label: Option<&dyn Display>, f: f64) -> DogeResult<Int> {
     if let Some(n) = BigInt::from_f64(f.trunc()) {
-        return Ok(n);
+        return Ok(Int::from(n));
     }
     let who = label.map(|l| format!("{l} ")).unwrap_or_default();
     Err(if f.is_nan() {

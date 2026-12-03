@@ -227,8 +227,8 @@ impl Shard {
 }
 
 fn operators(shard: &mut Shard) {
-    type Unary = fn(Value) -> doge_runtime::DogeResult;
-    type Binary = fn(Value, Value) -> doge_runtime::DogeResult;
+    type Unary = fn(&Value) -> doge_runtime::DogeResult;
+    type Binary = fn(&Value, &Value) -> doge_runtime::DogeResult;
     let unary: &[(&str, Unary)] = &[("-", neg), ("not", not_), ("~", bitnot)];
     let binary: &[(&str, Binary)] = &[
         ("+", add),
@@ -256,14 +256,14 @@ fn operators(shard: &mut Shard) {
         for (op, f) in unary {
             shard.call(op, &args, || {
                 let [x] = <[Value; 1]>::try_from(values(&args)).expect("one value");
-                f(x)
+                f(&x)
             });
         }
         let [x] = <[Value; 1]>::try_from(values(&args)).expect("one value");
         shard.call("callee", &args, || callee_function(&x));
-        shard.call("for", &args, || iter_value(&x));
-        shard.call("a, b =", &args, || unpack_value(&x, 2, false));
-        shard.call("a, many rest =", &args, || unpack_value(&x, 1, true));
+        shard.call("for", &args, || iter_value(x.clone()));
+        shard.call("a, b =", &args, || unpack_value(x.clone(), 2, false));
+        shard.call("a, many rest =", &args, || unpack_value(x.clone(), 1, true));
         for field in FIELDS {
             shard.call(&format!(".{field}"), &args, || attr_get(&x, field));
             shard.call(&format!(".{field} ="), &args, || {
@@ -274,7 +274,7 @@ fn operators(shard: &mut Shard) {
     for args in combos(2, &pool(2)) {
         for (op, f) in binary {
             let [l, r] = <[Value; 2]>::try_from(values(&args)).expect("two values");
-            shard.call(op, &args, || f(l, r));
+            shard.call(op, &args, || f(&l, &r));
         }
         let [container, index] = <[Value; 2]>::try_from(values(&args)).expect("two values");
         shard.call("[]", &args, || index_get(&container, &index));

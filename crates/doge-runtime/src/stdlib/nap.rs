@@ -477,7 +477,7 @@ mod tests {
                     "253402300799.5".to_string(),
                 ),
                 (
-                    Value::Int(num_bigint::BigInt::from(10).pow(300)),
+                    Value::int(num_bigint::BigInt::from(10).pow(300)),
                     "1000000000…0000000000 (301 digits)".to_string(),
                 ),
             ] {
@@ -769,7 +769,7 @@ mod tests {
 
     #[test]
     fn a_huge_timestamp_in_a_message_is_abbreviated() {
-        let huge = Value::Int(num_bigint::BigInt::from(10).pow(300));
+        let huge = Value::int(num_bigint::BigInt::from(10).pow(300));
         assert_eq!(
             nap_stamp(&huge, &Value::None).unwrap_err().message,
             "nap.stamp needs a timestamp from -62167219200 to 253402300799 (the years 0000 to 9999, which nap.parse reads back), got 1000000000…0000000000 (301 digits)"

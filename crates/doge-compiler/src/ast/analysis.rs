@@ -4,88 +4,76 @@
 
 use std::collections::HashSet;
 
-use super::{for_each_child_block, hoisted_names, Expr, InterpPart, Params, Span, Stmt};
+use super::{for_each_child_block, hoisted_names, BinOp, Expr, InterpPart, Params, Span, Stmt};
 
 /// Every identifier referenced anywhere in an expression (attribute names are
 /// dynamic, not variables, so they are not collected).
 pub fn expr_idents(expr: &Expr, out: &mut HashSet<String>) {
+    if let Expr::Ident { name, .. } = expr {
+        out.insert(name.clone());
+    }
+    for child in child_exprs(expr) {
+        expr_idents(child, out);
+    }
+}
+
+/// Whether evaluating `expr` calls anything: a function, method, constructor,
+/// or `super` method, any of which can run user code.
+pub fn contains_call(expr: &Expr) -> bool {
+    matches!(expr, Expr::Call { .. } | Expr::SuperCall { .. })
+        || child_exprs(expr).into_iter().any(contains_call)
+}
+
+/// The expressions directly inside `expr`, in evaluation order.
+fn child_exprs(expr: &Expr) -> Vec<&Expr> {
     match expr {
-        Expr::Ident { name, .. } => {
-            out.insert(name.clone());
-        }
-        Expr::List { items, .. } => {
-            for item in items {
-                expr_idents(item, out);
-            }
-        }
-        Expr::Dict { entries, .. } => {
-            for (key, value) in entries {
-                expr_idents(key, out);
-                expr_idents(value, out);
-            }
-        }
-        Expr::Binary { lhs, rhs, .. } => {
-            expr_idents(lhs, out);
-            expr_idents(rhs, out);
-        }
-        Expr::Unary { operand, .. } => expr_idents(operand, out),
+        Expr::List { items, .. } => items.iter().collect(),
+        Expr::Dict { entries, .. } => entries.iter().flat_map(|(k, v)| [k, v]).collect(),
+        Expr::Binary { lhs, rhs, .. } => vec![lhs, rhs],
+        Expr::Unary { operand, .. } => vec![operand],
         Expr::Call {
             callee,
             args,
             kwargs,
             ..
-        } => {
-            expr_idents(callee, out);
-            for arg in args.iter().chain(kwargs.iter().map(|(_, value)| value)) {
-                expr_idents(arg, out);
-            }
-        }
-        Expr::Index { obj, index, .. } => {
-            expr_idents(obj, out);
-            expr_idents(index, out);
-        }
+        } => std::iter::once(callee.as_ref())
+            .chain(args)
+            .chain(kwargs.iter().map(|(_, value)| value))
+            .collect(),
+        Expr::Index { obj, index, .. } => vec![obj, index],
         Expr::Slice {
             obj,
             start,
             end,
             step,
             ..
-        } => {
-            expr_idents(obj, out);
-            for part in [start, end, step].into_iter().flatten() {
-                expr_idents(part, out);
-            }
-        }
+        } => std::iter::once(obj)
+            .chain([start, end, step].into_iter().flatten())
+            .map(|e| e.as_ref())
+            .collect(),
         Expr::Ternary {
             cond,
             then,
             otherwise,
             ..
-        } => {
-            expr_idents(cond, out);
-            expr_idents(then, out);
-            expr_idents(otherwise, out);
-        }
-        Expr::Attr { obj, .. } => expr_idents(obj, out),
-        Expr::SuperCall { args, .. } => {
-            for arg in args {
-                expr_idents(arg, out);
-            }
-        }
-        Expr::StrInterp { parts, .. } => {
-            for part in parts {
-                if let InterpPart::Expr(hole) = part {
-                    expr_idents(hole, out);
-                }
-            }
-        }
-        // Literals reference no names; listed explicitly so a new expression that
-        // can carry an identifier cannot be silently dropped from capture analysis.
-        Expr::Int { .. }
+        } => vec![cond, then, otherwise],
+        Expr::Attr { obj, .. } => vec![obj],
+        Expr::SuperCall { args, .. } => args.iter().collect(),
+        Expr::StrInterp { parts, .. } => parts
+            .iter()
+            .filter_map(|part| match part {
+                InterpPart::Expr(hole) => Some(hole),
+                InterpPart::Lit(_) => None,
+            })
+            .collect(),
+        // Listed explicitly so a new expression that holds others cannot be
+        // silently dropped from capture analysis.
+        Expr::Ident { .. }
+        | Expr::Int { .. }
         | Expr::Float { .. }
         | Expr::Str { .. }
         | Expr::Bool { .. }
-        | Expr::None { .. } => {}
+        | Expr::None { .. } => Vec::new(),
     }
 }
 
@@ -283,5 +271,26 @@ pub fn capture_layout(
         binding,
         captures,
         cell_names,
+    }
+}
+
+/// `name = name + tail`: the assignment both engines run as `name += tail`, so
+/// a value built piece by piece is appended to in place.
+pub fn self_append<'e>(target: &'e Expr, value: &'e Expr) -> Option<(&'e str, &'e Expr)> {
+    let (
+        Expr::Ident { name, .. },
+        Expr::Binary {
+            op: BinOp::Add,
+            lhs,
+            rhs,
+            ..
+        },
+    ) = (target, value)
+    else {
+        return None;
+    };
+    match lhs.as_ref() {
+        Expr::Ident { name: read, .. } if read == name => Some((name, rhs)),
+        _ => None,
     }
 }

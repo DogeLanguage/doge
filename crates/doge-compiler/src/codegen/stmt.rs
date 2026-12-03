@@ -85,7 +85,8 @@ impl Codegen {
 
     fn bark(&self, expr: &Expr, level: usize, emit: &Emit, out: &mut String) {
         let pad = "    ".repeat(level);
-        out.push_str(&format!("{pad}let _ = bark(&{});\n", self.expr(expr, emit)));
+        let call = format!("bark({})", self.operand(expr, emit, false));
+        out.push_str(&format!("{pad}let _ = {};\n", self.fail(emit, call)));
     }
 
     fn expr_stmt(&self, expr: &Expr, level: usize, emit: &Emit, out: &mut String) {
@@ -126,7 +127,7 @@ impl Codegen {
     ) {
         let pad = "    ".repeat(level);
         let iter_expr = self.expr(iter, emit);
-        let iter_call = self.fail(emit, format!("iter_value(&{iter_expr})"));
+        let iter_call = self.fail(emit, format!("iter_value({iter_expr})"));
         let label = self.next_label(emit);
         out.push_str(&format!("{pad}'l{label}: for item in {iter_call} {{\n"));
         emit.loop_stack.push(label);

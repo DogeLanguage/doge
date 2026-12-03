@@ -8,8 +8,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
 
 use crate::args::{bytes_arg, str_arg};
-use crate::error::{DogeError, DogeResult};
-use crate::stdlib::{escaped_lossless, not_utf8, os_problem, os_str_arg};
+use crate::error::{os_problem, DogeError, DogeResult};
+use crate::stdlib::{escaped_lossless, not_utf8, os_str_arg};
 use crate::value::Value;
 
 /// Bumped per temporary file, so two writes in one process never pick the same
