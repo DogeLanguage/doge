@@ -29,14 +29,8 @@ fn main() -> std::process::ExitCode {
         depth: 0,
         v_age: Value::None,
     };
-    match run(&mut env) {
-        Ok(()) => std::process::ExitCode::SUCCESS,
-        Err(e) => {
-            let line = LINES.get((env.cur_line as usize).saturating_sub(1)).copied().unwrap_or(\"\");
-            eprintln!(\"very error. much broken.\\n\\n  examples/hello.doge:{}\\n    {line}\\n  {e}\", env.cur_line);
-            std::process::ExitCode::FAILURE
-        }
-    }
+    let result = run(&mut env);
+    finish_run(result, \"examples/hello.doge\", LINES, env.cur_line)
 }
 
 fn run(env: &mut Env) -> DogeResult<()> {
@@ -79,14 +73,8 @@ fn main() -> std::process::ExitCode {
         cur_line: 0,
         depth: 0,
     };
-    match run(&mut env) {
-        Ok(()) => std::process::ExitCode::SUCCESS,
-        Err(e) => {
-            let line = LINES.get((env.cur_line as usize).saturating_sub(1)).copied().unwrap_or(\"\");
-            eprintln!(\"very error. much broken.\\n\\n  examples/hello.doge:{}\\n    {line}\\n  {e}\", env.cur_line);
-            std::process::ExitCode::FAILURE
-        }
-    }
+    let result = run(&mut env);
+    finish_run(result, \"examples/hello.doge\", LINES, env.cur_line)
 }
 
 fn run(env: &mut Env) -> DogeResult<()> {
@@ -151,14 +139,8 @@ fn main() -> std::process::ExitCode {
         depth: 0,
         v_kabosu: Value::None,
     };
-    match run(&mut env) {
-        Ok(()) => std::process::ExitCode::SUCCESS,
-        Err(e) => {
-            let line = LINES.get((env.cur_line as usize).saturating_sub(1)).copied().unwrap_or("");
-            eprintln!("very error. much broken.\n\n  examples/hello.doge:{}\n    {line}\n  {e}", env.cur_line);
-            std::process::ExitCode::FAILURE
-        }
-    }
+    let result = run(&mut env);
+    finish_run(result, "examples/hello.doge", LINES, env.cur_line)
 }
 
 fn run(env: &mut Env) -> DogeResult<()> {
