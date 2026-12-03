@@ -24,7 +24,11 @@ false
 true
 false
 true
-TypeError: cannot compare a Float and a Float
-[-inf, 1.5, inf]
-TypeError: List.sort needs all numbers, all Strs, all Bytes, or all Lists, but found a NaN
+false
+false
+false
+false
+[-inf, 1.5, 2, inf, NaN]
+NaN
+NaN
 DivisionByZero: cannot / by zero

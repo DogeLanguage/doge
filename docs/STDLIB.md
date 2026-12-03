@@ -78,11 +78,12 @@ ties).
 Keys (or the elements, without a key) must be all numbers, all Strs, all Bytes,
 or all Lists. Numbers sort by value across Int, Float, and Decimal, except that a
 Decimal and a Float never sort together — convert one with `dec()` or `float()`,
-as in arithmetic. Strs and Bytes sort lexicographically. Lists compare item by
+as in arithmetic. A NaN has no order, so every NaN sorts after all the other
+numbers. Strs and Bytes sort lexicographically. Lists compare item by
 item — first items, then second items, and so on; a List that is a prefix of a
 longer one sorts first, and nested Lists compare the same way. Items at the same
 position follow the same rules. Anything else — a Str beside an Int, a Dict, a
-Bool, `none`, a NaN — is a catchable `TypeError` naming what was found and
+Bool, `none` — is a catchable `TypeError` naming what was found and
 where; an error raised inside `key` propagates unchanged. The list is sorted from
 a snapshot taken before the first `key` call, so if `key` changes the list, those
 changes are replaced by the sorted elements.
@@ -235,7 +236,7 @@ largest Float given to `sqrt` is a catchable `Overflow`.
 | `abs(x)` | same type as `x` | the magnitude; an Int stays an arbitrary-precision Int |
 | `sqrt(x)` | `Float` | the square root; a negative `x`, `-inf` included, is a catchable `ValueError` (NaN gives NaN) |
 | `floor(x)` / `ceil(x)` / `round(x)` | `Int` | round down, up, or half away from zero; an Int passes through, a Decimal rounds exactly |
-| `min(a, b)` / `max(a, b)` | the winner, unchanged | the smaller or larger number, keeping its own type; a tie returns `a` |
+| `min(a, b)` / `max(a, b)` | the winner, unchanged | the smaller or larger number, keeping its own type; a tie returns `a`, and a NaN on either side gives NaN |
 | `pow(base, exp)` | like `**` | the `**` operator as a function: Int to a non-negative Int stays an Int, Decimal to an Int stays exact, any other mix is a Float |
 | `pi` / `e` | `Float` | the constants π and e |
 

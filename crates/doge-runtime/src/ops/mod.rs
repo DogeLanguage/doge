@@ -49,3 +49,7 @@ pub(super) fn is_numeric(v: &Value) -> bool {
 pub(super) fn is_float(v: &Value) -> bool {
     matches!(v, Value::Float(_))
 }
+
+pub(crate) fn is_nan(v: &Value) -> bool {
+    matches!(v, Value::Float(f) if f.is_nan())
+}

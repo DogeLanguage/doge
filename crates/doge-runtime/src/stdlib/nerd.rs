@@ -95,26 +95,37 @@ pub fn nerd_round(x: &Value) -> DogeResult {
     round_like("round", x, f64::round, RoundingMode::HalfUp)
 }
 
-/// Keeps the winner's type; a tie returns `a`. Compares like `<`.
+/// Keeps the winner's type; a tie returns `a`. Compares like `<`. A NaN on
+/// either side is the result, as IEEE 754-2019 `minimum` gives.
 pub fn nerd_min(a: &Value, b: &Value) -> DogeResult {
     ensure_number("min", a)?;
     ensure_number("min", b)?;
-    Ok(if crate::ops::order(a, b)? == Ordering::Greater {
-        b.clone()
-    } else {
-        a.clone()
+    Ok(match crate::ops::order(a, b)? {
+        Some(Ordering::Greater) => b.clone(),
+        Some(_) => a.clone(),
+        None => the_nan(a, b),
     })
 }
 
-/// Keeps the winner's type; a tie returns `a`.
+/// Keeps the winner's type; a tie returns `a`. A NaN on either side is the
+/// result, as IEEE 754-2019 `maximum` gives.
 pub fn nerd_max(a: &Value, b: &Value) -> DogeResult {
     ensure_number("max", a)?;
     ensure_number("max", b)?;
-    Ok(if crate::ops::order(a, b)? == Ordering::Less {
-        b.clone()
-    } else {
-        a.clone()
+    Ok(match crate::ops::order(a, b)? {
+        Some(Ordering::Less) => b.clone(),
+        Some(_) => a.clone(),
+        None => the_nan(a, b),
     })
+}
+
+/// For two unordered numbers: whichever is the NaN, `a` when both are.
+fn the_nan(a: &Value, b: &Value) -> Value {
+    if crate::ops::is_nan(a) {
+        a.clone()
+    } else {
+        b.clone()
+    }
 }
 
 /// Exactly the `**` operator.
@@ -240,6 +251,24 @@ mod tests {
                 .kind,
             ErrorKind::TypeError
         );
+    }
+
+    #[test]
+    fn min_max_of_a_nan_are_nan() {
+        let is_nan = |v: Value| matches!(v, Value::Float(f) if f.is_nan());
+        let nan = Value::Float(f64::NAN);
+        for other in [
+            Value::int(3),
+            Value::Float(2.5),
+            Value::Float(f64::NEG_INFINITY),
+            dec("1.5"),
+            nan.clone(),
+        ] {
+            assert!(is_nan(nerd_min(&nan, &other).unwrap()));
+            assert!(is_nan(nerd_min(&other, &nan).unwrap()));
+            assert!(is_nan(nerd_max(&nan, &other).unwrap()));
+            assert!(is_nan(nerd_max(&other, &nan).unwrap()));
+        }
     }
 
     #[test]

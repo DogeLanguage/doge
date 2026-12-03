@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use crate::error::{DogeError, DogeResult};
-use crate::ops::order;
+use crate::ops::{is_nan, order};
 use crate::value::Value;
 
 /// A List that contains itself would otherwise make validation recurse forever.
@@ -79,7 +79,7 @@ fn validate_keys(column: &[Value], path: &mut Vec<usize>) -> Result<(), String> 
     let Some(first) = column.first() else {
         return Ok(());
     };
-    let class = sort_class(first).ok_or_else(|| format!("{}{}", unsortable(first), at()))?;
+    let class = sort_class(first).ok_or_else(|| format!("{}{}", first.describe(), at()))?;
     for value in column {
         match sort_class(value) {
             Some(c) if c == class => {}
@@ -91,7 +91,7 @@ fn validate_keys(column: &[Value], path: &mut Vec<usize>) -> Result<(), String> 
                     at()
                 ))
             }
-            None => return Err(format!("{}{}", unsortable(value), at())),
+            None => return Err(format!("{}{}", value.describe(), at())),
         }
     }
     if class == SortClass::Number {
@@ -133,8 +133,7 @@ fn check_exactness(column: &[Value]) -> Result<(), String> {
 
 fn sort_class(value: &Value) -> Option<SortClass> {
     match value {
-        Value::Int(_) | Value::Decimal(_) => Some(SortClass::Number),
-        Value::Float(f) if !f.is_nan() => Some(SortClass::Number),
+        Value::Int(_) | Value::Float(_) | Value::Decimal(_) => Some(SortClass::Number),
         Value::Str(_) => Some(SortClass::Str),
         Value::Bytes(_) => Some(SortClass::Bytes),
         Value::List(_) => Some(SortClass::List),
@@ -142,15 +141,9 @@ fn sort_class(value: &Value) -> Option<SortClass> {
     }
 }
 
-fn unsortable(value: &Value) -> String {
-    match value {
-        Value::Float(_) => "a NaN".to_string(),
-        other => other.describe(),
-    }
-}
-
-/// Lists compare item by item, a prefix first. `order` cannot fail on validated
-/// keys, so the `Equal` fallback is never used.
+/// Lists compare item by item, a prefix first. A NaN has no order of its own, so
+/// it sorts after every other number and level with another NaN. `order` cannot
+/// fail on validated keys, so an error never reaches the fallback.
 fn sort_order(a: &Value, b: &Value) -> Ordering {
     if let (Value::List(x), Value::List(y)) = (a, b) {
         let (x, y) = (x.borrow(), y.borrow());
@@ -161,7 +154,10 @@ fn sort_order(a: &Value, b: &Value) -> Ordering {
             .find(|o| o.is_ne())
             .unwrap_or_else(|| x.len().cmp(&y.len()));
     }
-    order(a, b).unwrap_or(Ordering::Equal)
+    match order(a, b) {
+        Ok(Some(ordering)) => ordering,
+        _ => is_nan(a).cmp(&is_nan(b)),
+    }
 }
 
 #[cfg(test)]
@@ -223,11 +219,35 @@ mod tests {
     }
 
     #[test]
-    fn nan_and_dicts_are_unsortable() {
-        let err = sorted(vec![Value::Float(1.0), Value::Float(f64::NAN)]).unwrap_err();
+    fn nan_sorts_after_every_other_number() {
+        let nan = || Value::Float(f64::NAN);
+        let got = sorted(vec![
+            nan(),
+            Value::Float(1.0),
+            Value::Float(f64::INFINITY),
+            nan(),
+            Value::int(-3),
+            Value::Float(f64::NEG_INFINITY),
+        ])
+        .unwrap();
+        let shown: Vec<String> = got.iter().map(Value::to_string).collect();
+        assert_eq!(shown, ["-inf", "-3", "1.0", "inf", "NaN", "NaN"]);
+        let got = sorted(vec![
+            Value::list(vec![nan(), Value::int(1)]),
+            Value::list(vec![Value::Float(2.0), Value::int(0)]),
+            Value::list(vec![nan(), Value::int(0)]),
+        ])
+        .unwrap();
+        let shown: Vec<String> = got.iter().map(Value::to_string).collect();
+        assert_eq!(shown, ["[2.0, 0]", "[NaN, 0]", "[NaN, 1]"]);
+    }
+
+    #[test]
+    fn a_nan_beside_a_non_number_and_dicts_are_unsortable() {
+        let err = sorted(vec![Value::Float(f64::NAN), Value::str("x")]).unwrap_err();
         assert_eq!(
             err.message,
-            "List.sort needs all numbers, all Strs, all Bytes, or all Lists, but found a NaN"
+            "List.sort needs all numbers, all Strs, all Bytes, or all Lists, but found a Float and a Str"
         );
         let dict = Value::dict(crate::ordered_map::OrderedMap::new());
         let err = sorted(vec![Value::list(vec![dict])]).unwrap_err();

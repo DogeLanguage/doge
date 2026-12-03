@@ -104,9 +104,9 @@ bark s.speak()
 - **Numbers.** `Int` is arbitrary precision (never wraps; past 32 MiB per Int/Decimal, e.g.
   `(2 ** 62) ** 4000000000`, it is a catchable `Overflow`). `/` → Float, `//` → integer, `**` → power
   (right-assoc). Floats are IEEE 754 doubles: `10.0 ** 400` is `inf`, `(-1.0) ** 0.5` is `NaN`,
-  and NaN equals nothing (ordering one is a `TypeError`). An Int never becomes `inf`: Int `/` Int
-  rounds the exact quotient once, and an Int past the largest Float (~1.8e308) mixed with a Float is
-  a catchable `Overflow`. `Decimal` (exact, via `dec("19.99")`, no literal) is for money; it mixes with Int but
+  and NaN equals nothing and has no order (`nan < 1` is `false`; sorting puts NaN last). An Int
+  never becomes `inf`: Int `/` Int rounds the exact quotient once, and an Int past the largest Float
+  (~1.8e308) mixed with a Float is a catchable `Overflow`. `Decimal` (exact, via `dec("19.99")`, no literal) is for money; it mixes with Int but
   **mixing Decimal with Float is a catchable `TypeError`**; convert one side.
 - **Strings** are character-indexed (`"héllo"[1]` is `"é"`); `len` counts characters. `Bytes` (via
   `bytes(x)`) is the byte-indexed counterpart. Negative indices and slices work: `xs[-1]`, `xs[1:3]`,

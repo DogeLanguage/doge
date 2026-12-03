@@ -241,8 +241,9 @@ and `float("inf") - float("inf")` and `(-1.0) ** 0.5` are NaN. A result too smal
 a Float is `0.0`. `bark` prints them as `inf`, `-inf`, and `NaN`, and `float()` reads
 `"inf"`, `"infinity"`, and `"nan"` in any case, with an optional sign. NaN equals
 nothing, not even itself (`nan == nan` is `false`, `nan in [nan]` is `false`), and it
-has no order: `<`, `<=`, `>`, `>=` with a NaN, and sorting a list that holds one, are
-a catchable `TypeError`. Infinity compares and sorts like any other number. Float `/`,
+has no order, so `<`, `<=`, `>`, `>=` with a NaN on either side are `false`. Sorting
+puts every NaN after all the other numbers, and `nerd.min`/`nerd.max` of a NaN are NaN.
+Infinity compares and sorts like any other number. Float `/`,
 `//`, and `%` by zero are a catchable `DivisionByZero`, never infinity.
 
 **Size limit.** One Int or Decimal holds at most 32 MiB: 2^28 bits for an Int, about

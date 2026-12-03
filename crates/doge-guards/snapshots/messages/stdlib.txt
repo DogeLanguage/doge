@@ -83,11 +83,6 @@ nerd.min(3, bytes([255])) TypeError: nerd.min needs a number, got a Bytes
 nerd.min(3, [1]) TypeError: nerd.min needs a number, got a List
 nerd.min(3, {a: 1}) TypeError: nerd.min needs a number, got a Dict
 nerd.min(3, Shibe()) TypeError: nerd.min needs a number, got an Object
-nerd.min(3, nan) TypeError: cannot compare an Int and a Float
-nerd.min(2.5, nan) TypeError: cannot compare a Float and a Float
-nerd.min(dec("1.5"), nan) TypeError: cannot compare a Decimal and a Float
-nerd.min(nan, 3) TypeError: cannot compare a Float and an Int
-nerd.min(nan, dec("1.5")) TypeError: cannot compare a Float and a Decimal
 nerd.max(none) TypeError: nerd.max takes 2 arguments, got 1
 nerd.max(none, none, none) TypeError: nerd.max takes 2 arguments, got 3
 nerd.max(none, none) TypeError: nerd.max needs a number, got a None
@@ -97,11 +92,6 @@ nerd.max(3, bytes([255])) TypeError: nerd.max needs a number, got a Bytes
 nerd.max(3, [1]) TypeError: nerd.max needs a number, got a List
 nerd.max(3, {a: 1}) TypeError: nerd.max needs a number, got a Dict
 nerd.max(3, Shibe()) TypeError: nerd.max needs a number, got an Object
-nerd.max(3, nan) TypeError: cannot compare an Int and a Float
-nerd.max(2.5, nan) TypeError: cannot compare a Float and a Float
-nerd.max(dec("1.5"), nan) TypeError: cannot compare a Decimal and a Float
-nerd.max(nan, 3) TypeError: cannot compare a Float and an Int
-nerd.max(nan, dec("1.5")) TypeError: cannot compare a Float and a Decimal
 nerd.pow(none) TypeError: nerd.pow takes 2 arguments, got 1
 nerd.pow(none, none, none) TypeError: nerd.pow takes 2 arguments, got 3
 nerd.pow(none, none) TypeError: cannot ** a None and a None

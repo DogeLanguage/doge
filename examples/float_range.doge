@@ -2,6 +2,8 @@
 # Where they meet, the answer is exact or a catchable Overflow, never a silent
 # infinity or NaN.
 
+so nerd
+
 # Int / Int divides the exact numbers, then rounds once.
 bark 10 ** 400 / 10 ** 399
 bark (2 ** 1100 + 1) / 2 ** 1000
@@ -58,25 +60,26 @@ bark float("1e999")
 bark float("-Infinity")
 bark float("1e-999")
 
-# nan is not equal to anything, not even itself, and has no order.
+# nan is not equal to anything, not even itself, and has no order: every
+# ordering comparison with a nan is false.
 such nan = float("nan")
 bark nan == nan
 bark nan != nan
 bark nan in [nan]
 bark inf > 10.0 ** 300
-pls
-    bark nan < 1.0
-oh no err!
-    bark err.type + ": " + err.message
+bark nan < 1.0
+bark nan >= 1.0
+bark 1 > nan
+bark nan <= nan
 
-# inf sorts like any number; a nan cannot be sorted.
-such xs = [inf, 1.5, -inf]
+# inf sorts like any number, and every nan sorts after all the other numbers.
+such xs = [nan, inf, 1.5, -inf, 2]
 xs.sort()
 bark xs
-pls
-    [nan, 1.0].sort()
-oh no err!
-    bark err.type + ": " + err.message
+
+# nerd.min and nerd.max of a nan are nan.
+bark nerd.min(nan, 1)
+bark nerd.max(1, nan)
 
 # Float division by zero is an error, not inf.
 pls
