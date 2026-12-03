@@ -27,6 +27,8 @@ nerd.sqrt(Shibe().wag) TypeError: nerd.sqrt needs a number, got a Method
 nerd.sqrt(err) TypeError: nerd.sqrt needs a number, got an Error
 nerd.sqrt(pack.bowl()) TypeError: nerd.sqrt needs a number, got a Bowl
 nerd.sqrt(-1) ValueError: cannot sqrt a negative number
+nerd.sqrt(10 ** 400) Overflow: nerd.sqrt needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
+nerd.sqrt(dec("1e400")) Overflow: nerd.sqrt needs a number a Float can hold, but this Decimal is past the largest Float (about 1.8e308)
 nerd.floor() TypeError: nerd.floor takes 1 argument, got 0
 nerd.floor(none, none) TypeError: nerd.floor takes 1 argument, got 2
 nerd.floor(none) TypeError: nerd.floor needs a number, got a None
@@ -139,6 +141,7 @@ nerd.pow(2.5, bytes([255])) TypeError: cannot ** a Float and a Bytes
 nerd.pow(2.5, [1]) TypeError: cannot ** a Float and a List
 nerd.pow(2.5, {a: 1}) TypeError: cannot ** a Float and a Dict
 nerd.pow(2.5, Shibe()) TypeError: cannot ** a Float and an Object
+nerd.pow(2.5, 10 ** 400) Overflow: cannot ** a Float and an Int: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float
 nerd.pow(dec("1.5"), none) TypeError: cannot raise a Decimal to a None: a Decimal power needs a non-negative Int exponent
 nerd.pow(dec("1.5"), true) TypeError: cannot raise a Decimal to a Bool: a Decimal power needs a non-negative Int exponent
 nerd.pow(dec("1.5"), 2.5) TypeError: cannot raise a Decimal to a Float: a Decimal power needs a non-negative Int exponent
@@ -200,6 +203,7 @@ nerd.pow(Shibe(), [1]) TypeError: cannot ** an Object and a List
 nerd.pow(Shibe(), {a: 1}) TypeError: cannot ** an Object and a Dict
 nerd.pow(Shibe(), Shibe()) TypeError: cannot ** an Object and an Object
 nerd.pow(0, -1) DivisionByZero: cannot ** by zero
+nerd.pow(10 ** 400, 2.5) Overflow: cannot ** an Int and a Float: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float
 strings.beeg() TypeError: strings.beeg takes 1 argument, got 0
 strings.beeg(none, none) TypeError: strings.beeg takes 1 argument, got 2
 strings.beeg(none) TypeError: strings.beeg needs a Str, got a None
@@ -370,6 +374,8 @@ fetch.read(Shibe().wag) TypeError: fetch.read needs a Str, got a Method
 fetch.read(err) TypeError: fetch.read needs a Str, got an Error
 fetch.read(pack.bowl()) TypeError: fetch.read needs a Str, got a Bowl
 fetch.read("") IOError: cannot read : <os error>
+fetch.read("1e999") IOError: cannot read 1e999: <os error>
+fetch.read("1very777") IOError: cannot read 1very777: <os error>
 fetch.write(none) TypeError: fetch.write takes 2 arguments, got 1
 fetch.write(none, none, none) TypeError: fetch.write takes 2 arguments, got 3
 fetch.write(none, none) TypeError: fetch.write needs a Str, got a None
@@ -483,6 +489,8 @@ fetch.list(Shibe().wag) TypeError: fetch.list needs a Str, got a Method
 fetch.list(err) TypeError: fetch.list needs a Str, got an Error
 fetch.list(pack.bowl()) TypeError: fetch.list needs a Str, got a Bowl
 fetch.list("") IOError: cannot list : <os error>
+fetch.list("1e999") IOError: cannot list 1e999: <os error>
+fetch.list("1very777") IOError: cannot list 1very777: <os error>
 fetch.make_dir() TypeError: fetch.make_dir takes 1 argument, got 0
 fetch.make_dir(none, none) TypeError: fetch.make_dir takes 1 argument, got 2
 fetch.make_dir(none) TypeError: fetch.make_dir needs a Str, got a None
@@ -529,8 +537,20 @@ fetch.rename("x", [1]) TypeError: fetch.rename needs a Str, got a List
 fetch.rename("x", {a: 1}) TypeError: fetch.rename needs a Str, got a Dict
 fetch.rename("x", Shibe()) TypeError: fetch.rename needs a Str, got an Object
 fetch.rename("x", "") IOError: cannot rename x to : <os error>
+fetch.rename("x", "1e999") IOError: cannot rename x to 1e999: <os error>
+fetch.rename("x", "1very777") IOError: cannot rename x to 1very777: <os error>
 fetch.rename("", "x") IOError: cannot rename  to x: <os error>
 fetch.rename("", "") IOError: cannot rename  to : <os error>
+fetch.rename("", "1e999") IOError: cannot rename  to 1e999: <os error>
+fetch.rename("", "1very777") IOError: cannot rename  to 1very777: <os error>
+fetch.rename("1e999", "x") IOError: cannot rename 1e999 to x: <os error>
+fetch.rename("1e999", "") IOError: cannot rename 1e999 to : <os error>
+fetch.rename("1e999", "1e999") IOError: cannot rename 1e999 to 1e999: <os error>
+fetch.rename("1e999", "1very777") IOError: cannot rename 1e999 to 1very777: <os error>
+fetch.rename("1very777", "x") IOError: cannot rename 1very777 to x: <os error>
+fetch.rename("1very777", "") IOError: cannot rename 1very777 to : <os error>
+fetch.rename("1very777", "1e999") IOError: cannot rename 1very777 to 1e999: <os error>
+fetch.rename("1very777", "1very777") IOError: cannot rename 1very777 to 1very777: <os error>
 fetch.copy(none) TypeError: fetch.copy takes 2 arguments, got 1
 fetch.copy(none, none, none) TypeError: fetch.copy takes 2 arguments, got 3
 fetch.copy(none, none) TypeError: fetch.copy needs a Str, got a None
@@ -544,8 +564,20 @@ fetch.copy("x", [1]) TypeError: fetch.copy needs a Str, got a List
 fetch.copy("x", {a: 1}) TypeError: fetch.copy needs a Str, got a Dict
 fetch.copy("x", Shibe()) TypeError: fetch.copy needs a Str, got an Object
 fetch.copy("x", "") IOError: cannot copy x to : <os error>
+fetch.copy("x", "1e999") IOError: cannot copy x to 1e999: <os error>
+fetch.copy("x", "1very777") IOError: cannot copy x to 1very777: <os error>
 fetch.copy("", "x") IOError: cannot copy  to x: <os error>
 fetch.copy("", "") IOError: cannot copy  to : <os error>
+fetch.copy("", "1e999") IOError: cannot copy  to 1e999: <os error>
+fetch.copy("", "1very777") IOError: cannot copy  to 1very777: <os error>
+fetch.copy("1e999", "x") IOError: cannot copy 1e999 to x: <os error>
+fetch.copy("1e999", "") IOError: cannot copy 1e999 to : <os error>
+fetch.copy("1e999", "1e999") IOError: cannot copy 1e999 to 1e999: <os error>
+fetch.copy("1e999", "1very777") IOError: cannot copy 1e999 to 1very777: <os error>
+fetch.copy("1very777", "x") IOError: cannot copy 1very777 to x: <os error>
+fetch.copy("1very777", "") IOError: cannot copy 1very777 to : <os error>
+fetch.copy("1very777", "1e999") IOError: cannot copy 1very777 to 1e999: <os error>
+fetch.copy("1very777", "1very777") IOError: cannot copy 1very777 to 1very777: <os error>
 fetch.stat() TypeError: fetch.stat takes 1 argument, got 0
 fetch.stat(none, none) TypeError: fetch.stat takes 1 argument, got 2
 fetch.stat(none) TypeError: fetch.stat needs a Str, got a None
@@ -564,6 +596,8 @@ fetch.stat(Shibe().wag) TypeError: fetch.stat needs a Str, got a Method
 fetch.stat(err) TypeError: fetch.stat needs a Str, got an Error
 fetch.stat(pack.bowl()) TypeError: fetch.stat needs a Str, got a Bowl
 fetch.stat("") IOError: cannot stat : <os error>
+fetch.stat("1e999") IOError: cannot stat 1e999: <os error>
+fetch.stat("1very777") IOError: cannot stat 1very777: <os error>
 fetch.join(none) TypeError: fetch.join takes 2 arguments, got 1
 fetch.join(none, none, none) TypeError: fetch.join takes 2 arguments, got 3
 fetch.join(none, none) TypeError: fetch.join needs a Str, got a None
@@ -642,6 +676,8 @@ howl.listen("x", {a: 1}) TypeError: howl.listen needs an Int, got a Dict
 howl.listen("x", Shibe()) TypeError: howl.listen needs an Int, got an Object
 howl.listen("x", -1) ValueError: a port must be between 0 and 65535, got -1
 howl.listen("x", 2 ** 70) ValueError: howl.listen needs an Int, but 1180591620717411303424 is too large
+howl.listen("x", 10 ** 400) ValueError: howl.listen needs an Int, but 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 is too large
+howl.listen("x", 253402300800) ValueError: a port must be between 0 and 65535, got 253402300800
 howl.listen(bytes([255]), none) TypeError: howl.listen needs a Str, got a Bytes
 howl.listen([1], none) TypeError: howl.listen needs a Str, got a List
 howl.listen({a: 1}, none) TypeError: howl.listen needs a Str, got a Dict
@@ -664,6 +700,8 @@ howl.connect("x", {a: 1}) TypeError: howl.connect needs an Int, got a Dict
 howl.connect("x", Shibe()) TypeError: howl.connect needs an Int, got an Object
 howl.connect("x", -1) ValueError: a port must be between 0 and 65535, got -1
 howl.connect("x", 2 ** 70) ValueError: howl.connect needs an Int, but 1180591620717411303424 is too large
+howl.connect("x", 10 ** 400) ValueError: howl.connect needs an Int, but 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 is too large
+howl.connect("x", 253402300800) ValueError: a port must be between 0 and 65535, got 253402300800
 howl.connect(bytes([255]), none) TypeError: howl.connect needs a Str, got a Bytes
 howl.connect([1], none) TypeError: howl.connect needs a Str, got a List
 howl.connect({a: 1}, none) TypeError: howl.connect needs a Str, got a Dict
@@ -831,6 +869,8 @@ howl.get(Shibe().wag) TypeError: howl.get needs a Str, got a Method
 howl.get(err) TypeError: howl.get needs a Str, got an Error
 howl.get(pack.bowl()) TypeError: howl.get needs a Str, got a Bowl
 howl.get("") IOError: "" is not a full URL: it needs a scheme and host, like https://example.com
+howl.get("1e999") IOError: "1e999" is not a full URL: it needs a scheme and host, like https://example.com
+howl.get("1very777") IOError: "1very777" is not a full URL: it needs a scheme and host, like https://example.com
 howl.post(none) TypeError: howl.post takes 2 arguments, got 1
 howl.post(none, none, none) TypeError: howl.post takes 2 arguments, got 3
 howl.post(none, none) TypeError: howl.post needs a Str, got a None
@@ -844,6 +884,8 @@ howl.post("x", [1]) TypeError: howl.post needs a Str, got a List
 howl.post("x", {a: 1}) TypeError: howl.post needs a Str, got a Dict
 howl.post("x", Shibe()) TypeError: howl.post needs a Str, got an Object
 howl.post("", "x") IOError: "" is not a full URL: it needs a scheme and host, like https://example.com
+howl.post("1e999", "x") IOError: "1e999" is not a full URL: it needs a scheme and host, like https://example.com
+howl.post("1very777", "x") IOError: "1very777" is not a full URL: it needs a scheme and host, like https://example.com
 howl.request(none) TypeError: howl.request takes 2 or 3 arguments, got 1
 howl.request(none, none, none, none) TypeError: howl.request takes 2 or 3 arguments, got 4
 howl.request(none, none) TypeError: howl.request needs a Str, got a None
@@ -857,6 +899,8 @@ howl.request([1], none) TypeError: howl.request needs a Str, got a List
 howl.request({a: 1}, none) TypeError: howl.request needs a Str, got a Dict
 howl.request(Shibe(), none) TypeError: howl.request needs a Str, got an Object
 howl.request("", none) ValueError: unknown HTTP method "", expected one of GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS
+howl.request("1e999", none) ValueError: unknown HTTP method "1E999", expected one of GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS
+howl.request("1very777", none) ValueError: unknown HTTP method "1VERY777", expected one of GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS
 howl.request("GET", "x", none) IOError: "x" is not a full URL: it needs a scheme and host, like https://example.com
 howl.request("GET", "x", -1) TypeError: howl.request needs a Dict for its options, got an Int
 howl.request("GET", "x", 2.5) TypeError: howl.request needs a Dict for its options, got a Float
@@ -885,6 +929,8 @@ json.parse(Shibe().wag) TypeError: json.parse needs a Str, got a Method
 json.parse(err) TypeError: json.parse needs a Str, got an Error
 json.parse(pack.bowl()) TypeError: json.parse needs a Str, got a Bowl
 json.parse("") ValueError: json.parse: much invalid. unexpected end of input at offset 0
+json.parse("1e999") Overflow: json.parse: the number 1e999 at offset 0 is past the largest Float (about 1.8e308); read it with {"numbers": "decimal"} or store it as a JSON string
+json.parse("1very777") ValueError: json.parse: much invalid. expected end of input at offset 1
 json.parse("x", true) TypeError: json.parse needs a Dict for its options, got a Bool
 json.parse("x", 3) TypeError: json.parse needs a Dict for its options, got an Int
 json.parse("x", 2.5) TypeError: json.parse needs a Dict for its options, got a Float
@@ -922,6 +968,8 @@ dson.parse(Shibe().wag) TypeError: dson.parse needs a Str, got a Method
 dson.parse(err) TypeError: dson.parse needs a Str, got an Error
 dson.parse(pack.bowl()) TypeError: dson.parse needs a Str, got a Bowl
 dson.parse("") ValueError: dson.parse: much invalid. expected a value at offset 0
+dson.parse("1e999") ValueError: dson.parse: much invalid. unexpected word 'e' at offset 1
+dson.parse("1very777") Overflow: dson.parse: the number 1very777 at offset 0 is past the largest Float (about 1.8e308); store it as a DSON string instead
 dson.emit() TypeError: dson.emit takes 1 argument, got 0
 dson.emit(none, none) TypeError: dson.emit takes 1 argument, got 2
 dson.emit(dec("1.5")) TypeError: dson.emit cannot serialize a Decimal
@@ -951,6 +999,7 @@ nap.rest(Shibe().wag) TypeError: nap.rest needs a number of seconds, got a Metho
 nap.rest(err) TypeError: nap.rest needs a number of seconds, got an Error
 nap.rest(pack.bowl()) TypeError: nap.rest needs a number of seconds, got a Bowl
 nap.rest(-1) ValueError: nap.rest cannot wait -1 seconds: the duration must be finite and not negative
+nap.rest(10 ** 400) Overflow: nap.rest needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
 nap.rest(-2.5) ValueError: nap.rest cannot wait -2.5 seconds: the duration must be finite and not negative
 nap.rest(nan) ValueError: nap.rest cannot wait NaN seconds: the duration must be finite and not negative
 nap.rest(inf) ValueError: nap.rest cannot wait inf seconds: the duration must be finite and not negative
@@ -970,6 +1019,8 @@ nap.stamp(Shibe().wag) TypeError: nap.stamp needs a number, got a Method
 nap.stamp(err) TypeError: nap.stamp needs a number, got an Error
 nap.stamp(pack.bowl()) TypeError: nap.stamp needs a number, got a Bowl
 nap.stamp(2 ** 70) ValueError: nap.stamp needs a timestamp from -62167219200 to 253402300799 (the years 0000 to 9999, which nap.parse reads back), got 1180591620717411303424
+nap.stamp(10 ** 400) Overflow: nap.stamp needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
+nap.stamp(253402300800) ValueError: nap.stamp needs a timestamp from -62167219200 to 253402300799 (the years 0000 to 9999, which nap.parse reads back), got 253402300800
 nap.stamp(nan) ValueError: nap.stamp needs a timestamp from -62167219200 to 253402300799 (the years 0000 to 9999, which nap.parse reads back), got NaN
 nap.stamp(inf) ValueError: nap.stamp needs a timestamp from -62167219200 to 253402300799 (the years 0000 to 9999, which nap.parse reads back), got inf
 nap.stamp(3, true) TypeError: nap.stamp needs a Str, got a Bool
@@ -982,6 +1033,8 @@ nap.stamp(3, [1]) TypeError: nap.stamp needs a Str, got a List
 nap.stamp(3, {a: 1}) TypeError: nap.stamp needs a Str, got a Dict
 nap.stamp(3, Shibe()) TypeError: nap.stamp needs a Str, got an Object
 nap.stamp(3, "") ValueError: nap.stamp: unknown time zone "", expected an IANA name like "Europe/Amsterdam" or "UTC"
+nap.stamp(3, "1e999") ValueError: nap.stamp: unknown time zone "1e999", expected an IANA name like "Europe/Amsterdam" or "UTC"
+nap.stamp(3, "1very777") ValueError: nap.stamp: unknown time zone "1very777", expected an IANA name like "Europe/Amsterdam" or "UTC"
 nap.offset(none) TypeError: nap.offset takes 2 arguments, got 1
 nap.offset(none, none, none) TypeError: nap.offset takes 2 arguments, got 3
 nap.offset(none, none) TypeError: nap.offset needs a number, got a None
@@ -997,6 +1050,8 @@ nap.offset(3, [1]) TypeError: nap.offset needs a Str, got a List
 nap.offset(3, {a: 1}) TypeError: nap.offset needs a Str, got a Dict
 nap.offset(3, Shibe()) TypeError: nap.offset needs a Str, got an Object
 nap.offset(3, "") ValueError: nap.offset: unknown time zone "", expected an IANA name like "Europe/Amsterdam" or "UTC"
+nap.offset(3, "1e999") ValueError: nap.offset: unknown time zone "1e999", expected an IANA name like "Europe/Amsterdam" or "UTC"
+nap.offset(3, "1very777") ValueError: nap.offset: unknown time zone "1very777", expected an IANA name like "Europe/Amsterdam" or "UTC"
 nap.offset(dec("1.5"), none) TypeError: nap.offset needs a number, got a Decimal
 nap.offset("x", none) TypeError: nap.offset needs a number, got a Str
 nap.offset(bytes([255]), none) TypeError: nap.offset needs a number, got a Bytes
@@ -1004,6 +1059,7 @@ nap.offset([1], none) TypeError: nap.offset needs a number, got a List
 nap.offset({a: 1}, none) TypeError: nap.offset needs a number, got a Dict
 nap.offset(Shibe(), none) TypeError: nap.offset needs a number, got an Object
 nap.offset(2 ** 70, none) ValueError: that timestamp is outside the representable range
+nap.offset(10 ** 400, none) Overflow: nap.offset needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
 nap.parse() TypeError: nap.parse takes 1 argument, got 0
 nap.parse(none, none) TypeError: nap.parse takes 1 argument, got 2
 nap.parse(none) TypeError: nap.parse needs a Str, got a None
@@ -1022,6 +1078,8 @@ nap.parse(Shibe().wag) TypeError: nap.parse needs a Str, got a Method
 nap.parse(err) TypeError: nap.parse needs a Str, got an Error
 nap.parse(pack.bowl()) TypeError: nap.parse needs a Str, got a Bowl
 nap.parse("") ValueError: cannot read "" as a timestamp, expected "YYYY-MM-DDTHH:MM:SSZ"
+nap.parse("1e999") ValueError: cannot read "1e999" as a timestamp, expected "YYYY-MM-DDTHH:MM:SSZ"
+nap.parse("1very777") ValueError: cannot read "1very777" as a timestamp, expected "YYYY-MM-DDTHH:MM:SSZ"
 pack.fetch() TypeError: pack.fetch takes 1 argument, got 0
 pack.fetch(none, none) TypeError: pack.fetch takes 1 argument, got 2
 pack.fetch(none) TypeError: pack.fetch needs a Pup, got a None
@@ -1102,6 +1160,7 @@ roll.seed(Shibe().wag) TypeError: roll.seed needs an Int, got a Method
 roll.seed(err) TypeError: roll.seed needs an Int, got an Error
 roll.seed(pack.bowl()) TypeError: roll.seed needs an Int, got a Bowl
 roll.seed(2 ** 70) ValueError: roll.seed needs an Int, but 1180591620717411303424 is too large
+roll.seed(10 ** 400) ValueError: roll.seed needs an Int, but 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 is too large
 roll.int(none) TypeError: roll.int takes 2 arguments, got 1
 roll.int(none, none, none) TypeError: roll.int takes 2 arguments, got 3
 roll.int(none, none) TypeError: roll.int needs an Int, got a None
@@ -1116,7 +1175,11 @@ roll.int(3, Shibe()) TypeError: roll.int needs an Int, got an Object
 roll.int(3, 0) ValueError: roll.int needs low <= high, but 3 > 0 (swap the bounds)
 roll.int(3, -1) ValueError: roll.int needs low <= high, but 3 > -1 (swap the bounds)
 roll.int(3, 2 ** 70) ValueError: roll.int needs an Int, but 1180591620717411303424 is too large
+roll.int(3, 10 ** 400) ValueError: roll.int needs an Int, but 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 is too large
 roll.int(0, -1) ValueError: roll.int needs low <= high, but 0 > -1 (swap the bounds)
+roll.int(253402300800, 3) ValueError: roll.int needs low <= high, but 253402300800 > 3 (swap the bounds)
+roll.int(253402300800, 0) ValueError: roll.int needs low <= high, but 253402300800 > 0 (swap the bounds)
+roll.int(253402300800, -1) ValueError: roll.int needs low <= high, but 253402300800 > -1 (swap the bounds)
 roll.float(none) TypeError: roll.float takes 0 arguments, got 1
 roll.choice() TypeError: roll.choice takes 1 argument, got 0
 roll.choice(none, none) TypeError: roll.choice takes 1 argument, got 2
@@ -1172,10 +1235,13 @@ roll.sample([1], {a: 1}) TypeError: roll.sample needs an Int, got a Dict
 roll.sample([1], Shibe()) TypeError: roll.sample needs an Int, got an Object
 roll.sample([1], -1) ValueError: roll.sample needs 0 <= k <= 1, got -1
 roll.sample([1], 2 ** 70) ValueError: roll.sample needs an Int, but 1180591620717411303424 is too large
+roll.sample([1], 10 ** 400) ValueError: roll.sample needs an Int, but 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 is too large
+roll.sample([1], 253402300800) ValueError: roll.sample needs 0 <= k <= 1, got 253402300800
 roll.sample({a: 1}, none) TypeError: roll.sample needs a List, got a Dict
 roll.sample(Shibe(), none) TypeError: roll.sample needs a List, got an Object
 roll.sample([], 3) ValueError: roll.sample needs 0 <= k <= 0, got 3
 roll.sample([], -1) ValueError: roll.sample needs 0 <= k <= 0, got -1
+roll.sample([], 253402300800) ValueError: roll.sample needs 0 <= k <= 0, got 253402300800
 crypto.sha256() TypeError: crypto.sha256 takes 1 argument, got 0
 crypto.sha256(none, none) TypeError: crypto.sha256 takes 1 argument, got 2
 crypto.sha256(none) TypeError: crypto.sha256 needs a Str or Bytes, got a None
@@ -1220,6 +1286,8 @@ crypto.token(pack.bowl()) TypeError: crypto.token needs an Int, got a Bowl
 crypto.token(0) ValueError: crypto.token needs a positive length, got 0
 crypto.token(-1) ValueError: crypto.token needs a positive length, got -1
 crypto.token(2 ** 70) ValueError: crypto.token needs an Int, but 1180591620717411303424 is too large
+crypto.token(10 ** 400) ValueError: crypto.token needs an Int, but 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 is too large
+crypto.token(253402300800) ValueError: crypto.token draws at most 1048576 bytes (1 MiB) at once, got 253402300800; for more, draw several tokens and join them with +
 crypto.same(none) TypeError: crypto.same takes 2 arguments, got 1
 crypto.same(none, none, none) TypeError: crypto.same takes 2 arguments, got 3
 crypto.same(none, none) TypeError: crypto.same needs a Str or Bytes, got a None
