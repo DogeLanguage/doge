@@ -399,7 +399,8 @@ impl Interp {
     pub fn eval_snippet(&mut self, path: &str, script: &dc::Script) -> DogeResult<Option<Value>> {
         self.file_paths[0] = Rc::from(path);
         for stmt in &script.stmts {
-            if let dc::Stmt::Import { module, .. } = stmt {
+            if let dc::Stmt::Import { module, span, .. } = stmt {
+                self.mark(0, *span);
                 self.register_repl_import(module)?;
             }
         }
@@ -444,7 +445,7 @@ impl Interp {
             None => Err(DogeError::new(
                 ErrorKind::ValueError,
                 format!(
-                    "user modules aren't available in the repl yet, so run the file instead (doge bark <script>.doge) to use {module}"
+                    "the repl can import only stdlib modules, not {module}: run the file with doge bark <script>.doge to use it"
                 ),
             )),
         }

@@ -42,7 +42,7 @@ impl Interp {
             None => {
                 return Err(DogeError::new(
                     ErrorKind::ValueError,
-                    "pack.zoom needs a running program: it isn't available in the repl yet (run the file with doge bark <script>.doge)",
+                    "pack.zoom cannot start a pup in the repl: run the file with doge bark <script>.doge to use it",
                 ))
             }
         };
