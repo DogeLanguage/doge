@@ -279,7 +279,8 @@ fn run_interpreted(located: Located, args: Vec<String>) -> ExitCode {
     let result = interp.run(program.clone());
     let (fid, line) = interp.error_site();
     let file = &program.files[fid];
-    let lines: Vec<&str> = file.source.lines().collect();
+    let lines = doge_compiler::split_source_lines(&file.source);
+    let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
     doge_runtime::finish_run(result, &file.path, &lines, line)
 }
 
