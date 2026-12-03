@@ -24,8 +24,8 @@ Every row has one owner. Putting it anywhere else is a contract violation (§7);
 
 | You are adding or changing… | Owner | Also update | Guard |
 | --- | --- | --- | --- |
-| A builtin | `crates/doge-runtime/src/builtins.rs` (the function) + `BUILTINS` in `crates/doge-compiler/src/builtins.rs` | STDLIB.md `## Builtins`, writing-doge `references/stdlib.md`, the VS Code grammar | `builtins`, `skill_stdlib_mirror`, `editor_keywords_match` |
-| A stdlib module or member | `crates/doge-runtime/src/stdlib/<module>.rs` (a `{module}_{member}` function) + `MODULES` in `crates/doge-compiler/src/stdlib.rs` | STDLIB.md: its `## Modules` row and its own section, `references/stdlib.md`, the VS Code grammar for a new module | `stdlib_modules`, `skill_stdlib_mirror`, `editor_keywords_match` |
+| A builtin | `crates/doge-runtime/src/builtins.rs` (the function) + its wrapper in `crates/doge-runtime/src/natives.rs` + `BUILTINS` in `crates/doge-compiler/src/builtins.rs` | STDLIB.md `## Builtins`, writing-doge `references/stdlib.md`, the VS Code grammar | `builtins`, `every_table_function_has_a_native`, `skill_stdlib_mirror`, `editor_keywords_match` |
+| A stdlib module or member | `crates/doge-runtime/src/stdlib/<module>.rs` (a `{module}_{member}` function) + its line in the `natives!` list in `crates/doge-runtime/src/natives.rs` + a `member!` line (or a constant) in `MODULES` in `crates/doge-compiler/src/stdlib.rs` | STDLIB.md: its `## Modules` row and its own section, `references/stdlib.md`, the VS Code grammar for a new module | `stdlib_modules`, `every_table_function_has_a_native`, `skill_stdlib_mirror`, `editor_keywords_match` |
 | A collection method | `crates/doge-runtime/src/methods/<type>.rs`: its dispatch arm and the type's method list, which `METHOD_TABLES` reads | STDLIB.md `### <Type> methods`, `references/stdlib.md` | `methods`, `skill_stdlib_mirror` |
 | A keyword | `KEYWORDS` in `crates/doge-compiler/src/keywords.rs`, then lexer and parser | SYNTAX.md §1, GRAMMAR.md, the writing-doge skill, the VS Code grammar and tokenizer | `keywords`, `editor_keywords_match` |
 | A user-facing diagnostic | `crates/doge-compiler/src/check/` only, plus a `crates/doge-compiler/tests/fixtures/<case>.doge` with its `.expected` | ERRORS.md when it sets a new pattern | `codegen_user_diagnostics` keeps codegen at zero |
@@ -269,9 +269,9 @@ Rules that make the generated Rust compile by construction (the "Rust never leak
   `super.method(args)` resolves statically to the ancestor `mf_`, called with the current `self`. The
   parent must live in the same file; the checker rejects an unknown parent or a cycle before codegen.
 - A stdlib member call emits its runtime function. `nerd.sqrt(16)` becomes
-  `nerd_sqrt(&Value::int(16i64))`; a constant like `nerd.pi` inlines as
-  `Value::Float(std::f64::consts::PI)`. Arity and unknown-member errors are caught at compile time from
-  the module table that mirrors the runtime.
+  `nerd_sqrt(&Value::int(16i64))`; a constant like `nerd.pi` calls its runtime function `nerd_pi()`.
+  Arity and unknown-member errors are caught at compile time from the module table that mirrors the
+  runtime.
 
 Nested functions are closures. A capture analysis over the AST (`capture_layout`, shared with the
 interpreter) decides which locals a nested function reads or writes; those become shared `Rc<RefCell<Value>>` cells, and the nested function is emitted as
@@ -279,7 +279,9 @@ a `c_`/`cb_` pair that takes its captured cells as leading parameters. Functions
 values: every top-level function, closure, builtin, and module function has a numeric `fn_id`, and a
 `Value::Function` carries that id plus its captured cells. A call through a value routes through a
 generated `call_function(fn_id, …)` dispatcher, mirroring the method dispatcher; direct calls by name
-stay static and keep their compile-time arity check. A class name used as a value is the same
+stay static and keep their compile-time arity check. A builtin or module function's arm is one
+runtime `call_native(name, min, max, &args, natives::<runtime_fn>)`, the same call the interpreter
+makes. A class name used as a value is the same
 machinery: each class gets one extra `call_function` arm that runs its constructor, and the name
 materializes as a `Value::Class` over that `fn_id`, a distinct value kind (prints `<class Name>`,
 type `Class`) that `callee_function` unwraps just like a function, so the whole indirect-call path is
