@@ -210,7 +210,7 @@ not in(none, 2.5) TypeError: in wants a List, Dict, Str, or Bytes on the right, 
 /(none, dec("1.5")) TypeError: cannot / a None and a Decimal
 //(none, dec("1.5")) TypeError: cannot // a None and a Decimal
 %(none, dec("1.5")) TypeError: cannot % a None and a Decimal
-**(none, dec("1.5")) TypeError: cannot raise a None to a Decimal: a Decimal power needs a non-negative Int exponent
+**(none, dec("1.5")) TypeError: cannot ** a None and a Decimal
 &(none, dec("1.5")) TypeError: cannot & a None and a Decimal (bitwise operators need Ints)
 |(none, dec("1.5")) TypeError: cannot | a None and a Decimal (bitwise operators need Ints)
 ^(none, dec("1.5")) TypeError: cannot ^ a None and a Decimal (bitwise operators need Ints)
@@ -380,7 +380,7 @@ not in(none, Shibe()) TypeError: in wants a List, Dict, Str, or Bytes on the rig
 /(true, dec("1.5")) TypeError: cannot / a Bool and a Decimal
 //(true, dec("1.5")) TypeError: cannot // a Bool and a Decimal
 %(true, dec("1.5")) TypeError: cannot % a Bool and a Decimal
-**(true, dec("1.5")) TypeError: cannot raise a Bool to a Decimal: a Decimal power needs a non-negative Int exponent
+**(true, dec("1.5")) TypeError: cannot ** a Bool and a Decimal
 &(true, dec("1.5")) TypeError: cannot & a Bool and a Decimal (bitwise operators need Ints)
 |(true, dec("1.5")) TypeError: cannot | a Bool and a Decimal (bitwise operators need Ints)
 ^(true, dec("1.5")) TypeError: cannot ^ a Bool and a Decimal (bitwise operators need Ints)
@@ -974,7 +974,7 @@ not in(dec("1.5"), bytes([255])) TypeError: can only check if an Int or Bytes is
 /("x", dec("1.5")) TypeError: cannot / a Str and a Decimal
 //("x", dec("1.5")) TypeError: cannot // a Str and a Decimal
 %("x", dec("1.5")) TypeError: cannot % a Str and a Decimal
-**("x", dec("1.5")) TypeError: cannot raise a Str to a Decimal: a Decimal power needs a non-negative Int exponent
+**("x", dec("1.5")) TypeError: cannot ** a Str and a Decimal
 &("x", dec("1.5")) TypeError: cannot & a Str and a Decimal (bitwise operators need Ints)
 |("x", dec("1.5")) TypeError: cannot | a Str and a Decimal (bitwise operators need Ints)
 ^("x", dec("1.5")) TypeError: cannot ^ a Str and a Decimal (bitwise operators need Ints)
@@ -1143,7 +1143,7 @@ not in("x", bytes([255])) TypeError: can only check if an Int or Bytes is in a B
 /(bytes([255]), dec("1.5")) TypeError: cannot / a Bytes and a Decimal
 //(bytes([255]), dec("1.5")) TypeError: cannot // a Bytes and a Decimal
 %(bytes([255]), dec("1.5")) TypeError: cannot % a Bytes and a Decimal
-**(bytes([255]), dec("1.5")) TypeError: cannot raise a Bytes to a Decimal: a Decimal power needs a non-negative Int exponent
+**(bytes([255]), dec("1.5")) TypeError: cannot ** a Bytes and a Decimal
 &(bytes([255]), dec("1.5")) TypeError: cannot & a Bytes and a Decimal (bitwise operators need Ints)
 |(bytes([255]), dec("1.5")) TypeError: cannot | a Bytes and a Decimal (bitwise operators need Ints)
 ^(bytes([255]), dec("1.5")) TypeError: cannot ^ a Bytes and a Decimal (bitwise operators need Ints)
@@ -1312,7 +1312,7 @@ not in(bytes([255]), "x") TypeError: can only check if a Str is in a Str, not a 
 /([1], dec("1.5")) TypeError: cannot / a List and a Decimal
 //([1], dec("1.5")) TypeError: cannot // a List and a Decimal
 %([1], dec("1.5")) TypeError: cannot % a List and a Decimal
-**([1], dec("1.5")) TypeError: cannot raise a List to a Decimal: a Decimal power needs a non-negative Int exponent
+**([1], dec("1.5")) TypeError: cannot ** a List and a Decimal
 &([1], dec("1.5")) TypeError: cannot & a List and a Decimal (bitwise operators need Ints)
 |([1], dec("1.5")) TypeError: cannot | a List and a Decimal (bitwise operators need Ints)
 ^([1], dec("1.5")) TypeError: cannot ^ a List and a Decimal (bitwise operators need Ints)
@@ -1496,7 +1496,7 @@ not in([1], bytes([255])) TypeError: can only check if an Int or Bytes is in a B
 /({a: 1}, dec("1.5")) TypeError: cannot / a Dict and a Decimal
 //({a: 1}, dec("1.5")) TypeError: cannot // a Dict and a Decimal
 %({a: 1}, dec("1.5")) TypeError: cannot % a Dict and a Decimal
-**({a: 1}, dec("1.5")) TypeError: cannot raise a Dict to a Decimal: a Decimal power needs a non-negative Int exponent
+**({a: 1}, dec("1.5")) TypeError: cannot ** a Dict and a Decimal
 &({a: 1}, dec("1.5")) TypeError: cannot & a Dict and a Decimal (bitwise operators need Ints)
 |({a: 1}, dec("1.5")) TypeError: cannot | a Dict and a Decimal (bitwise operators need Ints)
 ^({a: 1}, dec("1.5")) TypeError: cannot ^ a Dict and a Decimal (bitwise operators need Ints)
@@ -1674,7 +1674,7 @@ not in({a: 1}, bytes([255])) TypeError: can only check if an Int or Bytes is in 
 /(Shibe(), dec("1.5")) TypeError: cannot / an Object and a Decimal
 //(Shibe(), dec("1.5")) TypeError: cannot // an Object and a Decimal
 %(Shibe(), dec("1.5")) TypeError: cannot % an Object and a Decimal
-**(Shibe(), dec("1.5")) TypeError: cannot raise an Object to a Decimal: a Decimal power needs a non-negative Int exponent
+**(Shibe(), dec("1.5")) TypeError: cannot ** an Object and a Decimal
 &(Shibe(), dec("1.5")) TypeError: cannot & an Object and a Decimal (bitwise operators need Ints)
 |(Shibe(), dec("1.5")) TypeError: cannot | an Object and a Decimal (bitwise operators need Ints)
 ^(Shibe(), dec("1.5")) TypeError: cannot ^ an Object and a Decimal (bitwise operators need Ints)

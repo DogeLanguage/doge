@@ -728,3 +728,14 @@ fn decimal_powers_match_repeated_multiplication_exactly() {
     }
     assert_eq!(pow(dec("1.10"), int(2)).unwrap().to_string(), "1.2100");
 }
+#[test]
+fn a_non_numeric_base_with_a_decimal_exponent_is_a_plain_type_error() {
+    let err = pow(Value::None, dec("1.5")).unwrap_err();
+    assert_eq!(err.kind, ErrorKind::TypeError);
+    assert_eq!(err.message, "cannot ** a None and a Decimal");
+    let err = pow(dec("1.5"), dec("1.5")).unwrap_err();
+    assert_eq!(
+        err.message,
+        "cannot raise a Decimal to a Decimal: a Decimal power needs a non-negative Int exponent"
+    );
+}

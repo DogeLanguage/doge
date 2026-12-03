@@ -6,7 +6,7 @@ use super::size::{
     check_decimal_digits, check_int_bits, decimal_digits, decimal_power_digits,
     decimal_product_digits, decimal_sum_digits, power_bits, product_bits, sum_bits, too_large,
 };
-use super::{as_decimal, is_decimal, is_float};
+use super::{as_decimal, is_decimal, is_float, is_numeric};
 use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
 
@@ -373,11 +373,13 @@ pub fn pow(a: Value, b: Value) -> DogeResult {
         (Value::Decimal(base), Value::Int(exp)) if !exp.is_negative() => {
             decimal_pow(base, exp).map(Value::decimal)
         }
-        _ if is_decimal(&a) || is_decimal(&b) => Err(DogeError::type_error(format!(
-            "cannot raise {} to {}: a Decimal power needs a non-negative Int exponent",
-            a.describe(),
-            b.describe()
-        ))),
+        _ if is_numeric(&a) && (is_decimal(&a) || is_decimal(&b)) => {
+            Err(DogeError::type_error(format!(
+                "cannot raise {} to {}: a Decimal power needs a non-negative Int exponent",
+                a.describe(),
+                b.describe()
+            )))
+        }
         _ => match float_operands("**", &a, &b)? {
             Some((x, y)) if x == 0.0 && y < 0.0 => Err(div_by_zero("**")),
             Some((x, y)) => Ok(Value::Float(x.powf(y))),
