@@ -1,0 +1,57 @@
+# such name. much reuse. very own body.
+
+# Nested functions may share a name with each other, with a method, and with a
+# top-level function: each call runs the definition it can see.
+such helper:
+    return "top"
+wow
+
+many Shibe:
+    such helper:
+        return "method"
+    wow
+wow
+
+such f:
+    such helper:
+        return "in f"
+    wow
+    return helper()
+wow
+
+such g:
+    if true:
+        such helper:
+            return "in g"
+        wow
+    return helper()
+wow
+
+bark f()
+bark g()
+bark helper()
+bark Shibe().helper()
+
+# A nested function named like a method that calls super stays itself.
+many Dog:
+    such speak:
+        return "woof"
+    wow
+wow
+
+many Pup much Dog:
+    such speak:
+        return super.speak() + "!"
+    wow
+wow
+
+such talk:
+    such speak:
+        return "nested"
+    wow
+    return speak()
+wow
+
+bark talk()
+bark Pup().speak()
+wow
