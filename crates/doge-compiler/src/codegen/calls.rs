@@ -12,73 +12,81 @@ impl Codegen {
         emit: &Emit,
     ) -> String {
         match callee {
-            Expr::Ident { name, .. } => {
-                // A local shadows every other meaning: call through its value.
-                if emit.locals.contains_key(name) {
-                    positional_only(kwargs);
-                    let callee_val = self.resolve_read(emit, name);
-                    return self.indirect_call(&callee_val, args, emit);
-                }
-                if crate::builtins::is_builtin(name) {
-                    positional_only(kwargs);
-                    return self.builtin_call(name, args, emit);
-                }
-                if let Some(params) = emit.table().funcs.get(name) {
-                    let (prelude, parts) = self.resolve_args(params, args, kwargs, emit);
-                    let target = func_wrapper(emit.file_id, name);
-                    return self.finish_call(emit, &prelude, parts, &target);
-                }
-                // `Shibe(...)`: a constructor, resolved statically.
-                if let Some(class) = emit.class(name) {
-                    return self.constructor_call(class, args, kwargs, emit);
-                }
-                if emit.module(name).is_some() || emit.user_module(name).is_some() {
-                    unreachable!("compiler bug: the checker rejects calling a module");
-                }
-                // A top-level variable holding a function value: call it indirectly.
-                positional_only(kwargs);
-                let callee_val = format!("env.{}.clone()", field_name(emit.file_id, name));
-                self.indirect_call(&callee_val, args, emit)
-            }
-            // `nerd.sqrt(16)` / `utils.square(6)`: a member call on a module.
-            Expr::Attr { obj, name, .. }
-                if matches!(obj.as_ref(), Expr::Ident { name: base, .. }
-                    if emit.module(base).is_some() || emit.user_module(base).is_some()) =>
-            {
-                let Expr::Ident { name: base, .. } = obj.as_ref() else {
-                    unreachable!("compiler bug: guarded to an Ident base")
-                };
-                if let Some(module) = emit.module(base) {
-                    positional_only(kwargs);
-                    self.module_call(module, name, args, emit)
-                } else {
-                    let fid = emit
-                        .user_module(base)
-                        .expect("compiler bug: module vanished");
-                    self.user_module_call(fid, name, args, kwargs, emit)
-                }
-            }
-            // `kabosu.speak(...)`: a method call, dispatched at runtime, so it takes
-            // positional arguments only.
-            Expr::Attr { obj, name, .. } => {
-                positional_only(kwargs);
-                emit.uses_method_call.set(true);
-                let recv = self.expr(obj, emit);
-                let call = format!(
-                    "call_method({recv}, \"{}\", vec![{}], &mut *env)",
-                    escape_str(name),
-                    self.exprs(args, emit).join(", ")
-                );
-                self.fail(emit, call)
-            }
-            // Any other callee expression (`f()()`, `xs[0]()`) is called through
-            // the value it evaluates to.
+            Expr::Ident { name, .. } => self.named_call(name, args, kwargs, emit),
+            Expr::Attr { obj, name, .. } => self.member_call(obj, name, args, kwargs, emit),
+            // `f()()`, `xs[0]()`: called through the value the callee evaluates to.
             _ => {
                 positional_only(kwargs);
                 let callee_val = self.expr(callee, emit);
                 self.indirect_call(&callee_val, args, emit)
             }
         }
+    }
+
+    /// `name(args)`: a local's value, a builtin, a top-level function, a
+    /// constructor, or a top-level variable's value, in that order of precedence.
+    fn named_call(
+        &self,
+        name: &str,
+        args: &[Expr],
+        kwargs: &[(String, Expr)],
+        emit: &Emit,
+    ) -> String {
+        if emit.locals.contains_key(name) {
+            positional_only(kwargs);
+            let callee_val = self.resolve_read(emit, name);
+            return self.indirect_call(&callee_val, args, emit);
+        }
+        if crate::builtins::is_builtin(name) {
+            positional_only(kwargs);
+            return self.builtin_call(name, args, emit);
+        }
+        if let Some(params) = emit.table().funcs.get(name) {
+            let (prelude, parts) = self.resolve_args(params, args, kwargs, emit);
+            let target = func_wrapper(emit.file_id, name);
+            return self.finish_call(emit, &prelude, parts, &target);
+        }
+        if let Some(class) = emit.class(name) {
+            return self.constructor_call(class, args, kwargs, emit);
+        }
+        if emit.module(name).is_some() || emit.user_module(name).is_some() {
+            unreachable!("compiler bug: the checker rejects calling a module");
+        }
+        positional_only(kwargs);
+        let callee_val = format!("env.{}.clone()", field_name(emit.file_id, name));
+        self.indirect_call(&callee_val, args, emit)
+    }
+
+    /// `obj.name(args)`: a member of an imported module (`nerd.sqrt(16)`,
+    /// `utils.square(6)`), else a method call dispatched at run time.
+    fn member_call(
+        &self,
+        obj: &Expr,
+        name: &str,
+        args: &[Expr],
+        kwargs: &[(String, Expr)],
+        emit: &Emit,
+    ) -> String {
+        let base = match obj {
+            Expr::Ident { name: base, .. } => Some(base.as_str()),
+            _ => None,
+        };
+        if let Some(module) = base.and_then(|base| emit.module(base)) {
+            positional_only(kwargs);
+            return self.module_call(module, name, args, emit);
+        }
+        if let Some(fid) = base.and_then(|base| emit.user_module(base)) {
+            return self.user_module_call(fid, name, args, kwargs, emit);
+        }
+        positional_only(kwargs);
+        emit.uses_method_call.set(true);
+        let recv = self.expr(obj, emit);
+        let call = format!(
+            "call_method({recv}, \"{}\", vec![{}], &mut *env)",
+            escape_str(name),
+            self.exprs(args, emit).join(", ")
+        );
+        self.fail(emit, call)
     }
 
     /// Each argument expression, emitted in order.

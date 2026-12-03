@@ -15,6 +15,7 @@ pub(super) use crate::symbols::{Class, FileTable, ProgramIndex};
 pub(super) use crate::token::Span;
 
 mod analysis;
+mod assign;
 mod callable;
 mod calls;
 mod dispatch;
@@ -26,6 +27,7 @@ mod stmt;
 mod tests;
 
 use analysis::*;
+use assign::Names;
 use names::*;
 
 /// Turn a [`Program`] that passed `check_program` into a complete Rust source

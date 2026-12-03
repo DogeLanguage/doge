@@ -24,7 +24,6 @@ const OVERSIZED: &[(&str, usize)] = &[];
 
 /// Files with plain `//` blocks over `MAX_COMMENT_BLOCK_LINES`, with how many each has.
 const LONG_COMMENTS: &[(&str, usize)] = &[
-    ("crates/doge-compiler/src/codegen/stmt.rs", 1),
     ("crates/doge-interp/src/call.rs", 1),
     ("crates/dogelang/src/build.rs", 1),
 ];
