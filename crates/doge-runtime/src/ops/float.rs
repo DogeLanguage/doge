@@ -30,7 +30,9 @@ const MIN_SUBNORMAL_EXP: i64 = MIN_NORMAL_EXP - SIGNIFICAND_BITS + 1;
 const RECIPROCAL_ROUNDS_TO_ZERO_BITS: u64 = MIN_SUBNORMAL_EXP.unsigned_abs() + 2;
 
 /// Both operands as Floats for an operator mixing Ints and Floats, or `None`
-/// when either is not one of those.
+/// when either is not one of those. Always inlined: left to the optimizer it can
+/// end up a call on every mixed operation, which costs about half again.
+#[inline(always)]
 pub(super) fn float_operands(sym: &str, a: &Value, b: &Value) -> DogeResult<Option<(f64, f64)>> {
     let (Some(x), Some(y)) = (as_f64(a), as_f64(b)) else {
         return Ok(None);
@@ -43,6 +45,7 @@ pub(super) fn float_operands(sym: &str, a: &Value, b: &Value) -> DogeResult<Opti
 }
 
 #[cold]
+#[inline(never)]
 fn int_past_float(sym: &str, a: &Value, b: &Value) -> DogeError {
     let hint = if sym == "**" {
         ""
