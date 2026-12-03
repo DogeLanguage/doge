@@ -1,0 +1,5 @@
+# cargo-fuzz needs a nightly Rust for libFuzzer's sanitizer flags. One dated nightly, so a nightly
+# regression never fails CI; bump the date in its own change after `scripts/fuzz.sh` passes on it.
+[toolchain]
+channel = "nightly-2026-12-03"
+profile = "minimal"

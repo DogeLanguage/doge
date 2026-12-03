@@ -6,7 +6,6 @@ rust-version.workspace = true
 description = "The Doge programming language — Python's ease, Rust's engine. Installs the `doge` CLI."
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 readme.workspace = true
 keywords = ["doge", "language", "scripting", "cli", "compiler"]
 categories = ["command-line-utilities", "compilers"]

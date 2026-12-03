@@ -6,7 +6,6 @@ rust-version.workspace = true
 description = "Guard tests that keep the Doge repo's rules, docs, and CI mechanically honest."
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 readme.workspace = true
 publish = false
 

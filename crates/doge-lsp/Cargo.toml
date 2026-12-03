@@ -6,7 +6,6 @@ rust-version.workspace = true
 description = "Language server for the Doge programming language (powers `doge lsp`)."
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 readme.workspace = true
 keywords = ["doge", "language", "lsp", "language-server"]
 categories = ["compilers", "development-tools"]

@@ -11,6 +11,11 @@ const RELEASE: &str = ".github/workflows/release.yml";
 const MSRV_JOB: &str = "msrv";
 const PUBLISH_JOB: &str = "publish-crates";
 const TOOLCHAIN_FILE: &str = "rust-toolchain.toml";
+const FUZZ_TOOLCHAIN_FILE: &str = "fuzz/rust-toolchain.toml";
+const FUZZ_SCRIPT: &str = "scripts/fuzz.sh";
+const FUZZ_VERSION_VAR: &str = "CARGO_FUZZ_VERSION=";
+const INSTALL_ACTION: &str = "taiki-e/install-action";
+const CARGO_FUZZ_TOOL: &str = "cargo-fuzz@";
 const TOOLCHAIN_ACTION: &str = "dtolnay/rust-toolchain";
 const CHECKOUT_ACTION: &str = "actions/checkout";
 const CACHE_ACTION: &str = "Swatinem/rust-cache";
@@ -75,28 +80,60 @@ fn crates() -> Vec<Crate> {
         .collect()
 }
 
+fn toolchain_channel(rel: &str) -> String {
+    let text = read_rel(rel).unwrap_or_else(|error| panic!("read {rel}: {error}"));
+    toml_lite::get(&text, "toolchain", "channel").unwrap_or_default()
+}
+
+fn is_exact_release(channel: &str) -> bool {
+    channel.split('.').count() == 3 && channel.split('.').all(|part| part.parse::<u32>().is_ok())
+}
+
+/// `nightly-YYYY-MM-DD`: one dated nightly, never the moving `nightly` channel.
+fn is_dated_nightly(channel: &str) -> bool {
+    channel.strip_prefix("nightly-").is_some_and(|date| {
+        let parts: Vec<&str> = date.split('-').collect();
+        parts.len() == 3
+            && parts
+                .iter()
+                .zip([4, 2, 2])
+                .all(|(part, len)| part.len() == len && part.chars().all(|c| c.is_ascii_digit()))
+    })
+}
+
 #[test]
 fn workflows_build_with_the_pinned_toolchain() {
-    let toolchain = read_rel(TOOLCHAIN_FILE).expect("read rust-toolchain.toml");
-    let channel = toml_lite::get(&toolchain, "toolchain", "channel").unwrap_or_default();
+    let channel = toolchain_channel(TOOLCHAIN_FILE);
+    let nightly = toolchain_channel(FUZZ_TOOLCHAIN_FILE);
     let mut problems = Vec::new();
-    let exact = channel.split('.').count() == 3
-        && channel.split('.').all(|part| part.parse::<u32>().is_ok());
-    if !exact {
+    if !is_exact_release(&channel) {
         problems.push(format!(
             "{TOOLCHAIN_FILE} channel is {channel:?}; pin an exact release such as \"1.96.0\" so \
              a new stable never changes what clippy and rustdoc accept"
         ));
     }
+    if !is_dated_nightly(&nightly) {
+        problems.push(format!(
+            "{FUZZ_TOOLCHAIN_FILE} channel is {nightly:?}; pin a dated nightly such as \
+             \"nightly-2026-12-03\" so a nightly regression never fails CI"
+        ));
+    }
     for file in workflow_files().expect("list workflows") {
         let workflow = workflow(&file);
         for (job, step) in steps_using(&workflow, TOOLCHAIN_ACTION) {
+            if file == CI && job == MSRV_JOB {
+                continue;
+            }
+            let fuzzes = job_script(workflow_job(&workflow, job, &file)).contains(FUZZ_SCRIPT);
+            let (source, expected) = if fuzzes {
+                (FUZZ_TOOLCHAIN_FILE, &nightly)
+            } else {
+                (TOOLCHAIN_FILE, &channel)
+            };
             let installed = step_input(step, "toolchain");
-            let is_msrv = file == CI && job == MSRV_JOB;
-            if !is_msrv && installed != Some(channel.as_str()) {
+            if installed != Some(expected.as_str()) {
                 problems.push(format!(
-                    "{file} `{job}` installs {installed:?}, not the {TOOLCHAIN_FILE} channel \
-                     \"{channel}\""
+                    "{file} `{job}` installs {installed:?}, not the {source} channel \"{expected}\""
                 ));
             }
         }
@@ -106,9 +143,58 @@ fn workflows_build_with_the_pinned_toolchain() {
         &format!(
             "{TOOLCHAIN_FILE} is the one Rust release CI, the release build, and local builds use; \
              bump it and every `{TOOLCHAIN_ACTION}` `with: toolchain:` together (the msrv job \
-             keeps the rust-version)."
+             keeps the rust-version, and jobs running {FUZZ_SCRIPT} install the \
+             {FUZZ_TOOLCHAIN_FILE} nightly)."
         ),
     );
+}
+
+#[test]
+fn ci_installs_the_cargo_fuzz_the_script_names() {
+    let script =
+        read_rel(FUZZ_SCRIPT).unwrap_or_else(|error| panic!("read {FUZZ_SCRIPT}: {error}"));
+    let version = script
+        .lines()
+        .find_map(|line| line.trim().strip_prefix(FUZZ_VERSION_VAR))
+        .map(unquoted)
+        .unwrap_or_else(|| panic!("{FUZZ_SCRIPT} sets no {FUZZ_VERSION_VAR}\"X.Y.Z\""));
+    let mut problems = Vec::new();
+    for file in workflow_files().expect("list workflows") {
+        let workflow = workflow(&file);
+        for (job, step) in steps_using(&workflow, INSTALL_ACTION) {
+            let tool = step_input(step, "tool").unwrap_or_default();
+            if let Some(pinned) = tool.strip_prefix(CARGO_FUZZ_TOOL) {
+                if pinned != version {
+                    problems.push(format!(
+                        "{file} `{job}` installs {CARGO_FUZZ_TOOL}{pinned}, but {FUZZ_SCRIPT} \
+                         names {version}"
+                    ));
+                }
+            }
+        }
+    }
+    fail_unless(
+        problems,
+        &format!(
+            "CI fuzzes with the cargo-fuzz release {FUZZ_SCRIPT} tells contributors to install; \
+             bump {FUZZ_VERSION_VAR} and every `{INSTALL_ACTION}` `tool: {CARGO_FUZZ_TOOL}` \
+             together."
+        ),
+    );
+}
+
+#[test]
+fn dated_nightly_needs_a_full_date() {
+    assert!(is_dated_nightly("nightly-2026-12-03"));
+    for channel in [
+        "nightly",
+        "nightly-2026-12",
+        "nightly-26-12-03",
+        "1.96.0",
+        "stable",
+    ] {
+        assert!(!is_dated_nightly(channel), "{channel}");
+    }
 }
 
 /// What a release's `cargo publish` commands upload.

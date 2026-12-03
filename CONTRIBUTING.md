@@ -21,8 +21,12 @@ rules and crate map before your first change.
 - Node.js 22, for the duplication check and the VS Code extension tests.
 - Optional, for the checks CI runs that `scripts/verify.sh` skips without them:
   [cargo-deny](https://github.com/EmbarkStudios/cargo-deny)
-  (`cargo install --locked cargo-deny`) and Docker or Podman (actionlint and zizmor on the
-  workflows).
+  (`cargo install --locked cargo-deny`), Docker or Podman (actionlint and zizmor on the
+  workflows), and for the fuzz stage the nightly in `fuzz/rust-toolchain.toml` plus
+  [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz) (`scripts/fuzz.sh --help` has both commands).
+- Longer runs CI does nightly: `scripts/fuzz.sh` (default 60 s per target),
+  `scripts/differential.sh` (thousands of generated programs on both engines), and
+  `scripts/coverage.sh`.
 
 ## Making a change
 

@@ -2,10 +2,17 @@
 set -euo pipefail
 
 TARGETS="complete parse check format json dson nap"
+CARGO_FUZZ_VERSION="0.13.2"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+toolchain() {
+  awk -F'"' '/^\[toolchain\]/{in_section=1; next} /^\[/{in_section=0} in_section && /^channel[ =]/{print $2; exit}' \
+    "$ROOT/fuzz/rust-toolchain.toml"
+}
 
 usage() {
   cat <<EOF
-Usage: scripts/fuzz.sh [SECONDS] [TARGET...]
+Usage: scripts/fuzz.sh [--minimize] [SECONDS] [TARGET...]
 
 Runs each cargo-fuzz target in fuzz/ for SECONDS (default 60), all of them by
 default: $TARGETS
@@ -18,17 +25,21 @@ default: $TARGETS
   dson      dson.parse, round-trips through dson.emit
   nap       nap.parse, round-trips through nap.stamp
 
-Needs a nightly toolchain and cargo-fuzz (libFuzzer uses nightly-only sanitizer
-flags; the repo itself stays on stable):
-  rustup toolchain install nightly
-  cargo install cargo-fuzz
+  --minimize  after a target runs clean, shrink its corpus to the smallest set
+              of inputs with the same coverage (cargo fuzz cmin), so a corpus
+              kept between runs does not grow without bound
+
+Needs the nightly Rust that fuzz/rust-toolchain.toml pins (libFuzzer uses
+nightly-only sanitizer flags; the repo itself stays on stable) and cargo-fuzz:
+  rustup toolchain install $(toolchain) --profile minimal
+  cargo install --locked cargo-fuzz@$CARGO_FUZZ_VERSION
 
 The Doge targets are seeded from examples/, the compiler's diagnostic fixtures,
 and the parity corpus; the runtime parsers from fuzz/seeds/<target>/. New inputs
 collect in fuzz/corpus/<target>/ (gitignored). A crash is saved as
 fuzz/artifacts/<target>/crash-*; replay it with
-  cargo +nightly fuzz run <target> fuzz/artifacts/<target>/crash-<hash>
-Exits 1 if any target crashed.
+  cargo +$(toolchain) fuzz run <target> fuzz/artifacts/<target>/crash-<hash>
+Exits 1 if any target crashed, 2 if the toolchain or cargo-fuzz is missing.
 EOF
 }
 
@@ -39,6 +50,11 @@ case "${1:-}" in
     ;;
 esac
 
+minimize=0
+if [[ "${1:-}" == "--minimize" ]]; then
+  minimize=1
+  shift
+fi
 seconds=60
 if [[ "${1:-}" =~ ^[0-9]+$ ]]; then
   seconds=$1
@@ -47,14 +63,16 @@ fi
 selected=("$@")
 ((${#selected[@]})) || read -r -a selected <<<"$TARGETS"
 
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
+cd "$ROOT"
+nightly=$(toolchain)
+[[ -n "$nightly" ]] || { echo "fuzz: fuzz/rust-toolchain.toml names no channel" >&2; exit 2; }
 
-if ! cargo +nightly --version >/dev/null 2>&1; then
-  echo "fuzz: no nightly toolchain; install it with \`rustup toolchain install nightly\`" >&2
+if ! cargo "+$nightly" --version >/dev/null 2>&1; then
+  echo "fuzz: Rust $nightly is not installed; install it with \`rustup toolchain install $nightly --profile minimal\`" >&2
   exit 2
 fi
-if ! cargo +nightly fuzz --version >/dev/null 2>&1; then
-  echo "fuzz: cargo-fuzz is missing; install it with \`cargo install cargo-fuzz\`" >&2
+if ! cargo "+$nightly" fuzz --version >/dev/null 2>&1; then
+  echo "fuzz: cargo-fuzz is missing; install it with \`cargo install --locked cargo-fuzz@$CARGO_FUZZ_VERSION\`" >&2
   exit 2
 fi
 
@@ -76,9 +94,11 @@ for target in "${selected[@]}"; do
   read -r -a dirs <<<"$(seeds "$target")"
   mkdir -p "fuzz/corpus/$target"
   printf '\n==> fuzz %s for %ss\n' "$target" "$seconds"
-  if ! cargo +nightly fuzz run "$target" "fuzz/corpus/$target" "${dirs[@]}" -- \
+  if ! cargo "+$nightly" fuzz run "$target" "fuzz/corpus/$target" "${dirs[@]}" -- \
     -max_total_time="$seconds" -max_len=16384 -rss_limit_mb=4096 -print_final_stats=1; then
     crashed+=("$target")
+  elif ((minimize)); then
+    cargo "+$nightly" fuzz cmin "$target" "fuzz/corpus/$target"
   fi
 done
 
