@@ -16,15 +16,16 @@ use doge_runtime::{
 
 use crate::{cell, Interp};
 
+const NONE: &Value = &Value::None;
+
 impl Interp {
-    /// `pack.zoom(f, args)` in the interpreter: validate the callee and argument
-    /// list, deep-copy them plus a snapshot of the entry globals, then spawn a pup
+    /// `pack.zoom(f, args)` in the interpreter, its argument count already checked
+    /// against the `MODULES` table: validate the callee and argument list, deep-copy them plus a snapshot of the entry globals, then spawn a pup
     /// that runs a fresh interpreter over the same program. A REPL session has no
     /// whole-program handle, so `pack.zoom` is not available there yet.
-    pub(crate) fn interp_zoom(&mut self, args: Vec<Value>) -> DogeResult<Value> {
-        let [callee, job] = <[Value; 2]>::try_from(args).map_err(|args| {
-            doge_runtime::function_arity_error("pack.zoom", 2, Some(2), args.len())
-        })?;
+    pub(crate) fn interp_zoom(&mut self, args: &[Value]) -> DogeResult<Value> {
+        let callee = args.first().unwrap_or(NONE);
+        let job = args.get(1).unwrap_or(NONE);
         if !matches!(
             callee,
             Value::Function(_) | Value::Class(_) | Value::BoundMethod(_)
@@ -34,7 +35,7 @@ impl Interp {
                 callee.describe()
             )));
         }
-        let items = match &job {
+        let items = match job {
             Value::List(items) => items.borrow().clone(),
             _ => {
                 return Err(DogeError::type_error(format!(
@@ -53,7 +54,7 @@ impl Interp {
             }
         };
 
-        let packed_callee = pack_value(&callee, PackMode::Snapshot)?;
+        let packed_callee = pack_value(callee, PackMode::Snapshot)?;
         let mut packed_args = Vec::with_capacity(items.len());
         for item in &items {
             packed_args.push(pack_value(item, PackMode::Transfer)?);

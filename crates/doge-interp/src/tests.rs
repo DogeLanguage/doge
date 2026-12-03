@@ -561,13 +561,133 @@ fn a_rebound_repl_function_is_no_longer_arity_checked() {
 
 #[test]
 fn an_unchecked_keyword_on_a_method_is_a_catchable_type_error() {
-    let kind = on_big_stack(|| {
+    let (kind, message) = on_big_stack(|| {
         let source = "such xs = [1]\nxs.append(x = 1)\nwow\n";
         let program = dc::load_program("test.doge", source).expect("parses and loads");
-        Interp::new()
+        let err = Interp::new()
             .run(std::sync::Arc::new(program))
-            .expect_err("keyword arguments on a method are rejected")
-            .kind
+            .expect_err("keyword arguments on a method are rejected");
+        (err.kind, err.message)
     });
     assert_eq!(kind, ErrorKind::TypeError);
+    assert_eq!(message, dc::KEYWORD_DYNAMIC_MESSAGE);
+}
+
+#[test]
+fn a_keyword_on_a_bound_method_value_reports_the_checker_message() {
+    let message = on_big_stack(|| {
+        let mut interp = Interp::new();
+        let dc::ReplParse::Complete(script) =
+            dc::parse_repl("test.doge", "such xs = [1]\nxs.append\n")
+        else {
+            panic!("snippet did not parse");
+        };
+        let method = interp
+            .eval_snippet("test.doge", &script)
+            .expect("runs")
+            .expect("echoes the bound method");
+        let kwargs = vec![("x".to_string(), Value::int(1))];
+        interp
+            .call_value(method, Vec::new(), kwargs)
+            .expect_err("a bound method takes no keyword arguments")
+            .message
+    });
+    assert_eq!(message, dc::KEYWORD_DYNAMIC_MESSAGE);
+}
+
+#[test]
+fn pack_zoom_through_a_value_checks_the_table_arity() {
+    run("so pack\nsuch sq much n:\n    return n * n\nwow\nsuch zoom = pack.zoom\npls\n    zoom(sq)\noh no e!\n    amaze e.message == \"pack.zoom takes 2 arguments, got 1\"\n\namaze pack.fetch(zoom(sq, [3])) == 9\nwow\n")
+        .expect("a short call is a catchable arity error and a full one runs");
+}
+
+#[test]
+fn a_nested_function_runs_its_own_definition() {
+    let source = "\
+such helper:
+    return \"top\"
+wow
+many Shibe:
+    such helper:
+        return \"method\"
+    wow
+wow
+such f:
+    such helper:
+        return \"in f\"
+    wow
+    return helper()
+wow
+such g:
+    if true:
+        such helper:
+            return \"in g\"
+        wow
+    return helper()
+wow
+[f(), g(), helper()]
+";
+    assert_eq!(eval(source), "[\"in f\", \"in g\", \"top\"]");
+}
+
+#[test]
+fn a_nested_function_named_like_a_method_using_super_runs_itself() {
+    let source = "\
+many Dog:
+    such speak:
+        return \"woof\"
+    wow
+wow
+many Shibe much Dog:
+    such speak:
+        return super.speak() + \"!\"
+    wow
+wow
+such talk:
+    such speak:
+        return \"nested\"
+    wow
+    return speak()
+wow
+[talk(), Shibe().speak()]
+";
+    assert_eq!(eval(source), "[\"nested\", \"woof!\"]");
+}
+
+/// Check and run each snippet of a REPL session in turn, returning the echo of
+/// the last one.
+fn session(snippets: &'static [&'static str]) -> String {
+    on_big_stack(move || {
+        let mut interp = Interp::new();
+        let mut echo = None;
+        for source in snippets {
+            let dc::ReplParse::Complete(script) = dc::parse_repl("repl.doge", source) else {
+                panic!("snippet did not parse: {source:?}");
+            };
+            dc::check_snippet("repl.doge", source, &script, &interp.session_scope())
+                .expect("snippet checks");
+            echo = interp.eval_snippet("repl.doge", &script).expect("runs");
+        }
+        echo.expect("the last snippet echoes").to_string()
+    })
+}
+
+const DOG: &str = "many Dog:\n    such speak:\n        return \"woof\"\n    wow\nwow\n";
+const SHIBE: &str =
+    "many Shibe much Dog:\n    such speak:\n        return super.speak() + \"!\"\n    wow\nwow\n";
+
+#[test]
+fn repl_super_resolves_against_the_parent_the_class_was_defined_with() {
+    const NEW_DOG: &str = "many Dog:\n    such sit:\n        return 1\n    wow\nwow\n";
+    assert_eq!(session(&[DOG, SHIBE, "Shibe().speak()\n"]), "woof!");
+    assert_eq!(
+        session(&[DOG, SHIBE, NEW_DOG, "Shibe().speak()\n"]),
+        "woof!"
+    );
+}
+
+#[test]
+fn repl_super_needs_a_parent_class_still_in_scope() {
+    let err = check_after(&[DOG, "such Dog = 1\n"], SHIBE).unwrap_err();
+    assert_eq!(err, "Shibe inherits from Dog, which is not a class here");
 }

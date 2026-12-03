@@ -10,37 +10,37 @@ use doge_runtime::{
 };
 
 use crate::Interp;
-use crate::{natives, ModuleRef, Scope};
+use crate::{natives, Ctx, ModuleRef};
 
 impl Interp {
-    /// Evaluate an expression to a value in the given call frame and file.
-    pub(crate) fn eval(&mut self, expr: &dc::Expr, frame: &Scope, fid: u32) -> DogeResult<Value> {
+    /// Evaluate an expression to a value in `cx`.
+    pub(crate) fn eval(&mut self, expr: &dc::Expr, cx: Ctx) -> DogeResult<Value> {
         match expr {
             dc::Expr::Int { value, .. } => Ok(Value::Int(value.clone())),
             dc::Expr::Float { value, .. } => Ok(Value::Float(*value)),
             dc::Expr::Str { value, .. } => Ok(Value::str(value)),
             dc::Expr::Bool { value, .. } => Ok(Value::Bool(*value)),
             dc::Expr::None { .. } => Ok(Value::None),
-            dc::Expr::Ident { name, .. } => self.eval_ident(name, frame, fid),
+            dc::Expr::Ident { name, .. } => self.eval_ident(name, cx),
             dc::Expr::List { items, .. } => {
                 let mut values = Vec::with_capacity(items.len());
                 for item in items {
-                    values.push(self.eval(item, frame, fid)?);
+                    values.push(self.eval(item, cx)?);
                 }
                 Ok(Value::list(values))
             }
             dc::Expr::Dict { entries, .. } => {
                 let mut pairs = Vec::with_capacity(entries.len());
                 for (key, value) in entries {
-                    let key = self.eval(key, frame, fid)?;
-                    let value = self.eval(value, frame, fid)?;
+                    let key = self.eval(key, cx)?;
+                    let value = self.eval(value, cx)?;
                     pairs.push((key, value));
                 }
                 Value::dict_from_pairs(pairs)
             }
-            dc::Expr::Binary { op, lhs, rhs, .. } => self.eval_binary(*op, lhs, rhs, frame, fid),
+            dc::Expr::Binary { op, lhs, rhs, .. } => self.eval_binary(*op, lhs, rhs, cx),
             dc::Expr::Unary { op, operand, .. } => {
-                let value = self.eval(operand, frame, fid)?;
+                let value = self.eval(operand, cx)?;
                 match op {
                     dc::UnOp::Not => not_(value),
                     dc::UnOp::Neg => neg(value),
@@ -52,10 +52,10 @@ impl Interp {
                 args,
                 kwargs,
                 ..
-            } => self.eval_call(callee, args, kwargs, frame, fid),
+            } => self.eval_call(callee, args, kwargs, cx),
             dc::Expr::Index { obj, index, .. } => {
-                let recv = self.eval(obj, frame, fid)?;
-                let idx = self.eval(index, frame, fid)?;
+                let recv = self.eval(obj, cx)?;
+                let idx = self.eval(index, cx)?;
                 index_get(&recv, &idx)
             }
             dc::Expr::Slice {
@@ -65,10 +65,10 @@ impl Interp {
                 step,
                 ..
             } => {
-                let recv = self.eval(obj, frame, fid)?;
-                let start = self.eval_opt(start, frame, fid)?;
-                let end = self.eval_opt(end, frame, fid)?;
-                let step = self.eval_opt(step, frame, fid)?;
+                let recv = self.eval(obj, cx)?;
+                let start = self.eval_opt(start, cx)?;
+                let end = self.eval_opt(end, cx)?;
+                let step = self.eval_opt(step, cx)?;
                 slice_get(&recv, &start, &end, &step)
             }
             dc::Expr::Ternary {
@@ -77,22 +77,20 @@ impl Interp {
                 otherwise,
                 ..
             } => {
-                if self.eval(cond, frame, fid)?.truthy() {
-                    self.eval(then, frame, fid)
+                if self.eval(cond, cx)?.truthy() {
+                    self.eval(then, cx)
                 } else {
-                    self.eval(otherwise, frame, fid)
+                    self.eval(otherwise, cx)
                 }
             }
-            dc::Expr::Attr { obj, name, .. } => self.eval_attr(obj, name, frame, fid),
-            dc::Expr::SuperCall { method, args, .. } => {
-                self.eval_super_call(method, args, frame, fid)
-            }
+            dc::Expr::Attr { obj, name, .. } => self.eval_attr(obj, name, cx),
+            dc::Expr::SuperCall { method, args, .. } => self.eval_super_call(method, args, cx),
             dc::Expr::StrInterp { parts, .. } => {
                 let mut rendered = Vec::with_capacity(parts.len());
                 for part in parts {
                     match part {
                         dc::InterpPart::Lit(text) => rendered.push(Value::str(text)),
-                        dc::InterpPart::Expr(hole) => rendered.push(self.eval(hole, frame, fid)?),
+                        dc::InterpPart::Expr(hole) => rendered.push(self.eval(hole, cx)?),
                     }
                 }
                 Ok(interp(&rendered))
@@ -102,22 +100,17 @@ impl Interp {
 
     /// An optional slice bound: an omitted bound reads as `none`, matching the
     /// runtime's slice semantics.
-    fn eval_opt(
-        &mut self,
-        expr: &Option<Box<dc::Expr>>,
-        frame: &Scope,
-        fid: u32,
-    ) -> DogeResult<Value> {
+    fn eval_opt(&mut self, expr: &Option<Box<dc::Expr>>, cx: Ctx) -> DogeResult<Value> {
         match expr {
-            Some(expr) => self.eval(expr, frame, fid),
+            Some(expr) => self.eval(expr, cx),
             None => Ok(Value::None),
         }
     }
 
     /// Resolve a bare name to a value: a variable/function binding, or a builtin
     /// used as a first-class function value.
-    fn eval_ident(&self, name: &str, frame: &Scope, fid: u32) -> DogeResult<Value> {
-        if let Some(cell) = self.lookup(frame, fid, name) {
+    fn eval_ident(&self, name: &str, cx: Ctx) -> DogeResult<Value> {
+        if let Some(cell) = self.lookup(cx, name) {
             return Ok(cell.borrow().clone());
         }
         if let Some(id) = self.builtin_ids.get(name) {
@@ -125,7 +118,7 @@ impl Interp {
         }
         // A class name as a value: a callable that builds an instance, carrying its
         // constructor's `fn_id` so a call dispatches to `construct`.
-        if let Some(cid) = self.class_id_in(fid, name) {
+        if let Some(cid) = self.class_id_in(cx.fid, name) {
             let ctor = self.classes[cid as usize].ctor_fn_id;
             return Ok(Value::class(ctor as u32, name));
         }
@@ -138,8 +131,8 @@ impl Interp {
 
     /// Read the current value of an already-declared variable (an augmented
     /// assignment target).
-    pub(crate) fn read_name(&self, frame: &Scope, fid: u32, name: &str) -> DogeResult<Value> {
-        self.lookup(frame, fid, name)
+    pub(crate) fn read_name(&self, cx: Ctx, name: &str) -> DogeResult<Value> {
+        self.lookup(cx, name)
             .map(|c| c.borrow().clone())
             .ok_or_else(|| DogeError::type_error(format!("doge does not know the name {name}")))
     }
@@ -151,29 +144,28 @@ impl Interp {
         op: dc::BinOp,
         lhs: &dc::Expr,
         rhs: &dc::Expr,
-        frame: &Scope,
-        fid: u32,
+        cx: Ctx,
     ) -> DogeResult<Value> {
         match op {
             dc::BinOp::And => {
-                let left = self.eval(lhs, frame, fid)?;
+                let left = self.eval(lhs, cx)?;
                 if !left.truthy() {
                     Ok(Value::Bool(false))
                 } else {
-                    Ok(Value::Bool(self.eval(rhs, frame, fid)?.truthy()))
+                    Ok(Value::Bool(self.eval(rhs, cx)?.truthy()))
                 }
             }
             dc::BinOp::Or => {
-                let left = self.eval(lhs, frame, fid)?;
+                let left = self.eval(lhs, cx)?;
                 if left.truthy() {
                     Ok(Value::Bool(true))
                 } else {
-                    Ok(Value::Bool(self.eval(rhs, frame, fid)?.truthy()))
+                    Ok(Value::Bool(self.eval(rhs, cx)?.truthy()))
                 }
             }
             _ => {
-                let left = self.eval(lhs, frame, fid)?;
-                let right = self.eval(rhs, frame, fid)?;
+                let left = self.eval(lhs, cx)?;
+                let right = self.eval(rhs, cx)?;
                 self.binop(op, left, right)
             }
         }
@@ -210,25 +202,30 @@ impl Interp {
 
     /// `obj.name`: a stdlib constant or module member value when `obj` is an
     /// imported module name; otherwise a field/method read on the value.
-    fn eval_attr(
-        &mut self,
-        obj: &dc::Expr,
-        name: &str,
-        frame: &Scope,
-        fid: u32,
-    ) -> DogeResult<Value> {
-        if let dc::Expr::Ident { name: base, .. } = obj {
-            // A local of the same name shadows the module (locals always win).
-            if self.lookup(frame, fid, base).is_none() {
-                if let Some(module) = self.import_ref(fid, base) {
-                    return self.eval_module_member(module, base, name);
-                }
-            }
+    fn eval_attr(&mut self, obj: &dc::Expr, name: &str, cx: Ctx) -> DogeResult<Value> {
+        if let Some((module, base)) = self.module_base(obj, cx) {
+            return self.eval_module_member(module, base, name);
         }
-        let recv = self.eval(obj, frame, fid)?;
+        let recv = self.eval(obj, cx)?;
         // A bare `obj.name` read binds a method when there is no such field —
         // the same rule the compiled `attr_get_or_bind` follows.
         attr_get_or_bind(&recv, name, &|cid, n| self.resolve_method(cid, n).is_some())
+    }
+
+    /// The imported module `obj` names, when it is a bare name no local or global
+    /// variable shadows.
+    pub(crate) fn module_base<'e>(
+        &self,
+        obj: &'e dc::Expr,
+        cx: Ctx,
+    ) -> Option<(ModuleRef, &'e str)> {
+        let dc::Expr::Ident { name, .. } = obj else {
+            return None;
+        };
+        if self.lookup(cx, name).is_some() {
+            return None;
+        }
+        Some((self.import_ref(cx.fid, name)?, name))
     }
 
     /// A module member read as a value: a stdlib constant or function, or a user
@@ -260,7 +257,7 @@ impl Interp {
                     let ctor = self.classes[cid as usize].ctor_fn_id;
                     return Ok(Value::class(ctor as u32, &format!("{base}.{member}")));
                 }
-                self.lookup(&self.globals(mfid), mfid, member)
+                self.global(mfid, member)
                     .map(|c| c.borrow().clone())
                     .ok_or_else(|| DogeError::attr_error(format!("{base} has no member {member}")))
             }
