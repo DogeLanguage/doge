@@ -11,7 +11,7 @@ implemented in Rust inside `doge-runtime`.
 | `len(x)` | character count of a Str, byte count of a Bytes, element count of a List/Dict |
 | `str(x)` | convert to Str (the same display form `bark` prints) |
 | `int(x)` | convert to Int: a whole number of any size up to the 32 MiB limit per number from a Str, a Float/Decimal truncated toward zero, a Bool to 0/1 |
-| `float(x)` | convert to Float; an Int or Decimal past the largest Float (about 1.8e308) is a catchable `Overflow`, never infinity |
+| `float(x)` | convert to Float; an Int, Decimal, or Str number (`"1e999"`) past the largest Float (about 1.8e308) is a catchable `Overflow`, never infinity, and one too small reads as `0.0` |
 | `dec(x)` | convert to an exact Decimal: a Str/Int exactly, a Float via its shortest decimal form (so `dec(0.1)` is `0.1`, not binary noise), a Decimal unchanged |
 | `bytes(x)` | convert to Bytes: a Str is UTF-8-encoded, a List of Ints (each 0–255) becomes those bytes, a Bytes is returned unchanged |
 | `range(n)` / `range(a, b)` | a List of Ints `0 … n-1`, or `a … b-1` |
@@ -592,7 +592,9 @@ digits never pass through a `Float` — while a whole number stays an `Int`. Tha
 keeps money and rates from an external API exact end to end. Any other key or
 mode is a catchable `ValueError`; a non-Dict `opts` or a non-Str mode is a
 catchable `TypeError`. A number past the 32 MiB size limit for one Int or Decimal is a
-catchable `Overflow`.
+catchable `Overflow`, and so is one read as a Float past the largest Float
+(`json.parse("1e999")`, about 1.8e308), never infinity; one too small for a Float
+(`1e-999`) reads as `0.0`.
 
 Every malformed input is a catchable `ValueError` that names the offset it failed
 at — a truncated document, a bad escape, trailing text after the value, or nesting
@@ -630,8 +632,8 @@ doge-speak, and the `dson` module mirrors `json` member-for-member (`parse`,
 - `yes` / `no` / `empty` are `true` / `false` / `none`.
 - **Numbers are octal.** `17620` is `8080`, `-12` is `-10`, and a fraction or a
   `very`/`VERY` exponent (meaning × 8ⁿ, so `4very2` is `4 × 8² = 256`) makes it a
-  `Float`. An exponent past the Float range reads as infinity (or zero when
-  negative), exactly as `json.parse("1e999")` does. `dson.emit` writes Ints as plain
+  `Float`. One past the largest Float is a catchable `Overflow` and one too small
+  for a Float reads as `0.0`, exactly as in `json.parse`. `dson.emit` writes Ints as plain
   octal and Floats as their exact octal expansion, always with a point (`0.4` for
   `0.5`) so a whole Float stays a Float.
 - A `\u` string escape takes **six octal digits** (not four hex).

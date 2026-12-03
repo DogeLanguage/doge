@@ -34,6 +34,14 @@ pls
 oh no err!
     bark err.type + ": " + err.message
 
+# Reading a written-out number past the largest Float is refused the same way;
+# one too small for a Float reads as zero.
+pls
+    bark float("1e999")
+oh no err!
+    bark err.type + ": " + err.message
+bark float("1e-999")
+
 # A Decimal keeps such math exact.
 bark 10 ** 400 + dec("0.5") > 10 ** 400
 

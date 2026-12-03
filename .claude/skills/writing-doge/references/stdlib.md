@@ -12,7 +12,7 @@ below is a **catchable** error (`pls`/`oh no`), never a crash.
 | `len(x)` | char count of Str, byte count of Bytes, element count of List/Dict |
 | `str(x)` | Str (the display form `bark` prints) |
 | `int(x)` | Int: parse any-size whole from Str (past 32 MiB → `Overflow`); truncate Float/Decimal toward zero; Bool→0/1 |
-| `float(x)` | Float |
+| `float(x)` | Float (an Int/Decimal/Str number past ~1.8e308 → `Overflow`, never inf) |
 | `dec(x)` | exact Decimal from Str/Int; from Float via its shortest decimal form (past 32 MiB written out in full, e.g. `dec("1e999999999")` → `Overflow`) |
 | `bytes(x)` | Bytes: UTF-8-encode a Str, or a List of Ints 0–255; a Bytes is returned unchanged |
 | `range(n)` / `range(a, b)` | List of Ints `0…n-1` or `a…b-1` (bounds must be Ints; a span too big for memory → `Overflow`) |

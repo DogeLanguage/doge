@@ -1,6 +1,7 @@
 //! Only logic genuinely identical in `json` and `dson` lives here; anything the
 //! formats do differently stays in the codec modules.
 
+use crate::args::past_largest_float;
 use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
 
@@ -11,6 +12,25 @@ pub(crate) const MAX_DEPTH: usize = 128;
 /// `module` names the codec: `json.emit cannot serialize a Function`.
 pub(crate) fn unsupported(module: &str, v: &Value) -> DogeError {
     DogeError::type_error(format!("{module}.emit cannot serialize {}", v.describe()))
+}
+
+/// A number written out in the document is never read as infinity: past the
+/// largest Float it is a catchable `Overflow` naming the number and where it
+/// starts. One too small for a Float reads as zero.
+pub(crate) fn finite_number(
+    module: &str,
+    literal: &str,
+    offset: usize,
+    value: f64,
+    hint: &str,
+) -> DogeResult {
+    if value.is_finite() {
+        return Ok(Value::Float(value));
+    }
+    Err(DogeError::overflow(format!(
+        "{module}.parse: {}; {hint}",
+        past_largest_float(format_args!("the number {literal} at offset {offset}"))
+    )))
 }
 
 pub(crate) fn too_deep(module: &str, action: &str) -> DogeError {

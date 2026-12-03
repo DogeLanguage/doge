@@ -3,7 +3,7 @@ use num_bigint::BigInt;
 use crate::error::{DogeError, DogeResult};
 use crate::ops::check_int_bits;
 use crate::ordered_map::OrderedMap;
-use crate::stdlib::serialize::{too_deep, StringScanner, MAX_DEPTH};
+use crate::stdlib::serialize::{finite_number, too_deep, StringScanner, MAX_DEPTH};
 use crate::value::Value;
 
 pub(super) fn document(text: &str) -> DogeResult {
@@ -146,6 +146,7 @@ impl Lexer<'_> {
     /// exponent (× 8^n). Without a fraction or exponent it is an Int; otherwise a
     /// Float.
     fn number(&mut self) -> DogeResult<Tok> {
+        let start = self.pos;
         let neg = self.peek() == Some('-');
         if neg {
             self.pos += 1;
@@ -199,12 +200,16 @@ impl Lexer<'_> {
         if !is_float {
             return Ok(Tok::Num(Value::Int(octal_to_bigint(&int_digits, neg)?)));
         }
-        Ok(Tok::Num(Value::Float(octal_to_f64(
-            &int_digits,
-            &frac_digits,
-            exponent,
-            neg,
-        ))))
+        let value = octal_to_f64(&int_digits, &frac_digits, exponent, neg);
+        let literal: String = self.chars[start..self.pos].iter().collect();
+        finite_number(
+            "dson",
+            &literal,
+            start,
+            value,
+            "store it as a DSON string instead",
+        )
+        .map(Tok::Num)
     }
 
     fn octal_digits(&mut self, out: &mut Vec<u32>) {
@@ -238,8 +243,8 @@ const MANTISSA_CAP: f64 = 1e300;
 /// exact until the true result leaves that range.
 const SCALE_STEP: i64 = 300;
 
-/// The value is `mantissa × 8^scale`. An exponent past any Float gives infinity or
-/// zero, the same as `json.parse("1e999")`.
+/// The value is `mantissa × 8^scale`: infinity past the largest Float, which the
+/// caller refuses, and zero below the smallest.
 fn octal_to_f64(int_digits: &[u32], frac_digits: &[u32], exponent: i64, neg: bool) -> f64 {
     let mut mantissa = 0.0f64;
     let mut scale = exponent;
