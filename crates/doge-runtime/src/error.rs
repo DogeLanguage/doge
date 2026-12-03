@@ -168,8 +168,8 @@ pub fn error_value(err: &DogeError, file: &str, line: u32) -> Value {
 pub fn error_field(err: &ErrorData, name: &str) -> DogeResult {
     match name {
         "type" => Ok(Value::str(err.kind.as_str())),
-        "message" => Ok(Value::Str(err.message.clone())),
-        "file" => Ok(Value::Str(err.file.clone())),
+        "message" => Ok(Value::str(&err.message)),
+        "file" => Ok(Value::str(&err.file)),
         "line" => Ok(Value::int(err.line)),
         _ => Err(DogeError::attr_error(format!(
             "an Error has no field {name}"
@@ -195,6 +195,17 @@ pub fn exit_call(depth: &mut usize) {
 
 pub type DogeResult<T = crate::Value> = Result<T, DogeError>;
 
+/// What went wrong with an I/O operation, in the operating system's words but
+/// without the Rust-formatted ` (os error N)` suffix.
+pub(crate) fn io_reason(err: &std::io::Error) -> String {
+    let text = err.to_string();
+    match text.find(" (os error ") {
+        Some(at) if err.raw_os_error().is_some() => text[..at].to_string(),
+        _ if err.raw_os_error().is_some() => text,
+        _ => err.kind().to_string(),
+    }
+}
+
 const UNCAUGHT_HEADLINE: &str = "very error. much broken.";
 
 /// `lines` is the source of the file the error was raised in.
@@ -206,10 +217,14 @@ pub fn uncaught_report(err: &DogeError, path: &str, lines: &[&str], line: u32) -
     format!("{UNCAUGHT_HEADLINE}\n\n  {path}:{line}\n    {source}\n  {err}")
 }
 
+/// Ends a program: writes out its buffered output, then reports an uncaught
+/// error (or a failure to write that output) on stderr.
 pub fn finish_run(result: DogeResult<()>, path: &str, lines: &[&str], line: u32) -> ExitCode {
+    let result = result.and_then(|()| crate::stdout::flush_stdout());
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
+            let _ = crate::stdout::flush_stdout();
             eprintln!("{}", uncaught_report(&err, path, lines, line));
             ExitCode::FAILURE
         }

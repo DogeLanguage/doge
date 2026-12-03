@@ -5,17 +5,21 @@ use crate::value::Value;
 mod arith;
 mod bits;
 mod compare;
+mod decimal;
 mod float;
 mod index;
+mod int;
 mod size;
 #[cfg(test)]
 mod tests;
 
 pub(crate) use arith::try_vec_with_capacity;
-pub use arith::{add, div, floordiv, mul, neg, not_, pow, rem, sub};
+pub use arith::{add, add_assign, div, floordiv, mul, neg, not_, pow, rem, sub};
 pub use bits::{bitand, bitnot, bitor, bitxor, shl, shr};
-pub use compare::{eq, ge, gt, in_, le, lt, ne, not_in, values_equal};
-pub(crate) use compare::{order, slice_contains};
+#[cfg(test)]
+pub(crate) use compare::values_equal;
+pub use compare::{eq, ge, gt, in_, le, lt, ne, not_in, try_values_equal};
+pub(crate) use compare::{nested_too_deep, order, position_of, NESTING_LIMIT};
 pub use index::{index_get, index_set, iter_value, slice_get, unpack_value};
 pub(crate) use size::{check_decimal_digits, check_int_bits, decimal_digits, decimal_text_bits};
 
@@ -32,8 +36,8 @@ pub(super) fn as_f64(v: &Value) -> Option<f64> {
 /// `Float` is excluded because it is inexact.
 pub(super) fn as_decimal(v: &Value) -> Option<BigDecimal> {
     match v {
-        Value::Int(n) => Some(BigDecimal::from(n.clone())),
-        Value::Decimal(d) => Some(d.clone()),
+        Value::Int(n) => Some(n.to_decimal()),
+        Value::Decimal(d) => Some(BigDecimal::clone(d)),
         _ => None,
     }
 }

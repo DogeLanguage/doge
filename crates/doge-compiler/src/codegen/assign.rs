@@ -72,6 +72,12 @@ impl Codegen {
         emit: &mut Emit,
         out: &mut String,
     ) {
+        if let ([target], None) = (targets, rest) {
+            if let Some((name, tail)) = self_append(target, expr) {
+                self.emit_append(emit, level, name, tail, out);
+                return;
+            }
+        }
         let value = self.expr(expr, emit);
         if let ([target], None) = (targets, rest) {
             self.emit_store(emit, level, target, &value, out);
@@ -95,12 +101,18 @@ impl Codegen {
         emit: &mut Emit,
         out: &mut String,
     ) {
-        let rhs = self.expr(expr, emit);
         let pad = "    ".repeat(level);
         match target {
-            Expr::Ident { name, .. } => {
-                let cur = self.resolve_read(emit, name);
+            Expr::Ident { name, .. } if op == BinOp::Add => {
+                self.emit_append(emit, level, name, expr, out);
+            }
+            Expr::Ident { .. } => {
+                let cur = self.operand(target, emit, contains_call(expr));
+                let rhs = self.operand(expr, emit, false);
                 let value = self.fail(emit, format!("{}({cur}, {rhs})", binop_call(op)));
+                let Expr::Ident { name, .. } = target else {
+                    unreachable!("compiler bug: matched an Ident target above")
+                };
                 out.push_str(&format!("{pad}{}\n", self.emit_bind(emit, name, &value)));
             }
             Expr::Index { obj, index, .. } => {
@@ -110,6 +122,7 @@ impl Codegen {
                     recv: &recv,
                     idx: &idx,
                 };
+                let rhs = self.expr(expr, emit);
                 self.emit_aug(emit, level, aug, op, &rhs, out);
             }
             Expr::Attr { obj, name, .. } => {
@@ -119,6 +132,7 @@ impl Codegen {
                     recv: &recv,
                     field: &field,
                 };
+                let rhs = self.expr(expr, emit);
                 self.emit_aug(emit, level, aug, op, &rhs, out);
             }
             _ => unreachable!("compiler bug: parser guarantees a valid assign target"),
@@ -172,7 +186,7 @@ impl Codegen {
         let pad = "    ".repeat(level);
         let n = self.next_label(emit);
         out.push_str(&format!("{pad}let src{n} = {src};\n"));
-        let call = format!("unpack_value(&src{n}, {fixed}, {rest})");
+        let call = format!("unpack_value(src{n}, {fixed}, {rest})");
         let vals = self.fail(emit, call);
         out.push_str(&format!("{pad}let vals{n} = {vals};\n"));
         n
@@ -212,12 +226,38 @@ impl Codegen {
             }
         };
         let get = self.fail(emit, get);
-        let combine = self.fail(emit, format!("{}(cur{n}, {rhs})", binop_call(op)));
+        let combine = self.fail(emit, format!("{}(&cur{n}, &{rhs})", binop_call(op)));
         let set = self.fail(emit, set);
         out.push_str(&format!("{inner}let cur{n} = {get};\n"));
         out.push_str(&format!("{inner}let new{n} = {combine};\n"));
         out.push_str(&format!("{inner}{set};\n"));
         out.push_str(&format!("{pad}}}\n"));
+    }
+
+    /// `name += tail`, or `name = name + tail`: the value `name` held is read
+    /// first, then `tail`, and `add_assign` appends in place when nothing else
+    /// shares the value.
+    fn emit_append(
+        &self,
+        emit: &mut Emit,
+        level: usize,
+        name: &str,
+        tail: &Expr,
+        out: &mut String,
+    ) {
+        let pad = "    ".repeat(level);
+        let n = self.next_label(emit);
+        let old = self.resolve_read(emit, name);
+        let tail = self.expr(tail, emit);
+        let place = match emit.locals.get(name) {
+            Some(Local::Cell) => format!("&mut {NAME_PREFIX}{name}.borrow_mut()"),
+            Some(Local::Plain) => format!("&mut {NAME_PREFIX}{name}"),
+            None => format!("&mut env.{}", field_name(emit.file_id, name)),
+        };
+        let call = self.fail(emit, format!("add_assign({place}, old{n}, &tail{n})"));
+        out.push_str(&format!(
+            "{pad}{{ let old{n} = {old}; let tail{n} = {tail}; {call}; }}\n"
+        ));
     }
 
     /// A binding statement `name = value` (or the equivalent cell/env write). A

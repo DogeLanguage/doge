@@ -19,6 +19,7 @@ pub fn report_panics_as_bugs() {
             Some(at) => format!("{message} at {}:{}", at.file(), at.line()),
             None => message.to_string(),
         };
+        crate::stdout::flush_if_free();
         let _ = std::io::stderr().write_all(bug_report(&log).as_bytes());
     }));
 }

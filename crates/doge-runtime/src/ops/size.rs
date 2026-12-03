@@ -6,6 +6,7 @@ use bigdecimal::{BigDecimal, ToPrimitive};
 use num_bigint::BigInt;
 
 use crate::error::{DogeError, DogeResult};
+use crate::value::Int;
 
 /// The largest Int magnitude, in bits: 32 MiB.
 pub(crate) const MAX_INT_BITS: u64 = 1 << 28;
@@ -52,26 +53,26 @@ pub(crate) fn check_decimal_digits(digits: u128, what: &str, hint: &str) -> Doge
 }
 
 /// Saturating: anything that large is already far past the limit.
-fn saturating_u128(n: &BigInt) -> u128 {
+fn saturating_u128(n: &Int) -> u128 {
     n.to_u128().unwrap_or(u128::MAX)
 }
 
 /// Also for `x - y`.
-pub(crate) fn sum_bits(x: &BigInt, y: &BigInt) -> u128 {
+pub(crate) fn sum_bits(x: &Int, y: &Int) -> u128 {
     u128::from(x.bits().max(y.bits())) + 1
 }
 
-pub(crate) fn product_bits(x: &BigInt, y: &BigInt) -> u128 {
+pub(crate) fn product_bits(x: &Int, y: &Int) -> u128 {
     u128::from(x.bits()) + u128::from(y.bits())
 }
 
 /// `count` must be non-negative.
-pub(crate) fn shift_bits(x: &BigInt, count: &BigInt) -> u128 {
+pub(crate) fn shift_bits(x: &Int, count: &Int) -> u128 {
     u128::from(x.bits()).saturating_add(saturating_u128(count))
 }
 
 /// `exp` must be non-negative. A base of 0 or ±1 never grows.
-pub(crate) fn power_bits(base: &BigInt, exp: &BigInt) -> u128 {
+pub(crate) fn power_bits(base: &Int, exp: &Int) -> u128 {
     if base.bits() <= 1 {
         return 1;
     }
@@ -124,7 +125,7 @@ pub(crate) fn decimal_product_digits(x: &BigDecimal, y: &BigDecimal) -> u128 {
 
 /// `exp` must be non-negative: the unscaled integer is raised to `exp` and the
 /// scale multiplied by it.
-pub(crate) fn decimal_power_digits(base: &BigDecimal, exp: &BigInt) -> u128 {
+pub(crate) fn decimal_power_digits(base: &BigDecimal, exp: &Int) -> u128 {
     let (m, scale) = base.as_bigint_and_scale();
     let exp = saturating_u128(exp);
     let digits = if m.bits() <= 1 {
@@ -144,6 +145,10 @@ mod tests {
         s.parse().unwrap()
     }
 
+    fn int(n: impl Into<Int>) -> Int {
+        n.into()
+    }
+
     #[test]
     fn the_decimal_limit_spends_the_same_budget_as_the_int_limit() {
         assert_eq!(MAX_INT_BITS / BITS_PER_MIB, 32);
@@ -154,19 +159,20 @@ mod tests {
     fn int_bounds_never_underestimate() {
         let big = BigInt::from(1) << 1000u32;
         let small = BigInt::from(255);
-        assert!(sum_bits(&big, &big) >= u128::from((&big + &big).bits()));
-        assert!(product_bits(&big, &small) >= u128::from((&big * &small).bits()));
-        assert!(shift_bits(&small, &BigInt::from(70)) >= u128::from((&small << 70u32).bits()));
+        let (big_int, small_int) = (int(big.clone()), int(small.clone()));
+        assert!(sum_bits(&big_int, &big_int) >= u128::from((&big + &big).bits()));
+        assert!(product_bits(&big_int, &small_int) >= u128::from((&big * &small).bits()));
+        assert!(shift_bits(&small_int, &int(70)) >= u128::from((&small << 70u32).bits()));
         let power = num_bigint::BigInt::from(255).pow(300u32);
-        assert!(power_bits(&small, &BigInt::from(300)) >= u128::from(power.bits()));
+        assert!(power_bits(&small_int, &int(300)) >= u128::from(power.bits()));
         assert!(decimal_text_bits(30) >= u128::from(BigInt::from(10).pow(30u32).bits()));
     }
 
     #[test]
     fn unit_bases_never_grow() {
-        let huge = BigInt::from(1) << 200u32;
-        assert_eq!(power_bits(&BigInt::from(0), &huge), 1);
-        assert_eq!(power_bits(&BigInt::from(-1), &huge), 1);
+        let huge = int(BigInt::from(1) << 200u32);
+        assert_eq!(power_bits(&int(0), &huge), 1);
+        assert_eq!(power_bits(&int(-1), &huge), 1);
         assert_eq!(decimal_power_digits(&dec("-1"), &huge), 1);
     }
 
@@ -178,14 +184,14 @@ mod tests {
         let far_apart = decimal_sum_digits(&dec("1e50"), &dec("1e-50"));
         assert!(far_apart >= 101);
         assert!(decimal_product_digits(&dec("1.5"), &dec("2.25")) >= 4);
-        assert!(decimal_power_digits(&dec("0.5"), &BigInt::from(40)) >= 40);
+        assert!(decimal_power_digits(&dec("0.5"), &int(40)) >= 40);
     }
 
     #[test]
     fn saturated_estimates_are_refused() {
-        let enormous = BigInt::from(1) << 300u32;
-        assert!(check_int_bits(power_bits(&BigInt::from(2), &enormous), "x", "y").is_err());
-        assert!(check_int_bits(shift_bits(&BigInt::from(1), &enormous), "x", "y").is_err());
+        let enormous = int(BigInt::from(1) << 300u32);
+        assert!(check_int_bits(power_bits(&int(2), &enormous), "x", "y").is_err());
+        assert!(check_int_bits(shift_bits(&int(1), &enormous), "x", "y").is_err());
         assert!(
             check_decimal_digits(decimal_power_digits(&dec("0.5"), &enormous), "x", "y").is_err()
         );

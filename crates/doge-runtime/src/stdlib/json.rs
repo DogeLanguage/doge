@@ -309,7 +309,7 @@ impl Parser {
         if !is_float {
             check_int_bits(decimal_text_bits(literal.len()), NUMBER_WHAT, NUMBER_HINT)?;
             if let Ok(n) = literal.parse::<BigInt>() {
-                return Ok(Value::Int(n));
+                return Ok(Value::int(n));
             }
         }
         if self.decimal_numbers {
@@ -472,7 +472,7 @@ mod tests {
             matches!(parse_decimal("2.50").unwrap(), Value::Decimal(d) if d.to_string() == "2.50")
         );
         assert!(
-            matches!(parse_decimal("-1.5e-3").unwrap(), Value::Decimal(d) if d == "-0.0015".parse::<BigDecimal>().unwrap())
+            matches!(parse_decimal("-1.5e-3").unwrap(), Value::Decimal(d) if *d == "-0.0015".parse::<BigDecimal>().unwrap())
         );
     }
 

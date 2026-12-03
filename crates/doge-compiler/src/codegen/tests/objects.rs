@@ -7,7 +7,7 @@ fn method_read_as_a_value_binds_and_emits_the_gate() {
     let out = gen(
         "many Shibe:\n    such speak:\n        return 1\n    wow\nwow\nsuch a = Shibe()\nsuch f = a.speak\nwow\n",
     );
-    assert!(out.contains("attr_get_or_bind(&env.v_a.clone(), \"speak\", &class_has_method)"));
+    assert!(out.contains("attr_get_or_bind(&env.v_a, \"speak\", &class_has_method)"));
     assert!(out.contains("fn class_has_method(class_id: u32, name: &str) -> bool"));
     assert!(out.contains("    DISPATCH.has_method(class_id, name)\n"));
     assert!(out.contains("        &[Method::new(\"speak\", ma_0_speak)],\n"));
@@ -31,14 +31,14 @@ fn attr_get_and_set_emission() {
     // `attr_get_or_bind`; a field write is still a plain `attr_set`.
     let out = gen("such x = 1\nx.name = 2\nbark x.name\nwow\n");
     assert!(out.contains("attr_set(&env.v_x.clone(), \"name\", Value::int(2i64))?;"));
-    assert!(out.contains("attr_get_or_bind(&env.v_x.clone(), \"name\", &class_has_method)?"));
+    assert!(out.contains("attr_get_or_bind(&env.v_x, \"name\", &class_has_method)?"));
 }
 
 #[test]
 fn attr_in_try_breaks_to_label() {
     let out = gen("such x = 1\npls\n    bark x.name\noh no err!\n    bark err\nwow\n");
     assert!(out.contains(
-        "match attr_get_or_bind(&env.v_x.clone(), \"name\", &class_has_method) { Ok(v) => v, Err(e) => break 'p0 Err(e) }"
+        "match attr_get_or_bind(&env.v_x, \"name\", &class_has_method) { Ok(v) => v, Err(e) => break 'p0 Err(e) }"
     ));
 }
 
@@ -54,7 +54,7 @@ fn method_call_is_dynamic() {
 fn self_resolves_to_param() {
     let out = gen("many Shibe:\n    such speak:\n        bark self\n    wow\nwow\nsuch k = Shibe()\nk.speak()\nwow\n");
     assert!(out.contains("fn mb_0_speak(mut v_self: Value, env: &mut Env)"));
-    assert!(out.contains("bark(&v_self.clone())"));
+    assert!(out.contains("bark(&v_self)?"));
 }
 
 #[test]

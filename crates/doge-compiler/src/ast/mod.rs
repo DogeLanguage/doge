@@ -8,8 +8,10 @@ mod params;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use analysis::contains_call;
 pub use analysis::{
-    capture_layout, celled_locals, child_funcdefs, free_names, CaptureLayout, FuncDefRef,
+    capture_layout, celled_locals, child_funcdefs, free_names, self_append, CaptureLayout,
+    FuncDefRef,
 };
 pub use dump::dump;
 pub use params::{BindError, BindPlan, Slot};

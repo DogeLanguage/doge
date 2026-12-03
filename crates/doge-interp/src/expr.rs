@@ -14,7 +14,7 @@ use crate::{natives, Ctx, ModuleRef};
 impl Interp {
     pub(crate) fn eval(&mut self, expr: &dc::Expr, cx: Ctx) -> DogeResult<Value> {
         match expr {
-            dc::Expr::Int { value, .. } => Ok(Value::Int(value.clone())),
+            dc::Expr::Int { value, .. } => Ok(Value::int(value)),
             dc::Expr::Float { value, .. } => Ok(Value::Float(*value)),
             dc::Expr::Str { value, .. } => Ok(Value::str(value)),
             dc::Expr::Bool { value, .. } => Ok(Value::Bool(*value)),
@@ -40,9 +40,9 @@ impl Interp {
             dc::Expr::Unary { op, operand, .. } => {
                 let value = self.eval(operand, cx)?;
                 match op {
-                    dc::UnOp::Not => not_(value),
-                    dc::UnOp::Neg => neg(value),
-                    dc::UnOp::BitNot => bitnot(value),
+                    dc::UnOp::Not => not_(&value),
+                    dc::UnOp::Neg => neg(&value),
+                    dc::UnOp::BitNot => bitnot(&value),
                 }
             }
             dc::Expr::Call {
@@ -154,12 +154,12 @@ impl Interp {
             _ => {
                 let left = self.eval(lhs, cx)?;
                 let right = self.eval(rhs, cx)?;
-                self.binop(op, left, right)
+                self.binop(op, &left, &right)
             }
         }
     }
 
-    pub(crate) fn binop(&self, op: dc::BinOp, l: Value, r: Value) -> DogeResult<Value> {
+    pub(crate) fn binop(&self, op: dc::BinOp, l: &Value, r: &Value) -> DogeResult<Value> {
         match op {
             dc::BinOp::Add => add(l, r),
             dc::BinOp::Sub => sub(l, r),

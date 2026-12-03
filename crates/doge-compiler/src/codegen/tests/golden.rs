@@ -37,7 +37,7 @@ fn run(env: &mut Env) -> DogeResult<()> {
     env.cur_line = 1;
     env.v_age = Value::int(7i64);
     env.cur_line = 2;
-    let _ = bark(&add(Value::str(\"age is \"), to_str(&env.v_age.clone()))?);
+    let _ = bark(&add(&Value::str(\"age is \"), &to_str(&env.v_age))?)?;
     Ok(())
 }
 ";
@@ -79,7 +79,7 @@ fn main() -> std::process::ExitCode {
 
 fn run(env: &mut Env) -> DogeResult<()> {
     env.cur_line = 4;
-    let _ = bark(&f_greet(Value::str(\"kabosu\"), &mut *env)?);
+    let _ = bark(&f_greet(Value::str(\"kabosu\"), &mut *env)?)?;
     Ok(())
 }
 
@@ -181,7 +181,7 @@ fn mf_0_speak(v_self: Value, env: &mut Env) -> DogeResult<Value> {
 
 fn mb_0_speak(mut v_self: Value, env: &mut Env) -> DogeResult<Value> {
     env.cur_line = 8;
-    let _ = bark(&add(attr_get_or_bind(&v_self.clone(), "name", &class_has_method)?, Value::str(" says bork"))?);
+    let _ = bark(&add(&attr_get_or_bind(&v_self, "name", &class_has_method)?, &Value::str(" says bork"))?)?;
     Ok(Value::None)
 }
 

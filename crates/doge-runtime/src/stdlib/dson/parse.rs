@@ -198,7 +198,7 @@ impl Lexer<'_> {
         }
 
         if !is_float {
-            return Ok(Tok::Num(Value::Int(octal_to_bigint(&int_digits, neg)?)));
+            return Ok(Tok::Num(Value::int(octal_to_bigint(&int_digits, neg)?)));
         }
         let value = octal_to_f64(&int_digits, &frac_digits, exponent, neg);
         let literal: String = self.chars[start..self.pos].iter().collect();

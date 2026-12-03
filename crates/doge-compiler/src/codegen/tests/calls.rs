@@ -91,7 +91,7 @@ fn closure_captures_an_enclosing_variable() {
     assert!(out.contains("let v_count: Cell = Rc::new(RefCell::new(Value::None));"));
     // The closure receives `count` as a leading cell parameter.
     assert!(out.contains("fn cb_1(v_count: Cell, env: &mut Env)"));
-    assert!(out.contains("cell_set(&v_count, add(cell_get(&v_count), Value::int(1i64))?);"));
+    assert!(out.contains("let old0 = cell_get(&v_count); let tail0 = Value::int(1i64); add_assign(&mut v_count.borrow_mut(), old0, &tail0)?;"));
     // Construction threads the shared cell into the function value.
     assert!(
         out.contains("cell_set(&v_bump, Value::function(1u32, \"bump\", vec![v_count.clone()]));")

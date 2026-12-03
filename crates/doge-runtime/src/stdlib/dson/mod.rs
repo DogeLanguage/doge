@@ -42,7 +42,7 @@ fn emit(value: &Value, out: &mut String, depth: usize) -> Result<(), DogeError> 
     match value {
         Value::None => out.push_str("empty"),
         Value::Bool(b) => out.push_str(if *b { "yes" } else { "no" }),
-        Value::Int(n) => emit_int(n, out),
+        Value::Int(n) => emit_int(&n.big(), out),
         Value::Float(x) => emit_float(*x, out)?,
         // An exact base-10 Decimal has no faithful octal form.
         Value::Str(s) => escape_str(s, out, dson_unicode),

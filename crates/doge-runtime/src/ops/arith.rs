@@ -1,18 +1,14 @@
-use bigdecimal::{BigDecimal, Pow, RoundingMode, Signed, ToPrimitive, Zero};
-use num_bigint::BigInt;
+use std::rc::Rc;
 
+use bigdecimal::{BigDecimal, ToPrimitive, Zero};
+
+use super::decimal::{decimal_divmod, decimal_pow, decimal_product, decimal_quotient, decimal_sum};
 use super::float::{float_operands, int_negative_power, int_quotient};
-use super::size::{
-    check_decimal_digits, check_int_bits, decimal_digits, decimal_power_digits,
-    decimal_product_digits, decimal_sum_digits, power_bits, product_bits, sum_bits, too_large,
-};
+use super::int::{int_add, int_divmod, int_mul, int_neg, int_pow, int_sub};
 use super::{as_decimal, is_decimal, is_float, is_numeric};
 use crate::display::brief_int;
 use crate::error::{DogeError, DogeResult};
-use crate::value::Value;
-
-const SMALLER_HINT: &str = "use smaller numbers, or a Float if an approximate answer is enough";
-const POWER_HINT: &str = "use a smaller exponent, or a Float if an approximate answer is enough";
+use crate::value::{Int, Value};
 
 fn type_err_binop(sym: &str, a: &Value, b: &Value) -> DogeError {
     DogeError::type_error(format!(
@@ -26,7 +22,7 @@ fn div_by_zero(sym: &str) -> DogeError {
     DogeError::division_by_zero(format!("cannot {sym} by zero"))
 }
 
-fn repetition_overflow(count: &BigInt) -> DogeError {
+fn repetition_overflow(count: &Int) -> DogeError {
     DogeError::overflow(format!(
         "repeat count {} produces a sequence that is too large",
         brief_int(count)
@@ -48,7 +44,7 @@ pub(crate) fn try_vec_with_capacity<T>(
 
 /// An empty unit repeats to nothing whatever the count, so it never loops over
 /// the count.
-fn repetition_shape(unit_len: usize, count: &BigInt) -> DogeResult<(usize, usize)> {
+fn repetition_shape(unit_len: usize, count: &Int) -> DogeResult<(usize, usize)> {
     if unit_len == 0 || count.is_negative() {
         return Ok((0, 0));
     }
@@ -69,6 +65,25 @@ fn mix_float_decimal(sym: &str, a: &Value, b: &Value) -> DogeError {
     ))
 }
 
+/// The two operands as Decimals when either is one (and neither is a Float),
+/// `None` when neither is a Decimal.
+fn decimal_operands(
+    sym: &str,
+    a: &Value,
+    b: &Value,
+) -> DogeResult<Option<(BigDecimal, BigDecimal)>> {
+    if !is_decimal(a) && !is_decimal(b) {
+        return Ok(None);
+    }
+    if is_float(a) || is_float(b) {
+        return Err(mix_float_decimal(sym, a, b));
+    }
+    match (as_decimal(a), as_decimal(b)) {
+        (Some(x), Some(y)) => Ok(Some((x, y))),
+        _ => Err(type_err_binop(sym, a, b)),
+    }
+}
+
 /// For `+`/`-`/`*` once the type-specific arms are ruled out: exact Decimal math
 /// when a Decimal is involved, otherwise Float promotion.
 fn numeric_binop(
@@ -78,14 +93,8 @@ fn numeric_binop(
     dec_op: impl Fn(BigDecimal, BigDecimal) -> DogeResult<BigDecimal>,
     float_op: impl Fn(f64, f64) -> f64,
 ) -> DogeResult {
-    if is_decimal(a) || is_decimal(b) {
-        if is_float(a) || is_float(b) {
-            return Err(mix_float_decimal(sym, a, b));
-        }
-        return match (as_decimal(a), as_decimal(b)) {
-            (Some(x), Some(y)) => dec_op(x, y).map(Value::decimal),
-            _ => Err(type_err_binop(sym, a, b)),
-        };
+    if let Some((x, y)) = decimal_operands(sym, a, b)? {
+        return dec_op(x, y).map(Value::decimal);
     }
     match float_operands(sym, a, b)? {
         Some((x, y)) => Ok(Value::Float(float_op(x, y))),
@@ -93,93 +102,10 @@ fn numeric_binop(
     }
 }
 
-/// Truncates toward zero, then nudges down one when the remainder is non-zero
-/// and the signs differ.
-fn bigint_floordiv(x: &BigInt, y: &BigInt) -> BigInt {
-    let q = x / y;
-    let r = x % y;
-    if !r.is_zero() && (r.is_negative() != y.is_negative()) {
-        q - BigInt::from(1)
-    } else {
-        q
-    }
-}
-
-fn decimal_sum(
-    what: &str,
-    x: BigDecimal,
-    y: BigDecimal,
-    op: fn(BigDecimal, BigDecimal) -> BigDecimal,
-) -> DogeResult<BigDecimal> {
-    check_decimal_digits(decimal_sum_digits(&x, &y), what, SMALLER_HINT)?;
-    Ok(op(x, y))
-}
-
-fn decimal_product(what: &str, x: &BigDecimal, y: &BigDecimal) -> DogeResult<BigDecimal> {
-    check_decimal_digits(decimal_product_digits(x, y), what, SMALLER_HINT)?;
-    Ok(x * y)
-}
-
-/// The quotient keeps a bounded number of significant digits, so it is cheap to
-/// compute and is size-checked afterwards: dividing by a tiny Decimal can still
-/// push its written form past the limit.
-fn decimal_quotient(what: &str, x: &BigDecimal, y: &BigDecimal) -> DogeResult<BigDecimal> {
-    let quotient = x / y;
-    check_decimal_digits(decimal_digits(&quotient), what, SMALLER_HINT)?;
-    Ok(quotient)
-}
-
-fn decimal_floordiv(what: &str, x: &BigDecimal, y: &BigDecimal) -> DogeResult<BigDecimal> {
-    Ok(decimal_quotient(what, x, y)?.with_scale_round(0, RoundingMode::Floor))
-}
-
-/// Refused before computing when the result would pass the size limit. A base
-/// of 0 or ±1 is answered directly, so any exponent works there.
-fn int_pow(base: &BigInt, exp: &BigInt) -> DogeResult<BigInt> {
-    if base.is_zero() {
-        return Ok(BigInt::from(u8::from(exp.is_zero())));
-    }
-    if base.bits() == 1 {
-        let flips_sign = base.is_negative() && exp.bit(0);
-        return Ok(BigInt::from(if flips_sign { -1 } else { 1 }));
-    }
-    check_int_bits(power_bits(base, exp), "the result of **", POWER_HINT)?;
-    let e = exp
-        .to_u32()
-        .ok_or_else(|| too_large("the result of **", POWER_HINT))?;
-    Ok(Pow::pow(base, e))
-}
-
-/// Raises the unscaled integer and multiplies the scale, the same value repeated
-/// multiplication gives but in logarithmic time.
-fn decimal_pow(base: &BigDecimal, exp: &BigInt) -> DogeResult<BigDecimal> {
-    if base.is_one_quickcheck() == Some(true) {
-        return Ok(BigDecimal::from(1));
-    }
-    check_decimal_digits(
-        decimal_power_digits(base, exp),
-        "the result of **",
-        POWER_HINT,
-    )?;
-    let (unscaled, scale) = base.as_bigint_and_scale();
-    let digits = int_pow(&unscaled, exp)?;
-    let scale = if scale == 0 {
-        0
-    } else {
-        exp.to_i64()
-            .and_then(|e| scale.checked_mul(e))
-            .ok_or_else(|| too_large("the result of **", POWER_HINT))?
-    };
-    Ok(BigDecimal::new(digits, scale))
-}
-
-pub fn add(a: Value, b: Value) -> DogeResult {
-    match (&a, &b) {
-        (Value::Int(x), Value::Int(y)) => {
-            check_int_bits(sum_bits(x, y), "the result of +", SMALLER_HINT)?;
-            Ok(Value::int(x + y))
-        }
-        (Value::Str(x), Value::Str(y)) => Ok(Value::str(format!("{x}{y}"))),
+pub fn add(a: &Value, b: &Value) -> DogeResult {
+    match (a, b) {
+        (Value::Int(x), Value::Int(y)) => int_add(x, y).map(Value::Int),
+        (Value::Str(x), Value::Str(y)) => Ok(Value::str(concat(x, y))),
         (Value::Bytes(x), Value::Bytes(y)) => {
             let mut joined = Vec::with_capacity(x.len() + y.len());
             joined.extend_from_slice(x);
@@ -188,8 +114,8 @@ pub fn add(a: Value, b: Value) -> DogeResult {
         }
         // An Error is the one non-Str that joins a Str, because its payload is
         // text: `"caught: " + err` reads the same as barking the error.
-        (Value::Str(x), Value::Error(e)) => Ok(Value::str(format!("{x}{}", e.message))),
-        (Value::Error(e), Value::Str(y)) => Ok(Value::str(format!("{}{y}", e.message))),
+        (Value::Str(x), Value::Error(e)) => Ok(Value::str(concat(x, &e.message))),
+        (Value::Error(e), Value::Str(y)) => Ok(Value::str(concat(&e.message, y))),
         (Value::List(x), Value::List(y)) => {
             let mut joined = x.borrow().clone();
             joined.extend(y.borrow().iter().cloned());
@@ -197,35 +123,69 @@ pub fn add(a: Value, b: Value) -> DogeResult {
         }
         _ => numeric_binop(
             "+",
-            &a,
-            &b,
+            a,
+            b,
             |x, y| decimal_sum("the result of +", x, y, |x, y| x + y),
             |x, y| x + y,
         ),
     }
 }
 
-pub fn sub(a: Value, b: Value) -> DogeResult {
-    if let (Value::Int(x), Value::Int(y)) = (&a, &b) {
-        check_int_bits(sum_bits(x, y), "the result of -", SMALLER_HINT)?;
-        return Ok(Value::int(x - y));
+fn concat(x: &str, y: &str) -> String {
+    let mut joined = String::with_capacity(x.len() + y.len());
+    joined.push_str(x);
+    joined.push_str(y);
+    joined
+}
+
+/// `slot += rhs`, where `old` is what the statement read from `slot` before
+/// evaluating `rhs`. When `slot` still holds that same Str or List and nothing
+/// else shares it, the text or items are appended in place, so building a
+/// value piece by piece costs time proportional to its final length. On an
+/// error `slot` keeps its value.
+pub fn add_assign(slot: &mut Value, old: Value, rhs: &Value) -> DogeResult<()> {
+    if !same_payload(slot, &old) {
+        *slot = add(&old, rhs)?;
+        return Ok(());
+    }
+    drop(old);
+    match (&mut *slot, rhs) {
+        (Value::Str(text), Value::Str(tail)) => text.push_str(tail),
+        (Value::Str(text), Value::Error(e)) => text.push_str(&e.message),
+        (Value::List(items), Value::List(more)) => match items.get_mut() {
+            Some(own) => own.extend(more.borrow().iter().cloned()),
+            None => *slot = add(slot, rhs)?,
+        },
+        _ => *slot = add(slot, rhs)?,
+    }
+    Ok(())
+}
+
+fn same_payload(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Str(x), Value::Str(y)) => x.ptr_eq(y),
+        (Value::List(x), Value::List(y)) => Rc::ptr_eq(x, y),
+        _ => false,
+    }
+}
+
+pub fn sub(a: &Value, b: &Value) -> DogeResult {
+    if let (Value::Int(x), Value::Int(y)) = (a, b) {
+        return int_sub(x, y).map(Value::Int);
     }
     numeric_binop(
         "-",
-        &a,
-        &b,
+        a,
+        b,
         |x, y| decimal_sum("the result of -", x, y, |x, y| x - y),
         |x, y| x - y,
     )
 }
 
 /// Str/List repetition accepts the Int on either side.
-pub fn mul(a: Value, b: Value) -> DogeResult {
-    match (&a, &b) {
-        (Value::Int(x), Value::Int(y)) => {
-            check_int_bits(product_bits(x, y), "the result of *", SMALLER_HINT)?;
-            return Ok(Value::int(x * y));
-        }
+pub fn mul(a: &Value, b: &Value) -> DogeResult {
+    match (a, b) {
+        (Value::Int(x), Value::Int(y)) => return int_mul(x, y).map(Value::Int),
         (Value::Str(text), Value::Int(count)) | (Value::Int(count), Value::Str(text)) => {
             let (copies, total_len) = repetition_shape(text.len(), count)?;
             let mut repeated = String::new();
@@ -253,122 +213,107 @@ pub fn mul(a: Value, b: Value) -> DogeResult {
     }
     numeric_binop(
         "*",
-        &a,
-        &b,
+        a,
+        b,
         |x, y| decimal_product("the result of *", &x, &y),
         |x, y| x * y,
     )
 }
 
 /// Always a Float for integers (`5 / 2 == 2.5`), the exact quotient rounded
-/// once; exact for Decimals.
-pub fn div(a: Value, b: Value) -> DogeResult {
-    if let (Value::Int(x), Value::Int(y)) = (&a, &b) {
+/// once; exact for Decimals up to their division precision.
+pub fn div(a: &Value, b: &Value) -> DogeResult {
+    if let (Value::Int(x), Value::Int(y)) = (a, b) {
         if y.is_zero() {
             return Err(div_by_zero("/"));
         }
         return int_quotient(x, y).map(Value::Float);
     }
-    if is_decimal(&a) || is_decimal(&b) {
-        if is_float(&a) || is_float(&b) {
-            return Err(mix_float_decimal("/", &a, &b));
+    if let Some((x, y)) = decimal_operands("/", a, b)? {
+        if y.is_zero() {
+            return Err(div_by_zero("/"));
         }
-        return match (as_decimal(&a), as_decimal(&b)) {
-            (Some(_), Some(y)) if y.is_zero() => Err(div_by_zero("/")),
-            (Some(x), Some(y)) => decimal_quotient("the result of /", &x, &y).map(Value::decimal),
-            _ => Err(type_err_binop("/", &a, &b)),
-        };
+        return decimal_quotient("the result of /", &x, &y).map(Value::decimal);
     }
-    match float_operands("/", &a, &b)? {
+    match float_operands("/", a, b)? {
         Some((_, 0.0)) => Err(div_by_zero("/")),
         Some((x, y)) => Ok(Value::Float(x / y)),
-        None => Err(type_err_binop("/", &a, &b)),
+        None => Err(type_err_binop("/", a, b)),
     }
 }
 
-/// Int//Int is an Int, Decimal//Decimal an integer-valued Decimal, and any Float
-/// operand gives a floored Float.
-pub fn floordiv(a: Value, b: Value) -> DogeResult {
-    match (&a, &b) {
-        (Value::Int(x), Value::Int(y)) => {
-            if y.is_zero() {
-                return Err(div_by_zero("//"));
-            }
-            Ok(Value::int(bigint_floordiv(x, y)))
+/// The floored quotient and the remainder of `a / b`, which takes the sign of
+/// `b`, so `a == (a // b) * b + a % b`.
+fn divmod(sym: &str, a: &Value, b: &Value) -> DogeResult<(Value, Value)> {
+    if let (Value::Int(x), Value::Int(y)) = (a, b) {
+        if y.is_zero() {
+            return Err(div_by_zero(sym));
         }
-        _ if is_decimal(&a) || is_decimal(&b) => {
-            if is_float(&a) || is_float(&b) {
-                return Err(mix_float_decimal("//", &a, &b));
-            }
-            match (as_decimal(&a), as_decimal(&b)) {
-                (Some(_), Some(y)) if y.is_zero() => Err(div_by_zero("//")),
-                (Some(x), Some(y)) => {
-                    decimal_floordiv("the result of //", &x, &y).map(Value::decimal)
-                }
-                _ => Err(type_err_binop("//", &a, &b)),
-            }
-        }
-        _ => match float_operands("//", &a, &b)? {
-            Some((_, 0.0)) => Err(div_by_zero("//")),
-            Some((x, y)) => Ok(Value::Float((x / y).floor())),
-            None => Err(type_err_binop("//", &a, &b)),
-        },
+        let (q, r) = int_divmod(x, y);
+        return Ok((Value::Int(q), Value::Int(r)));
     }
+    if let Some((x, y)) = decimal_operands(sym, a, b)? {
+        if y.is_zero() {
+            return Err(div_by_zero(sym));
+        }
+        let what = format!("the result of {sym}");
+        let (q, r) = decimal_divmod(&what, &x, &y)?;
+        return Ok((Value::decimal(q), Value::decimal(r)));
+    }
+    match float_operands(sym, a, b)? {
+        Some((_, 0.0)) => Err(div_by_zero(sym)),
+        Some((x, y)) => {
+            let (q, r) = float_divmod(x, y);
+            Ok((Value::Float(q), Value::Float(r)))
+        }
+        None => Err(type_err_binop(sym, a, b)),
+    }
+}
+
+/// The quotient comes from the IEEE remainder (`fmod`), the way established
+/// implementations do it, so it agrees with `%`: `1 // 0.1` is `9.0` because
+/// `1 % 0.1` is just under `0.1`. A zero remainder takes the divisor's sign.
+fn float_divmod(x: f64, y: f64) -> (f64, f64) {
+    let mut rem = x % y;
+    let mut quotient = (x - rem) / y;
+    if rem == 0.0 {
+        rem = 0.0f64.copysign(y);
+    } else if (rem < 0.0) != (y < 0.0) {
+        rem += y;
+        quotient -= 1.0;
+    }
+    let floored = if quotient == 0.0 {
+        0.0f64.copysign(x / y)
+    } else {
+        let floor = quotient.floor();
+        if quotient - floor > 0.5 {
+            floor + 1.0
+        } else {
+            floor
+        }
+    };
+    (floored, rem)
+}
+
+/// Int//Int is an Int, Decimal//Decimal a whole Decimal, and any Float operand
+/// gives a whole Float.
+pub fn floordiv(a: &Value, b: &Value) -> DogeResult {
+    divmod("//", a, b).map(|(q, _)| q)
 }
 
 /// The result takes the sign of the divisor, so `a == (a // b) * b + (a % b)`.
-pub fn rem(a: Value, b: Value) -> DogeResult {
-    match (&a, &b) {
-        (Value::Int(x), Value::Int(y)) => {
-            if y.is_zero() {
-                return Err(div_by_zero("%"));
-            }
-            let r = x % y;
-            let m = if !r.is_zero() && (r.is_negative() != y.is_negative()) {
-                r + y
-            } else {
-                r
-            };
-            Ok(Value::int(m))
-        }
-        _ if is_decimal(&a) || is_decimal(&b) => {
-            if is_float(&a) || is_float(&b) {
-                return Err(mix_float_decimal("%", &a, &b));
-            }
-            match (as_decimal(&a), as_decimal(&b)) {
-                (Some(_), Some(y)) if y.is_zero() => Err(div_by_zero("%")),
-                (Some(x), Some(y)) => {
-                    let whole = decimal_floordiv("the result of %", &x, &y)?;
-                    let multiple = decimal_product("the result of %", &whole, &y)?;
-                    decimal_sum("the result of %", x, multiple, |x, y| x - y).map(Value::decimal)
-                }
-                _ => Err(type_err_binop("%", &a, &b)),
-            }
-        }
-        _ => match float_operands("%", &a, &b)? {
-            Some((_, 0.0)) => Err(div_by_zero("%")),
-            Some((x, y)) => {
-                let r = x % y;
-                let m = if r != 0.0 && ((r < 0.0) != (y < 0.0)) {
-                    r + y
-                } else {
-                    r
-                };
-                Ok(Value::Float(m))
-            }
-            None => Err(type_err_binop("%", &a, &b)),
-        },
-    }
+pub fn rem(a: &Value, b: &Value) -> DogeResult {
+    divmod("%", a, b).map(|(_, r)| r)
 }
 
 /// An Int or Decimal base with a non-negative Int exponent stays exact; an Int
 /// to a negative Int is the exact reciprocal rounded once to a Float, and any
 /// Float operand gives a Float. `0 ** <negative>` is a catchable
 /// `DivisionByZero`.
-pub fn pow(a: Value, b: Value) -> DogeResult {
-    match (&a, &b) {
+pub fn pow(a: &Value, b: &Value) -> DogeResult {
+    match (a, b) {
         (Value::Int(base), Value::Int(exp)) if !exp.is_negative() => {
-            int_pow(base, exp).map(Value::int)
+            int_pow(base, exp).map(Value::Int)
         }
         // Only negative Int exponents reach here, so a zero base diverges.
         (Value::Int(base), Value::Int(_)) if base.is_zero() => Err(div_by_zero("**")),
@@ -376,26 +321,26 @@ pub fn pow(a: Value, b: Value) -> DogeResult {
         (Value::Decimal(base), Value::Int(exp)) if !exp.is_negative() => {
             decimal_pow(base, exp).map(Value::decimal)
         }
-        _ if is_numeric(&a) && (is_decimal(&a) || is_decimal(&b)) => {
+        _ if is_numeric(a) && (is_decimal(a) || is_decimal(b)) => {
             Err(DogeError::type_error(format!(
                 "cannot raise {} to {}: a Decimal power needs a non-negative Int exponent",
                 a.describe(),
                 b.describe()
             )))
         }
-        _ => match float_operands("**", &a, &b)? {
+        _ => match float_operands("**", a, b)? {
             Some((x, y)) if x == 0.0 && y < 0.0 => Err(div_by_zero("**")),
             Some((x, y)) => Ok(Value::Float(x.powf(y))),
-            None => Err(type_err_binop("**", &a, &b)),
+            None => Err(type_err_binop("**", a, b)),
         },
     }
 }
 
-pub fn neg(a: Value) -> DogeResult {
-    match &a {
-        Value::Int(n) => Ok(Value::int(-n)),
+pub fn neg(a: &Value) -> DogeResult {
+    match a {
+        Value::Int(n) => Ok(Value::Int(int_neg(n))),
         Value::Float(f) => Ok(Value::Float(-f)),
-        Value::Decimal(d) => Ok(Value::decimal(-d)),
+        Value::Decimal(d) => Ok(Value::decimal(-BigDecimal::clone(d))),
         _ => Err(DogeError::type_error(format!(
             "cannot negate {}",
             a.describe()
@@ -403,6 +348,77 @@ pub fn neg(a: Value) -> DogeResult {
     }
 }
 
-pub fn not_(a: Value) -> DogeResult {
+pub fn not_(a: &Value) -> DogeResult {
     Ok(Value::Bool(!a.truthy()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn float_divmod_of(x: f64, y: f64) -> (f64, f64) {
+        float_divmod(x, y)
+    }
+
+    #[test]
+    fn float_floor_division_agrees_with_the_remainder() {
+        assert_eq!(float_divmod_of(1.0, 0.1), (9.0, 0.09999999999999995));
+        for (x, y) in [
+            (7.5, 2.0),
+            (-7.5, 2.0),
+            (7.5, -2.0),
+            (-7.5, -2.0),
+            (0.3, 0.1),
+            (1e300, 3e-5),
+        ] {
+            let (q, r) = float_divmod_of(x, y);
+            assert_eq!(q, q.floor(), "{x} // {y}");
+            assert!((q * y + r - x).abs() <= x.abs() * 1e-15, "{x} // {y}");
+            assert!(r == 0.0 || (r < 0.0) == (y < 0.0), "{x} % {y}");
+        }
+        assert_eq!(float_divmod_of(-4.0, 2.0).1.to_bits(), 0.0f64.to_bits());
+        assert_eq!(float_divmod_of(4.0, -2.0).1.to_bits(), (-0.0f64).to_bits());
+        assert_eq!(float_divmod_of(-1.0, f64::INFINITY), (-1.0, f64::INFINITY));
+    }
+
+    #[test]
+    fn appending_to_an_unshared_str_reuses_it() {
+        let mut slot = Value::str("wow");
+        for _ in 0..3 {
+            let old = slot.clone();
+            add_assign(&mut slot, old, &Value::str("!")).unwrap();
+        }
+        assert_eq!(slot.to_string(), "wow!!!");
+        let kept = slot.clone();
+        let old = slot.clone();
+        add_assign(&mut slot, old, &Value::str("?")).unwrap();
+        assert_eq!(
+            (kept.to_string(), slot.to_string()),
+            ("wow!!!".into(), "wow!!!?".into())
+        );
+        let old = slot.clone();
+        assert!(add_assign(&mut slot, old, &Value::int(1)).is_err());
+        assert_eq!(slot.to_string(), "wow!!!?");
+    }
+
+    #[test]
+    fn appending_uses_the_value_read_before_the_right_side() {
+        let mut slot = Value::str("a");
+        let old = slot.clone();
+        slot = Value::str("changed");
+        add_assign(&mut slot, old, &Value::str("b")).unwrap();
+        assert_eq!(slot.to_string(), "ab");
+        let mut xs = Value::list(vec![Value::int(1)]);
+        let alias = xs.clone();
+        let old = xs.clone();
+        add_assign(&mut xs, old, &Value::list(vec![Value::int(2)])).unwrap();
+        assert_eq!(
+            (alias.to_string(), xs.to_string()),
+            ("[1]".into(), "[1, 2]".into())
+        );
+        let old = xs.clone();
+        let same = xs.clone();
+        add_assign(&mut xs, old, &same).unwrap();
+        assert_eq!(xs.to_string(), "[1, 2, 1, 2]");
+    }
 }

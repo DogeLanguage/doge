@@ -81,7 +81,7 @@ macro_rules! natives {
 natives! {
     fns {
         len(x);
-        to_int(x);
+        to_int(x; base);
         to_float(x);
         to_bytes(x);
         to_decimal(x);

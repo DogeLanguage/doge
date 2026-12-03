@@ -1,41 +1,50 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::fmt;
 use std::net::{TcpListener, TcpStream};
 use std::rc::Rc;
 use std::thread::JoinHandle;
 
 use bigdecimal::{BigDecimal, Zero};
-use num_bigint::BigInt;
 
 use crate::error::{ErrorData, ErrorKind};
 use crate::ordered_map::OrderedMap;
 use crate::pack::{BowlHandle, Packed, PackedError};
+
+mod int;
+pub(crate) mod int_text;
+mod shared;
+mod str;
+
+pub use int::Int;
+pub use shared::{Contents, Shared};
+pub use str::Str;
 
 /// A shared, mutable binding cell. Closures capture enclosing variables by
 /// sharing these: a `such`/param captured by a nested function becomes a `Cell`,
 /// so a reassignment on either side is visible to the other.
 pub type Cell = Rc<RefCell<Value>>;
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub enum Value {
     /// Arbitrary precision: a result that outgrows the machine word keeps more
     /// digits instead of overflowing.
-    Int(BigInt),
+    Int(Int),
     Float(f64),
     /// An exact base-10 decimal from `dec(...)`: digits × 10^-scale, so
     /// `dec("0.1") + dec("0.2")` is exactly `dec("0.3")`. It mixes with `Int`
     /// (both exact) but not with `Float`: a `Float`/`Decimal` arithmetic mix is a
     /// catchable `TypeError`.
-    Decimal(BigDecimal),
-    Str(Rc<str>),
+    Decimal(Rc<BigDecimal>),
+    Str(Str),
     /// Immutable binary data. Where `Str` indexing and `len` count characters,
     /// `Bytes` counts bytes: `bytes[i]` is an `Int` 0-255.
     Bytes(Rc<[u8]>),
     Bool(bool),
     None,
-    List(Rc<RefCell<Vec<Value>>>),
-    Dict(Rc<RefCell<OrderedMap>>),
-    Object(Rc<RefCell<ObjectData>>),
+    List(Shared<Vec<Value>>),
+    Dict(Shared<OrderedMap>),
+    Object(Shared<ObjectData>),
     Function(Rc<FunctionData>),
     /// A class name used as a value: calling it constructs an instance. It carries
     /// the same [`FunctionData`] a function does (its `fn_id` is the constructor's
@@ -120,27 +129,32 @@ pub struct ObjectData {
     pub fields: HashMap<String, Value>,
 }
 
+impl Contents for ObjectData {
+    fn drain_into(&mut self, out: &mut Vec<Value>) {
+        out.extend(self.fields.drain().map(|(_, value)| value));
+    }
+}
+
 impl Value {
-    pub fn int(n: impl Into<BigInt>) -> Value {
+    pub fn int(n: impl Into<Int>) -> Value {
         Value::Int(n.into())
     }
 
     /// Codegen emits this for an integer literal too large for an `i64` token.
     /// It only ever emits a valid digit run, so a parse failure is a compiler bug.
     pub fn int_lit(digits: &str) -> Value {
-        Value::Int(
-            digits
-                .parse()
+        Value::int(
+            int_text::parse_int_text(digits, 10, false)
                 .expect("compiler bug: emitted an invalid integer literal"),
         )
     }
 
     pub fn decimal(d: BigDecimal) -> Value {
-        Value::Decimal(d)
+        Value::Decimal(Rc::new(d))
     }
 
-    pub fn str(s: impl AsRef<str>) -> Value {
-        Value::Str(Rc::from(s.as_ref()))
+    pub fn str(s: impl Into<Str>) -> Value {
+        Value::Str(s.into())
     }
 
     pub fn bytes(b: impl AsRef<[u8]>) -> Value {
@@ -148,21 +162,21 @@ impl Value {
     }
 
     pub fn list(items: Vec<Value>) -> Value {
-        Value::List(Rc::new(RefCell::new(items)))
+        Value::List(Shared::new(items))
     }
 
     pub fn dict(entries: OrderedMap) -> Value {
-        Value::Dict(Rc::new(RefCell::new(entries)))
+        Value::Dict(Shared::new(entries))
     }
 
     /// A fresh instance with no fields: the constructor fills them in with
     /// `attr_set`.
     pub fn object(class_id: u32, class_name: &str) -> Value {
-        Value::Object(Rc::new(RefCell::new(ObjectData {
+        Value::Object(Shared::new(ObjectData {
             class_id,
             class_name: Rc::from(class_name),
             fields: HashMap::new(),
-        })))
+        }))
     }
 
     /// The value an `oh no` block catches; built by [`crate::error::error_value`]
@@ -226,7 +240,7 @@ impl Value {
         for (key, value) in pairs {
             match key {
                 Value::Str(k) => {
-                    entries.insert(k.to_string(), value);
+                    entries.insert(k, value);
                 }
                 other => {
                     return Err(crate::error::DogeError::type_error(format!(
@@ -297,6 +311,17 @@ impl Value {
     }
 }
 
+/// The type and the display form: it never recurses, so a value that contains
+/// itself debug-prints too.
+impl fmt::Debug for Value {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Value::Str(s) => write!(f, "Str({s:?})"),
+            other => write!(f, "{}({other})", other.type_name()),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -354,7 +379,7 @@ mod tests {
                 let entries = entries.borrow();
                 assert_eq!(entries.len(), 1);
                 match entries.get("k") {
-                    Some(Value::Int(n)) => assert_eq!(n, &BigInt::from(2)),
+                    Some(Value::Int(n)) => assert_eq!(n, &Int::from(2)),
                     _ => panic!("expected Int 2"),
                 }
             }
@@ -373,7 +398,7 @@ mod tests {
         let a = Value::str("kabosu");
         let b = a.clone();
         match (&a, &b) {
-            (Value::Str(x), Value::Str(y)) => assert!(Rc::ptr_eq(x, y)),
+            (Value::Str(x), Value::Str(y)) => assert!(x.ptr_eq(y)),
             _ => panic!("expected two Str values"),
         }
     }
