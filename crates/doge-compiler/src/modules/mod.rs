@@ -58,24 +58,35 @@ pub fn load_program_with_deps(
     deps: DependencyMap,
 ) -> Result<Program, Diagnostic> {
     let entry_script = crate::parser::parse(entry_path, entry_source)?;
+    load_from(
+        &Importer::file(entry_path, entry_source),
+        entry_script,
+        deps,
+    )
+}
+
+fn load_from(
+    entry: &Importer,
+    entry_script: Script,
+    deps: DependencyMap,
+) -> Result<Program, Diagnostic> {
     let mut loader = Loader {
         modules: Vec::new(),
         by_path: HashMap::new(),
         init_order: Vec::new(),
         active: Vec::new(),
         next_id: 1,
-        entry_key: canonical_key(Path::new(entry_path)),
+        entry_key: canonical_key(Path::new(entry.path)),
         deps,
     };
-    let (stdlib_imports, user_imports) =
-        loader.resolve_imports(entry_path, entry_source, &entry_script)?;
+    let (stdlib_imports, user_imports) = loader.resolve_imports(entry, &entry_script)?;
 
     let entry = ProgramFile {
         file_id: 0,
         is_entry: true,
-        name: file_stem(entry_path),
-        path: entry_path.to_string(),
-        source: entry_source.to_string(),
+        name: file_stem(entry.path),
+        path: entry.path.to_string(),
+        source: entry.source.to_string(),
         script: entry_script,
         stdlib_imports,
         user_imports,
@@ -96,6 +107,40 @@ pub fn load_program_with_deps(
         .collect();
 
     Ok(Program { files, init_order })
+}
+
+/// Load the user modules a REPL snippet imports, resolving its `so` lines as a
+/// script in `dir` would (an empty `dir` is the working directory). The program's entry holds only those `so` lines, so
+/// [`crate::check_program`] checks the modules and not the snippet, which is
+/// checked against its session with [`crate::check_snippet`] instead. `path` and
+/// `source` are the snippet's, for diagnostics.
+pub fn load_snippet_modules(
+    dir: &Path,
+    path: &str,
+    source: &str,
+    script: &Script,
+    deps: DependencyMap,
+) -> Result<Program, Diagnostic> {
+    let imports = Script {
+        stmts: script
+            .stmts
+            .iter()
+            .filter(|stmt| matches!(stmt, Stmt::Import { .. }))
+            .cloned()
+            .collect(),
+    };
+    let home = if dir.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        dir
+    };
+    let importer = Importer {
+        path,
+        source,
+        dir: Some(dir),
+        home: std::fs::canonicalize(home).ok(),
+    };
+    load_from(&importer, imports, deps)
 }
 
 /// Build a one-file [`Program`] from an already-parsed script, resolving imports
@@ -140,6 +185,29 @@ pub fn single_file_program(
 /// A file's resolved imports: `(stdlib name → entry, user name → file id)`.
 type ResolvedImports = (Vec<(String, &'static Module)>, Vec<(String, u32)>);
 
+/// A file whose `so` lines are being resolved: where diagnostics point, the
+/// directory its imports are relative to, and the canonical directory its
+/// project dependencies are looked up from.
+struct Importer<'a> {
+    path: &'a str,
+    source: &'a str,
+    dir: Option<&'a Path>,
+    home: Option<PathBuf>,
+}
+
+impl<'a> Importer<'a> {
+    fn file(path: &'a str, source: &'a str) -> Importer<'a> {
+        Importer {
+            path,
+            source,
+            dir: Path::new(path).parent(),
+            home: std::fs::canonicalize(path)
+                .ok()
+                .and_then(|canon| canon.parent().map(Path::to_path_buf)),
+        }
+    }
+}
+
 struct Loader {
     /// Loaded modules in completion (dependency) order.
     modules: Vec<ProgramFile>,
@@ -172,11 +240,10 @@ impl Loader {
     /// return its `(stdlib imports, user imports)`.
     fn resolve_imports(
         &mut self,
-        importer_path: &str,
-        importer_source: &str,
+        importer: &Importer,
         script: &Script,
     ) -> Result<ResolvedImports, Diagnostic> {
-        let dir = Path::new(importer_path).parent();
+        let (importer_path, importer_source, dir) = (importer.path, importer.source, importer.dir);
         let mut stdlib_imports = Vec::new();
         let mut user_imports = Vec::new();
 
@@ -206,7 +273,7 @@ impl Loader {
 
             let target = match path {
                 Some(raw) => path_import_path(dir, raw),
-                None => match self.dep_entry(importer_path, module) {
+                None => match self.dep_entry(importer.home.as_deref(), module) {
                     // A bare, non-stdlib name may name a declared dependency. If a
                     // sibling file of the same name also exists, the import is
                     // ambiguous, so it is an error rather than resolved silently.
@@ -239,25 +306,20 @@ impl Loader {
     }
 
     /// The entry file a bare `so <alias>` binds when `alias` is a dependency of
-    /// the package owning `importer_path`, or `None` when it names no dependency.
-    fn dep_entry(&self, importer_path: &str, alias: &str) -> Option<PathBuf> {
-        let pkg = self.owning_package(importer_path)?;
+    /// the package owning the importer's directory `home`, or `None` when it
+    /// names no dependency.
+    fn dep_entry(&self, home: Option<&Path>, alias: &str) -> Option<PathBuf> {
+        let pkg = self.owning_package(home?)?;
         self.deps.get(&pkg)?.get(alias).cloned()
     }
 
-    /// The canonical root of the package that owns `importer_path`: the nearest
-    /// ancestor directory present in the dependency map. `None` when the file is
-    /// outside every resolved package (e.g. a bare script with no project).
-    fn owning_package(&self, importer_path: &str) -> Option<PathBuf> {
-        let canon = std::fs::canonicalize(importer_path).ok()?;
-        let mut dir = canon.parent();
-        while let Some(candidate) = dir {
-            if self.deps.contains_key(candidate) {
-                return Some(candidate.to_path_buf());
-            }
-            dir = candidate.parent();
-        }
-        None
+    /// The canonical root of the package that owns the canonical directory `home`:
+    /// the nearest ancestor (or `home` itself) present in the dependency map.
+    /// `None` outside every resolved package (e.g. a bare script with no project).
+    fn owning_package(&self, home: &Path) -> Option<PathBuf> {
+        home.ancestors()
+            .find(|candidate| self.deps.contains_key(*candidate))
+            .map(Path::to_path_buf)
     }
 
     /// Resolve one user-module import to a file id: canonicalize its path (which
@@ -352,7 +414,8 @@ impl Loader {
             name: name.to_string(),
             key,
         });
-        let (stdlib_imports, user_imports) = self.resolve_imports(&path_str, &source, &script)?;
+        let (stdlib_imports, user_imports) =
+            self.resolve_imports(&Importer::file(&path_str, &source), &script)?;
         self.active.pop();
 
         self.modules.push(ProgramFile {

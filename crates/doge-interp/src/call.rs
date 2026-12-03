@@ -165,6 +165,7 @@ impl Interp {
         self_value: Option<Value>,
         label: &str,
     ) -> DogeResult<Value> {
+        crate::check_interrupt()?;
         let bound = self.bind_args(&template.params, args, kwargs, label, template.file_id)?;
         enter_call(&mut self.depth)?;
         let result = self.user_body(template, captures, bound, self_value);

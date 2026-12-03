@@ -15,7 +15,26 @@ fn on_big_stack<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T 
         .expect("joins")
 }
 
-/// The display form of the snippet's trailing expression, as the prompt echoes it.
+/// A snippet as the REPL hands it over, its modules loaded from the working
+/// directory.
+fn snippet(path: &str, source: &str, script: dc::Script) -> Snippet {
+    let modules = dc::load_snippet_modules(
+        std::path::Path::new("."),
+        path,
+        source,
+        &script,
+        dc::DependencyMap::new(),
+    )
+    .expect("the snippet's modules load");
+    Snippet {
+        path: path.to_string(),
+        source: source.to_string(),
+        script,
+        modules,
+    }
+}
+
+/// The display form of the snippet's trailing expression.
 fn eval(source: &str) -> String {
     let source = source.to_string();
     on_big_stack(move || {
@@ -26,7 +45,7 @@ fn eval(source: &str) -> String {
         };
         dc::check_snippet("test.doge", &source, &script, &SessionScope::empty()).expect("checks");
         interp
-            .eval_snippet("test.doge", &script)
+            .eval_snippet(snippet("test.doge", &source, script))
             .expect("runs cleanly")
             .expect("has a trailing expression")
             .to_string()
@@ -529,7 +548,9 @@ fn check_after(earlier: &'static [&'static str], next: &'static str) -> Result<(
             };
             dc::check_snippet("repl.doge", source, &script, &interp.session_scope())
                 .expect("earlier snippet checks");
-            interp.eval_snippet("repl.doge", &script).expect("runs");
+            interp
+                .eval_snippet(snippet("repl.doge", source, script))
+                .expect("runs");
         }
         let dc::ReplParse::Complete(script) = dc::parse_repl("repl.doge", next) else {
             panic!("snippet did not parse: {next:?}");
@@ -591,7 +612,7 @@ fn a_keyword_on_a_bound_method_value_reports_the_checker_message() {
             panic!("snippet did not parse");
         };
         let method = interp
-            .eval_snippet("test.doge", &script)
+            .eval_snippet(snippet("test.doge", "such xs = [1]\nxs.append\n", script))
             .expect("runs")
             .expect("echoes the bound method");
         let kwargs = vec![("x".to_string(), Value::int(1))];
@@ -672,7 +693,9 @@ fn session(snippets: &'static [&'static str]) -> String {
             };
             dc::check_snippet("repl.doge", source, &script, &interp.session_scope())
                 .expect("snippet checks");
-            echo = interp.eval_snippet("repl.doge", &script).expect("runs");
+            echo = interp
+                .eval_snippet(snippet("repl.doge", source, script))
+                .expect("runs");
         }
         echo.expect("the last snippet echoes").to_string()
     })

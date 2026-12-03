@@ -227,7 +227,7 @@ impl<'src> Parser<'src> {
             match self.parse_statement() {
                 Ok(stmt) => stmts.push(stmt),
                 Err(diag) => {
-                    return if self.is(&TokenKind::Eof) {
+                    return if self.only_layout_left() {
                         ReplParse::Incomplete(diag.at_end_of_input())
                     } else {
                         ReplParse::Error(diag)
@@ -236,6 +236,17 @@ impl<'src> Parser<'src> {
             }
         }
         ReplParse::Complete(Script { stmts })
+    }
+
+    /// Whether nothing but line ends and indentation changes remain: a failure
+    /// here means the input stopped short, such as a block header with no body yet.
+    fn only_layout_left(&self) -> bool {
+        self.tokens[self.pos..].iter().all(|token| {
+            matches!(
+                token.kind,
+                TokenKind::Newline | TokenKind::Indent | TokenKind::Dedent | TokenKind::Eof
+            )
+        })
     }
 
     fn python_habit(&self, message: &str, hint: &str) -> Diagnostic {

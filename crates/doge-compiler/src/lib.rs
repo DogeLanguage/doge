@@ -29,7 +29,9 @@ pub use ast::{
     Slot, Stmt, UnOp,
 };
 pub use builtins::{builtin, is_builtin, BuiltinFn, BuiltinShape, BUILTINS};
-pub use check::{check_snippet, ClassInfo, FuncInfo, SessionScope, KEYWORD_DYNAMIC_MESSAGE};
+pub use check::{
+    check_snippet, ClassInfo, FuncInfo, ModuleInfo, SessionScope, KEYWORD_DYNAMIC_MESSAGE,
+};
 pub use complete::{complete, Completion, CompletionKind};
 pub use diagnostics::{
     arity_phrase, codes, explain, index_keys, split_source_lines, use_color, Code, Diagnostic,
@@ -40,7 +42,8 @@ pub use manifest::{
     check_package_name, Dependency, DependencySource, GitRev, Manifest, MANIFEST_NAME,
 };
 pub use modules::{
-    load_program, load_program_with_deps, single_file_program, Program, ProgramFile,
+    load_program, load_program_with_deps, load_snippet_modules, single_file_program, Program,
+    ProgramFile,
 };
 pub use parser::{parse_repl, ReplParse, FRONT_END_STACK_BYTES, MAX_NESTING};
 pub use project::{discover_root, read_manifest, resolve_project, DependencyMap, FetchError};

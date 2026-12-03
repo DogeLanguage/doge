@@ -1,8 +1,10 @@
 //! A REPL session's accumulated top level, and the [`ProgramIndex`] a snippet is
 //! resolved against: the session's definitions with the snippet's own on top.
 
+use std::sync::Arc;
+
 use super::*;
-use crate::symbols::{file_table_of, ClassTable, ProgramIndex};
+use crate::symbols::{file_table_of, ClassTable, FileTable, ProgramIndex};
 
 /// The accumulated top-level scope of a REPL session. A snippet is checked as if
 /// these were already declared, so it can reference (and redefine) anything
@@ -18,6 +20,16 @@ pub struct SessionScope {
     pub funcs: Vec<FuncInfo>,
     /// Imported stdlib modules not shadowed by a variable of the same name.
     pub modules: Vec<String>,
+    /// Imported user modules not shadowed by a variable of the same name. A later
+    /// entry with the same name wins, so a snippet's own imports go last.
+    pub user_modules: Vec<ModuleInfo>,
+}
+
+/// A user module a REPL session imported, by its local name, with its top-level
+/// statements: its functions, objects, and constants are checked like a build's.
+pub struct ModuleInfo {
+    pub name: String,
+    pub stmts: Arc<[Stmt]>,
 }
 
 /// One class already defined in a REPL session; `methods` holds only the ones it
@@ -42,9 +54,9 @@ impl SessionScope {
 }
 
 /// The index a snippet's calls resolve against: the session's functions, classes,
-/// and stdlib modules, minus any name the snippet binds again at its top level,
-/// plus the snippet's own definitions and stdlib imports. A non-stdlib import
-/// names no module here, since a snippet has no loader.
+/// and modules, minus any name the snippet binds again at its top level, plus the
+/// snippet's own definitions and imports. The snippet is file 0; each user module
+/// is a file after it.
 pub(super) fn snippet_index(script: &Script, session: &SessionScope) -> ProgramIndex {
     let rebound = toplevel_names(script);
     let fresh = |name: &String| !rebound.contains(name.as_str());
@@ -85,27 +97,45 @@ pub(super) fn snippet_index(script: &Script, session: &SessionScope) -> ProgramI
     }
     classes.add_script(0, &script.stmts);
 
+    let mut files: Vec<FileTable> = Vec::new();
+    let bound = bound_names(script);
+    for module in &session.user_modules {
+        if bound.contains(module.name.as_str()) {
+            continue;
+        }
+        let file_id = files.len() as u32 + 1;
+        files.push(file_table_of(&module.stmts, HashMap::new(), HashMap::new()));
+        classes.add_script(file_id, &module.stmts);
+        table.user_imports.insert(module.name.clone(), file_id);
+    }
+    files.insert(0, table);
+
     ProgramIndex {
-        files: vec![table],
+        files,
         classes: classes.link(),
     }
+}
+
+/// Every name a script binds at its top level, except through an import.
+fn bound_names(script: &Script) -> HashSet<String> {
+    let mut names: HashSet<String> = crate::ast::hoisted_names(&script.stmts)
+        .into_iter()
+        .collect();
+    for stmt in &script.stmts {
+        if let Stmt::ObjDef { name, .. } = stmt {
+            names.insert(name.clone());
+        }
+    }
+    names
 }
 
 /// Every name a script binds at its top level: variables, constants, loop and
 /// error names, functions, objects, and imports.
 fn toplevel_names(script: &Script) -> HashSet<String> {
-    let mut names: HashSet<String> = crate::ast::hoisted_names(&script.stmts)
-        .into_iter()
-        .collect();
+    let mut names = bound_names(script);
     for stmt in &script.stmts {
-        match stmt {
-            Stmt::ObjDef { name, .. } => {
-                names.insert(name.clone());
-            }
-            Stmt::Import { module, .. } => {
-                names.insert(module.clone());
-            }
-            _ => {}
+        if let Stmt::Import { module, .. } = stmt {
+            names.insert(module.clone());
         }
     }
     names

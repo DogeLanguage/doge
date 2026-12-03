@@ -86,8 +86,8 @@ walks the same checked AST and evaluates it directly:
 tokens → AST → (Program) → doge-interp: tree-walk → doge-runtime
 ```
 
-It reuses the whole front end (`parse_repl` for snippets, `check_snippet` for a REPL session's
-accumulated scope) and calls the exact `doge-runtime` functions codegen would emit: the same
+It reuses the whole front end (`parse_repl` for snippets, `load_snippet_modules` for the modules a
+snippet imports, `check_snippet` for a REPL session's accumulated scope) and calls the exact `doge-runtime` functions codegen would emit: the same
 operators, builtins, `builtin_method`, error model, and `Rc`/`RefCell` cells. It mirrors codegen's
 static facts (program-wide function ids with per-closure capture names, and a flattened class table
 with `super` resolved up the ancestry) and shares the code that decides them: captures come from
@@ -146,7 +146,7 @@ dependency needs a stated reason (root rule 10) next to it in `Cargo.toml`.
 | `doge-runtime` | none | `regex`, `regex-syntax`, `ureq`, `num-bigint`, `bigdecimal`, `sha2`, `hmac`, `subtle`, `getrandom`, `argon2`, `jiff` | linear-time regex for `hunt` (and its parser, to describe a bad pattern), HTTP(S) for `howl` (the `http` feature, on only for a script importing `howl`), the Int and Decimal types, the `crypto` primitives and password hashing, IANA time zones for `nap` |
 | `doge-interp` | `doge-compiler`, `doge-runtime` | none | |
 | `doge-lsp` | `doge-compiler` | `lsp-server`, `lsp-types`, `serde_json` | the LSP JSON-RPC transport and its types, synchronous and small |
-| `dogelang` | `doge-compiler`, `doge-interp`, `doge-lsp`, `doge-runtime` | `fd-lock` | the build and fetch locks: an OS lock dies with its holder (std's needs Rust 1.89) |
+| `dogelang` | `doge-compiler`, `doge-interp`, `doge-lsp`, `doge-runtime` | `ctrlc`, `fd-lock`, `rustyline` | `ctrlc`: Ctrl-C stops a REPL snippet (a signal handler needs `unsafe`); `fd-lock`: the build and fetch locks, an OS lock dies with its holder (std's needs Rust 1.89); `rustyline`: the REPL line editor (editing, history, completion, paste) |
 | `doge-guards` | none | none | its tests read `doge-compiler` and `doge-runtime` as dev-dependencies |
 
 ## 4. Runtime model (`doge-runtime`)

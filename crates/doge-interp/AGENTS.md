@@ -9,12 +9,11 @@
   flattened class table.
 - `exec.rs`: statements and `Flow`.
 - `expr.rs`: operators via a binop map.
-- `call.rs`: functions, methods, constructors, `super`, and `bind_args` (binds by the compiler's
-  `Params::bind_plan`).
+- `call.rs`: functions, methods, constructors, `super`, `bind_args` (`Params::bind_plan`).
 - `natives.rs`: registers each builtin and stdlib member from the compiler's `BUILTINS`/`MODULES`
   tables, called through the runtime's `natives` registry (not a second copy).
-- `pack.rs`: `pack.zoom` spawns a fresh interpreter over the `Arc<Program>` on the pup's thread; the
-  one native that needs engine state.
+- `session.rs`: REPL snippets (own files, file 0's scope), modules, the checker's scope.
+- `pack.rs`: `pack.zoom` replays the units in a fresh interpreter on the pup's thread.
 
 ## Rules specific to this crate
 
