@@ -1,4 +1,4 @@
-//! Reads `doge`'s arguments against the [`commands`](crate::commands) table:
+//! Reads `doge`'s arguments against the [`commands`] table:
 //! `--long value`, `--long=value`, `-s value`, `-svalue`, `--` to end options,
 //! options anywhere among a command's operands except after a forwarding
 //! command's script, and a usage error (exit 2) with a did-you-mean otherwise.
