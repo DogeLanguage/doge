@@ -255,3 +255,64 @@ fn the_language_server_fetches_a_git_dependency_and_pins_it() {
     session.finish();
     assert!(fixture.lock().contains(&pinned), "{}", fixture.lock());
 }
+
+/// Commits `source` as the lib package's entry.
+fn commit_entry(lib: &Path, source: &str) {
+    std::fs::write(lib.join("main.doge"), source).expect("write the lib entry");
+    git(lib, &["add", "."]);
+    git(lib, &["commit", "--quiet", "-m", "entry"]);
+}
+
+/// A git dependency's warnings stay hidden, as cargo caps a non-local
+/// dependency's lints; its errors still show, and a path dependency's warnings
+/// show as the project's own do.
+#[test]
+fn warnings_from_a_git_dependency_are_hidden_but_its_errors_are_not() {
+    let fixture = Fixture::new("cap-warnings");
+    let unused = "such answer:\n    such unused = 1\n    return 1\nwow\nwow\n";
+    commit_entry(&fixture.lib, unused);
+
+    let quiet = fixture.doge("cache", &["check", "--deny-warnings"]);
+    assert_eq!(quiet.status.code(), Some(0), "{}", failure_text(&quiet));
+    assert!(quiet.stderr.is_empty(), "{}", failure_text(&quiet));
+    assert_eq!(stdout(&fixture.doge("cache", &["bark"])), "1\n");
+
+    let near = fixture.root.join("near");
+    std::fs::create_dir_all(&near).expect("create the path dependency");
+    std::fs::write(near.join("doge.toml"), "[package]\nname = \"near\"\n").expect("near manifest");
+    std::fs::write(near.join("main.doge"), unused).expect("near entry");
+    let manifest = fixture.app.join("doge.toml");
+    let declared = std::fs::read_to_string(&manifest).expect("app manifest");
+    std::fs::write(
+        &manifest,
+        format!("{declared}near = {{ path = \"../near\" }}\n"),
+    )
+    .expect("declare near");
+    std::fs::write(
+        fixture.app.join("main.doge"),
+        "so lib\nso near\nbark lib.answer() + near.answer()\nwow\n",
+    )
+    .expect("app entry");
+    let shown = fixture.doge("cache", &["check"]);
+    let stderr = failure_text(&shown);
+    assert_eq!(shown.status.code(), Some(0), "{stderr}");
+    assert_eq!(stderr.matches("(warning W0302)").count(), 1, "{stderr}");
+    assert!(stderr.contains("near"), "{stderr}");
+
+    commit_entry(
+        &fixture.lib,
+        "such answer:\n    such unused = 1\n    return nope\nwow\nwow\n",
+    );
+    let _ = fixture.doge("cache", &["update"]);
+    let broken = fixture.doge("cache", &["check"]);
+    let stderr = failure(&broken);
+    assert!(
+        stderr.contains("doge does not know the name nope"),
+        "{stderr}"
+    );
+    assert_eq!(stderr.matches("(warning W0302)").count(), 1, "{stderr}");
+}
+
+fn failure_text(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}

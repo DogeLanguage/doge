@@ -150,7 +150,16 @@ impl Loader<'_> {
     /// names no dependency.
     fn dep_entry(&self, home: Option<&Path>, alias: &str) -> Option<PathBuf> {
         let pkg = self.owning_package(home?)?;
-        self.deps.get(&pkg)?.get(alias).cloned()
+        self.deps.package(&pkg)?.aliases.get(alias).cloned()
+    }
+
+    /// Whether the file at canonical path `key` belongs to a package that came
+    /// from git, so its warnings stay hidden.
+    fn is_from_git(&self, key: &Path) -> bool {
+        key.parent()
+            .and_then(|home| self.owning_package(home))
+            .and_then(|pkg| self.deps.package(&pkg))
+            .is_some_and(|package| package.from_git)
     }
 
     /// The canonical root of the package that owns the canonical directory `home`:
@@ -158,7 +167,7 @@ impl Loader<'_> {
     /// `None` outside every resolved package (e.g. a bare script with no project).
     fn owning_package(&self, home: &Path) -> Option<PathBuf> {
         home.ancestors()
-            .find(|candidate| self.deps.contains_key(*candidate))
+            .find(|candidate| self.deps.package(candidate).is_some())
             .map(Path::to_path_buf)
     }
 
@@ -253,6 +262,7 @@ impl Loader<'_> {
 
         let file_id = self.next_id;
         self.next_id += 1;
+        let from_git = self.is_from_git(&key);
         self.by_path.insert(key.clone(), file_id);
         self.file_ids.insert(path_str.clone(), file_id);
 
@@ -267,6 +277,7 @@ impl Loader<'_> {
         self.modules.push(ProgramFile {
             file_id,
             is_entry: false,
+            from_git,
             name: name.to_string(),
             path: path_str,
             source,

@@ -11,7 +11,7 @@ The `doge` binary and its build cache. Internals of the compile pipeline it driv
 | `doge init [path] [--name <name>]` | the same in an existing directory (default `.`), keeping every file already there |
 | `doge bark [--locked] [script.doge \| -] [args…]` | compile (cached) and run, forwarding `args…` to the script (`env.args()`); exits with the script's own code. `-` reads the script from stdin; with no path, runs the current project's entry. Options go before the path |
 | `doge build [--locked] [-o/--output <path>] [--target <triple>] [script.doge \| -]` | compile (cached) and write the binary to `./<name>` (the package name, or the script stem; `.exe` for Windows), to `<path>`, or into `<path>` when it is a directory. `--target` builds for an installed Rust target (`rustup target add <triple>`) |
-| `doge check [--locked] [--format text\|json] [--deny-warnings] [script.doge \| -]` | parse + checks only, no build: reports every compile error and warning a build would and prints nothing for a clean script. With `--format json`, prints each diagnostic as a JSON line on stdout instead ([Diagnostics](#diagnostics)); with `--deny-warnings`, a warning fails the check too (exit 1) |
+| `doge check [--locked] [--format text\|json] [--deny-warnings] [paths… \| -]` | parse + checks only, no build: reports every compile error and warning a build would and prints nothing for a clean script. Takes scripts and directories (searched for `*.doge` as [`doge fmt`](#formatting) searches them; a directory with none gets a warning), each diagnostic printed once even when several checked scripts import its file; `-` checks stdin; with no path, the project's entry. With `--format json`, prints each diagnostic as a JSON line on stdout instead ([Diagnostics](#diagnostics)); with `--deny-warnings`, a warning fails the check too (exit 1) |
 | `doge fmt [--check] [--diff] [paths… \| -]` | format files and directories in place to canonical style ([Formatting](#formatting)) |
 | `doge test [--locked] [--filter <text>] [--nocapture] [--junit <file>] [paths…]` | discover and run test functions, reporting aggregate pass/fail ([Testing](#testing)) |
 | `doge update [dependency]` | resolve the project's git dependencies again (all, or the one named) and rewrite `doge.lock` |
@@ -33,8 +33,11 @@ The `doge` binary and its build cache. Internals of the compile pipeline it driv
   (`doge fmt -- -odd.doge`); right after `bark`'s script it is dropped, so
   `doge bark script.doge -- --flag` hands the script `--flag`. Giving an option twice is an error.
 - **Colour.** `--color auto|always|never` is accepted by `doge` and every command. `auto` (the
-  default) colours a stream that is a terminal; a non-empty `NO_COLOR` turns colour off, and a
-  `CLICOLOR_FORCE` other than `0` turns it on. `always` and `never` win over both variables.
+  default) colours a stream that is a terminal, with the environment deciding first, in this
+  order: a non-empty `NO_COLOR` turns colour off ([no-color.org](https://no-color.org)); a
+  `CLICOLOR_FORCE` other than `0` turns it on, even in a pipe; `CLICOLOR=0` or `TERM=dumb` turns it
+  off ([bixense.com/clicolors](https://bixense.com/clicolors/)). `always` and `never` win over every
+  variable.
   Diagnostics, runtime error reports, usage errors, `doge test`, `doge fmt --diff`, and help are
   coloured.
 - **Symbols.** `doge test` marks results with `✓`/`✗` when stdout is a terminal that shows
@@ -59,14 +62,17 @@ The `doge` binary and its build cache. Internals of the compile pipeline it driv
 ## Diagnostics
 
 Every compile error and warning a run finds prints to stderr in the [ERRORS.md](ERRORS.md) shape,
-in file and position order; past 20 errors the report stops with a note counting the rest. Any
+in file and position order; past 20 errors the report stops with a note counting the rest. One
+blank line separates each report from the one before it (a warning and the runtime error after it,
+one file's diagnostics and the next file's); `doge bark` also ends the reports before the script
+runs with one, as the script reports its own errors. Any
 error makes the command exit 1. A warning never does (`doge check --deny-warnings` aside) and never
-changes stdout: `doge check`, `bark`, `build`, `test`, and the REPL all print it and go on. Colour
+changes stdout: `doge check`, `bark`, `build`, `test`, and the REPL all print it and go on. A git
+dependency's warnings are not shown ([PACKAGING.md](PACKAGING.md#dependencies)). Colour
 marks the headline, underlines, and hint as `--color` decides ([Arguments and options](#arguments-and-options)).
 An uncaught runtime error is coloured the same way, whether `doge bark` (either engine),
-`doge test`, or the REPL prints it. A built binary run on its own has no `--color`: a non-empty
-`NO_COLOR` turns its colour off, else a `CLICOLOR_FORCE` other than `0` turns it on, else it
-colours a terminal.
+`doge test`, or the REPL prints it. A built binary run on its own has no `--color` and follows
+the same environment rule as `auto` ([Arguments and options](#arguments-and-options)).
 
 `doge check --format json` (or `--format=json`) writes every diagnostic to stdout as one JSON line
 each, with no limit, and nothing for a clean script:
@@ -81,7 +87,7 @@ each, with no limit, and nothing for a clean script:
 code its `message` describes.
 `range` is `null` for a whole-file problem. A problem in `doge.toml`, `doge.lock`, or a dependency
 found while resolving the project prints the same way; one with no file (no project found, a
-directory given as the script) stays a text report on stderr. `doge check --ast` (a debugging aid,
+missing script) stays a text report on stderr. `doge check --ast` (a debugging aid,
 left out of `--help`) prints the parsed syntax tree of a clean script.
 
 ## Script arguments and input
@@ -203,8 +209,10 @@ output through both engines (an enforced test).
 
 `doge fmt` rewrites files in canonical style. It takes any number of files and directories; a
 directory is searched for `*.doge` files, skipping hidden entries (a name starting with `.`),
-`target/` directories, and symbolic links to directories. With no path it formats the project
-around the current directory (the directory holding `doge.toml`), else the current directory. It
+`target/` directories, and symbolic links to directories; a directory with no `*.doge` file gets
+a warning on stderr naming it (`very folder. much empty. (warning)`), which does not fail the run.
+With no path it formats the project around the current directory (the directory holding
+`doge.toml`), else the current directory. It
 prints `such format: <path>` for each file it changed and never touches an already formatted
 one. A file is replaced whole: the new text goes to a temporary file in the same directory, which
 is renamed over the old one with its permissions (through a symbolic link, the target is

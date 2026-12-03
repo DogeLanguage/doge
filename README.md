@@ -61,7 +61,7 @@ verify a download.
 | `doge init` | make the current directory a project, keeping its files |
 | `doge bark script.doge` | compile (cached) and run; `doge < script.doge` runs stdin |
 | `doge build script.doge` | compile the binary to `./<name>` (or `-o <path>`) |
-| `doge check script.doge` | parse and check only, no build |
+| `doge check [paths]` | parse and check scripts and directories only, no build |
 | `doge fmt [paths]` | format files and directories in place; `--check` and `--diff` only report |
 | `doge test [paths]` | run the `test`-prefixed functions (`--filter`, `--junit`) and report pass/fail |
 | `doge update [dependency]` | re-resolve git dependencies into `doge.lock` |

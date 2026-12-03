@@ -8,6 +8,7 @@ use std::process::ExitCode;
 
 use unicode_width::UnicodeWidthChar;
 
+use crate::color::use_color;
 use crate::error::{DogeError, DogeResult, Frame};
 
 const UNCAUGHT_HEADLINE: &str = "very error. much broken.";
@@ -86,18 +87,6 @@ impl SourceMap for SourceTable {
             .and_then(|(_, lines)| lines.get((line as usize).wrapping_sub(1)))
             .map_or("", String::as_str)
     }
-}
-
-/// Whether a report written to a stream should be coloured: never when
-/// `NO_COLOR` is set to anything non-empty, always when `CLICOLOR_FORCE` is set
-/// to anything but `0`, and otherwise only when the stream is a terminal. The
-/// same rule as compile diagnostics (guard `runtime_report_matches_diagnostics`).
-pub fn use_color(stream_is_terminal: bool) -> bool {
-    let set = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
-    if set("NO_COLOR").is_some() {
-        return false;
-    }
-    stream_is_terminal || set("CLICOLOR_FORCE").is_some_and(|value| value != "0")
 }
 
 /// Ends a program: writes out its buffered output, then reports an uncaught

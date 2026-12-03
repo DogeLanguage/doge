@@ -496,7 +496,7 @@ mod tests {
         let text = problem(&["check", "--fomat"]);
         assert!(text.starts_with(USAGE_HEADLINE), "{text}");
         assert!(
-            text.contains("usage: doge check [options] [script.doge]"),
+            text.contains("usage: doge check [options] [paths...]"),
             "{text}"
         );
     }

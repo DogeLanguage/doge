@@ -98,6 +98,7 @@ fn interactive() -> ExitCode {
     let mut input = Input::default();
     let mut entry = String::new();
     loop {
+        crate::style::forget_reports();
         let read = {
             let mut editor = editor.borrow_mut();
             if let Some(helper) = editor.helper_mut() {

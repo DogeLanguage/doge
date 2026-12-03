@@ -238,11 +238,8 @@ fn a_dependency_import_resolves_to_its_entry() {
     let dep_root = std::fs::canonicalize(dir.0.join("dep")).unwrap();
     let dep_entry = std::fs::canonicalize(dir.0.join("dep/main.doge")).unwrap();
     let mut deps = DependencyMap::new();
-    deps.insert(
-        app_root,
-        std::collections::HashMap::from([("greet".to_string(), dep_entry)]),
-    );
-    deps.insert(dep_root, std::collections::HashMap::new());
+    deps.insert(app_root, aliases(&[("greet", dep_entry)], false));
+    deps.insert(dep_root, aliases(&[], false));
 
     let program = match load_program_with_deps(&entry, &source, deps) {
         Ok(program) => program,
@@ -250,6 +247,73 @@ fn a_dependency_import_resolves_to_its_entry() {
     };
     assert_eq!(program.files.len(), 2, "entry + the dependency's entry");
     assert_eq!(program.files[1].name, "greet");
+}
+
+fn aliases(pairs: &[(&str, std::path::PathBuf)], from_git: bool) -> crate::ResolvedPackage {
+    crate::ResolvedPackage {
+        aliases: pairs
+            .iter()
+            .map(|(alias, entry)| (alias.to_string(), entry.clone()))
+            .collect(),
+        from_git,
+    }
+}
+
+/// A package from git keeps its warnings to itself, as cargo's `--cap-lints` does
+/// for a dependency that is not local; its errors still show, and so does
+/// everything in a path dependency.
+#[test]
+fn warnings_in_a_git_dependency_are_hidden_but_its_errors_are_not() {
+    let dir = TempDir::new("dep-git-warnings");
+    let unused = "so nerd\nsuch hi much n:\n    such unused = 1\n    return n\nwow\nwow\n";
+    dir.write("git/doge.toml", "[package]\nname = \"cool\"\n");
+    dir.write("git/main.doge", unused);
+    dir.write("near/doge.toml", "[package]\nname = \"near\"\n");
+    dir.write("near/main.doge", unused);
+    let entry = dir.write(
+        "app/main.doge",
+        "so cool\nso near\nbark cool.hi(1) + near.hi(2)\nwow\n",
+    );
+    let source = std::fs::read_to_string(&entry).unwrap();
+    let canon = |path: &str| std::fs::canonicalize(dir.0.join(path)).unwrap();
+    let deps = |git_source: &str| {
+        std::fs::write(dir.0.join("git/main.doge"), git_source).unwrap();
+        let mut deps = DependencyMap::new();
+        let app = [
+            ("cool", canon("git/main.doge")),
+            ("near", canon("near/main.doge")),
+        ];
+        deps.insert(canon("app"), aliases(&app, false));
+        deps.insert(canon("git"), aliases(&[], true));
+        deps.insert(canon("near"), aliases(&[], false));
+        deps
+    };
+
+    let program = load_program_with_deps(&entry, &source, deps(unused)).unwrap();
+    let git = &program.files[1];
+    assert!(git.from_git && !program.files[2].from_git && !program.files[0].from_git);
+    let diags = crate::check_program(&program);
+    assert!(
+        diags.iter().all(|diag| diag.path != git.path),
+        "{}",
+        diags.render()
+    );
+    assert_eq!(
+        diags.warning_count(),
+        2,
+        "near's two warnings: {}",
+        diags.render()
+    );
+
+    let broken = "such hi much n:\n    such unused = 1\n    return nope\nwow\nwow\n";
+    let program = load_program_with_deps(&entry, &source, deps(broken)).unwrap();
+    let diags = crate::check_program(&program);
+    let in_git: Vec<_> = diags
+        .iter()
+        .filter(|diag| diag.path == program.files[1].path)
+        .collect();
+    assert_eq!(in_git.len(), 1, "{}", diags.render());
+    assert_eq!(in_git[0].severity(), crate::Severity::Error);
 }
 
 #[test]
@@ -269,10 +333,7 @@ fn a_dependency_colliding_with_a_sibling_is_ambiguous() {
     let app_root = std::fs::canonicalize(dir.0.join("app")).unwrap();
     let dep_entry = std::fs::canonicalize(dir.0.join("dep/main.doge")).unwrap();
     let mut deps = DependencyMap::new();
-    deps.insert(
-        app_root,
-        std::collections::HashMap::from([("greet".to_string(), dep_entry)]),
-    );
+    deps.insert(app_root, aliases(&[("greet", dep_entry)], false));
 
     let err = match load_program_with_deps(&entry, &source, deps) {
         Err(e) => e[0].clone(),

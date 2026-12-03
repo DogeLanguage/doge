@@ -1,25 +1,28 @@
 //! How `doge`'s own output looks: colour (the global `--color`, else
-//! [`doge_compiler::use_color`]) and whether symbols such as `✓` print as
+//! [`doge_runtime::use_color`]) and whether symbols such as `✓` print as
 //! Unicode or ASCII.
 
 use std::io::{IsTerminal, Write};
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+
+use doge_runtime::{CLICOLOR_FORCE, NO_COLOR};
 
 const RED: &str = "\x1b[1;31m";
 const GREEN: &str = "\x1b[1;32m";
+const YELLOW: &str = "\x1b[1;33m";
 const CYAN: &str = "\x1b[36m";
 const BOLD: &str = "\x1b[1m";
 const RESET: &str = "\x1b[0m";
 const FIX_PREFIX: &str = "such fix:";
 const LOCALE_VARS: [&str; 3] = ["LC_ALL", "LC_CTYPE", "LANG"];
-const NO_COLOR: &str = "NO_COLOR";
-const CLICOLOR_FORCE: &str = "CLICOLOR_FORCE";
 
 const AUTO: u8 = 0;
 const ALWAYS: u8 = 1;
 const NEVER: u8 = 2;
 
 static CHOICE: AtomicU8 = AtomicU8::new(AUTO);
+/// A report went to stderr since the last [`end_reports`].
+static REPORTED: AtomicBool = AtomicBool::new(false);
 
 /// Applies `--color auto|always|never`; any other value was refused by the parser.
 pub fn set_color(choice: &str) {
@@ -52,12 +55,12 @@ pub fn color(stream: Stream) -> bool {
     match CHOICE.load(Ordering::Relaxed) {
         ALWAYS => true,
         NEVER => false,
-        _ => doge_compiler::use_color(stream.is_terminal()),
+        _ => doge_runtime::use_color(stream.is_terminal()),
     }
 }
 
 /// Hands `--color always|never` to a script's own process, whose uncaught-error
-/// report decides by `NO_COLOR` and `CLICOLOR_FORCE` alone.
+/// report follows [`doge_runtime::use_color`] alone.
 pub fn pass_color(command: &mut std::process::Command) {
     match CHOICE.load(Ordering::Relaxed) {
         ALWAYS => {
@@ -72,10 +75,41 @@ pub fn pass_color(command: &mut std::process::Command) {
 
 /// An uncaught runtime error's report on stderr, coloured as `--color` decides.
 pub fn eprint_uncaught(err: &doge_runtime::DogeError, sources: &doge_runtime::SourceTable) {
-    eprint!(
-        "{}",
-        doge_runtime::uncaught_report(err, sources, color(Stream::Stderr))
-    );
+    eprint_block(&doge_runtime::uncaught_report(
+        err,
+        sources,
+        color(Stream::Stderr),
+    ));
+}
+
+/// Writes one report to stderr (a batch of diagnostics, a problem, a runtime
+/// error), each line ended, after a blank line when another report came before
+/// it: reports stand apart, as rustc's do.
+pub fn eprint_block(text: &str) {
+    if text.is_empty() {
+        return;
+    }
+    let gap = if REPORTED.swap(true, Ordering::Relaxed) {
+        "\n"
+    } else {
+        ""
+    };
+    eprint!("{gap}{text}");
+}
+
+/// Ends the reports so far with a blank line before `doge bark` runs the script:
+/// a compiled script reports its error in its own process, which cannot know a
+/// report came before, and the interpreter does the same to match it.
+pub fn end_reports() {
+    if REPORTED.swap(false, Ordering::Relaxed) {
+        eprintln!();
+    }
+}
+
+/// Starts afresh without a blank line, for the REPL's next entry: its prompt
+/// already stands between the reports.
+pub fn forget_reports() {
+    REPORTED.store(false, Ordering::Relaxed);
 }
 
 /// Unicode symbols only on a terminal that shows them: a Windows console, or
@@ -128,6 +162,10 @@ impl Painter {
         self.paint(GREEN, text)
     }
 
+    pub fn yellow(self, text: &str) -> String {
+        self.paint(YELLOW, text)
+    }
+
     pub fn cyan(self, text: &str) -> String {
         self.paint(CYAN, text)
     }
@@ -138,14 +176,19 @@ impl Painter {
 }
 
 /// A report in the docs/ERRORS.md shape (headline, detail, `such fix:`) with the
-/// headline and the fix label coloured as a diagnostic's are.
+/// headline and the fix label coloured as an error's are.
 pub fn styled_report(text: &str, painter: Painter) -> String {
+    styled(text, painter, Painter::red)
+}
+
+/// [`styled_report`] with `headline` painting the first line.
+fn styled(text: &str, painter: Painter, headline: fn(Painter, &str) -> String) -> String {
     let mut out = String::with_capacity(text.len());
     for (index, line) in text.split_inclusive('\n').enumerate() {
         let body = line.trim_end_matches('\n');
         let ending = &line[body.len()..];
         if index == 0 && !body.is_empty() {
-            out.push_str(&painter.red(body));
+            out.push_str(&headline(painter, body));
         } else if let Some(rest) = body.strip_prefix(FIX_PREFIX) {
             out.push_str(&painter.green(FIX_PREFIX));
             out.push_str(rest);
@@ -172,7 +215,17 @@ pub fn emit(text: &str) {
 
 /// Writes a report to stderr, coloured when stderr takes colour.
 pub fn eprint_report(text: &str) {
-    eprintln!("{}", styled_report(text, Painter::new(Stream::Stderr)));
+    eprint_block(&format!(
+        "{}\n",
+        styled_report(text, Painter::new(Stream::Stderr))
+    ));
+}
+
+/// Writes a warning to stderr: a report whose headline is coloured as a
+/// warning diagnostic's is.
+pub fn eprint_warning(text: &str) {
+    let painter = Painter::new(Stream::Stderr);
+    eprint_block(&format!("{}\n", styled(text, painter, Painter::yellow)));
 }
 
 #[cfg(test)]

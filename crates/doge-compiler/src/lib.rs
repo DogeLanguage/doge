@@ -35,8 +35,8 @@ pub use check::{
 };
 pub use complete::{complete, Completion, CompletionKind};
 pub use diagnostics::{
-    arity_phrase, best_match, codes, explain, index_keys, split_source_lines, use_color, Code,
-    Diagnostic, DiagnosticData, Diagnostics, Label, Severity, Suggestion, ERROR_LIMIT,
+    arity_phrase, best_match, codes, explain, index_keys, split_source_lines, Code, Diagnostic,
+    DiagnosticData, Diagnostics, Label, Severity, Suggestion, ERROR_LIMIT,
 };
 pub use keywords::keyword_names;
 pub use manifest::{
@@ -50,7 +50,9 @@ pub use navigate::{
     hover, outline, ImportOf, Navigation, Occurrence, OutlineItem, Symbol, SymbolKind, Target,
 };
 pub use parser::{parse_repl, ReplParse, FRONT_END_STACK_BYTES, MAX_NESTING};
-pub use project::{discover_root, read_manifest, resolve_project, DependencyMap, FetchError};
+pub use project::{
+    discover_root, read_manifest, resolve_project, DependencyMap, FetchError, ResolvedPackage,
+};
 pub use stdlib::{module as stdlib_module, Module, ModuleFn, MODULES, PACK_ZOOM_RUNTIME_FN};
 pub use symbols::walk_ancestry;
 pub use token::Span;

@@ -66,6 +66,7 @@ fn two_file_program(entry_src: &str, module_src: &str) -> Program {
             ProgramFile {
                 file_id: 0,
                 is_entry: true,
+                from_git: false,
                 name: "app".into(),
                 path: "app.doge".into(),
                 source: entry_src.into(),
@@ -76,6 +77,7 @@ fn two_file_program(entry_src: &str, module_src: &str) -> Program {
             ProgramFile {
                 file_id: 1,
                 is_entry: false,
+                from_git: false,
                 name: "m".into(),
                 path: "m.doge".into(),
                 source: module_src.into(),

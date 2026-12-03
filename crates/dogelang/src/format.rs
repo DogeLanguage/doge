@@ -2,7 +2,6 @@
 //! reports (`--check`, `--diff`). A file is rewritten only when formatting
 //! changes it, and then whole, through a temporary file renamed over it.
 
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -12,7 +11,6 @@ use crate::style::{self, Painter, Stream};
 use crate::{walk, Outcome, EXIT_FAILURE, EXIT_OK, STDIN_NAME, STDIN_OPERAND};
 
 const UNFORMATTED_HEADLINE: &str = "very messy. much unformatted.";
-const DOGE_EXT: &str = ".doge";
 
 /// What to do with a file formatting would change.
 #[derive(Clone, Copy)]
@@ -68,9 +66,11 @@ fn format_stdin(mode: Mode) -> Outcome {
 }
 
 fn format_paths(roots: Vec<PathBuf>, mode: Mode) -> Outcome {
-    let (files, mut failed) = collect(roots);
+    let collected = walk::collect(roots, &|name| name.ends_with(walk::DOGE_EXT));
+    walk::warn_empty(&collected.empty);
+    let mut failed = collected.failed;
     let mut unformatted = Vec::new();
-    for file in &files {
+    for file in &collected.files {
         let shown = walk::shown(file).display().to_string();
         match format_file(file, &shown, mode) {
             Ok(false) => {}
@@ -85,40 +85,6 @@ fn format_paths(roots: Vec<PathBuf>, mode: Mode) -> Outcome {
         return Err(ExitCode::from(EXIT_FAILURE));
     }
     Ok(ExitCode::from(EXIT_OK))
-}
-
-/// The files to format, each once: given files as they are, directories
-/// searched for `*.doge`, and the project (else `.`) when nothing is given.
-/// Also whether any path could not be read, which was reported.
-fn collect(roots: Vec<PathBuf>) -> (Vec<PathBuf>, bool) {
-    let roots = if roots.is_empty() {
-        vec![walk::default_root()]
-    } else {
-        roots
-    };
-    let mut files = Vec::new();
-    let mut failed = false;
-    for root in &roots {
-        match std::fs::metadata(root) {
-            Ok(meta) if meta.is_dir() => {
-                match walk::files_under(root, &|name| name.ends_with(DOGE_EXT)) {
-                    Ok(found) => files.extend(found),
-                    Err(report) => {
-                        style::eprint_report(&report);
-                        failed = true;
-                    }
-                }
-            }
-            Ok(_) => files.push(root.clone()),
-            Err(err) => {
-                style::eprint_report(&crate::unreadable(root, &err));
-                failed = true;
-            }
-        }
-    }
-    let mut seen = BTreeSet::new();
-    files.retain(|file| seen.insert(std::fs::canonicalize(file).unwrap_or_else(|_| file.clone())));
-    (files, failed)
 }
 
 /// `Ok(true)` when the file needs formatting and `--check`/`--diff` left it;

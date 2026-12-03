@@ -16,8 +16,7 @@ Generated Rust is thin glue over this crate (root rule 5).
 - `functions.rs`: closure cells, `bind_positional`, and `Dispatch` (compiled method calls and calls
   through a value). `objects.rs`: fields, bound methods, method-call errors.
 - `args.rs`: the one way to read arguments: `needs` (the `{label} needs {expected}, got {value}` type
-  error), typed readers (`str_arg`, …), `take`/`take_opt` (a method's exact argument count). Never
-  re-parse an argument or hand-write its type error.
+  error), typed readers (`str_arg`, …), `take`/`take_opt` (a method's exact argument count).
 - `methods/`: `mod` (dispatch and `METHOD_TABLES`) + `list` + `dict` + `bytes` + `str` + `sort`.
 - `codec.rs`: base64 and hex.
 - `stdlib/`: `mod` + one `stdlib/<module>.rs` per [stdlib module](../../docs/STDLIB.md#modules),
@@ -30,6 +29,7 @@ Generated Rust is thin glue over this crate (root rule 5).
 - `error.rs`: `DogeError`/`ErrorKind`, an error's `Frame` stack (`AtSite`), the `Error` value's
   fields, `bonk`/`amaze` errors, the recursion guard, `os_problem` (OS-error wording).
   `report.rs`: the uncaught-error report both engines print (`finish_run`, `SourceMap`).
+  `color.rs`: `use_color`, the one colour rule.
 - `bug.rs`: `report_panics_as_bugs`, the panic hook. `entry.rs`: `run_main` (a generated `main`:
   hook, arguments, big stack) and `on_big_stack`, shared with the `doge` binary.
 

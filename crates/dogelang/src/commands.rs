@@ -80,7 +80,7 @@ pub const COLOR: Flag = Flag {
     ..valued(
         "--color",
         "when",
-        "when to colour output (default auto: on a terminal, unless NO_COLOR is set)",
+        "when to colour output (default auto: on a terminal, unless NO_COLOR, CLICOLOR=0 or TERM=dumb)",
     )
 };
 pub const LOCKED: Flag = switch("--locked", "fail instead of changing doge.lock (for CI)");
@@ -196,8 +196,12 @@ pub const COMMANDS: &[Command] = &[
     },
     Command {
         name: "check",
-        summary: "check a script for errors without building it",
-        operands: &[SCRIPT],
+        summary: "check scripts for errors without building them",
+        operands: &[Operand {
+            name: "paths",
+            arity: Arity::Many,
+            help: "scripts and directories, or - for stdin (default: the project's entry)",
+        }],
         actions: &[],
         flags: &[LOCKED, FORMAT, DENY_WARNINGS, AST],
     },

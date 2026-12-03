@@ -77,6 +77,11 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   `file:line:column`, lists the calls that led there (most recent first, recursion collapsed), and
   ends with a `such fix:` hint where one exists. It is coloured like a compile error on a terminal
   (`NO_COLOR` turns it off), and both engines print the same bytes.
+- `doge check` takes any number of scripts and directories (searched for `*.doge` as `doge fmt`
+  searches them) and reports every diagnostic of every file once, even from a module several
+  checked scripts import; `--format json` covers them all (#86).
+- `doge fmt` and `doge check` warn on stderr about a directory given that holds no `.doge` file,
+  naming it, and still exit 0.
 
 ### Changed
 
@@ -141,6 +146,15 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - `doge fmt` replaces a file through a temporary file and a rename, keeping its permissions.
 - `doge check --format json` also prints problems in `doge.toml`, `doge.lock`, and dependencies
   as JSON.
+- Colour also stays off when `CLICOLOR=0` or `TERM=dumb` is set (a `CLICOLOR_FORCE` other than
+  `0` still forces it, and `--color always|never` still wins), in `doge` and in built binaries
+  alike.
+- Warnings in a git dependency's files (and its own path dependencies) are not shown and do not
+  fail `doge check --deny-warnings`, as cargo caps a non-local dependency's lints; its errors still
+  show, and path dependencies keep their warnings.
+- Reports on stderr are separated by one blank line, as rustc separates diagnostics: a warning
+  followed by a runtime error, one file's diagnostics followed by the next file's, a usage or file
+  problem followed by another.
 
 ### Fixed
 

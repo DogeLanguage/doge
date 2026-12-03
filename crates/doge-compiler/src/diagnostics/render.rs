@@ -1,4 +1,3 @@
-use std::ffi::OsString;
 use std::fmt::Write as _;
 
 use unicode_width::UnicodeWidthChar;
@@ -15,27 +14,6 @@ const YELLOW: &str = "\x1b[1;33m";
 const BLUE: &str = "\x1b[1;34m";
 const GREEN: &str = "\x1b[1;32m";
 const RESET: &str = "\x1b[0m";
-
-/// Whether diagnostics written to a stream should be coloured: never when
-/// `NO_COLOR` is set to anything non-empty, always when `CLICOLOR_FORCE` is set
-/// to anything but `0`, and otherwise only when the stream is a terminal.
-pub fn use_color(stream_is_terminal: bool) -> bool {
-    color_choice(
-        stream_is_terminal,
-        std::env::var_os("NO_COLOR"),
-        std::env::var_os("CLICOLOR_FORCE"),
-    )
-}
-
-fn color_choice(terminal: bool, no_color: Option<OsString>, force: Option<OsString>) -> bool {
-    if no_color.is_some_and(|value| !value.is_empty()) {
-        return false;
-    }
-    if force.is_some_and(|value| !value.is_empty() && value != "0") {
-        return true;
-    }
-    terminal
-}
 
 /// One underline under a shown source line: the primary caret or a label.
 struct Mark<'a> {
@@ -76,7 +54,8 @@ impl Diagnostic {
     }
 
     /// [`Self::render`], with ANSI colour on the headline, the underlines and
-    /// their messages, and the fix hint when `color` is set (see [`use_color`]).
+    /// their messages, and the fix hint when `color` is set (the caller decides, by
+    /// `doge_runtime::use_color` and `--color`).
     pub fn render_styled(&self, color: bool) -> String {
         let painter = Painter { color };
         let accent = match self.severity() {
@@ -298,22 +277,6 @@ fn json_string(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn os(value: &str) -> Option<OsString> {
-        Some(OsString::from(value))
-    }
-
-    #[test]
-    fn color_follows_the_terminal_unless_an_env_var_decides() {
-        assert!(color_choice(true, None, None));
-        assert!(!color_choice(false, None, None));
-        assert!(!color_choice(true, os("1"), None));
-        assert!(color_choice(true, os(""), None));
-        assert!(color_choice(false, None, os("1")));
-        assert!(!color_choice(false, None, os("0")));
-        assert!(!color_choice(false, None, os("")));
-        assert!(!color_choice(true, os("1"), os("1")));
-    }
 
     #[test]
     fn json_strings_escape_quotes_backslashes_and_controls() {

@@ -1,10 +1,76 @@
-//! Finding the `.doge` files under a directory for `doge fmt` and `doge test`,
-//! and the directory they default to.
+//! Finding the `.doge` files that `doge check`, `fmt`, and `test` work on, and the
+//! directory they default to.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+
+use crate::style;
 
 /// Build output, never source.
 const BUILD_DIR: &str = "target";
+/// What every script's name ends with.
+pub const DOGE_EXT: &str = ".doge";
+const EMPTY_HEADLINE: &str = "very folder. much empty. (warning)";
+
+/// The files a command's path operands name.
+pub struct Collected {
+    /// Each file once, in the order the operands name them.
+    pub files: Vec<PathBuf>,
+    /// A path could not be read, which was reported.
+    pub failed: bool,
+    /// The directories given that hold no wanted file.
+    pub empty: Vec<PathBuf>,
+}
+
+/// A file named as it is, a directory searched for the files `wanted` accepts
+/// ([`files_under`]), and the project, else `.`, when no path is given.
+pub fn collect(roots: Vec<PathBuf>, wanted: &dyn Fn(&str) -> bool) -> Collected {
+    let roots = if roots.is_empty() {
+        vec![default_root()]
+    } else {
+        roots
+    };
+    let mut collected = Collected {
+        files: Vec::new(),
+        failed: false,
+        empty: Vec::new(),
+    };
+    for root in roots {
+        match std::fs::metadata(&root) {
+            Ok(meta) if meta.is_dir() => match files_under(&root, wanted) {
+                Ok(found) if found.is_empty() => collected.empty.push(root),
+                Ok(found) => collected.files.extend(found),
+                Err(report) => {
+                    style::eprint_report(&report);
+                    collected.failed = true;
+                }
+            },
+            Ok(_) => collected.files.push(root),
+            Err(err) => {
+                style::eprint_report(&crate::unreadable(&root, &err));
+                collected.failed = true;
+            }
+        }
+    }
+    let mut seen = BTreeSet::new();
+    collected
+        .files
+        .retain(|file| seen.insert(std::fs::canonicalize(file).unwrap_or_else(|_| file.clone())));
+    collected
+}
+
+/// Warns on stderr, without failing, about each directory given that holds no
+/// `.doge` file: the path is likely a mistake.
+pub fn warn_empty(empty: &[PathBuf]) {
+    for dir in empty {
+        let shown = shown(dir);
+        style::eprint_warning(&format!(
+            "{EMPTY_HEADLINE}\n\n  doge found no {DOGE_EXT} files in {}\n\n\
+             such fix: check the path; hidden directories and target/ are skipped",
+            shown.display()
+        ));
+    }
+}
 
 /// Every file under `dir` whose name `wanted` accepts, in path order. Hidden
 /// entries (a name starting with `.`), `target/` directories, and symbolic links

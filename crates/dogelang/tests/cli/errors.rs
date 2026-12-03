@@ -229,6 +229,8 @@ fn color_always_and_never_reach_a_runtime_error_from_either_engine() {
                 .args(["--color", choice, "bark"])
                 .arg(&fixture)
                 .env(var, "1")
+                .env("CLICOLOR", "0")
+                .env("TERM", "dumb")
                 .output()
                 .expect("the doge binary should run");
             String::from_utf8(output.stderr).expect("utf-8 stderr")
@@ -236,7 +238,7 @@ fn color_always_and_never_reach_a_runtime_error_from_either_engine() {
         let always = run("always", "NO_COLOR");
         assert!(
             always.contains("\x1b[1;31mvery error. much broken."),
-            "always wins over NO_COLOR (interpreted: {interpreted}), got:\n{always:?}"
+            "always wins over NO_COLOR, CLICOLOR=0, and TERM=dumb (interpreted: {interpreted}), got:\n{always:?}"
         );
         let never = run("never", "CLICOLOR_FORCE");
         assert!(

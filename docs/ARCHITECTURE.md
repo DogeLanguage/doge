@@ -357,6 +357,7 @@ name the fix.
 | `expect("…")`, `unreachable!()`, or `panic!` without a reason | `expect("compiler bug: …")`, or a catchable `DogeError` | `panics_are_compiler_bugs` |
 | A second keyword list in a tool or editor | `doge_compiler::keyword_names()` | `keywords`, `editor_keywords_match` |
 | A crate edge outside the matrix | Move the code to the crate that owns it | `crate_dependency_matrix` |
+| A second copy of the colour rule (reading `NO_COLOR`, `CLICOLOR`, `TERM`) | `doge_runtime::use_color` | `one_colour_rule` |
 | A file over the line limit | Split it by concern into a directory module | `file_sizes` |
 
 ## 8. Maintenance
