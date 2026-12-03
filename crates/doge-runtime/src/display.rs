@@ -327,6 +327,44 @@ mod tests {
         );
     }
 
+    fn self_containing_list() -> Value {
+        let xs = Value::list(vec![Value::int(1)]);
+        if let Value::List(items) = &xs {
+            items.borrow_mut().push(xs.clone());
+        }
+        xs
+    }
+
+    #[test]
+    fn a_container_that_contains_itself_prints_a_marker_there() {
+        let xs = self_containing_list();
+        assert_eq!(xs.to_string(), "[1, [...]]");
+        assert_eq!(
+            Value::list(vec![xs.clone(), xs]).to_string(),
+            "[[1, [...]], [1, [...]]]"
+        );
+        let d = Value::dict(crate::ordered_map::OrderedMap::new());
+        if let Value::Dict(entries) = &d {
+            entries.borrow_mut().insert("me", d.clone());
+            entries
+                .borrow_mut()
+                .insert("list", Value::list(vec![d.clone()]));
+        }
+        assert_eq!(d.to_string(), "{\"me\": {...}, \"list\": [{...}]}");
+        assert_eq!(format!("{d:?}"), "Dict({\"me\": {...}, \"list\": [{...}]})");
+    }
+
+    #[test]
+    fn a_very_deep_structure_prints_without_recursing() {
+        let mut deep = Value::list(Vec::new());
+        for _ in 0..200_000 {
+            deep = Value::list(vec![deep]);
+        }
+        let text = deep.to_string();
+        assert_eq!(text.len(), 2 * 200_001);
+        assert!(text.starts_with("[[[") && text.ends_with("]]]"));
+    }
+
     #[test]
     fn object_prints_its_class_in_angle_brackets() {
         assert_eq!(Value::object(0, "Shibe").to_string(), "<Shibe>");

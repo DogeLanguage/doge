@@ -77,7 +77,7 @@ fn digit_count(n: &BigInt) -> i64 {
     if n.is_zero() {
         0
     } else {
-        crate::value::int_text::to_decimal_text(&n.abs()).len() as i64
+        n.magnitude().to_string().len() as i64
     }
 }
 
@@ -191,5 +191,28 @@ mod tests {
         );
         let (_, r) = decimal_divmod("d", &dec("7.50"), &dec("-2")).unwrap();
         assert_eq!(r.to_string(), "-0.50");
+    }
+
+    #[test]
+    fn decimal_powers_match_repeated_multiplication_exactly() {
+        for base in [
+            "1.10", "-1.5", "0.0", "0", "1", "1.00", "-1", "2.5", "0.5", "1e3",
+        ] {
+            let exact = dec(base);
+            for exp in [0u32, 1, 2, 3, 7] {
+                let mut repeated = BigDecimal::from(1);
+                for _ in 0..exp {
+                    repeated *= &exact;
+                }
+                let got = decimal_pow(&exact, &Int::from(exp)).unwrap();
+                assert_eq!(got.as_bigint_and_scale(), repeated.as_bigint_and_scale());
+            }
+        }
+        assert_eq!(
+            decimal_pow(&dec("1.10"), &Int::from(2))
+                .unwrap()
+                .to_string(),
+            "1.2100"
+        );
     }
 }

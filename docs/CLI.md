@@ -25,6 +25,12 @@ same way. A script reads a line of user input with the `gib` builtin, and touche
 files or the environment through the `fetch` and `env` modules
 ([STDLIB.md](STDLIB.md)). In the REPL, `env.args()` is empty.
 
+What a program prints with `bark` goes out a line at a time when stdout is a terminal
+and in blocks otherwise (a file or a pipe), and is all written before `gib` reads,
+before an uncaught error is reported, and when the program ends. When the reader of
+its output goes away (`doge bark x.doge | head -1`), the program stops quietly with
+exit status 141, as a shell reports a program stopped by `SIGPIPE`.
+
 ## Projects and dependencies
 
 `doge new <name>` scaffolds a project — a directory with a `doge.toml` manifest, a

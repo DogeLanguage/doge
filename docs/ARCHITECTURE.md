@@ -150,8 +150,8 @@ dependency needs a stated reason (root rule 10) next to it in `Cargo.toml`.
 
 - A value is a `Value` ([value/mod.rs](../crates/doge-runtime/src/value/mod.rs)): the user-facing types of
   [SYNTAX.md](SYNTAX.md#3-literals-and-types) §3, from an arbitrary-precision `Int` and an exact
-  `Decimal` to shared `List`/`Dict` cells (`Rc<RefCell<…>>`, the Dict an insertion-ordered
-  `OrderedMap`) and the opaque `Socket`, `Pup`, and `Bowl` handles.
+  `Decimal` to shared `List`/`Dict` cells (`Rc<RefCell<…>>`, the Dict a hash-indexed,
+  insertion-ordered `OrderedMap`) and the opaque `Socket`, `Pup`, and `Bowl` handles.
 - All fallible operations return `Result<Value, DogeError>`; generated code threads `?` through, and
   `pls`/`oh no` compiles to a `match` on the block's `Result`. No panics on a user-program error; no
   `unsafe` anywhere.
@@ -222,7 +222,7 @@ fn run(env: &mut Env) -> DogeResult<()> {
     env.cur_line = 1;
     env.v_age = Value::int(7i64);
     env.cur_line = 2;
-    let _ = bark(&add(Value::str("age is "), to_str(&env.v_age.clone()))?);
+    let _ = bark(&add(&Value::str("age is "), &to_str(&env.v_age))?)?;
     Ok(())
 }
 ```
@@ -247,6 +247,10 @@ Rules that make the generated Rust compile by construction (the "Rust never leak
   function, and `bork`/`continue` target the innermost loop label, which lets a `bork` cross an
   enclosing `pls`. `bonk` raises via `bonk_error`, and `error_value` turns a caught error into the
   bound `Error` value.
+- Operators take their operands by reference: a variable is borrowed in place (a
+  top-level one only when no later operand of the same call needs `env`), and
+  `x += y` or `x = x + y` calls `add_assign`, which appends to an unshared Str or List
+  in place.
 - All logic lives in `doge-runtime`. Codegen emits only wiring (`add`, `eq`, `index_get`,
   `iter_value`, `bark`, `range`, `enter_call`, and so on), each fallible call threaded with `?` or the
   labeled-break form. `and`/`or` become short-circuiting Rust block expressions that yield a Bool.

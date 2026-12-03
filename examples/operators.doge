@@ -16,6 +16,10 @@ bark xs[::2]
 bark xs[::-1]
 bark "doge"[1:3]
 bark "doge"[::-1]
+# A step of any size picks at most one item per pass, never overflowing.
+bark xs[1::9223372036854775807]
+bark xs[::-9223372036854775808]
+bark "héllo"[1::100000000000000000000]
 
 # Exponent: right-associative, tighter than unary minus.
 bark 2 ** 10

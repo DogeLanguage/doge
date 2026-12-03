@@ -74,6 +74,16 @@ impl OrderedMap {
         self.index.clear();
     }
 
+    /// The first entry at or after position `slot`, with its position, so a walk
+    /// can resume without holding a borrow.
+    pub(crate) fn next_entry(&self, slot: usize) -> Option<(usize, &Str, &Value)> {
+        self.entries
+            .iter()
+            .enumerate()
+            .skip(slot)
+            .find_map(|(at, entry)| entry.as_ref().map(|(k, v)| (at, k, v)))
+    }
+
     pub fn iter(&self) -> impl DoubleEndedIterator<Item = (&Str, &Value)> {
         self.entries
             .iter()

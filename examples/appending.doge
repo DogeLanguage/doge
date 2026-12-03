@@ -1,0 +1,44 @@
+# such append. much build. very fast.
+
+# Building a Str piece by piece appends in place, so long text stays cheap.
+such text = ""
+for i in range(5):
+    text += str(i)
+bark text
+such line = "wow"
+line = line + "!"
+bark line
+
+# Appending never changes another name holding the old value.
+such first = "much"
+such second = first
+first += " wow"
+bark first
+bark second
+
+such xs = [1]
+such ys = xs
+xs += [2]
+bark xs
+bark ys
+
+# A closure's captured Str appends the same way.
+such grow:
+    such word = "d"
+    such add much tail:
+        word += tail
+        return word
+    wow
+    add("o")
+    return add("ge")
+wow
+bark grow()
+
+# A failed append leaves the value untouched.
+such keep = "safe"
+pls
+    keep += 1
+oh no err!
+    bark err.message
+bark keep
+wow

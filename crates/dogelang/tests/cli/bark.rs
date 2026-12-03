@@ -140,3 +140,41 @@ fn concurrent_builds_of_one_script_all_succeed() {
         assert_eq!(String::from_utf8_lossy(&output.stdout), expected);
     }
 }
+
+/// `doge bark x.doge | head -1`: once the reader is gone the program stops
+/// quietly with status 141, on both engines, never a crash report.
+#[cfg(unix)]
+#[test]
+fn a_reader_that_closes_early_ends_the_program_quietly() {
+    use std::io::Read;
+    use std::process::Stdio;
+
+    let script = cli_fixtures_dir().join("endless_bark.doge");
+    for interpreted in [false, true] {
+        let mut cmd = doge_cached();
+        cmd.arg("bark")
+            .arg(&script)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        if interpreted {
+            cmd.env("DOGE_INTERP", "1");
+        }
+        let mut child = cmd.spawn().expect("the doge binary should run");
+        let mut stdout = child.stdout.take().expect("piped stdout");
+        let mut first = [0u8; 8];
+        stdout.read_exact(&mut first).expect("some output first");
+        assert_eq!(&first, b"much wow");
+        drop(stdout);
+        let output = child.wait_with_output().expect("doge should finish");
+        assert_eq!(
+            output.status.code(),
+            Some(141),
+            "interpreted: {interpreted}"
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&output.stderr),
+            "",
+            "interpreted: {interpreted}"
+        );
+    }
+}

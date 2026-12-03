@@ -753,25 +753,6 @@ fn decimal_results_past_the_size_limit_are_refused() {
 }
 
 #[test]
-fn decimal_powers_match_repeated_multiplication_exactly() {
-    for base in [
-        "1.10", "-1.5", "0.0", "0", "1", "1.00", "-1", "2.5", "0.5", "1e3",
-    ] {
-        let exact = BigDecimal::from_str(base).unwrap();
-        for exp in [0u32, 1, 2, 3, 7] {
-            let mut repeated = BigDecimal::from(1);
-            for _ in 0..exp {
-                repeated *= &exact;
-            }
-            let Value::Decimal(got) = pow(&dec(base), &int(i64::from(exp))).unwrap() else {
-                panic!("expected a Decimal");
-            };
-            assert_eq!(got.as_bigint_and_scale(), repeated.as_bigint_and_scale());
-        }
-    }
-    assert_eq!(pow(&dec("1.10"), &int(2)).unwrap().to_string(), "1.2100");
-}
-#[test]
 fn a_non_numeric_base_with_a_decimal_exponent_is_a_plain_type_error() {
     let err = pow(&Value::None, &dec("1.5")).unwrap_err();
     assert_eq!(err.kind, ErrorKind::TypeError);

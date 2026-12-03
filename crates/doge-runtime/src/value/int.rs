@@ -225,7 +225,7 @@ impl fmt::Display for Int {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.0 {
             Repr::Small(n) => write!(f, "{n}"),
-            Repr::Big(b) => f.write_str(&super::int_text::to_decimal_text(b)),
+            Repr::Big(b) => write!(f, "{b}"),
         }
     }
 }

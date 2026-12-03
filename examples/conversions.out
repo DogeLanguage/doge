@@ -1,0 +1,22 @@
+1000000
+1000.0005
+19999.99
+cannot turn "_1" into a Float
+cannot turn "1_" into a Float
+cannot turn "1__0" into a Float
+cannot turn "1_.5" into a Float
+255
+255
+-10
+15
+1295
+256
+cannot turn "0x10" into an Int
+int needs a base from 2 to 36, got 37
+int with a base needs a Str of digits, got an Int
+Overflow
+cannot turn inf into a Decimal: a Decimal is always finite
+ValueError
+169020
+40551119782875552591
+true

@@ -1,0 +1,5 @@
+such i = 0
+while i < 10000000:
+    bark "much wow {i}"
+    i += 1
+wow

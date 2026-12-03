@@ -7,7 +7,8 @@ use num_bigint::BigInt;
 use super::index::{collection, Collection};
 use super::is_numeric;
 use crate::error::{DogeError, DogeResult, ErrorKind};
-use crate::value::{Int, Value};
+use crate::ordered_map::OrderedMap;
+use crate::value::{Int, Shared, Value};
 
 /// How deep `==`, `in`, and sorting follow Lists and Dicts inside each other. A
 /// List or Dict that contains itself reaches it, so comparing one is a
@@ -91,9 +92,27 @@ fn numeric_equal(a: &Value, b: &Value) -> Option<bool> {
 
 /// Numbers compare across types and Lists/Dicts deeply; any other cross-type
 /// pair is unequal. Lists or Dicts nested past [`NESTING_LIMIT`] (as one that
-/// contains itself is) are a catchable `RecursionLimit`.
+/// contains itself is) are a catchable `RecursionLimit`. The walk keeps its own
+/// stack, so no depth can overflow the native one.
 pub fn try_values_equal(a: &Value, b: &Value) -> DogeResult<bool> {
-    equal_at(a, b, 0)
+    let mut open = Vec::new();
+    if !descend(a, b, &mut open)? {
+        return Ok(false);
+    }
+    while let Some(pair) = open.last_mut() {
+        match pair.next_pair() {
+            Next::Pair(p, q) => {
+                if !descend(&p, &q, &mut open)? {
+                    return Ok(false);
+                }
+            }
+            Next::Differs => return Ok(false),
+            Next::Done => {
+                open.pop();
+            }
+        }
+    }
+    Ok(true)
 }
 
 /// [`try_values_equal`] for tests, where the values nest shallowly.
@@ -102,54 +121,74 @@ pub(crate) fn values_equal(a: &Value, b: &Value) -> bool {
     matches!(try_values_equal(a, b), Ok(true))
 }
 
-fn equal_at(a: &Value, b: &Value, depth: usize) -> DogeResult<bool> {
+/// Two Lists or Dicts of one size being compared, and how far along.
+enum OpenPair {
+    Lists(Shared<Vec<Value>>, Shared<Vec<Value>>, usize),
+    Dicts(Shared<OrderedMap>, Shared<OrderedMap>, usize),
+}
+
+enum Next {
+    Pair(Value, Value),
+    /// A key of the left Dict is missing from the right one.
+    Differs,
+    Done,
+}
+
+impl OpenPair {
+    fn next_pair(&mut self) -> Next {
+        match self {
+            OpenPair::Lists(x, y, at) => {
+                let pair = x
+                    .borrow()
+                    .get(*at)
+                    .cloned()
+                    .zip(y.borrow().get(*at).cloned());
+                *at += 1;
+                pair.map_or(Next::Done, |(p, q)| Next::Pair(p, q))
+            }
+            OpenPair::Dicts(x, y, slot) => {
+                let x = x.borrow();
+                let Some((found, key, value)) = x.next_entry(*slot) else {
+                    return Next::Done;
+                };
+                *slot = found + 1;
+                match y.borrow().get(key) {
+                    Some(other) => Next::Pair(value.clone(), other.clone()),
+                    None => Next::Differs,
+                }
+            }
+        }
+    }
+}
+
+/// Compares `a` and `b` as far as one level goes: `Ok(false)` when they already
+/// differ; for two Lists or Dicts of one size, opens them on `open` to compare
+/// their contents next.
+fn descend(a: &Value, b: &Value, open: &mut Vec<OpenPair>) -> DogeResult<bool> {
     if let Some(numeric) = numeric_equal(a, b) {
         return Ok(numeric);
     }
-    match (a, b) {
-        (Value::List(x), Value::List(y)) => {
-            let (xb, yb) = (x.borrow(), y.borrow());
-            if xb.len() != yb.len() {
-                return Ok(false);
-            }
-            let depth = deeper(depth)?;
-            for (p, q) in xb.iter().zip(yb.iter()) {
-                if !equal_at(p, q, depth)? {
-                    return Ok(false);
-                }
-            }
-            Ok(true)
+    let pair = match (a, b) {
+        (Value::List(x), Value::List(y)) if x.borrow().len() == y.borrow().len() => {
+            OpenPair::Lists(x.clone(), y.clone(), 0)
         }
-        (Value::Dict(x), Value::Dict(y)) => {
-            let (xb, yb) = (x.borrow(), y.borrow());
-            if xb.len() != yb.len() {
-                return Ok(false);
-            }
-            let depth = deeper(depth)?;
-            for (k, v) in xb.iter() {
-                match yb.get(k) {
-                    Some(w) if equal_at(v, w, depth)? => {}
-                    _ => return Ok(false),
-                }
-            }
-            Ok(true)
+        (Value::Dict(x), Value::Dict(y)) if x.borrow().len() == y.borrow().len() => {
+            OpenPair::Dicts(x.clone(), y.clone(), 0)
         }
+        (Value::List(_), Value::List(_)) | (Value::Dict(_), Value::Dict(_)) => return Ok(false),
         (Value::BoundMethod(x), Value::BoundMethod(y)) => {
-            Ok(x.method == y.method && same_instance(&x.receiver, &y.receiver, depth)?)
+            return Ok(x.method == y.method && same_instance(&x.receiver, &y.receiver));
         }
-        _ => Ok(scalar_equal(a, b)),
+        _ => return Ok(scalar_equal(a, b)),
+    };
+    if open.len() >= NESTING_LIMIT {
+        return Err(nested_too_deep("compare"));
     }
+    open.push(pair);
+    Ok(true)
 }
 
-fn deeper(depth: usize) -> DogeResult<usize> {
-    if depth >= NESTING_LIMIT {
-        Err(nested_too_deep("compare"))
-    } else {
-        Ok(depth + 1)
-    }
-}
-
-/// Every pair [`equal_at`] does not descend into.
+/// Every pair [`descend`] does not open.
 fn scalar_equal(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Str(x), Value::Str(y)) => x == y,
@@ -193,14 +232,14 @@ fn scalar_equal(a: &Value, b: &Value) -> bool {
     }
 }
 
-/// A List or Dict receiver compares by identity too, so `xs.append` on two
-/// equal but distinct lists names two different bound methods.
-fn same_instance(a: &Value, b: &Value, depth: usize) -> DogeResult<bool> {
+/// A receiver compares by identity, so `xs.append` on two equal but distinct
+/// Lists names two different bound methods.
+fn same_instance(a: &Value, b: &Value) -> bool {
     match (a, b) {
-        (Value::Object(x), Value::Object(y)) => Ok(Rc::ptr_eq(x, y)),
-        (Value::List(x), Value::List(y)) => Ok(Rc::ptr_eq(x, y)),
-        (Value::Dict(x), Value::Dict(y)) => Ok(Rc::ptr_eq(x, y)),
-        _ => equal_at(a, b, depth),
+        (Value::Object(x), Value::Object(y)) => Rc::ptr_eq(x, y),
+        (Value::List(x), Value::List(y)) => Rc::ptr_eq(x, y),
+        (Value::Dict(x), Value::Dict(y)) => Rc::ptr_eq(x, y),
+        _ => scalar_equal(a, b),
     }
 }
 
@@ -407,6 +446,59 @@ mod tests {
         }
         let err = lt(&nan(), &Value::str("x")).unwrap_err();
         assert_eq!(err.message, "cannot compare a Float and a Str");
+    }
+
+    fn self_containing_list() -> Value {
+        let xs = Value::list(vec![Value::int(1)]);
+        if let Value::List(items) = &xs {
+            items.borrow_mut().push(xs.clone());
+        }
+        xs
+    }
+
+    #[test]
+    fn comparing_a_value_that_contains_itself_is_a_recursion_limit() {
+        let xs = self_containing_list();
+        let err = eq(&xs, &xs).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::RecursionLimit);
+        assert_eq!(
+            err.message,
+            "cannot compare values nested more than 1000 deep (a List or Dict that contains itself nests forever)"
+        );
+        let holder = Value::list(vec![xs.clone()]);
+        assert_eq!(
+            in_(&xs, &holder).unwrap_err().kind,
+            ErrorKind::RecursionLimit
+        );
+        assert!(matches!(in_(&Value::int(1), &xs), Ok(Value::Bool(true))));
+        let other = self_containing_list();
+        assert_eq!(ne(&xs, &other).unwrap_err().kind, ErrorKind::RecursionLimit);
+        let d = Value::dict(crate::ordered_map::OrderedMap::new());
+        if let Value::Dict(entries) = &d {
+            entries.borrow_mut().insert("me", d.clone());
+        }
+        assert_eq!(eq(&d, &d).unwrap_err().kind, ErrorKind::RecursionLimit);
+    }
+
+    #[test]
+    fn nesting_up_to_the_limit_compares_and_past_it_raises() {
+        let nested = |depth: usize| {
+            let mut v = Value::int(0);
+            for _ in 0..depth {
+                v = Value::list(vec![v]);
+            }
+            v
+        };
+        let at_limit = nested(NESTING_LIMIT);
+        assert!(matches!(
+            eq(&at_limit, &nested(NESTING_LIMIT)),
+            Ok(Value::Bool(true))
+        ));
+        let past = nested(NESTING_LIMIT + 1);
+        assert_eq!(
+            eq(&past, &nested(NESTING_LIMIT + 1)).unwrap_err().kind,
+            ErrorKind::RecursionLimit
+        );
     }
 
     #[test]

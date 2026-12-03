@@ -10,12 +10,16 @@ implemented in Rust inside `doge-runtime`.
 |---|---|
 | `len(x)` | character count of a Str, byte count of a Bytes, element count of a List/Dict |
 | `str(x)` | convert to Str (the same display form `bark` prints; a Float is the shortest text that reads back as it, see [SYNTAX.md](SYNTAX.md) §3) |
-| `int(x)` | convert to Int: a whole number of any size up to the 32 MiB limit per number from a Str, a Float/Decimal truncated toward zero, a Bool to 0/1. A NaN is a catchable `ValueError` and an infinity a catchable `Overflow` |
+| `int(x)` / `int(text, base)` | convert to Int: a whole number of any size up to the 32 MiB limit per number from a Str, a Float/Decimal truncated toward zero, a Bool to 0/1. A NaN is a catchable `ValueError` and an infinity a catchable `Overflow`. With a `base` from 2 to 36, `text` (a Str) is read in that base, letters standing for digits past 9 in any case, after an optional `0b`, `0o`, or `0x` naming the base: `int("ff", 16)` and `int("0xff", 16)` are `255`. A base outside 2 to 36 is a catchable `ValueError` |
 | `float(x)` | convert to Float; an Int or Decimal past the largest Float (about 1.8e308) is a catchable `Overflow`, never infinity. A Str (surrounding whitespace ignored) reads as an IEEE 754 double: any Int or Float literal (`"42"`, `"2.5e-3"`, `"1E5"`) with an optional sign, or a point with digits on one side only (`"5."`, `".5"`). `"inf"`, `"infinity"`, and `"nan"` (any case, optional sign) are infinity and NaN, a number past the largest Float (`"1e999"`) is infinity, and one too small is `0.0` |
-| `dec(x)` | convert to an exact Decimal: a Str/Int exactly, a Float via its shortest decimal form (so `dec(0.1)` is `0.1`, not binary noise), a Decimal unchanged |
+| `dec(x)` | convert to an exact Decimal: a Str/Int exactly, a Float via its shortest decimal form (so `dec(0.1)` is `0.1`, not binary noise), a Decimal unchanged. A Decimal is always finite: `dec` of an infinite Float is a catchable `Overflow`, of a NaN a `ValueError` |
 | `bytes(x)` | convert to Bytes: a Str is UTF-8-encoded, a List of Ints (each 0–255) becomes those bytes, a Bytes is returned unchanged |
 | `range(n)` / `range(a, b)` | a List of Ints `0 … n-1`, or `a … b-1` |
 | `gib()` / `gib("prompt")` | read one line from standard input as a Str, or `none` at end of input |
+
+A Str given to `int`, `float`, or `dec` may have surrounding whitespace and `_`
+between two digits (`int("1_000_000")`, `float("1_000.5")`); a `_` anywhere else
+makes it unreadable, a catchable `ValueError`.
 
 `range` bounds must be Ints, and the List is empty when the end is not past the
 start. A bound outside the 64-bit range is a catchable `ValueError`; a List too
@@ -183,9 +187,11 @@ that keep exactness honest:
   Convert one side first (`dec(x)` or `float(x)`). Comparison still works across all
   three numeric types.
 
-`Decimal / Decimal` is a `Decimal` (exact when the division terminates, otherwise
-rounded to a fixed scale). `//` and `%` follow the same floor/modulo rules as Ints,
-and `Decimal ** <non-negative Int>` stays an exact Decimal. Printing keeps the value's
+`Decimal / Decimal` is a `Decimal`: exact when the quotient ends within 100
+significant digits, otherwise rounded to 100 significant digits (all of the whole part
+when that is longer), half to even, so `dec("1") / dec("3")` is `0.333…3` with 100
+threes. `//` and `%` are exact at any size and follow the same floor/modulo rules as
+Ints (the remainder takes the divisor's sign), and `Decimal ** <non-negative Int>` stays an exact Decimal. Printing keeps the value's
 own scale (`dec("0.10")` shows `0.10`), while equality is by value (`dec("0.10") ==
 dec("0.1")`). `int(d)` truncates toward zero; `float(d)` rounds to the nearest Float.
 
