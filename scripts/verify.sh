@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-STAGES="fmt clippy guards test release msrv vscode"
+STAGES="fmt clippy guards dup doc test release msrv vscode"
 FAST_STAGES="fmt clippy guards"
 
 usage() {
@@ -13,6 +13,10 @@ Runs every check CI runs, in order, and stops at the first failure:
   fmt     cargo fmt --all --check
   clippy  cargo clippy --workspace --all-targets --locked -- -D warnings
   guards  cargo test -p doge-guards --locked
+  dup     npx --yes jscpd@4.3.0 --config .jscpd/rust.json
+          (Rust code duplication; skipped without npx)
+  doc     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
+          --document-private-items
   test    cargo test --workspace --locked
   release scripts/package-dry-run.sh (crates.io publish rehearsal, nothing uploaded)
           + actionlint on .github/workflows (via docker or podman; skipped without one)
@@ -112,6 +116,14 @@ release_checks() {
   run release docker run --rm -v "$PWD":/repo:Z -w /repo docker.io/rhysd/actionlint:1.7.12 -color
 }
 
+duplication_check() {
+  if ! command -v npx >/dev/null; then
+    warnings+="dup: jscpd skipped, install Node.js 22 (https://nodejs.org) to check Rust duplication (CI runs it)"$'\n'
+    return
+  fi
+  run dup npx --yes jscpd@4.3.0 --config .jscpd/rust.json
+}
+
 vscode_tests() {
   command -v node >/dev/null ||
     die "vscode: node is not installed — install Node.js 22 (https://nodejs.org) or pass --skip vscode"
@@ -122,6 +134,8 @@ vscode_tests() {
 wanted fmt && run fmt cargo fmt --all --check
 wanted clippy && run clippy cargo clippy --workspace --all-targets --locked -- -D warnings
 wanted guards && run guards cargo test -p doge-guards --locked
+wanted dup && duplication_check
+wanted doc && run doc env RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked --document-private-items
 wanted test && run test cargo test --workspace --locked
 wanted release && release_checks
 wanted msrv && msrv_check

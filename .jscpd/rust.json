@@ -1,0 +1,9 @@
+{
+  "format": ["rust"],
+  "path": ["../crates"],
+  "pattern": "*/src/**/*.rs",
+  "minLines": 10,
+  "minTokens": 60,
+  "threshold": 0,
+  "reporters": ["console"]
+}
