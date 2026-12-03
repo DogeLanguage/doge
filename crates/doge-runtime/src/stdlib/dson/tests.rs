@@ -123,12 +123,22 @@ fn float(text: &str) -> f64 {
 }
 
 #[test]
-fn an_exponent_past_any_float_saturates_like_json_never_wraps() {
-    assert_eq!(float("1very77777777777"), f64::INFINITY);
-    assert_eq!(float("-1very77777777777"), f64::NEG_INFINITY);
+fn a_number_past_the_largest_float_is_an_overflow_never_infinity() {
+    for text in [
+        "1very77777777777",
+        "-1very77777777777",
+        "1very7777777777777777777777777777",
+        "so 1 and 1very777 many",
+    ] {
+        let err = parse(text).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Overflow, "{text}");
+    }
+    assert_eq!(
+        parse("so 1 and 1very777 many").unwrap_err().message,
+        "dson.parse: the number 1very777 at offset 9 is past the largest Float (about 1.8e308); store it as a DSON string instead"
+    );
     assert_eq!(float("1very-77777777777"), 0.0);
-    assert_eq!(float("1very7777777777777777777777777777"), f64::INFINITY);
-    assert_eq!(float("1very777"), f64::INFINITY);
+    assert_eq!(float("-1very-77777777777"), 0.0);
 }
 
 #[test]

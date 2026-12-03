@@ -10,11 +10,14 @@ use crate::args::{needs, str_arg};
 use crate::error::{DogeError, DogeResult};
 use crate::ops::{check_decimal_digits, check_int_bits, decimal_digits, decimal_text_bits};
 use crate::ordered_map::OrderedMap;
-use crate::stdlib::serialize::{escape_str, too_deep, unsupported, StringScanner, MAX_DEPTH};
+use crate::stdlib::serialize::{
+    escape_str, finite_number, too_deep, unsupported, StringScanner, MAX_DEPTH,
+};
 use crate::value::Value;
 
 const NUMBER_WHAT: &str = "json.parse: a number in this JSON";
 const NUMBER_HINT: &str = "store it as a JSON string instead";
+const FLOAT_HINT: &str = "read it with {\"numbers\": \"decimal\"} or store it as a JSON string";
 
 /// Anything after the top-level value is an error. `opts` is a Dict or `none`;
 /// its only key, `"numbers"`, is `"float"` (the default) or `"decimal"`, which
@@ -322,7 +325,7 @@ impl Parser {
             return Ok(Value::decimal(d));
         }
         match literal.parse::<f64>() {
-            Ok(x) => Ok(Value::Float(x)),
+            Ok(x) => finite_number("json", &literal, start, x, FLOAT_HINT),
             Err(_) => Err(self.error("invalid number")),
         }
     }
@@ -460,6 +463,19 @@ mod tests {
         assert!(
             matches!(parse_decimal("-1.5e-3").unwrap(), Value::Decimal(d) if d == "-0.0015".parse::<BigDecimal>().unwrap())
         );
+    }
+
+    #[test]
+    fn a_number_past_the_largest_float_is_an_overflow_never_infinity() {
+        let err = parse("[1, -1e999]").unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Overflow);
+        assert_eq!(
+            err.message,
+            "json.parse: the number -1e999 at offset 4 is past the largest Float (about 1.8e308); read it with {\"numbers\": \"decimal\"} or store it as a JSON string"
+        );
+        assert_eq!(parse("1e999").unwrap_err().kind, ErrorKind::Overflow);
+        assert!(matches!(parse("1e-999").unwrap(), Value::Float(x) if x == 0.0));
+        assert!(matches!(parse_decimal("1e999").unwrap(), Value::Decimal(_)));
     }
 
     #[test]

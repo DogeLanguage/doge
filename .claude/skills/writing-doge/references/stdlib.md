@@ -12,7 +12,7 @@ below is a **catchable** error (`pls`/`oh no`), never a crash.
 | `len(x)` | char count of Str, byte count of Bytes, element count of List/Dict |
 | `str(x)` | Str (the display form `bark` prints) |
 | `int(x)` | Int: parse any-size whole from Str (past 32 MiB → `Overflow`); truncate Float/Decimal toward zero; Bool→0/1 |
-| `float(x)` | Float |
+| `float(x)` | Float (an Int/Decimal/Str number past ~1.8e308 → `Overflow`, never inf) |
 | `dec(x)` | exact Decimal from Str/Int; from Float via its shortest decimal form (past 32 MiB written out in full, e.g. `dec("1e999999999")` → `Overflow`) |
 | `bytes(x)` | Bytes: UTF-8-encode a Str, or a List of Ints 0–255; a Bytes is returned unchanged |
 | `range(n)` / `range(a, b)` | List of Ints `0…n-1` or `a…b-1` (bounds must be Ints; a span too big for memory → `Overflow`) |
@@ -119,7 +119,7 @@ number↔Int|Float, null↔none. Unserializable value or bad input → `TypeErro
 `rest(seconds)` (sleep) · `stamp(secs)`→ISO-8601 UTC Str (`…Z`) ·
 `stamp(secs, zone)`→local ISO-8601 Str in an IANA zone (`"Europe/Amsterdam"`), numeric offset
 (`+01:00`; `"UTC"` gives `+00:00`) · `offset(secs, zone)`→Int seconds east of UTC (DST-aware) ·
-`parse(iso)`→Float (UTC shape only). Unknown zone → catchable `ValueError`. Pre-1970 zone results can differ by OS.
+`parse(iso)`→Float (UTC shape only). Unknown zone, or a stamp year outside 0000-9999 → catchable `ValueError`. Pre-1970 zone results can differ by OS.
 
 ### `roll` — random
 `seed(n)` · `int(low, high)`→Int (inclusive) · `float()`→Float in `[0,1)` · `choice(list)`→element ·

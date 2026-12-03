@@ -1,11 +1,12 @@
 use bigdecimal::{BigDecimal, Pow, RoundingMode, Signed, ToPrimitive, Zero};
 use num_bigint::BigInt;
 
+use super::float::{float_operands, int_negative_power, int_quotient};
 use super::size::{
     check_decimal_digits, check_int_bits, decimal_digits, decimal_power_digits,
     decimal_product_digits, decimal_sum_digits, power_bits, product_bits, sum_bits, too_large,
 };
-use super::{as_decimal, as_f64, is_decimal, is_float};
+use super::{as_decimal, is_decimal, is_float, is_numeric};
 use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
 
@@ -43,12 +44,13 @@ pub(crate) fn try_vec_with_capacity<T>(
     Ok(items)
 }
 
+/// An empty unit repeats to nothing whatever the count, so it never loops over
+/// the count.
 fn repetition_shape(unit_len: usize, count: &BigInt) -> DogeResult<(usize, usize)> {
-    let copies = if count.is_negative() {
-        0
-    } else {
-        count.to_usize().ok_or_else(|| repetition_overflow(count))?
-    };
+    if unit_len == 0 || count.is_negative() {
+        return Ok((0, 0));
+    }
+    let copies = count.to_usize().ok_or_else(|| repetition_overflow(count))?;
     let total_len = unit_len
         .checked_mul(copies)
         .ok_or_else(|| repetition_overflow(count))?;
@@ -83,9 +85,9 @@ fn numeric_binop(
             _ => Err(type_err_binop(sym, a, b)),
         };
     }
-    match (as_f64(a), as_f64(b)) {
-        (Some(x), Some(y)) => Ok(Value::Float(float_op(x, y))),
-        _ => Err(type_err_binop(sym, a, b)),
+    match float_operands(sym, a, b)? {
+        Some((x, y)) => Ok(Value::Float(float_op(x, y))),
+        None => Err(type_err_binop(sym, a, b)),
     }
 }
 
@@ -256,8 +258,15 @@ pub fn mul(a: Value, b: Value) -> DogeResult {
     )
 }
 
-/// Always a Float for integers (`5 / 2 == 2.5`); exact for Decimals.
+/// Always a Float for integers (`5 / 2 == 2.5`), the exact quotient rounded
+/// once; exact for Decimals.
 pub fn div(a: Value, b: Value) -> DogeResult {
+    if let (Value::Int(x), Value::Int(y)) = (&a, &b) {
+        if y.is_zero() {
+            return Err(div_by_zero("/"));
+        }
+        return int_quotient(x, y).map(Value::Float);
+    }
     if is_decimal(&a) || is_decimal(&b) {
         if is_float(&a) || is_float(&b) {
             return Err(mix_float_decimal("/", &a, &b));
@@ -268,10 +277,10 @@ pub fn div(a: Value, b: Value) -> DogeResult {
             _ => Err(type_err_binop("/", &a, &b)),
         };
     }
-    match (as_f64(&a), as_f64(&b)) {
-        (Some(_), Some(0.0)) => Err(div_by_zero("/")),
-        (Some(x), Some(y)) => Ok(Value::Float(x / y)),
-        _ => Err(type_err_binop("/", &a, &b)),
+    match float_operands("/", &a, &b)? {
+        Some((_, 0.0)) => Err(div_by_zero("/")),
+        Some((x, y)) => Ok(Value::Float(x / y)),
+        None => Err(type_err_binop("/", &a, &b)),
     }
 }
 
@@ -297,10 +306,10 @@ pub fn floordiv(a: Value, b: Value) -> DogeResult {
                 _ => Err(type_err_binop("//", &a, &b)),
             }
         }
-        _ => match (as_f64(&a), as_f64(&b)) {
-            (Some(_), Some(0.0)) => Err(div_by_zero("//")),
-            (Some(x), Some(y)) => Ok(Value::Float((x / y).floor())),
-            _ => Err(type_err_binop("//", &a, &b)),
+        _ => match float_operands("//", &a, &b)? {
+            Some((_, 0.0)) => Err(div_by_zero("//")),
+            Some((x, y)) => Ok(Value::Float((x / y).floor())),
+            None => Err(type_err_binop("//", &a, &b)),
         },
     }
 }
@@ -334,9 +343,9 @@ pub fn rem(a: Value, b: Value) -> DogeResult {
                 _ => Err(type_err_binop("%", &a, &b)),
             }
         }
-        _ => match (as_f64(&a), as_f64(&b)) {
-            (Some(_), Some(0.0)) => Err(div_by_zero("%")),
-            (Some(x), Some(y)) => {
+        _ => match float_operands("%", &a, &b)? {
+            Some((_, 0.0)) => Err(div_by_zero("%")),
+            Some((x, y)) => {
                 let r = x % y;
                 let m = if r != 0.0 && ((r < 0.0) != (y < 0.0)) {
                     r + y
@@ -345,14 +354,15 @@ pub fn rem(a: Value, b: Value) -> DogeResult {
                 };
                 Ok(Value::Float(m))
             }
-            _ => Err(type_err_binop("%", &a, &b)),
+            None => Err(type_err_binop("%", &a, &b)),
         },
     }
 }
 
-/// An Int or Decimal base with a non-negative Int exponent stays exact; a
-/// negative exponent or any Float operand gives a Float. `0 ** <negative>` is a
-/// catchable `DivisionByZero`.
+/// An Int or Decimal base with a non-negative Int exponent stays exact; an Int
+/// to a negative Int is the exact reciprocal rounded once to a Float, and any
+/// Float operand gives a Float. `0 ** <negative>` is a catchable
+/// `DivisionByZero`.
 pub fn pow(a: Value, b: Value) -> DogeResult {
     match (&a, &b) {
         (Value::Int(base), Value::Int(exp)) if !exp.is_negative() => {
@@ -360,18 +370,21 @@ pub fn pow(a: Value, b: Value) -> DogeResult {
         }
         // Only negative Int exponents reach here, so a zero base diverges.
         (Value::Int(base), Value::Int(_)) if base.is_zero() => Err(div_by_zero("**")),
+        (Value::Int(base), Value::Int(exp)) => Ok(Value::Float(int_negative_power(base, exp))),
         (Value::Decimal(base), Value::Int(exp)) if !exp.is_negative() => {
             decimal_pow(base, exp).map(Value::decimal)
         }
-        _ if is_decimal(&a) || is_decimal(&b) => Err(DogeError::type_error(format!(
-            "cannot raise {} to {}: a Decimal power needs a non-negative Int exponent",
-            a.describe(),
-            b.describe()
-        ))),
-        _ => match (as_f64(&a), as_f64(&b)) {
-            (Some(x), Some(y)) if x == 0.0 && y < 0.0 => Err(div_by_zero("**")),
-            (Some(x), Some(y)) => Ok(Value::Float(x.powf(y))),
-            _ => Err(type_err_binop("**", &a, &b)),
+        _ if is_numeric(&a) && (is_decimal(&a) || is_decimal(&b)) => {
+            Err(DogeError::type_error(format!(
+                "cannot raise {} to {}: a Decimal power needs a non-negative Int exponent",
+                a.describe(),
+                b.describe()
+            )))
+        }
+        _ => match float_operands("**", &a, &b)? {
+            Some((x, y)) if x == 0.0 && y < 0.0 => Err(div_by_zero("**")),
+            Some((x, y)) => Ok(Value::Float(x.powf(y))),
+            None => Err(type_err_binop("**", &a, &b)),
         },
     }
 }

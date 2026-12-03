@@ -106,7 +106,8 @@ Python (empty string/list/dict, `0`, `none`, `false` are falsy).
 
 `*` repeats a Str or List when its other operand is an Int, in either order:
 `"ab" * 3` and `3 * "ab"` are both `"ababab"`, while `[0] * 3` is
-`[0, 0, 0]`. A zero or negative count produces an empty sequence. List repetition
+`[0, 0, 0]`. A zero or negative count produces an empty sequence, and so does an
+empty Str or List with any count (`"" * 10 ** 30` is `""`). List repetition
 is shallow: repeated nested Lists and Objects still refer to the same values.
 An Int too large to use as a repetition count, or a result too large to allocate,
 raises a catchable `Overflow` instead of panicking.
@@ -116,7 +117,8 @@ raises a catchable `Overflow` instead of panicking.
 `-2 ** 2` is `-(2 ** 2)` — but its exponent may be a unary expression, so
 `2 ** -1` is `0.5`. `Int ** <non-negative Int>` stays an Int (arbitrary precision,
 so it never wraps); a negative exponent or any Float operand yields a Float, and
-`0 ** <negative>` is a catchable division by zero. A power past the size limit for
+`0 ** <negative>` is a catchable division by zero. An Int to a negative Int power is
+the exact value `1 / (base ** n)` rounded once, so `10 ** -400` is `0.0`. A power past the size limit for
 one number (see §3, numeric semantics) is a catchable `Overflow`.
 
 The bitwise operators `& | ^ << >>` and unary `~` work on Ints only (anything
@@ -221,9 +223,17 @@ arbitrary precision** — arithmetic never overflows, it just keeps more digits
 exact). The one place a whole number must still fit a machine
 int is where the runtime unavoidably needs one — a list/string index or
 a `range` bound — and a value too large there is a **catchable** error (`IndexOutOfBounds`
-or `ValueError`), never a crash. Likewise `float()` of an Int or Decimal past the largest
-Float (about 1.8e308), or such a number passed to a library member that needs a Float
+or `ValueError`), never a crash. Likewise `float()` of an Int, Decimal, or Str number (`"1e999"`) past the
+largest Float (about 1.8e308), or such an Int or Decimal passed to a library member that needs a Float
 (such as `nerd.sqrt` or `nap.rest`), is a catchable `Overflow`, never infinity.
+
+Where an Int meets Float math the answer is exact or a catchable `Overflow`, never a
+silent infinity or NaN. `/` on two Ints divides the exact numbers and rounds once, so
+`10 ** 400 / 10 ** 399` is `10.0`; a quotient past the largest Float
+(`10 ** 400 / 3`) is an `Overflow`. Any other operator that mixes an Int with a Float
+(`+ - * / // % **`) raises an `Overflow` when that Int is past the largest Float
+(`10 ** 400 + 0.5`); make the Float a Decimal to keep such math exact
+(`10 ** 400 + dec("0.5")`).
 
 **Size limit.** One Int or Decimal holds at most 32 MiB: 2^28 bits for an Int, about
 80 million digits for a Decimal. A Decimal counts every digit it takes to write it out

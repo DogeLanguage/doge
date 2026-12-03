@@ -17,6 +17,8 @@
 [1, "a"].insert({a: 1}, none) TypeError: List.insert needs an Int index, got a Dict
 [1, "a"].insert(Shibe(), none) TypeError: List.insert needs an Int index, got an Object
 [1, "a"].insert(2 ** 70, none) ValueError: List.insert needs an Int index, but 1180591620717411303424 is too large
+[1, "a"].insert(10 ** 400, none) ValueError: List.insert needs an Int index, but 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 is too large
+[1, "a"].insert(253402300800, none) IndexOutOfBounds: index 253402300800 is out of bounds for length 2
 [1, "a"].insert(none, none, none) TypeError: List.insert takes 2 arguments, got 3
 [1, "a"].remove() TypeError: List.remove takes 1 argument, got 0
 [1, "a"].remove(none) ValueError: List.remove: item not found
@@ -72,6 +74,8 @@
 [].insert(Shibe(), none) TypeError: List.insert needs an Int index, got an Object
 [].insert(-1, none) IndexOutOfBounds: index -1 is out of bounds for length 0
 [].insert(2 ** 70, none) ValueError: List.insert needs an Int index, but 1180591620717411303424 is too large
+[].insert(10 ** 400, none) ValueError: List.insert needs an Int index, but 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 is too large
+[].insert(253402300800, none) IndexOutOfBounds: index 253402300800 is out of bounds for length 0
 [].insert(none, none, none) TypeError: List.insert takes 2 arguments, got 3
 [].remove() TypeError: List.remove takes 1 argument, got 0
 [].remove(none) ValueError: List.remove: item not found
@@ -147,6 +151,8 @@
 {a: 1}.remove(err) TypeError: Dict.remove needs a Str key, got an Error
 {a: 1}.remove(pack.bowl()) TypeError: Dict.remove needs a Str key, got a Bowl
 {a: 1}.remove("") KeyError: no such key: ""
+{a: 1}.remove("1e999") KeyError: no such key: "1e999"
+{a: 1}.remove("1very777") KeyError: no such key: "1very777"
 {a: 1}.remove(none, none) TypeError: Dict.remove takes 1 argument, got 2
 {a: 1}.remove(none, none, none) TypeError: Dict.remove takes 1 argument, got 3
 {a: 1}.clear(none) TypeError: Dict.clear takes 0 arguments, got 1
@@ -195,6 +201,8 @@
 {}.remove(err) TypeError: Dict.remove needs a Str key, got an Error
 {}.remove(pack.bowl()) TypeError: Dict.remove needs a Str key, got a Bowl
 {}.remove("") KeyError: no such key: ""
+{}.remove("1e999") KeyError: no such key: "1e999"
+{}.remove("1very777") KeyError: no such key: "1very777"
 {}.remove(none, none) TypeError: Dict.remove takes 1 argument, got 2
 {}.remove(none, none, none) TypeError: Dict.remove takes 1 argument, got 3
 {}.clear(none) TypeError: Dict.clear takes 0 arguments, got 1
@@ -234,6 +242,7 @@ bytes([97, 98]).find(bytes([255]), [1]) TypeError: Bytes.find needs an Int start
 bytes([97, 98]).find(bytes([255]), {a: 1}) TypeError: Bytes.find needs an Int start, got a Dict
 bytes([97, 98]).find(bytes([255]), Shibe()) TypeError: Bytes.find needs an Int start, got an Object
 bytes([97, 98]).find(bytes([255]), 2 ** 70) ValueError: Bytes.find needs an Int start, but 1180591620717411303424 is too large
+bytes([97, 98]).find(bytes([255]), 10 ** 400) ValueError: Bytes.find needs an Int start, but 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 is too large
 bytes([97, 98]).find(none, none, none) TypeError: Bytes.find takes 1 or 2 arguments, got 3
 bytes([97, 98]).split() TypeError: Bytes.split takes 1 argument, got 0
 bytes([97, 98]).split(none) TypeError: Bytes.split needs a Bytes separator, got a None
@@ -303,6 +312,7 @@ bytes([]).find(bytes([255]), [1]) TypeError: Bytes.find needs an Int start, got 
 bytes([]).find(bytes([255]), {a: 1}) TypeError: Bytes.find needs an Int start, got a Dict
 bytes([]).find(bytes([255]), Shibe()) TypeError: Bytes.find needs an Int start, got an Object
 bytes([]).find(bytes([255]), 2 ** 70) ValueError: Bytes.find needs an Int start, but 1180591620717411303424 is too large
+bytes([]).find(bytes([255]), 10 ** 400) ValueError: Bytes.find needs an Int start, but 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 is too large
 bytes([]).find(none, none, none) TypeError: Bytes.find takes 1 or 2 arguments, got 3
 bytes([]).split() TypeError: Bytes.split takes 1 argument, got 0
 bytes([]).split(none) TypeError: Bytes.split needs a Bytes separator, got a None
@@ -370,9 +380,14 @@ pack.bowl().nope() AttrError: a Bowl has no methods
 0.nope() AttrError: an Int has no methods
 -1.nope() AttrError: an Int has no methods
 2 ** 70.nope() AttrError: an Int has no methods
+10 ** 400.nope() AttrError: an Int has no methods
+dec("1e400").nope() AttrError: a Decimal has no methods
+253402300800.nope() AttrError: an Int has no methods
 -2.5.nope() AttrError: a Float has no methods
 nan.nope() AttrError: a Float has no methods
 inf.nope() AttrError: a Float has no methods
 "".nope() AttrError: a Str has no method nope
+"1e999".nope() AttrError: a Str has no method nope
+"1very777".nope() AttrError: a Str has no method nope
 [].nope() AttrError: a List has no method nope
 {}.nope() AttrError: a Dict has no method nope

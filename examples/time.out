@@ -18,4 +18,7 @@ ValueError
 2024-02-29T12:00:00Z
 cannot read "2023-02-29T12:00:00Z" as a timestamp, that date or time does not exist
 cannot read "2024-1-5T1:2:3" as a timestamp, expected "YYYY-MM-DDTHH:MM:SSZ"
+9999-12-31T23:59:59Z
+ValueError: nap.stamp needs a timestamp from -62167219200 to 253402300799 (the years 0000 to 9999, which nap.parse reads back), got 253402300800.0
+ValueError: nap.stamp needs a timestamp whose local time in "America/New_York" falls in the years 0000 to 9999, got -62167219200.0
 ValueError

@@ -5,12 +5,9 @@ use bigdecimal::{BigDecimal, FromPrimitive, ToPrimitive};
 use num_bigint::BigInt;
 
 use super::index::{collection, Collection};
+use super::is_numeric;
 use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
-
-fn is_numeric(v: &Value) -> bool {
-    matches!(v, Value::Int(_) | Value::Float(_) | Value::Decimal(_))
-}
 
 /// Only for pairing a `Float` with a `Decimal`. `None` for a non-number or NaN.
 fn numeric_f64(v: &Value) -> Option<f64> {

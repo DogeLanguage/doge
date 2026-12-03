@@ -29,6 +29,8 @@ int(pack.bowl()) TypeError: cannot turn a Bowl into an Int
 int(nan) ValueError: cannot turn NaN into an Int
 int(inf) ValueError: cannot turn inf into an Int
 int("") ValueError: cannot turn "" into an Int
+int("1e999") ValueError: cannot turn "1e999" into an Int
+int("1very777") ValueError: cannot turn "1very777" into an Int
 float() TypeError: float takes 1 argument, got 0
 float(none, none) TypeError: float takes 1 argument, got 2
 float(none) TypeError: cannot turn a None into a Float
@@ -42,7 +44,11 @@ float(Shibe) TypeError: cannot turn a Class into a Float
 float(Shibe().wag) TypeError: cannot turn a Method into a Float
 float(err) TypeError: cannot turn an Error into a Float
 float(pack.bowl()) TypeError: cannot turn a Bowl into a Float
+float(10 ** 400) Overflow: float needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
+float(dec("1e400")) Overflow: float needs a number a Float can hold, but this Decimal is past the largest Float (about 1.8e308)
 float("") ValueError: cannot turn "" into a Float
+float("1e999") Overflow: float needs a number a Float can hold, but "1e999" is past the largest Float (about 1.8e308)
+float("1very777") ValueError: cannot turn "1very777" into a Float
 bytes() TypeError: bytes takes 1 argument, got 0
 bytes(none, none) TypeError: bytes takes 1 argument, got 2
 bytes(none) TypeError: cannot turn a None into Bytes
@@ -73,6 +79,7 @@ dec(pack.bowl()) TypeError: cannot turn a Bowl into a Decimal
 dec(nan) ValueError: cannot turn NaN into a Decimal
 dec(inf) ValueError: cannot turn inf into a Decimal
 dec("") ValueError: cannot turn "" into a Decimal
+dec("1very777") ValueError: cannot turn "1very777" into a Decimal
 range() TypeError: range takes 1 or 2 arguments, got 0
 range(none, none, none) TypeError: range takes 1 or 2 arguments, got 3
 range(none) TypeError: range needs Int bounds, got a None
@@ -90,6 +97,10 @@ range(Shibe().wag) TypeError: range needs Int bounds, got a Method
 range(err) TypeError: range needs Int bounds, got an Error
 range(pack.bowl()) TypeError: range needs Int bounds, got a Bowl
 range(2 ** 70) ValueError: range bound 1180591620717411303424 is too large
+range(10 ** 400) ValueError: range bound 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 is too large
+range(253402300800) Overflow: range(0, 253402300800) would hold 253402300800 Ints, more than fits in memory; count with a while loop instead
+range(3, 253402300800) Overflow: range(3, 253402300800) would hold 253402300797 Ints, more than fits in memory; count with a while loop instead
+range(-1, 253402300800) Overflow: range(-1, 253402300800) would hold 253402300801 Ints, more than fits in memory; count with a while loop instead
 gib(none, none) TypeError: gib takes 0 or 1 arguments, got 2
 gib(none) TypeError: gib needs a Str prompt, got a None
 gib(true) TypeError: gib needs a Str prompt, got a Bool

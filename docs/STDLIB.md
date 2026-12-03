@@ -11,7 +11,7 @@ implemented in Rust inside `doge-runtime`.
 | `len(x)` | character count of a Str, byte count of a Bytes, element count of a List/Dict |
 | `str(x)` | convert to Str (the same display form `bark` prints) |
 | `int(x)` | convert to Int: a whole number of any size up to the 32 MiB limit per number from a Str, a Float/Decimal truncated toward zero, a Bool to 0/1 |
-| `float(x)` | convert to Float; an Int or Decimal past the largest Float (about 1.8e308) is a catchable `Overflow`, never infinity |
+| `float(x)` | convert to Float; an Int, Decimal, or Str number (`"1e999"`) past the largest Float (about 1.8e308) is a catchable `Overflow`, never infinity, and one too small reads as `0.0` |
 | `dec(x)` | convert to an exact Decimal: a Str/Int exactly, a Float via its shortest decimal form (so `dec(0.1)` is `0.1`, not binary noise), a Decimal unchanged |
 | `bytes(x)` | convert to Bytes: a Str is UTF-8-encoded, a List of Ints (each 0–255) becomes those bytes, a Bytes is returned unchanged |
 | `range(n)` / `range(a, b)` | a List of Ints `0 … n-1`, or `a … b-1` |
@@ -450,6 +450,10 @@ socket is an `IOError`. Writes (`send`/`send_bytes`) are not affected.
 `IOError`). For HTTP, only a transport, TLS, or timeout failure is an error — a
 non-2xx response (a `404`, say) comes back as an ordinary
 `{"status", "body", "headers"}` Dict, so the script decides what a status means.
+A URL without a scheme and host (`"example.com"`), or with a scheme other than
+`http://`/`https://`, is a catchable `IOError` that says so. The body is read as
+text (bytes that are not UTF-8 become `U+FFFD`), up to 10 MiB; a longer body is a
+catchable `IOError`.
 Every HTTP response carries a `"headers"` Dict whose keys are lowercased, so
 `resp["headers"]["content-type"]` reads the same regardless of how the server cased
 the header.
@@ -592,7 +596,9 @@ digits never pass through a `Float` — while a whole number stays an `Int`. Tha
 keeps money and rates from an external API exact end to end. Any other key or
 mode is a catchable `ValueError`; a non-Dict `opts` or a non-Str mode is a
 catchable `TypeError`. A number past the 32 MiB size limit for one Int or Decimal is a
-catchable `Overflow`.
+catchable `Overflow`, and so is one read as a Float past the largest Float
+(`json.parse("1e999")`, about 1.8e308), never infinity; one too small for a Float
+(`1e-999`) reads as `0.0`.
 
 Every malformed input is a catchable `ValueError` that names the offset it failed
 at — a truncated document, a bad escape, trailing text after the value, or nesting
@@ -630,8 +636,8 @@ doge-speak, and the `dson` module mirrors `json` member-for-member (`parse`,
 - `yes` / `no` / `empty` are `true` / `false` / `none`.
 - **Numbers are octal.** `17620` is `8080`, `-12` is `-10`, and a fraction or a
   `very`/`VERY` exponent (meaning × 8ⁿ, so `4very2` is `4 × 8² = 256`) makes it a
-  `Float`. An exponent past the Float range reads as infinity (or zero when
-  negative), exactly as `json.parse("1e999")` does. `dson.emit` writes Ints as plain
+  `Float`. One past the largest Float is a catchable `Overflow` and one too small
+  for a Float reads as `0.0`, exactly as in `json.parse`. `dson.emit` writes Ints as plain
   octal and Floats as their exact octal expansion, always with a point (`0.4` for
   `0.5`) so a whole Float stays a Float.
 - A `\u` string escape takes **six octal digits** (not four hex).
@@ -676,9 +682,10 @@ epoch simply reads back negative.
 
 `stamp` formats to whole-second UTC — `nap.stamp(0)` is `"1970-01-01T00:00:00Z"` —
 and `parse` reads that same shape (`"YYYY-MM-DDTHH:MM:SSZ"`, the trailing `Z`
-optional) back to seconds, so the two round-trip for the years 0000 to 9999. Every
-field has exactly its width (a four-digit year, two digits for the rest), and the
-date must exist: `"2024-02-29T00:00:00Z"` parses, `"2023-02-29T00:00:00Z"` does
+optional) back to seconds. The two always round-trip: `stamp` writes only the years
+0000 to 9999 (timestamps -62167219200 to 253402300799), and any other timestamp is a
+catchable `ValueError`. Every field has exactly its width (a four-digit year, two
+digits for the rest), and the date must exist: `"2024-02-29T00:00:00Z"` parses, `"2023-02-29T00:00:00Z"` does
 not. A duration that is negative, non-finite, or absurdly large is a catchable
 `ValueError` from `rest` rather than a crash (an Int past the largest Float is an
 `Overflow`, as for `float()`), and a timestamp `parse` cannot read
@@ -700,8 +707,9 @@ resolve the same names). Because of that, results before 1970 can differ between
 machines: some operating systems trim older history (merging zones that only
 diverged before 1970), so use zones for current and recent instants, where every
 up-to-date database agrees. An unknown zone name is a catchable `ValueError` that
-names it, a zone that is not a `Str` is a `TypeError`, and a timestamp outside
-the years -9999 to 9999 is a `ValueError`. `parse` still reads only the UTC shape.
+names it, a zone that is not a `Str` is a `TypeError`, and a timestamp whose local
+time falls outside the years 0000 to 9999, or that is past 9999-12-30T22:00:00Z
+where the zone rules end, is a `ValueError`. `parse` still reads only the UTC shape.
 
 ```doge
 so nap

@@ -84,10 +84,19 @@ const EDGES: &[Sample] = &[
     sample("0", || Value::int(0)),
     sample("-1", || Value::int(-1)),
     sample("2 ** 70", || Value::int_lit("1180591620717411303424")),
+    sample("10 ** 400", || {
+        Value::int_lit(&format!("1{}", "0".repeat(400)))
+    }),
+    sample("dec(\"1e400\")", || {
+        to_decimal(&Value::str("1e400")).expect("1e400 is a decimal")
+    }),
+    sample("253402300800", || Value::int_lit("253402300800")),
     sample("-2.5", || Value::Float(-2.5)),
     sample("nan", || Value::Float(f64::NAN)),
     sample("inf", || Value::Float(f64::INFINITY)),
     sample("\"\"", || Value::str("")),
+    sample("\"1e999\"", || Value::str("1e999")),
+    sample("\"1very777\"", || Value::str("1very777")),
     sample("[]", || Value::list(Vec::new())),
     sample("{}", || dict(Vec::new())),
 ];

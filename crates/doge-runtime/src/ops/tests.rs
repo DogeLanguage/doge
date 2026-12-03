@@ -70,6 +70,18 @@ fn strings_and_lists_repeat_in_both_operand_orders() {
 }
 
 #[test]
+fn an_empty_sequence_repeated_any_number_of_times_is_empty_at_once() {
+    for count in [Value::int(1u64 << 40), Value::int(BigInt::from(2).pow(70))] {
+        assert!(
+            matches!(mul(Value::str(""), count.clone()).unwrap(), Value::Str(s) if s.is_empty())
+        );
+        assert!(
+            matches!(mul(count, Value::list(Vec::new())).unwrap(), Value::List(items) if items.borrow().is_empty())
+        );
+    }
+}
+
+#[test]
 fn non_positive_sequence_repetition_is_empty() {
     assert!(matches!(mul(Value::str("doge"), int(0)).unwrap(), Value::Str(s) if s.is_empty()));
     assert!(matches!(mul(int(-2), Value::str("doge")).unwrap(), Value::Str(s) if s.is_empty()));
@@ -727,4 +739,15 @@ fn decimal_powers_match_repeated_multiplication_exactly() {
         }
     }
     assert_eq!(pow(dec("1.10"), int(2)).unwrap().to_string(), "1.2100");
+}
+#[test]
+fn a_non_numeric_base_with_a_decimal_exponent_is_a_plain_type_error() {
+    let err = pow(Value::None, dec("1.5")).unwrap_err();
+    assert_eq!(err.kind, ErrorKind::TypeError);
+    assert_eq!(err.message, "cannot ** a None and a Decimal");
+    let err = pow(dec("1.5"), dec("1.5")).unwrap_err();
+    assert_eq!(
+        err.message,
+        "cannot raise a Decimal to a Decimal: a Decimal power needs a non-negative Int exponent"
+    );
 }

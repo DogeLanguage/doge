@@ -1,0 +1,15 @@
+10.0
+1267650600228229401496703205376.0
+0.3333333333333333
+0.0
+0.5
+true
+0.0
+Overflow: cannot / an Int and an Int: the result is past the largest Float (about 1.8e308); use // for a whole-number result, or dec() for an exact Decimal
+Overflow: cannot + an Int and a Float: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float; make the Float a Decimal with dec() to keep the math exact
+Overflow: cannot * a Float and an Int: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float; make the Float a Decimal with dec() to keep the math exact
+Overflow: cannot ** a Float and an Int: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float
+Overflow: float needs a number a Float can hold, but "1e999" is past the largest Float (about 1.8e308)
+0.0
+true
+true

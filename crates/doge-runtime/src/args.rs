@@ -43,6 +43,15 @@ pub(crate) fn index_arg(label: impl Display, expected: &str, v: &Value) -> DogeR
     }
 }
 
+/// How every message names the Float range: `{subject} is past the largest
+/// Float (about 1.8e308)`.
+pub(crate) fn past_largest_float(subject: impl Display) -> String {
+    format!(
+        "{subject} is past the largest Float (about {:.1e})",
+        f64::MAX
+    )
+}
+
 /// `converted` is `v.to_f64()` for an Int or Decimal `v`, which gives infinity
 /// past the largest Float. An exact number is never infinite, so that is a
 /// catchable `Overflow` instead.
@@ -51,13 +60,17 @@ pub(crate) fn finite_float(
     v: &Value,
     converted: Option<f64>,
 ) -> DogeResult<f64> {
-    converted.filter(|f| f.is_finite()).ok_or_else(|| {
-        DogeError::overflow(format!(
-            "{label} needs a number a Float can hold, but this {} is past the largest Float (about {:.1e})",
-            v.type_name(),
-            f64::MAX
-        ))
-    })
+    converted
+        .filter(|f| f.is_finite())
+        .ok_or_else(|| float_overflow(label, format_args!("this {}", v.type_name())))
+}
+
+/// `subject` names the number too large for a Float: `this Int`, or a Str's text.
+pub(crate) fn float_overflow(label: impl Display, subject: impl Display) -> DogeError {
+    DogeError::overflow(format!(
+        "{label} needs a number a Float can hold, but {}",
+        past_largest_float(subject)
+    ))
 }
 
 /// An Int past the largest Float is a catchable `Overflow`, never infinity.
