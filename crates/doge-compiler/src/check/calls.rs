@@ -115,7 +115,7 @@ impl Resolver<'_> {
         scope: &Scope<'s>,
     ) -> Result<(), Diagnostic> {
         let Some(func) = module.func(member) else {
-            if module.const_expr(member).is_some() {
+            if module.const_fn(member).is_some() {
                 return Err(self.constant_called(module_name, member, site.span));
             }
             return Err(self.unknown_member(module_name, member, module, site.span));

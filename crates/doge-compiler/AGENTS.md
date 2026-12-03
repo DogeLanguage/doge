@@ -23,7 +23,7 @@ value *means* belongs in `doge-runtime`, not here.
   imports into one `Program`, with cycle detection.
 - `manifest.rs` parses `doge.toml`; `project.rs` resolves the dependency graph (git sources go
   through a caller-supplied closure, so this crate never touches the network or the cache).
-- `stdlib.rs`: the module table `MODULES` (members, arities, runtime functions). `builtins.rs`: the
+- `stdlib.rs`: the module table `MODULES`, one `member!` line per member. `builtins.rs`: the
   `BuiltinFn` table `BUILTINS`. Both are the single source for check, codegen, and the interpreter.
 - `codegen/`: `mod` + `program` + `names` + `analysis` + `callable` + `stmt` + `expr` + `calls` +
   `dispatch`. Rust codegen.

@@ -56,6 +56,12 @@ fn builtin_as_value_constructs_a_function_value() {
 }
 
 #[test]
+fn builtin_called_as_a_value_is_one_call_native() {
+    let out = gen("such r = range\nbark r(3)\nwow\n");
+    assert!(out.contains("call_native(\"range\", 1, 2, &args, natives::range)"));
+}
+
+#[test]
 fn indirect_call_goes_through_the_dispatcher() {
     let out = gen("such x = 1\nx()\nwow\n");
     // Every indirect call goes through the `call_value` shim, which routes a

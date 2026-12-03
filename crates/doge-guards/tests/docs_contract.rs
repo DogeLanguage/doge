@@ -736,10 +736,7 @@ fn arity_wording_parity() {
         }
     }
     for builtin in doge_compiler::BUILTINS {
-        let (min, max) = (
-            builtin.arities[0],
-            builtin.arities[builtin.arities.len() - 1],
-        );
+        let (min, max) = builtin.arity_range();
         let source = format!("{}({})\nwow\n", builtin.name, args(max + 1));
         let expected = format!(
             "{} takes {}, got {}",
@@ -754,14 +751,10 @@ fn arity_wording_parity() {
     }
     for module in doge_compiler::MODULES {
         for func in module.funcs {
-            let max = func.max_arity();
+            let (min, max) = func.arity_range();
             let call = format!("{}.{}", module.name, func.name);
             let source = format!("so {}\n{call}({})\nwow\n", module.name, args(max + 1));
-            let expected = format!(
-                "{call} takes {}, got {}",
-                owner_arity(func.arity, max),
-                max + 1
-            );
+            let expected = format!("{call} takes {}, got {}", owner_arity(min, max), max + 1);
             let said = compile_error(&source).unwrap_or_default();
             if said != expected {
                 problems.push(format!("compiler: {said:?}, expected {expected:?}"));

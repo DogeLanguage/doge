@@ -2,17 +2,16 @@
 //! each call wires to, the argument counts it accepts, and how its call is emitted.
 //! Mirrors the runtime `builtins` (like [`crate::stdlib`] mirrors the runtime
 //! `stdlib`): a builtin here must have a matching function there. This one table is
-//! the single source the checker (name-in-scope, name-clash) and codegen (call
-//! emission, value dispatcher) both read.
+//! the single source the checker (name-in-scope, name-clash), codegen (call
+//! emission, value dispatcher), and the interpreter all read.
 
-/// How a builtin call is emitted and dispatched.
+/// How a direct builtin call is emitted. A builtin used as a value goes through
+/// the runtime's `natives` registry instead, whatever its shape.
 #[derive(Clone, Copy)]
 pub enum BuiltinShape {
-    /// Returns `Result` at runtime, so the emitted call threads `?`/labeled-break
-    /// and the value-dispatcher arm forwards the `Result` as-is.
+    /// Returns `Result` at runtime, so the emitted call threads `?`/labeled-break.
     Fallible,
-    /// Cannot fail: the emitted call is used directly, and the value-dispatcher
-    /// arm wraps it in `Ok`.
+    /// Cannot fail: the emitted call is used directly.
     Infallible,
     /// `range`: one argument (`0..n`) or two (`a..b`), each a fallible `range`
     /// call with the runtime's two-argument shape.
@@ -28,23 +27,27 @@ pub enum BuiltinShape {
 pub struct BuiltinFn {
     pub name: &'static str,
     pub runtime_fn: &'static str,
-    pub arities: &'static [usize],
+    pub min_arity: usize,
+    pub max_arity: usize,
     pub shape: BuiltinShape,
     pub hint: &'static str,
 }
 
 impl BuiltinFn {
+    /// The accepted argument counts as `(min, max)`.
+    pub fn arity_range(&self) -> (usize, usize) {
+        (self.min_arity, self.max_arity)
+    }
+
     /// Whether a call with `argc` arguments has a valid arity for this builtin.
     pub fn accepts(&self, argc: usize) -> bool {
-        self.arities.contains(&argc)
+        (self.min_arity..=self.max_arity).contains(&argc)
     }
 
     /// The accepted-argument phrase for an arity diagnostic, e.g. `1 argument` or
     /// `1 or 2 arguments`, worded by the shared [`crate::diagnostics::arity_phrase`].
     pub fn arity_phrase(&self) -> String {
-        let min = self.arities.iter().copied().min().unwrap_or(0);
-        let max = self.arities.iter().copied().max().unwrap_or(0);
-        crate::diagnostics::arity_phrase(min, Some(max))
+        crate::diagnostics::arity_phrase(self.min_arity, Some(self.max_arity))
     }
 }
 
@@ -52,56 +55,64 @@ pub const BUILTINS: &[BuiltinFn] = &[
     BuiltinFn {
         name: "len",
         runtime_fn: "len",
-        arities: &[1],
+        min_arity: 1,
+        max_arity: 1,
         shape: BuiltinShape::Fallible,
         hint: "len(thing)",
     },
     BuiltinFn {
         name: "str",
         runtime_fn: "to_str",
-        arities: &[1],
+        min_arity: 1,
+        max_arity: 1,
         shape: BuiltinShape::Infallible,
         hint: "str(thing)",
     },
     BuiltinFn {
         name: "int",
         runtime_fn: "to_int",
-        arities: &[1],
+        min_arity: 1,
+        max_arity: 1,
         shape: BuiltinShape::Fallible,
         hint: "int(thing)",
     },
     BuiltinFn {
         name: "float",
         runtime_fn: "to_float",
-        arities: &[1],
+        min_arity: 1,
+        max_arity: 1,
         shape: BuiltinShape::Fallible,
         hint: "float(thing)",
     },
     BuiltinFn {
         name: "bytes",
         runtime_fn: "to_bytes",
-        arities: &[1],
+        min_arity: 1,
+        max_arity: 1,
         shape: BuiltinShape::Fallible,
         hint: "bytes(thing)",
     },
     BuiltinFn {
         name: "dec",
         runtime_fn: "to_decimal",
-        arities: &[1],
+        min_arity: 1,
+        max_arity: 1,
         shape: BuiltinShape::Fallible,
         hint: "dec(thing)",
     },
     BuiltinFn {
         name: "range",
         runtime_fn: "range",
-        arities: &[1, 2],
+        min_arity: 1,
+        max_arity: 2,
         shape: BuiltinShape::Range,
         hint: "range(n) or range(a, b)",
     },
     BuiltinFn {
         name: "gib",
         runtime_fn: "gib",
-        arities: &[0, 1],
+        min_arity: 0,
+        max_arity: 1,
         shape: BuiltinShape::Prompt,
         hint: "gib() or gib(\"prompt\")",
     },
@@ -146,5 +157,6 @@ mod tests {
         let len = builtin("len").unwrap();
         assert!(len.accepts(1));
         assert!(!len.accepts(2));
+        assert_eq!(builtin("gib").unwrap().arity_range(), (0, 1));
     }
 }
