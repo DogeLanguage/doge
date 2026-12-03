@@ -11,7 +11,7 @@ implemented in Rust inside `doge-runtime`.
 | `len(x)` | character count of a Str, byte count of a Bytes, element count of a List/Dict |
 | `str(x)` | convert to Str (the same display form `bark` prints) |
 | `int(x)` | convert to Int: a whole number of any size up to the 32 MiB limit per number from a Str, a Float/Decimal truncated toward zero, a Bool to 0/1 |
-| `float(x)` | convert to Float |
+| `float(x)` | convert to Float; an Int or Decimal past the largest Float (about 1.8e308) is a catchable `Overflow`, never infinity |
 | `dec(x)` | convert to an exact Decimal: a Str/Int exactly, a Float via its shortest decimal form (so `dec(0.1)` is `0.1`, not binary noise), a Decimal unchanged |
 | `bytes(x)` | convert to Bytes: a Str is UTF-8-encoded, a List of Ints (each 0–255) becomes those bytes, a Bytes is returned unchanged |
 | `range(n)` / `range(a, b)` | a List of Ints `0 … n-1`, or `a … b-1` |
@@ -227,7 +227,8 @@ from a module table in the compiler that mirrors the runtime.
 ### `nerd`: math
 
 Numeric helpers over Int, Float, and Decimal (there is no `math` module). A
-non-number argument is a catchable `TypeError`.
+non-number argument is a catchable `TypeError`, and an Int or Decimal past the
+largest Float given to `sqrt` is a catchable `Overflow`.
 
 | Member | Returns | Meaning |
 |---|---|---|
@@ -679,7 +680,8 @@ optional) back to seconds, so the two round-trip for the years 0000 to 9999. Eve
 field has exactly its width (a four-digit year, two digits for the rest), and the
 date must exist: `"2024-02-29T00:00:00Z"` parses, `"2023-02-29T00:00:00Z"` does
 not. A duration that is negative, non-finite, or absurdly large is a catchable
-`ValueError` from `rest` rather than a crash, and a timestamp `parse` cannot read
+`ValueError` from `rest` rather than a crash (an Int past the largest Float is an
+`Overflow`, as for `float()`), and a timestamp `parse` cannot read
 (wrong layout, or a date or time that does not exist) is a catchable `ValueError`
 too.
 

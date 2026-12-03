@@ -43,23 +43,38 @@ pub(crate) fn index_arg(label: impl Display, expected: &str, v: &Value) -> DogeR
     }
 }
 
+/// `converted` is `v.to_f64()` for an Int or Decimal `v`, which gives infinity
+/// past the largest Float. An exact number is never infinite, so that is a
+/// catchable `Overflow` instead.
+pub(crate) fn finite_float(
+    label: impl Display,
+    v: &Value,
+    converted: Option<f64>,
+) -> DogeResult<f64> {
+    converted.filter(|f| f.is_finite()).ok_or_else(|| {
+        DogeError::overflow(format!(
+            "{label} needs a number a Float can hold, but this {} is past the largest Float (about {:.1e})",
+            v.type_name(),
+            f64::MAX
+        ))
+    })
+}
+
+/// An Int past the largest Float is a catchable `Overflow`, never infinity.
 pub(crate) fn number_arg(label: impl Display, v: &Value) -> DogeResult<f64> {
     match v {
-        Value::Int(n) => n
-            .to_f64()
-            .ok_or_else(|| DogeError::overflow(format!("{n} is too large for {label}"))),
+        Value::Int(n) => finite_float(label, v, n.to_f64()),
         Value::Float(f) => Ok(*f),
         _ => Err(needs(label, "a number", v)),
     }
 }
 
 /// A negative, non-finite, or out-of-range count is a `ValueError`, never the
-/// panic `Duration::from_secs_f64` would raise.
+/// panic `Duration::from_secs_f64` would raise; an Int past the largest Float is
+/// an `Overflow`, as in [`number_arg`].
 pub(crate) fn seconds_arg(label: impl Display, v: &Value) -> DogeResult<Duration> {
     let secs = match v {
-        Value::Int(n) => n
-            .to_f64()
-            .ok_or_else(|| DogeError::overflow(format!("{n} is too large for {label}")))?,
+        Value::Int(n) => finite_float(&label, v, n.to_f64())?,
         Value::Float(f) => *f,
         _ => return Err(needs(label, "a number of seconds", v)),
     };
@@ -161,5 +176,22 @@ mod tests {
         let err = byte_count("howl.recv", &Value::int(0)).unwrap_err();
         assert_eq!(err.kind, ErrorKind::ValueError);
         assert_eq!(err.message, "howl.recv needs a positive byte count, got 0");
+    }
+
+    #[test]
+    fn an_int_past_the_largest_float_is_an_overflow_not_infinity() {
+        let huge = Value::int(num_bigint::BigInt::from(10).pow(400));
+        let err = number_arg("nap.stamp", &huge).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Overflow);
+        assert_eq!(
+            err.message,
+            "nap.stamp needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)"
+        );
+        assert_eq!(
+            seconds_arg("nap.rest", &huge).unwrap_err().kind,
+            ErrorKind::Overflow
+        );
+        let big = Value::int(num_bigint::BigInt::from(10).pow(300));
+        assert_eq!(number_arg("nap.stamp", &big).unwrap(), 1e300);
     }
 }
