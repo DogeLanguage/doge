@@ -22,8 +22,9 @@ const GROWTH_PERCENT: usize = 115;
 const SKIPPED_DIRS: &[&str] = &[".git", "target", "node_modules"];
 const SCANNED_EXTENSIONS: &[&str] = &["md", "rs", "toml", "json", "yml", "yaml", "sh", "js"];
 
-/// Each agent-facing doc's size measured after trimming; its cap is this plus 15%, and never more
-/// than `READ_CAP_BYTES`.
+/// Each agent-instruction file's size measured after trimming; its cap is this plus 15%, and never
+/// more than `READ_CAP_BYTES`. User docs (`docs/`, `README.md`) are not capped: the spec grows with
+/// the language.
 const TEXT_BYTES: &[(&str, usize)] = &[
     (".agents/skills/function-index/SKILL.md", 3534),
     (".agents/skills/maintaining-agents/SKILL.md", 4768),
@@ -33,21 +34,12 @@ const TEXT_BYTES: &[(&str, usize)] = &[
     (".codex/PLAN.template.md", 1519),
     (".codex/README.md", 3236),
     ("AGENTS.md", 9697),
-    ("README.md", 4266),
     ("crates/doge-compiler/AGENTS.md", 2739),
     ("crates/doge-guards/AGENTS.md", 2419),
     ("crates/doge-interp/AGENTS.md", 1033),
     ("crates/doge-lsp/AGENTS.md", 724),
     ("crates/doge-runtime/AGENTS.md", 3870),
     ("crates/dogelang/AGENTS.md", 2284),
-    ("docs/ARCHITECTURE.md", 22577),
-    ("docs/CLI.md", 11249),
-    ("docs/ERRORS.md", 7275),
-    ("docs/GRAMMAR.md", 6353),
-    ("docs/PACKAGING.md", 4677),
-    ("docs/README.md", 911),
-    ("docs/STDLIB.md", 44233),
-    ("docs/SYNTAX.md", 36369),
 ];
 
 fn read(rel: &str) -> String {
@@ -192,8 +184,19 @@ fn retired_skill_name_is_gone() {
     );
 }
 
+/// The agent-instruction files: every `AGENTS.md`, the Claude adapter, the canonical skills, and
+/// the Codex runbooks.
 fn capped_docs() -> Vec<String> {
-    doc_files().expect("list doc files")
+    doc_files()
+        .expect("list doc files")
+        .into_iter()
+        .filter(|doc| {
+            doc.ends_with("AGENTS.md")
+                || doc == CLAUDE_MD
+                || doc.starts_with(&format!("{CANONICAL_SKILLS}/"))
+                || doc.starts_with(".codex/")
+        })
+        .collect()
 }
 
 #[test]
@@ -224,7 +227,7 @@ fn doc_sizes() {
     fail_unless(
         problems,
         &format!(
-            "Agent docs are loaded into every prompt, so they may not grow with prose. Trim first \
+            "Agent instructions are loaded into prompts, so they may not grow with prose. Trim first \
              (drop how-it-works text the code carries, facts another doc owns, history); raising \
              a TEXT_BYTES entry in {HOME} needs the owner's approval. Measured now:\n{}",
             measured.join("\n")
