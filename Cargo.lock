@@ -197,6 +197,7 @@ dependencies = [
  "jiff",
  "num-bigint",
  "regex",
+ "regex-syntax",
  "sha2",
  "subtle",
  "ureq",

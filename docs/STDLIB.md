@@ -278,8 +278,12 @@ bark strings.index("héllo", "l")          # 2
 Pattern matching over a Str: the dog hunts a pattern through the text. Every member
 takes the pattern as its first argument and the text to search as its second; both
 must be a Str, or it is a catchable `TypeError`. An invalid pattern is a catchable
-`ValueError` (`err.type == "ValueError"`), never a crash. Matches come back as the
-matching *substrings*, so character indexing is never a concern.
+`ValueError` (`err.type == "ValueError"`), never a crash; its message names the
+problem, the character it starts at (counting from 1), and a fix:
+`the pattern "ab(cd" is not valid: a group opened with ( is never closed at character 3; add the missing )`.
+Matches come back as the matching *substrings*, so character indexing is never a
+concern. Each thread keeps its 128 most recently used patterns compiled, so a
+pattern used in a loop is compiled once.
 
 | Member | Returns | Meaning |
 |---|---|---|
@@ -287,7 +291,7 @@ matching *substrings*, so character indexing is never a concern.
 | `find(pat, text)` | `Str` or `none` | the first substring that matches, or `none` when there is no match |
 | `find_all(pat, text)` | `List` of `Str` | every non-overlapping match, in order (an empty List when none) |
 | `groups(pat, text)` | `List` or `none` | the capture groups of the first match — group 0 (the whole match) first; a group that did not participate is `none`. `none` overall when `pat` does not match |
-| `replace(pat, text, repl)` | `Str` | every match replaced by `repl`, which may reference groups as `$1` or `${name}` |
+| `replace(pat, text, repl)` | `Str` | every match replaced by `repl`, which may reference groups as `$1`, `$name`, `${1}` or `${name}` (`$$` is a literal `$`) |
 
 The pattern syntax is the standard one (character classes `[0-9]`, anchors `^`/`$`,
 quantifiers `*`/`+`/`?`, groups `(...)`, alternation `|`); the engine matches in
@@ -296,6 +300,12 @@ linear time, so no pattern can hang the program. A backslash escape like `\d` or
 is a string escape (only `\n`, `\t`, `\r`, `\0`, `\"`, `\\`, `\{`, `\}`, `\xNN`,
 `\u{…}` are known) — the character classes `[0-9]`, `[a-z]` and the like need no
 backslash and read fine.
+
+In a `replace` replacement, `$` takes the longest run of letters, digits, and `_`
+after it as the group, so `$1x` names a group called `1x`. A reference to a group
+the pattern does not have is a catchable `ValueError` whose fix shows the braced
+form (`${1}x` puts `x` right after group 1; in a Doge string literal the brace is
+escaped, `"$\{1}x"`), never a silently empty insert.
 
 ```doge
 so hunt
