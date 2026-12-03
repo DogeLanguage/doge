@@ -17,7 +17,7 @@ value *means* belongs in `doge-runtime`, not here.
   `walk_ancestry`.
 - `check/`: `mod` + `stmt` + `scopes` + `unknown` (names), `resolve` + `calls` (against the
   `ProgramIndex`), `lint` (warnings), `session`. Every user diagnostic lives here.
-- `modules/`: `mod` + `diag`. The import loader: stdlib, dependency, sibling, and string-path
+- `modules/`: `mod` + `loader` + `diag`. The import loader: stdlib, dependency, sibling, and path
   imports into one `Program`, with cycle detection.
 - `manifest.rs` parses and validates `doge.toml` (`semver.rs`: versions and the `doge` requirement);
   `project.rs` resolves the dependency graph (git sources through a caller's closure: no network).
