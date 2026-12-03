@@ -63,7 +63,9 @@ Str methods — every other string transform lives in the `strings` module.
 ## Modules (import with `so <name>`)
 
 ### `nerd` — math (there is no `math` module)
-`abs`, `sqrt`, `floor`, `ceil`, `round`, `min`, `max`, `pow`; constants `nerd.pi`, `nerd.e`.
+`abs`, `sqrt`, `floor`, `ceil`, `round`, `min`, `max`, `pow`, `log(x[, base])`, `exp`, `sin`, `cos`,
+`tan`, `asin`, `acos`, `atan`, `atan2(y, x)`, `isnan`, `isinf`; constants `nerd.pi`, `nerd.e`, `nerd.inf`,
+`nerd.nan`. Trig is in radians; a domain error (`log(0)`, `asin(2)`, `sin(inf)`, `sqrt(-1)`) → `ValueError`.
 
 ### `strings`
 `beeg` (UPPER), `smoll` (lower), `trim`, `split(s, sep)`, `join(list, sep)`,
@@ -72,7 +74,8 @@ Str methods — every other string transform lives in the `strings` module.
 ### `hunt` — regex (pattern is arg 1, text is arg 2; both Str)
 `test(pat, text)`→Bool · `find(pat, text)`→Str|none · `find_all(pat, text)`→List ·
 `groups(pat, text)`→List|none (group 0 = whole match) · `replace(pat, text, repl)`→Str
-(`$1`, `${name}` backrefs). Write `\\d`/`\\w` in Doge string literals. Bad pattern → `ValueError`.
+(`$1`, `${name}` backrefs; `$1x` names group `1x`, so write `"$\{1}x"`; an unknown group → `ValueError`).
+Write `\\d`/`\\w` in Doge string literals. Bad pattern → `ValueError` naming the problem and its character.
 
 ### `fetch` — files, dirs, paths
 `read(path)`→Str · `write(path, text)` · `append(path, text)` · `read_bytes(path)`→Bytes ·
@@ -112,6 +115,7 @@ Each pup gets a deep copy of args/captures/top-level snapshot — no shared muta
 `parse(text)`→Doge value · `emit(value)`→Str (compact). Maps object↔Dict, array↔List,
 number↔Int|Float, null↔none. Unserializable value or bad input → `TypeError`/`ValueError`.
 `json.parse(text, {"numbers": "decimal"})` reads fractions/exponents as exact Decimal (ints stay Int) — use it for money.
+Parse errors name a character offset; JSON rejects leading zeros (`01`).
 `dson` is the same shape in doge-speak (objects `such … wow`, arrays `so … many`, `yes`/`no`/`empty`, octal numbers).
 
 ### `nap` — time (seconds as Float)
@@ -119,12 +123,12 @@ number↔Int|Float, null↔none. Unserializable value or bad input → `TypeErro
 `rest(seconds)` (sleep) · `stamp(secs)`→ISO-8601 UTC Str (`…Z`) ·
 `stamp(secs, zone)`→local ISO-8601 Str in an IANA zone (`"Europe/Amsterdam"`), numeric offset
 (`+01:00`; `"UTC"` gives `+00:00`) · `offset(secs, zone)`→Int seconds east of UTC (DST-aware) ·
-`parse(iso)`→Float (UTC shape only). Unknown zone, or a stamp year outside 0000-9999 → catchable `ValueError`. Pre-1970 zone results can differ by OS.
+`parse(text)`→Float (RFC 3339: `Z` or `±HH:MM` required, optional `.fraction`). Unknown zone, or a stamp year outside 0000-9999 → catchable `ValueError`. Pre-1970 zone results can differ by OS.
 
 ### `roll` — random
-`seed(n)` · `int(low, high)`→Int (inclusive) · `float()`→Float in `[0,1)` · `choice(list)`→element ·
+`seed(n)` · `int(low, high)`→Int (inclusive, any size) · `float()`→Float in `[0,1)` · `choice(list)`→element ·
 `shuffle(list)`→new List · `sample(list, k)`→new List of k distinct positions.
-Seeding is per-pup; `shuffle`/`sample` return new lists (don't mutate).
+Seeding is per-pup; `shuffle`/`sample` return new lists (don't mutate). Not for secrets: use `crypto.token`.
 
 ### `chase` — subprocess
 `run(cmd, args, stdin)`→`{code, stdout, stderr}`. `cmd` is a Str, `args` a List of Str,

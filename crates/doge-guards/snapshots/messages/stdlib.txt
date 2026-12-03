@@ -197,6 +197,196 @@ nerd.pow(Shibe(), {a: 1}) TypeError: cannot ** an Object and a Dict
 nerd.pow(Shibe(), Shibe()) TypeError: cannot ** an Object and an Object
 nerd.pow(0, -1) DivisionByZero: cannot ** by zero
 nerd.pow(10 ** 400, 2.5) Overflow: cannot ** an Int and a Float: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float
+nerd.log() TypeError: nerd.log takes 1 or 2 arguments, got 0
+nerd.log(none, none, none) TypeError: nerd.log takes 1 or 2 arguments, got 3
+nerd.log(none) TypeError: nerd.log needs a number, got a None
+nerd.log(true) TypeError: nerd.log needs a number, got a Bool
+nerd.log("x") TypeError: nerd.log needs a number, got a Str
+nerd.log(bytes([255])) TypeError: nerd.log needs a number, got a Bytes
+nerd.log([1]) TypeError: nerd.log needs a number, got a List
+nerd.log({a: 1}) TypeError: nerd.log needs a number, got a Dict
+nerd.log(Shibe()) TypeError: nerd.log needs a number, got an Object
+nerd.log(wag) TypeError: nerd.log needs a number, got a Function
+nerd.log(Shibe) TypeError: nerd.log needs a number, got a Class
+nerd.log(Shibe().wag) TypeError: nerd.log needs a number, got a Method
+nerd.log(err) TypeError: nerd.log needs a number, got an Error
+nerd.log(pack.bowl()) TypeError: nerd.log needs a number, got a Bowl
+nerd.log(0) ValueError: nerd.log needs a number above 0, got 0
+nerd.log(-1) ValueError: nerd.log needs a number above 0, got -1
+nerd.log(dec("1e400")) Overflow: nerd.log needs a number a Float can hold, but this Decimal is past the largest Float (about 1.8e308)
+nerd.log(-2.5) ValueError: nerd.log needs a number above 0, got -2.5
+nerd.log(3, 0) ValueError: nerd.log needs a base above 0 and not 1, got 0
+nerd.log(3, -1) ValueError: nerd.log needs a base above 0 and not 1, got -1
+nerd.log(3, 10 ** 400) Overflow: nerd.log needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
+nerd.log(3, -2.5) ValueError: nerd.log needs a base above 0 and not 1, got -2.5
+nerd.exp() TypeError: nerd.exp takes 1 argument, got 0
+nerd.exp(none, none) TypeError: nerd.exp takes 1 argument, got 2
+nerd.exp(none) TypeError: nerd.exp needs a number, got a None
+nerd.exp(true) TypeError: nerd.exp needs a number, got a Bool
+nerd.exp("x") TypeError: nerd.exp needs a number, got a Str
+nerd.exp(bytes([255])) TypeError: nerd.exp needs a number, got a Bytes
+nerd.exp([1]) TypeError: nerd.exp needs a number, got a List
+nerd.exp({a: 1}) TypeError: nerd.exp needs a number, got a Dict
+nerd.exp(Shibe()) TypeError: nerd.exp needs a number, got an Object
+nerd.exp(wag) TypeError: nerd.exp needs a number, got a Function
+nerd.exp(Shibe) TypeError: nerd.exp needs a number, got a Class
+nerd.exp(Shibe().wag) TypeError: nerd.exp needs a number, got a Method
+nerd.exp(err) TypeError: nerd.exp needs a number, got an Error
+nerd.exp(pack.bowl()) TypeError: nerd.exp needs a number, got a Bowl
+nerd.exp(10 ** 400) Overflow: nerd.exp needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
+nerd.exp(dec("1e400")) Overflow: nerd.exp needs a number a Float can hold, but this Decimal is past the largest Float (about 1.8e308)
+nerd.sin() TypeError: nerd.sin takes 1 argument, got 0
+nerd.sin(none, none) TypeError: nerd.sin takes 1 argument, got 2
+nerd.sin(none) TypeError: nerd.sin needs a number, got a None
+nerd.sin(true) TypeError: nerd.sin needs a number, got a Bool
+nerd.sin("x") TypeError: nerd.sin needs a number, got a Str
+nerd.sin(bytes([255])) TypeError: nerd.sin needs a number, got a Bytes
+nerd.sin([1]) TypeError: nerd.sin needs a number, got a List
+nerd.sin({a: 1}) TypeError: nerd.sin needs a number, got a Dict
+nerd.sin(Shibe()) TypeError: nerd.sin needs a number, got an Object
+nerd.sin(wag) TypeError: nerd.sin needs a number, got a Function
+nerd.sin(Shibe) TypeError: nerd.sin needs a number, got a Class
+nerd.sin(Shibe().wag) TypeError: nerd.sin needs a number, got a Method
+nerd.sin(err) TypeError: nerd.sin needs a number, got an Error
+nerd.sin(pack.bowl()) TypeError: nerd.sin needs a number, got a Bowl
+nerd.sin(10 ** 400) Overflow: nerd.sin needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
+nerd.sin(dec("1e400")) Overflow: nerd.sin needs a number a Float can hold, but this Decimal is past the largest Float (about 1.8e308)
+nerd.sin(inf) ValueError: nerd.sin needs a finite number, got inf
+nerd.cos() TypeError: nerd.cos takes 1 argument, got 0
+nerd.cos(none, none) TypeError: nerd.cos takes 1 argument, got 2
+nerd.cos(none) TypeError: nerd.cos needs a number, got a None
+nerd.cos(true) TypeError: nerd.cos needs a number, got a Bool
+nerd.cos("x") TypeError: nerd.cos needs a number, got a Str
+nerd.cos(bytes([255])) TypeError: nerd.cos needs a number, got a Bytes
+nerd.cos([1]) TypeError: nerd.cos needs a number, got a List
+nerd.cos({a: 1}) TypeError: nerd.cos needs a number, got a Dict
+nerd.cos(Shibe()) TypeError: nerd.cos needs a number, got an Object
+nerd.cos(wag) TypeError: nerd.cos needs a number, got a Function
+nerd.cos(Shibe) TypeError: nerd.cos needs a number, got a Class
+nerd.cos(Shibe().wag) TypeError: nerd.cos needs a number, got a Method
+nerd.cos(err) TypeError: nerd.cos needs a number, got an Error
+nerd.cos(pack.bowl()) TypeError: nerd.cos needs a number, got a Bowl
+nerd.cos(10 ** 400) Overflow: nerd.cos needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
+nerd.cos(dec("1e400")) Overflow: nerd.cos needs a number a Float can hold, but this Decimal is past the largest Float (about 1.8e308)
+nerd.cos(inf) ValueError: nerd.cos needs a finite number, got inf
+nerd.tan() TypeError: nerd.tan takes 1 argument, got 0
+nerd.tan(none, none) TypeError: nerd.tan takes 1 argument, got 2
+nerd.tan(none) TypeError: nerd.tan needs a number, got a None
+nerd.tan(true) TypeError: nerd.tan needs a number, got a Bool
+nerd.tan("x") TypeError: nerd.tan needs a number, got a Str
+nerd.tan(bytes([255])) TypeError: nerd.tan needs a number, got a Bytes
+nerd.tan([1]) TypeError: nerd.tan needs a number, got a List
+nerd.tan({a: 1}) TypeError: nerd.tan needs a number, got a Dict
+nerd.tan(Shibe()) TypeError: nerd.tan needs a number, got an Object
+nerd.tan(wag) TypeError: nerd.tan needs a number, got a Function
+nerd.tan(Shibe) TypeError: nerd.tan needs a number, got a Class
+nerd.tan(Shibe().wag) TypeError: nerd.tan needs a number, got a Method
+nerd.tan(err) TypeError: nerd.tan needs a number, got an Error
+nerd.tan(pack.bowl()) TypeError: nerd.tan needs a number, got a Bowl
+nerd.tan(10 ** 400) Overflow: nerd.tan needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
+nerd.tan(dec("1e400")) Overflow: nerd.tan needs a number a Float can hold, but this Decimal is past the largest Float (about 1.8e308)
+nerd.tan(inf) ValueError: nerd.tan needs a finite number, got inf
+nerd.asin() TypeError: nerd.asin takes 1 argument, got 0
+nerd.asin(none, none) TypeError: nerd.asin takes 1 argument, got 2
+nerd.asin(none) TypeError: nerd.asin needs a number, got a None
+nerd.asin(true) TypeError: nerd.asin needs a number, got a Bool
+nerd.asin(3) ValueError: nerd.asin needs a number from -1 to 1, got 3
+nerd.asin(2.5) ValueError: nerd.asin needs a number from -1 to 1, got 2.5
+nerd.asin(dec("1.5")) ValueError: nerd.asin needs a number from -1 to 1, got 1.5
+nerd.asin("x") TypeError: nerd.asin needs a number, got a Str
+nerd.asin(bytes([255])) TypeError: nerd.asin needs a number, got a Bytes
+nerd.asin([1]) TypeError: nerd.asin needs a number, got a List
+nerd.asin({a: 1}) TypeError: nerd.asin needs a number, got a Dict
+nerd.asin(Shibe()) TypeError: nerd.asin needs a number, got an Object
+nerd.asin(wag) TypeError: nerd.asin needs a number, got a Function
+nerd.asin(Shibe) TypeError: nerd.asin needs a number, got a Class
+nerd.asin(Shibe().wag) TypeError: nerd.asin needs a number, got a Method
+nerd.asin(err) TypeError: nerd.asin needs a number, got an Error
+nerd.asin(pack.bowl()) TypeError: nerd.asin needs a number, got a Bowl
+nerd.asin(2 ** 70) ValueError: nerd.asin needs a number from -1 to 1, got 1180591620717411303424
+nerd.asin(10 ** 400) Overflow: nerd.asin needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
+nerd.asin(dec("1e400")) Overflow: nerd.asin needs a number a Float can hold, but this Decimal is past the largest Float (about 1.8e308)
+nerd.asin(253402300800) ValueError: nerd.asin needs a number from -1 to 1, got 253402300800
+nerd.asin(-2.5) ValueError: nerd.asin needs a number from -1 to 1, got -2.5
+nerd.asin(inf) ValueError: nerd.asin needs a number from -1 to 1, got inf
+nerd.acos() TypeError: nerd.acos takes 1 argument, got 0
+nerd.acos(none, none) TypeError: nerd.acos takes 1 argument, got 2
+nerd.acos(none) TypeError: nerd.acos needs a number, got a None
+nerd.acos(true) TypeError: nerd.acos needs a number, got a Bool
+nerd.acos(3) ValueError: nerd.acos needs a number from -1 to 1, got 3
+nerd.acos(2.5) ValueError: nerd.acos needs a number from -1 to 1, got 2.5
+nerd.acos(dec("1.5")) ValueError: nerd.acos needs a number from -1 to 1, got 1.5
+nerd.acos("x") TypeError: nerd.acos needs a number, got a Str
+nerd.acos(bytes([255])) TypeError: nerd.acos needs a number, got a Bytes
+nerd.acos([1]) TypeError: nerd.acos needs a number, got a List
+nerd.acos({a: 1}) TypeError: nerd.acos needs a number, got a Dict
+nerd.acos(Shibe()) TypeError: nerd.acos needs a number, got an Object
+nerd.acos(wag) TypeError: nerd.acos needs a number, got a Function
+nerd.acos(Shibe) TypeError: nerd.acos needs a number, got a Class
+nerd.acos(Shibe().wag) TypeError: nerd.acos needs a number, got a Method
+nerd.acos(err) TypeError: nerd.acos needs a number, got an Error
+nerd.acos(pack.bowl()) TypeError: nerd.acos needs a number, got a Bowl
+nerd.acos(2 ** 70) ValueError: nerd.acos needs a number from -1 to 1, got 1180591620717411303424
+nerd.acos(10 ** 400) Overflow: nerd.acos needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
+nerd.acos(dec("1e400")) Overflow: nerd.acos needs a number a Float can hold, but this Decimal is past the largest Float (about 1.8e308)
+nerd.acos(253402300800) ValueError: nerd.acos needs a number from -1 to 1, got 253402300800
+nerd.acos(-2.5) ValueError: nerd.acos needs a number from -1 to 1, got -2.5
+nerd.acos(inf) ValueError: nerd.acos needs a number from -1 to 1, got inf
+nerd.atan() TypeError: nerd.atan takes 1 argument, got 0
+nerd.atan(none, none) TypeError: nerd.atan takes 1 argument, got 2
+nerd.atan(none) TypeError: nerd.atan needs a number, got a None
+nerd.atan(true) TypeError: nerd.atan needs a number, got a Bool
+nerd.atan("x") TypeError: nerd.atan needs a number, got a Str
+nerd.atan(bytes([255])) TypeError: nerd.atan needs a number, got a Bytes
+nerd.atan([1]) TypeError: nerd.atan needs a number, got a List
+nerd.atan({a: 1}) TypeError: nerd.atan needs a number, got a Dict
+nerd.atan(Shibe()) TypeError: nerd.atan needs a number, got an Object
+nerd.atan(wag) TypeError: nerd.atan needs a number, got a Function
+nerd.atan(Shibe) TypeError: nerd.atan needs a number, got a Class
+nerd.atan(Shibe().wag) TypeError: nerd.atan needs a number, got a Method
+nerd.atan(err) TypeError: nerd.atan needs a number, got an Error
+nerd.atan(pack.bowl()) TypeError: nerd.atan needs a number, got a Bowl
+nerd.atan(10 ** 400) Overflow: nerd.atan needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
+nerd.atan(dec("1e400")) Overflow: nerd.atan needs a number a Float can hold, but this Decimal is past the largest Float (about 1.8e308)
+nerd.atan2(none) TypeError: nerd.atan2 takes 2 arguments, got 1
+nerd.atan2(none, none, none) TypeError: nerd.atan2 takes 2 arguments, got 3
+nerd.atan2(none, none) TypeError: nerd.atan2 needs a number, got a None
+nerd.atan2(true, none) TypeError: nerd.atan2 needs a number, got a Bool
+nerd.atan2(3, "x") TypeError: nerd.atan2 needs a number, got a Str
+nerd.atan2(3, bytes([255])) TypeError: nerd.atan2 needs a number, got a Bytes
+nerd.atan2(3, [1]) TypeError: nerd.atan2 needs a number, got a List
+nerd.atan2(3, {a: 1}) TypeError: nerd.atan2 needs a number, got a Dict
+nerd.atan2(3, Shibe()) TypeError: nerd.atan2 needs a number, got an Object
+nerd.atan2(3, 10 ** 400) Overflow: nerd.atan2 needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
+nerd.atan2(3, dec("1e400")) Overflow: nerd.atan2 needs a number a Float can hold, but this Decimal is past the largest Float (about 1.8e308)
+nerd.isnan() TypeError: nerd.isnan takes 1 argument, got 0
+nerd.isnan(none, none) TypeError: nerd.isnan takes 1 argument, got 2
+nerd.isnan(none) TypeError: nerd.isnan needs a number, got a None
+nerd.isnan(true) TypeError: nerd.isnan needs a number, got a Bool
+nerd.isnan("x") TypeError: nerd.isnan needs a number, got a Str
+nerd.isnan(bytes([255])) TypeError: nerd.isnan needs a number, got a Bytes
+nerd.isnan([1]) TypeError: nerd.isnan needs a number, got a List
+nerd.isnan({a: 1}) TypeError: nerd.isnan needs a number, got a Dict
+nerd.isnan(Shibe()) TypeError: nerd.isnan needs a number, got an Object
+nerd.isnan(wag) TypeError: nerd.isnan needs a number, got a Function
+nerd.isnan(Shibe) TypeError: nerd.isnan needs a number, got a Class
+nerd.isnan(Shibe().wag) TypeError: nerd.isnan needs a number, got a Method
+nerd.isnan(err) TypeError: nerd.isnan needs a number, got an Error
+nerd.isnan(pack.bowl()) TypeError: nerd.isnan needs a number, got a Bowl
+nerd.isinf() TypeError: nerd.isinf takes 1 argument, got 0
+nerd.isinf(none, none) TypeError: nerd.isinf takes 1 argument, got 2
+nerd.isinf(none) TypeError: nerd.isinf needs a number, got a None
+nerd.isinf(true) TypeError: nerd.isinf needs a number, got a Bool
+nerd.isinf("x") TypeError: nerd.isinf needs a number, got a Str
+nerd.isinf(bytes([255])) TypeError: nerd.isinf needs a number, got a Bytes
+nerd.isinf([1]) TypeError: nerd.isinf needs a number, got a List
+nerd.isinf({a: 1}) TypeError: nerd.isinf needs a number, got a Dict
+nerd.isinf(Shibe()) TypeError: nerd.isinf needs a number, got an Object
+nerd.isinf(wag) TypeError: nerd.isinf needs a number, got a Function
+nerd.isinf(Shibe) TypeError: nerd.isinf needs a number, got a Class
+nerd.isinf(Shibe().wag) TypeError: nerd.isinf needs a number, got a Method
+nerd.isinf(err) TypeError: nerd.isinf needs a number, got an Error
+nerd.isinf(pack.bowl()) TypeError: nerd.isinf needs a number, got a Bowl
 strings.beeg() TypeError: strings.beeg takes 1 argument, got 0
 strings.beeg(none, none) TypeError: strings.beeg takes 1 argument, got 2
 strings.beeg(none) TypeError: strings.beeg needs a Str, got a None

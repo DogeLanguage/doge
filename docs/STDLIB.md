@@ -207,7 +207,7 @@ catchable `TypeError`, like any other unserializable value.
 
 | Module | Members |
 |---|---|
-| `nerd` | `abs`, `sqrt`, `floor`, `ceil`, `round`, `min`, `max`, `pow`; constants `pi`, `e` |
+| `nerd` | `abs`, `sqrt`, `floor`, `ceil`, `round`, `min`, `max`, `pow`, `log`, `exp`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `isnan`, `isinf`; constants `pi`, `e`, `inf`, `nan` |
 | `strings` | `beeg` (uppercase), `smoll` (lowercase), `trim`, `split`, `join`, `contains`, `index`, `replace` |
 | `hunt` | `test`, `find`, `find_all`, `groups`, `replace` — regular-expression matching |
 | `fetch` | `read`, `write`, `append`, `read_bytes`, `write_bytes`, `exists`, `delete`, `list`, `make_dir`, `remove_dir`, `rename`, `copy`, `stat`, `join`, `basename`, `ext` — files, directories, metadata, and path helpers |
@@ -229,16 +229,28 @@ from a module table in the compiler that mirrors the runtime.
 
 Numeric helpers over Int, Float, and Decimal (there is no `math` module). A
 non-number argument is a catchable `TypeError`, and an Int or Decimal past the
-largest Float given to `sqrt` is a catchable `Overflow`.
+largest Float given to a Float function (`sqrt`, `exp`, the trigonometry) is a
+catchable `Overflow`. Floats follow IEEE 754: a result too large for a Float is
+`inf` (`nerd.exp(1000)`) and a NaN argument gives NaN. An argument where the
+function has no real value, its *domain error*, is a catchable `ValueError` that
+names the domain: `sqrt` of a negative, `log` of 0 or a negative, `asin`/`acos`
+outside -1 to 1, and `sin`/`cos`/`tan` of an infinity.
 
 | Member | Returns | Meaning |
 |---|---|---|
 | `abs(x)` | same type as `x` | the magnitude; an Int stays an arbitrary-precision Int |
 | `sqrt(x)` | `Float` | the square root; a negative `x`, `-inf` included, is a catchable `ValueError` (NaN gives NaN) |
 | `floor(x)` / `ceil(x)` / `round(x)` | `Int` | round down, up, or half away from zero; an Int passes through, a Decimal rounds exactly. As for `int()`, a NaN is a catchable `ValueError` and an infinity a catchable `Overflow` |
-| `min(a, b)` / `max(a, b)` | the winner, unchanged | the smaller or larger number, keeping its own type; a tie returns `a`, and a NaN on either side gives NaN |
+| `min(a, b)` / `max(a, b)` | the winner, unchanged | the smaller or larger number, keeping its own type; a tie returns `a`, except that `-0.0` counts as below `0` (IEEE 754 `minimum`/`maximum`), and a NaN on either side gives NaN |
 | `pow(base, exp)` | like `**` | the `**` operator as a function: Int to a non-negative Int stays an Int, Decimal to an Int stays exact, any other mix is a Float |
+| `log(x)` / `log(x, base)` | `Float` | the natural logarithm, or the logarithm in `base` (above 0 and not 1); bases 2 and 10 are exact on their powers (`nerd.log(1000, 10)` is `3.0`), and an Int past the largest Float still has a logarithm |
+| `exp(x)` | `Float` | e to the power `x` |
+| `sin(x)` / `cos(x)` / `tan(x)` | `Float` | the trigonometric functions of `x` radians |
+| `asin(x)` / `acos(x)` / `atan(x)` | `Float` | their inverses, in radians |
+| `atan2(y, x)` | `Float` | the angle of the point (`x`, `y`) from the positive x axis, from -π to π; defined for every pair |
+| `isnan(x)` / `isinf(x)` | `Bool` | whether `x` is NaN, or an infinity; an Int or Decimal is neither |
 | `pi` / `e` | `Float` | the constants π and e |
+| `inf` / `nan` | `Float` | positive infinity and NaN |
 
 ```doge
 so nerd
@@ -247,6 +259,8 @@ bark nerd.sqrt(16)      # 4.0
 bark nerd.round(2.5)    # 3
 bark nerd.max(3, 7.5)   # 7.5
 bark nerd.pow(2, 100)   # 1267650600228229401496703205376
+bark nerd.log(1024, 2)  # 10.0
+bark nerd.isnan(nerd.nan)   # true
 ```
 
 ### `strings`: text helpers

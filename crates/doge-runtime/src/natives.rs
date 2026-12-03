@@ -93,6 +93,17 @@ natives! {
         nerd_min(a, b);
         nerd_max(a, b);
         nerd_pow(base, exponent);
+        nerd_log(x; base);
+        nerd_exp(x);
+        nerd_sin(x);
+        nerd_cos(x);
+        nerd_tan(x);
+        nerd_asin(x);
+        nerd_acos(x);
+        nerd_atan(x);
+        nerd_atan2(y, x);
+        nerd_isnan(x);
+        nerd_isinf(x);
         strings_beeg(s);
         strings_smoll(s);
         strings_trim(s);
@@ -173,6 +184,8 @@ natives! {
     consts {
         nerd_pi;
         nerd_e;
+        nerd_inf;
+        nerd_nan;
     }
 }
 
