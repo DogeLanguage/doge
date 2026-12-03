@@ -1,0 +1,107 @@
+len() TypeError: len takes 1 argument, got 0
+len(none, none) TypeError: len takes 1 argument, got 2
+len(none) TypeError: cannot take the len of a None
+len(true) TypeError: cannot take the len of a Bool
+len(3) TypeError: cannot take the len of an Int
+len(2.5) TypeError: cannot take the len of a Float
+len(dec("1.5")) TypeError: cannot take the len of a Decimal
+len(Shibe()) TypeError: cannot take the len of an Object
+len(wag) TypeError: cannot take the len of a Function
+len(Shibe) TypeError: cannot take the len of a Class
+len(Shibe().wag) TypeError: cannot take the len of a Method
+len(err) TypeError: cannot take the len of an Error
+len(pack.bowl()) TypeError: cannot take the len of a Bowl
+str() TypeError: str takes 1 argument, got 0
+str(none, none) TypeError: str takes 1 argument, got 2
+int() TypeError: int takes 1 argument, got 0
+int(none, none) TypeError: int takes 1 argument, got 2
+int(none) TypeError: cannot turn a None into an Int
+int("x") ValueError: cannot turn "x" into an Int
+int(bytes([255])) TypeError: cannot turn a Bytes into an Int
+int([1]) TypeError: cannot turn a List into an Int
+int({a: 1}) TypeError: cannot turn a Dict into an Int
+int(Shibe()) TypeError: cannot turn an Object into an Int
+int(wag) TypeError: cannot turn a Function into an Int
+int(Shibe) TypeError: cannot turn a Class into an Int
+int(Shibe().wag) TypeError: cannot turn a Method into an Int
+int(err) TypeError: cannot turn an Error into an Int
+int(pack.bowl()) TypeError: cannot turn a Bowl into an Int
+int(nan) ValueError: cannot turn NaN into an Int
+int(inf) ValueError: cannot turn inf into an Int
+int("") ValueError: cannot turn "" into an Int
+float() TypeError: float takes 1 argument, got 0
+float(none, none) TypeError: float takes 1 argument, got 2
+float(none) TypeError: cannot turn a None into a Float
+float("x") ValueError: cannot turn "x" into a Float
+float(bytes([255])) TypeError: cannot turn a Bytes into a Float
+float([1]) TypeError: cannot turn a List into a Float
+float({a: 1}) TypeError: cannot turn a Dict into a Float
+float(Shibe()) TypeError: cannot turn an Object into a Float
+float(wag) TypeError: cannot turn a Function into a Float
+float(Shibe) TypeError: cannot turn a Class into a Float
+float(Shibe().wag) TypeError: cannot turn a Method into a Float
+float(err) TypeError: cannot turn an Error into a Float
+float(pack.bowl()) TypeError: cannot turn a Bowl into a Float
+float("") ValueError: cannot turn "" into a Float
+bytes() TypeError: bytes takes 1 argument, got 0
+bytes(none, none) TypeError: bytes takes 1 argument, got 2
+bytes(none) TypeError: cannot turn a None into Bytes
+bytes(true) TypeError: cannot turn a Bool into Bytes
+bytes(3) TypeError: cannot turn an Int into Bytes
+bytes(2.5) TypeError: cannot turn a Float into Bytes
+bytes(dec("1.5")) TypeError: cannot turn a Decimal into Bytes
+bytes({a: 1}) TypeError: cannot turn a Dict into Bytes
+bytes(Shibe()) TypeError: cannot turn an Object into Bytes
+bytes(wag) TypeError: cannot turn a Function into Bytes
+bytes(Shibe) TypeError: cannot turn a Class into Bytes
+bytes(Shibe().wag) TypeError: cannot turn a Method into Bytes
+bytes(err) TypeError: cannot turn an Error into Bytes
+bytes(pack.bowl()) TypeError: cannot turn a Bowl into Bytes
+dec() TypeError: dec takes 1 argument, got 0
+dec(none, none) TypeError: dec takes 1 argument, got 2
+dec(none) TypeError: cannot turn a None into a Decimal
+dec("x") ValueError: cannot turn "x" into a Decimal
+dec(bytes([255])) TypeError: cannot turn a Bytes into a Decimal
+dec([1]) TypeError: cannot turn a List into a Decimal
+dec({a: 1}) TypeError: cannot turn a Dict into a Decimal
+dec(Shibe()) TypeError: cannot turn an Object into a Decimal
+dec(wag) TypeError: cannot turn a Function into a Decimal
+dec(Shibe) TypeError: cannot turn a Class into a Decimal
+dec(Shibe().wag) TypeError: cannot turn a Method into a Decimal
+dec(err) TypeError: cannot turn an Error into a Decimal
+dec(pack.bowl()) TypeError: cannot turn a Bowl into a Decimal
+dec(nan) ValueError: cannot turn NaN into a Decimal
+dec(inf) ValueError: cannot turn inf into a Decimal
+dec("") ValueError: cannot turn "" into a Decimal
+range() TypeError: range takes 1 or 2 arguments, got 0
+range(none, none, none) TypeError: range takes 1 or 2 arguments, got 3
+range(none) TypeError: range needs Int bounds, got a None
+range(true) TypeError: range needs Int bounds, got a Bool
+range(2.5) TypeError: range needs Int bounds, got a Float
+range(dec("1.5")) TypeError: range needs Int bounds, got a Decimal
+range("x") TypeError: range needs Int bounds, got a Str
+range(bytes([255])) TypeError: range needs Int bounds, got a Bytes
+range([1]) TypeError: range needs Int bounds, got a List
+range({a: 1}) TypeError: range needs Int bounds, got a Dict
+range(Shibe()) TypeError: range needs Int bounds, got an Object
+range(wag) TypeError: range needs Int bounds, got a Function
+range(Shibe) TypeError: range needs Int bounds, got a Class
+range(Shibe().wag) TypeError: range needs Int bounds, got a Method
+range(err) TypeError: range needs Int bounds, got an Error
+range(pack.bowl()) TypeError: range needs Int bounds, got a Bowl
+range(2 ** 70) ValueError: range bound 1180591620717411303424 is too large
+gib(none, none) TypeError: gib takes 0 or 1 arguments, got 2
+gib(none) TypeError: gib needs a Str prompt, got a None
+gib(true) TypeError: gib needs a Str prompt, got a Bool
+gib(3) TypeError: gib needs a Str prompt, got an Int
+gib(2.5) TypeError: gib needs a Str prompt, got a Float
+gib(dec("1.5")) TypeError: gib needs a Str prompt, got a Decimal
+gib(bytes([255])) TypeError: gib needs a Str prompt, got a Bytes
+gib([1]) TypeError: gib needs a Str prompt, got a List
+gib({a: 1}) TypeError: gib needs a Str prompt, got a Dict
+gib(Shibe()) TypeError: gib needs a Str prompt, got an Object
+gib(wag) TypeError: gib needs a Str prompt, got a Function
+gib(Shibe) TypeError: gib needs a Str prompt, got a Class
+gib(Shibe().wag) TypeError: gib needs a Str prompt, got a Method
+gib(err) TypeError: gib needs a Str prompt, got an Error
+gib(pack.bowl()) TypeError: gib needs a Str prompt, got a Bowl

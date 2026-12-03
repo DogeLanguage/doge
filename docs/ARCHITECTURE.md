@@ -342,6 +342,8 @@ name the fix.
   then run the **maintaining-agents** skill.
 - At a size cap: trim before asking for more. Remove how-it-works text the code and tests already
   carry, facts another doc owns, and history.
+- A deliberate runtime message change re-blesses the message snapshot in the same change:
+  `DOGE_BLESS=1 cargo test -p doge-guards --test messages`.
 - Allowlists and counters only shrink. Raising a cap, a limit, or a ratchet ceiling needs the owner's
   approval.
 - Add only the line that says where a new piece lives and why; behaviour belongs in code, tests, and
