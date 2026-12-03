@@ -1,7 +1,10 @@
+use std::cell::RefCell;
+
 use bigdecimal::{ToPrimitive, Zero};
 use num_bigint::BigInt;
 
 use crate::error::{DogeError, DogeResult};
+use crate::ordered_map::OrderedMap;
 use crate::value::Value;
 
 /// Negative indices count from the end (`-1` is the last).
@@ -28,108 +31,112 @@ fn normalize_bigindex(i: &BigInt, len: usize) -> DogeResult<usize> {
     }
 }
 
+/// The values `[]`, slicing, `for`, and `in` look inside. Every other variant
+/// is listed by name in [`collection`], so a new `Value` variant must decide
+/// there whether it is one, and each operation's match then covers it.
+pub(super) enum Collection<'a> {
+    List(&'a RefCell<Vec<Value>>),
+    Dict(&'a RefCell<OrderedMap>),
+    Str(&'a str),
+    Bytes(&'a [u8]),
+}
+
+pub(super) fn collection(v: &Value) -> Option<Collection<'_>> {
+    match v {
+        Value::List(items) => Some(Collection::List(items)),
+        Value::Dict(entries) => Some(Collection::Dict(entries)),
+        Value::Str(s) => Some(Collection::Str(s)),
+        Value::Bytes(b) => Some(Collection::Bytes(b)),
+        Value::Int(_)
+        | Value::Float(_)
+        | Value::Decimal(_)
+        | Value::Bool(_)
+        | Value::None
+        | Value::Object(_)
+        | Value::Function(_)
+        | Value::Class(_)
+        | Value::BoundMethod(_)
+        | Value::Error(_)
+        | Value::Socket(_)
+        | Value::Pup(_)
+        | Value::Bowl(_) => None,
+    }
+}
+
 /// A Str indexes by character, never by byte: `"héllo"[1] == "é"`.
 pub fn index_get(container: &Value, index: &Value) -> DogeResult {
-    match (container, index) {
-        (Value::List(items), Value::Int(i)) => {
+    let Some(collection) = collection(container) else {
+        return Err(DogeError::type_error(format!(
+            "cannot index {}",
+            container.describe()
+        )));
+    };
+    match (collection, index) {
+        (Collection::List(items), Value::Int(i)) => {
             let items = items.borrow();
             let idx = normalize_bigindex(i, items.len())?;
             Ok(items[idx].clone())
         }
-        (Value::Str(s), Value::Int(i)) => {
+        (Collection::Str(s), Value::Int(i)) => {
             let chars: Vec<char> = s.chars().collect();
             let idx = normalize_bigindex(i, chars.len())?;
             Ok(Value::str(chars[idx].to_string()))
         }
-        (Value::Bytes(b), Value::Int(i)) => {
+        (Collection::Bytes(b), Value::Int(i)) => {
             let idx = normalize_bigindex(i, b.len())?;
             Ok(Value::int(b[idx]))
         }
-        (Value::Dict(d), Value::Str(k)) => d
+        (Collection::Dict(d), Value::Str(k)) => d
             .borrow()
             .get(k.as_ref())
             .cloned()
             .ok_or_else(|| DogeError::key_error(format!("no such key: {k:?}"))),
-        (Value::List(_) | Value::Str(_) | Value::Bytes(_), _) => {
+        (Collection::List(_) | Collection::Str(_) | Collection::Bytes(_), _) => {
             Err(DogeError::type_error(format!(
                 "cannot index {} with {} (need an Int)",
                 container.describe(),
                 index.describe()
             )))
         }
-        (Value::Dict(_), _) => Err(DogeError::type_error(format!(
+        (Collection::Dict(_), _) => Err(DogeError::type_error(format!(
             "cannot index a Dict with {} (keys are Str)",
             index.describe()
-        ))),
-        // Explicit variants force a decision for each new indexable Value.
-        (
-            Value::Int(_)
-            | Value::Float(_)
-            | Value::Decimal(_)
-            | Value::Bool(_)
-            | Value::None
-            | Value::Object(_)
-            | Value::Function(_)
-            | Value::Class(_)
-            | Value::BoundMethod(_)
-            | Value::Error(_)
-            | Value::Socket(_)
-            | Value::Pup(_)
-            | Value::Bowl(_),
-            _,
-        ) => Err(DogeError::type_error(format!(
-            "cannot index {}",
-            container.describe()
         ))),
     }
 }
 
 /// Str is immutable, so assigning into one is a catchable `TypeError`.
 pub fn index_set(container: &Value, index: &Value, value: Value) -> DogeResult<()> {
-    match (container, index) {
-        (Value::List(items), Value::Int(i)) => {
+    let Some(collection) = collection(container) else {
+        return Err(DogeError::type_error(format!(
+            "cannot index into {}",
+            container.describe()
+        )));
+    };
+    match (collection, index) {
+        (Collection::List(items), Value::Int(i)) => {
             let mut items = items.borrow_mut();
             let idx = normalize_bigindex(i, items.len())?;
             items[idx] = value;
             Ok(())
         }
-        (Value::Dict(d), Value::Str(k)) => {
+        (Collection::Dict(d), Value::Str(k)) => {
             d.borrow_mut().insert(k.to_string(), value);
             Ok(())
         }
-        (Value::Str(_), _) => Err(DogeError::type_error(
+        (Collection::Str(_), _) => Err(DogeError::type_error(
             "cannot assign into a Str (Str values are immutable)",
         )),
-        (Value::Bytes(_), _) => Err(DogeError::type_error(
+        (Collection::Bytes(_), _) => Err(DogeError::type_error(
             "cannot assign into a Bytes (Bytes values are immutable)",
         )),
-        (Value::List(_), _) => Err(DogeError::type_error(format!(
+        (Collection::List(_), _) => Err(DogeError::type_error(format!(
             "cannot index a List with {} (need an Int)",
             index.describe()
         ))),
-        (Value::Dict(_), _) => Err(DogeError::type_error(format!(
+        (Collection::Dict(_), _) => Err(DogeError::type_error(format!(
             "cannot index a Dict with {} (keys are Str)",
             index.describe()
-        ))),
-        // Explicit variants force a decision for each new assignable Value.
-        (
-            Value::Int(_)
-            | Value::Float(_)
-            | Value::Decimal(_)
-            | Value::Bool(_)
-            | Value::None
-            | Value::Object(_)
-            | Value::Function(_)
-            | Value::Class(_)
-            | Value::BoundMethod(_)
-            | Value::Error(_)
-            | Value::Socket(_)
-            | Value::Pup(_)
-            | Value::Bowl(_),
-            _,
-        ) => Err(DogeError::type_error(format!(
-            "cannot index into {}",
-            container.describe()
         ))),
     }
 }
@@ -222,8 +229,8 @@ pub fn slice_get(container: &Value, start: &Value, end: &Value, step: &Value) ->
     let step = slice_step(step)?;
     let start = slice_bound("start", start)?;
     let end = slice_bound("end", end)?;
-    match container {
-        Value::List(items) => {
+    match collection(container) {
+        Some(Collection::List(items)) => {
             let items = items.borrow();
             let picked = slice_indices(start, end, step, items.len())
                 .into_iter()
@@ -231,7 +238,7 @@ pub fn slice_get(container: &Value, start: &Value, end: &Value, step: &Value) ->
                 .collect();
             Ok(Value::list(picked))
         }
-        Value::Str(s) => {
+        Some(Collection::Str(s)) => {
             let chars: Vec<char> = s.chars().collect();
             let picked: String = slice_indices(start, end, step, chars.len())
                 .into_iter()
@@ -239,28 +246,14 @@ pub fn slice_get(container: &Value, start: &Value, end: &Value, step: &Value) ->
                 .collect();
             Ok(Value::str(picked))
         }
-        Value::Bytes(b) => {
+        Some(Collection::Bytes(b)) => {
             let picked: Vec<u8> = slice_indices(start, end, step, b.len())
                 .into_iter()
                 .map(|i| b[i])
                 .collect();
             Ok(Value::bytes(picked))
         }
-        // Explicit variants force a decision for each new sliceable Value.
-        Value::Dict(_)
-        | Value::Int(_)
-        | Value::Float(_)
-        | Value::Decimal(_)
-        | Value::Bool(_)
-        | Value::None
-        | Value::Object(_)
-        | Value::Function(_)
-        | Value::Class(_)
-        | Value::BoundMethod(_)
-        | Value::Error(_)
-        | Value::Socket(_)
-        | Value::Pup(_)
-        | Value::Bowl(_) => Err(DogeError::type_error(format!(
+        Some(Collection::Dict(_)) | None => Err(DogeError::type_error(format!(
             "cannot slice {}",
             container.describe()
         ))),
@@ -270,29 +263,16 @@ pub fn slice_get(container: &Value, start: &Value, end: &Value, step: &Value) ->
 /// A snapshot taken when the loop starts, so mutating the value inside the body
 /// does not change what the loop visits. A Dict yields its keys.
 pub fn iter_value(v: &Value) -> DogeResult<Vec<Value>> {
-    match v {
-        Value::List(items) => Ok(items.borrow().clone()),
-        Value::Str(s) => Ok(s.chars().map(|c| Value::str(c.to_string())).collect()),
-        Value::Bytes(b) => Ok(b.iter().map(|&x| Value::int(x)).collect()),
-        Value::Dict(entries) => Ok(entries
+    match collection(v) {
+        Some(Collection::List(items)) => Ok(items.borrow().clone()),
+        Some(Collection::Str(s)) => Ok(s.chars().map(|c| Value::str(c.to_string())).collect()),
+        Some(Collection::Bytes(b)) => Ok(b.iter().map(|&x| Value::int(x)).collect()),
+        Some(Collection::Dict(entries)) => Ok(entries
             .borrow()
             .iter()
             .map(|(k, _)| Value::str(k))
             .collect()),
-        // Explicit variants force a decision for each new iterable Value.
-        Value::Int(_)
-        | Value::Float(_)
-        | Value::Decimal(_)
-        | Value::Bool(_)
-        | Value::None
-        | Value::Object(_)
-        | Value::Function(_)
-        | Value::Class(_)
-        | Value::BoundMethod(_)
-        | Value::Error(_)
-        | Value::Socket(_)
-        | Value::Pup(_)
-        | Value::Bowl(_) => Err(DogeError::type_error(format!(
+        None => Err(DogeError::type_error(format!(
             "cannot loop over {}",
             v.describe()
         ))),

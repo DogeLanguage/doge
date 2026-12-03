@@ -3,7 +3,7 @@ use num_bigint::BigInt;
 use crate::error::{DogeError, DogeResult};
 use crate::ops::check_int_bits;
 use crate::ordered_map::OrderedMap;
-use crate::stdlib::serialize::{too_deep, MAX_DEPTH};
+use crate::stdlib::serialize::{too_deep, StringScanner, MAX_DEPTH};
 use crate::value::Value;
 
 pub(super) fn document(text: &str) -> DogeResult {
@@ -71,18 +71,38 @@ struct Lexer<'a> {
     pos: usize,
 }
 
+impl StringScanner for Lexer<'_> {
+    const MODULE: &'static str = "dson";
+
+    fn text(&self) -> &[char] {
+        self.chars
+    }
+
+    fn offset(&self) -> usize {
+        self.pos
+    }
+
+    fn advance(&mut self) {
+        self.pos += 1;
+    }
+
+    /// `\uOOOOOO`: six octal digits naming one code point.
+    fn unicode_code_point(&mut self) -> DogeResult<u32> {
+        let mut cp = 0u32;
+        for _ in 0..6 {
+            match self.peek().and_then(|c| c.to_digit(8)) {
+                Some(d) => {
+                    cp = cp * 8 + d;
+                    self.pos += 1;
+                }
+                None => return Err(self.error("expected six octal digits after \\u")),
+            }
+        }
+        Ok(cp)
+    }
+}
+
 impl Lexer<'_> {
-    fn error(&self, what: &str) -> DogeError {
-        DogeError::value_error(format!(
-            "dson.parse: much invalid. {what} at offset {}",
-            self.pos
-        ))
-    }
-
-    fn peek(&self) -> Option<char> {
-        self.chars.get(self.pos).copied()
-    }
-
     fn peek_at(&self, ahead: usize) -> Option<char> {
         self.chars.get(self.pos + ahead).copied()
     }
@@ -119,73 +139,6 @@ impl Lexer<'_> {
             _ => Err(DogeError::value_error(format!(
                 "dson.parse: much invalid. unexpected word '{word}' at offset {start}"
             ))),
-        }
-    }
-
-    fn string(&mut self) -> DogeResult<String> {
-        self.pos += 1; // consume opening '"'
-        let mut s = String::new();
-        loop {
-            match self.peek() {
-                None => return Err(self.error("unterminated string")),
-                Some('"') => {
-                    self.pos += 1;
-                    return Ok(s);
-                }
-                Some('\\') => {
-                    self.pos += 1;
-                    self.escape(&mut s)?;
-                }
-                Some(c) if (c as u32) < 0x20 => {
-                    return Err(self.error("control character in a string"))
-                }
-                Some(c) => {
-                    s.push(c);
-                    self.pos += 1;
-                }
-            }
-        }
-    }
-
-    fn escape(&mut self, s: &mut String) -> DogeResult<()> {
-        match self.peek() {
-            Some('"') => s.push('"'),
-            Some('\\') => s.push('\\'),
-            Some('/') => s.push('/'),
-            Some('b') => s.push('\u{08}'),
-            Some('f') => s.push('\u{0c}'),
-            Some('n') => s.push('\n'),
-            Some('r') => s.push('\r'),
-            Some('t') => s.push('\t'),
-            Some('u') => {
-                self.pos += 1;
-                return self.unicode_escape(s);
-            }
-            _ => return Err(self.error("invalid escape")),
-        }
-        self.pos += 1;
-        Ok(())
-    }
-
-    /// `\uOOOOOO`: six octal digits naming one code point. The leading `\u` is
-    /// already consumed.
-    fn unicode_escape(&mut self, s: &mut String) -> DogeResult<()> {
-        let mut cp = 0u32;
-        for _ in 0..6 {
-            match self.peek().and_then(|c| c.to_digit(8)) {
-                Some(d) => {
-                    cp = cp * 8 + d;
-                    self.pos += 1;
-                }
-                None => return Err(self.error("expected six octal digits after \\u")),
-            }
-        }
-        match char::from_u32(cp) {
-            Some(c) => {
-                s.push(c);
-                Ok(())
-            }
-            None => Err(self.error("invalid code point in a \\u escape")),
         }
     }
 
