@@ -3,6 +3,7 @@
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::thread::ThreadId;
 use std::time::Instant;
 
 use crate::args::{needs, seconds_arg};
@@ -11,12 +12,14 @@ use crate::error::{DogeError, DogeResult, BIG_STACK_BYTES};
 use crate::pack::{pack_value, unpack_packed, PackMode, Packed, PackedError, PupEntry};
 use crate::value::{BowlData, PupState, Value};
 
-/// One end of a bowl. Every bowl value on every pup, and every bowl in transit
-/// between pups, holds one handle; the channel counts them, so a `sniff` can tell
-/// when no handle outside the ones waiting in `sniff` is left to drop a value.
+/// One end of a bowl. Every bowl value holds one, owned by the pup it lives on;
+/// a handle packed for another pup is in transit until that pup unpacks it. The
+/// channel counts handles per owner, so `sniff` can tell when every handle left
+/// belongs to a pup waiting in `sniff` itself, and nothing can ever arrive.
 #[derive(Debug)]
 pub struct BowlHandle {
     channel: Arc<Channel>,
+    owner: Option<ThreadId>,
 }
 
 #[derive(Debug, Default)]
@@ -28,9 +31,46 @@ struct Channel {
 #[derive(Debug, Default)]
 struct ChannelState {
     queue: VecDeque<Packed>,
-    handles: usize,
-    sniffing: usize,
+    owners: Vec<(ThreadId, usize)>,
+    in_transit: usize,
+    sniffers: Vec<ThreadId>,
     closed: bool,
+}
+
+impl ChannelState {
+    fn hold(&mut self, owner: Option<ThreadId>) {
+        let Some(owner) = owner else {
+            self.in_transit += 1;
+            return;
+        };
+        match self.owners.iter_mut().find(|(id, _)| *id == owner) {
+            Some((_, count)) => *count += 1,
+            None => self.owners.push((owner, 1)),
+        }
+    }
+
+    fn release(&mut self, owner: Option<ThreadId>) {
+        let Some(owner) = owner else {
+            self.in_transit -= 1;
+            return;
+        };
+        if let Some(at) = self.owners.iter().position(|(id, _)| *id == owner) {
+            self.owners[at].1 -= 1;
+            if self.owners[at].1 == 0 {
+                self.owners.swap_remove(at);
+            }
+        }
+    }
+
+    /// Whether a handle in transit, or on a pup other than `me` that is not
+    /// itself waiting in `sniff`, could still drop a value.
+    fn writers_left(&self, me: ThreadId) -> bool {
+        self.in_transit > 0
+            || self
+                .owners
+                .iter()
+                .any(|(id, _)| *id != me && !self.sniffers.contains(id))
+    }
 }
 
 enum SniffFailure {
@@ -42,8 +82,22 @@ enum SniffFailure {
 impl BowlHandle {
     pub fn new() -> BowlHandle {
         let channel = Arc::new(Channel::default());
-        channel.lock().handles = 1;
-        BowlHandle { channel }
+        let owner = Some(std::thread::current().id());
+        channel.lock().hold(owner);
+        BowlHandle { channel, owner }
+    }
+
+    /// Makes the calling pup this handle's owner, as it arrives there.
+    pub(crate) fn adopt(mut self) -> BowlHandle {
+        let me = Some(std::thread::current().id());
+        if self.owner != me {
+            let mut state = self.channel.lock();
+            state.release(self.owner);
+            state.hold(me);
+            self.owner = me;
+            self.channel.changed.notify_all();
+        }
+        self
     }
 
     /// `false` once the bowl is closed.
@@ -62,10 +116,11 @@ impl BowlHandle {
         self.channel.changed.notify_all();
     }
 
-    /// Waits for a value until `deadline`, or forever without one. Each handle
-    /// held by a sniffer is one that cannot drop while it waits, so when every
-    /// other handle is waiting too, nothing can ever arrive.
+    /// Waits for a value until `deadline`, or forever without one. Every pup
+    /// that starts waiting wakes the others to check again whether any writer is
+    /// left.
     fn take(&self, deadline: Option<Instant>) -> Result<Packed, SniffFailure> {
+        let me = std::thread::current().id();
         let mut state = self.channel.lock();
         loop {
             if let Some(value) = state.queue.pop_front() {
@@ -74,7 +129,7 @@ impl BowlHandle {
             if state.closed {
                 return Err(SniffFailure::Closed);
             }
-            if state.handles <= state.sniffing + 1 {
+            if !state.writers_left(me) {
                 return Err(SniffFailure::NoWriters);
             }
             let wait = match deadline {
@@ -84,7 +139,7 @@ impl BowlHandle {
                     _ => return Err(SniffFailure::TimedOut),
                 },
             };
-            state.sniffing += 1;
+            state.sniffers.push(me);
             self.channel.changed.notify_all();
             state = match wait {
                 None => self
@@ -100,7 +155,9 @@ impl BowlHandle {
                         .0
                 }
             };
-            state.sniffing -= 1;
+            if let Some(at) = state.sniffers.iter().position(|id| *id == me) {
+                state.sniffers.swap_remove(at);
+            }
         }
     }
 }
@@ -115,19 +172,21 @@ impl Channel {
     }
 }
 
-/// Cloning a handle is how both sides of a pup boundary reach one channel.
+/// Cloning is how a bowl is packed for another pup, so the copy starts in
+/// transit.
 impl Clone for BowlHandle {
     fn clone(&self) -> BowlHandle {
-        self.channel.lock().handles += 1;
+        self.channel.lock().hold(None);
         BowlHandle {
             channel: Arc::clone(&self.channel),
+            owner: None,
         }
     }
 }
 
 impl Drop for BowlHandle {
     fn drop(&mut self) {
-        self.channel.lock().handles -= 1;
+        self.channel.lock().release(self.owner);
         self.channel.changed.notify_all();
     }
 }
@@ -314,7 +373,7 @@ mod tests {
             _ => unreachable!(),
         };
         let pup = spawn_pup(move || {
-            pack_drop(&Value::bowl(handle), &Value::str("treat")).ok();
+            pack_drop(&Value::bowl(handle.adopt()), &Value::str("treat")).ok();
             finish_pup(Ok(Value::None))
         })
         .unwrap();
@@ -357,7 +416,7 @@ mod tests {
         let handle = handle_of(&bowl);
         let pup = spawn_pup(move || {
             std::thread::sleep(std::time::Duration::from_millis(30));
-            pack_drop(&Value::bowl(handle), &Value::str("treat")).ok();
+            pack_drop(&Value::bowl(handle.adopt()), &Value::str("treat")).ok();
             finish_pup(Ok(Value::None))
         })
         .unwrap();
@@ -374,8 +433,23 @@ mod tests {
         let handle = handle_of(&bowl);
         let pup = spawn_pup(move || {
             std::thread::sleep(std::time::Duration::from_millis(30));
-            let other = Value::bowl(handle);
+            let other = Value::bowl(handle.adopt());
             finish_pup(pack_sniff(&other, &Value::None))
+        })
+        .unwrap();
+        assert_eq!(sniff_message(&bowl, Value::None), NO_WRITERS);
+        assert_eq!(pack_fetch(&pup).unwrap_err().message, NO_WRITERS);
+    }
+
+    /// A pup holds the bowl twice (an argument and the globals snapshot), yet
+    /// while it waits in `sniff` neither copy can drop.
+    #[test]
+    fn a_waiting_pup_holding_two_handles_counts_as_no_writer() {
+        let bowl = pack_bowl().unwrap();
+        let (first, second) = (handle_of(&bowl), handle_of(&bowl));
+        let pup = spawn_pup(move || {
+            let held = [Value::bowl(first.adopt()), Value::bowl(second.adopt())];
+            finish_pup(pack_sniff(&held[0], &Value::None))
         })
         .unwrap();
         assert_eq!(sniff_message(&bowl, Value::None), NO_WRITERS);

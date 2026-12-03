@@ -257,7 +257,7 @@ pub fn unpack_packed(packed: Packed) -> Value {
             line,
         } => Value::error(kind, &message, Rc::from(file.as_str()), line),
         Packed::Socket(state) => Value::socket(state),
-        Packed::Bowl(handle) => Value::bowl(handle),
+        Packed::Bowl(handle) => Value::bowl(handle.adopt()),
     }
 }
 
