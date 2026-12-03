@@ -1,12 +1,6 @@
-//! `hunt` — regular expressions. The dog chases a pattern through a Str: `test`
-//! asks whether it matches, `find`/`find_all` return the matching text, `groups`
-//! pulls out capture groups, and `replace` swaps every match for a replacement.
-//!
-//! Every member returns matched *substrings* (Str) and Lists of Str, never byte
-//! offsets, so the char-vs-byte indexing guarantee never leaks to the user. An
-//! invalid pattern is a catchable `ValueError`; a no-match lookup reads back as
-//! `none`. Backed by the `regex` crate, whose linear-time engine cannot blow up on
-//! a pathological pattern — matching the runtime's never-panics guarantee.
+//! Members return matched substrings, never byte offsets, so byte indexing
+//! never leaks to the user. The `regex` crate's linear-time engine cannot blow up
+//! on a pathological pattern.
 
 use regex::Regex;
 
@@ -14,22 +8,18 @@ use crate::args::str_arg;
 use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
 
-/// Compile `pat` into a [`Regex`], or a catchable `ValueError` describing the flaw.
-/// The raw `regex::Error` never reaches the user — only the pattern and a hint.
+/// The raw `regex::Error` never reaches the user, only the pattern and a hint.
 fn compile(fname: &str, pat: &Value) -> Result<Regex, DogeError> {
     let pat = str_arg(format_args!("hunt.{fname}"), pat)?;
     Regex::new(pat).map_err(|_| DogeError::value_error(format!("not a valid pattern: \"{pat}\"")))
 }
 
-/// `hunt.test(pat, text)` — whether `pat` matches anywhere in `text`.
 pub fn hunt_test(pat: &Value, text: &Value) -> DogeResult {
     let re = compile("test", pat)?;
     let text = str_arg("hunt.test", text)?;
     Ok(Value::Bool(re.is_match(text)))
 }
 
-/// `hunt.find(pat, text)` — the first substring of `text` that matches `pat`, or
-/// `none` when there is no match.
 pub fn hunt_find(pat: &Value, text: &Value) -> DogeResult {
     let re = compile("find", pat)?;
     let text = str_arg("hunt.find", text)?;
@@ -39,8 +29,7 @@ pub fn hunt_find(pat: &Value, text: &Value) -> DogeResult {
     })
 }
 
-/// `hunt.find_all(pat, text)` — a List of every non-overlapping match of `pat` in
-/// `text`, in order; an empty List when there is none.
+/// Non-overlapping matches, in order.
 pub fn hunt_find_all(pat: &Value, text: &Value) -> DogeResult {
     let re = compile("find_all", pat)?;
     let text = str_arg("hunt.find_all", text)?;
@@ -49,9 +38,8 @@ pub fn hunt_find_all(pat: &Value, text: &Value) -> DogeResult {
     ))
 }
 
-/// `hunt.groups(pat, text)` — the capture groups of the first match, group 0 (the
-/// whole match) first; a group that did not participate is `none`. `none` overall
-/// when `pat` does not match.
+/// Group 0 (the whole match) comes first; a group that did not participate is
+/// `none`.
 pub fn hunt_groups(pat: &Value, text: &Value) -> DogeResult {
     let re = compile("groups", pat)?;
     let text = str_arg("hunt.groups", text)?;
@@ -68,8 +56,7 @@ pub fn hunt_groups(pat: &Value, text: &Value) -> DogeResult {
     })
 }
 
-/// `hunt.replace(pat, text, repl)` — every match of `pat` in `text` swapped for
-/// `repl`, where `repl` may reference capture groups as `$1` or `${name}`.
+/// `repl` may reference capture groups as `$1` or `${name}`.
 pub fn hunt_replace(pat: &Value, text: &Value, repl: &Value) -> DogeResult {
     let re = compile("replace", pat)?;
     let text = str_arg("hunt.replace", text)?;

@@ -16,27 +16,20 @@ use crate::pack::{BowlHandle, Packed, PackedError};
 /// so a reassignment on either side is visible to the other.
 pub type Cell = Rc<RefCell<Value>>;
 
-/// A dynamically typed Doge value.
 #[derive(Debug, Clone)]
 pub enum Value {
-    /// An arbitrary-precision integer. Overflow never happens: an operation whose
-    /// result outgrows the machine word just keeps more digits, so `Int` behaves as
-    /// an unbounded integer to the user. The i64-sized fast path lives inside the
-    /// operators, not the type.
+    /// Arbitrary precision: a result that outgrows the machine word keeps more
+    /// digits instead of overflowing.
     Int(BigInt),
     Float(f64),
-    /// An exact base-10 decimal, from `dec(...)`. Unlike `Float` (binary, inexact),
-    /// `Decimal` stores value as digits × 10^-scale, so `dec("0.1") + dec("0.2")` is
-    /// exactly `dec("0.3")` — the type for money and any exact fractional maths. It
-    /// mixes with `Int` (both exact) but not with `Float` (inexact): a `Float`/
-    /// `Decimal` arithmetic mix is a catchable `TypeError`.
+    /// An exact base-10 decimal from `dec(...)`: digits × 10^-scale, so
+    /// `dec("0.1") + dec("0.2")` is exactly `dec("0.3")`. It mixes with `Int`
+    /// (both exact) but not with `Float`: a `Float`/`Decimal` arithmetic mix is a
+    /// catchable `TypeError`.
     Decimal(BigDecimal),
     Str(Rc<str>),
-    /// Raw binary data — an immutable, ref-counted byte string, the counterpart of
-    /// `Str` for bytes that are not text. Where `Str` is char-based (indexing and
-    /// `len` count characters), `Bytes` is byte-based: `bytes[i]` is an `Int`
-    /// 0–255 and `len` counts bytes. Produced by `bytes(...)` and the binary
-    /// `fetch` reads; decoded back to text with `.decode()`.
+    /// Immutable binary data. Where `Str` indexing and `len` count characters,
+    /// `Bytes` counts bytes: `bytes[i]` is an `Int` 0-255.
     Bytes(Rc<[u8]>),
     Bool(bool),
     None,
@@ -44,49 +37,36 @@ pub enum Value {
     Dict(Rc<RefCell<OrderedMap>>),
     Object(Rc<RefCell<ObjectData>>),
     Function(Rc<FunctionData>),
-    /// A class name used as a value: a callable that constructs an instance. It
-    /// carries the same [`FunctionData`] a function value does, its `fn_id` naming
-    /// the constructor's function arm, so the whole indirect call path works
-    /// unchanged, but it keeps a distinct identity (prints `<class Name>`, type
-    /// `Class`) rather than masquerading as a function.
+    /// A class name used as a value: calling it constructs an instance. It carries
+    /// the same [`FunctionData`] a function does (its `fn_id` is the constructor's
+    /// arm) so the indirect call path needs no special case, but it prints as
+    /// `<class Name>` and has type `Class`.
     Class(Rc<FunctionData>),
-    /// A method bound to its receiver: `such f = a.speak` captures both the
-    /// object (or List/Dict) and the method name, so calling `f(...)` dispatches
-    /// exactly as `a.speak(...)` would. Name-based, like a direct method call — it
-    /// carries no `fn_id`, so both engines route it back through their method
-    /// dispatch. Prints `<method Class.name>`, type `Method`, equal only to the
-    /// same method bound to the very same receiver.
+    /// `such f = a.speak`: calling `f(...)` dispatches exactly as `a.speak(...)`.
+    /// It is name-based and carries no `fn_id`, so both engines route it back
+    /// through their method dispatch.
     BoundMethod(Rc<BoundMethodData>),
     Error(Rc<ErrorData>),
-    /// A network socket opened by the `howl` module: a TCP listener or an open
-    /// connection, or a closed handle once `howl.close` has run. Sockets are
-    /// opaque — they have no methods or fields, compare by identity, and close
-    /// automatically when the last reference is dropped. Two socket values are
-    /// the same socket only when they share this `Rc`.
+    /// A `howl` socket. Opaque (no methods or fields), compared by `Rc` identity,
+    /// and closed automatically when the last reference is dropped.
     Socket(Rc<SocketData>),
-    /// A pup: a function running on its own OS thread, spawned by `pack.zoom`.
-    /// Opaque like a socket — no methods or fields, identity comparison — and
-    /// waited on with `pack.fetch`, which returns the function's result (or
-    /// re-raises the error it hit). A pup cannot be sent to another pup.
+    /// A function running on its own OS thread, spawned by `pack.zoom` and
+    /// awaited with `pack.fetch`. Opaque, compared by identity, and cannot be sent
+    /// to another pup.
     Pup(Rc<PupData>),
-    /// A bowl: an unbounded channel opened by `pack.bowl`, over which pups pass
-    /// values (`pack.drop`/`pack.sniff`). Unlike every other value, a bowl is
-    /// *shared*, not copied, when it crosses a pup boundary — both sides talk over
-    /// the same channel. Opaque and compared by identity.
+    /// An unbounded channel from `pack.bowl`. Unlike every other value, a bowl is
+    /// shared, not copied, when it crosses a pup boundary. Opaque and compared by
+    /// identity.
     Bowl(Rc<BowlData>),
 }
 
-/// The innards of a [`Value::Socket`]: the live OS handle behind a `RefCell`, so
-/// `howl.recv`/`howl.close` can read and mutate it through a shared value.
 #[derive(Debug)]
 pub struct SocketData {
     pub state: RefCell<SocketState>,
 }
 
-/// What a socket currently is: a listener waiting for connections, an open
-/// connection (with any bytes read past a line boundary held for the next read),
-/// or a closed handle. Every `howl` operation on a `Closed` socket is a catchable
-/// IOError rather than a panic.
+/// `Conn::buf` holds bytes read past a line boundary, kept for the next read.
+/// Every `howl` operation on a `Closed` socket is a catchable `IOError`.
 #[derive(Debug)]
 pub enum SocketState {
     Listener(TcpListener),
@@ -94,44 +74,35 @@ pub enum SocketState {
     Closed,
 }
 
-/// The innards of a [`Value::Pup`]: the join handle of its OS thread behind a
-/// `RefCell` so `pack.fetch` can take it. The thread yields either the packed
-/// return value or a packed error. Once fetched, the state is [`PupState::Fetched`]
-/// and a second fetch is a catchable error.
+/// Once fetched the state is [`PupState::Fetched`], and a second fetch is a
+/// catchable error.
 #[derive(Debug)]
 pub struct PupData {
     pub state: RefCell<PupState>,
 }
 
-/// What a pup currently is: still running (its join handle is available to wait
-/// on), or already fetched (its result has been claimed).
 #[derive(Debug)]
 pub enum PupState {
     Running(JoinHandle<Result<Packed, PackedError>>),
     Fetched,
 }
 
-/// The innards of a [`Value::Bowl`]: the shared channel handle. Cloning a bowl
-/// value shares this handle, and so does sending a bowl to a pup — both reach the
-/// same channel.
 #[derive(Debug)]
 pub struct BowlData {
     pub handle: BowlHandle,
 }
 
-/// A method captured together with the receiver it was read off. Two bound
-/// methods are equal only when they name the same method on the very same
-/// instance (`a.speak == a.speak`, but not `b.speak`).
+/// Two bound methods are equal when they name the same method on `==` receivers;
+/// objects compare by identity, so `a.speak != b.speak`.
 #[derive(Debug)]
 pub struct BoundMethodData {
     pub receiver: Value,
     pub method: Rc<str>,
 }
 
-/// A first-class function value: which compiled function it is (`fn_id`, the key
-/// of its arm in the program's dispatch table), the name it prints and errors
-/// under, and the cells it captured from its enclosing scope. Two function values
-/// are equal only when they share both the definition and the captured cells.
+/// `fn_id` keys the function's arm in the program's dispatch table. Two function
+/// values are equal only when they share both the definition and the captured
+/// cells.
 #[derive(Debug)]
 pub struct FunctionData {
     pub fn_id: u32,
@@ -139,9 +110,8 @@ pub struct FunctionData {
     pub captures: Vec<Cell>,
 }
 
-/// The innards of a `many Name:` instance: which class it is (a compile-time id
-/// plus the display name) and its fields, which appear the moment they are
-/// assigned. Two instances are the same object only when they share this `Rc`.
+/// A `many Name:` instance. Fields appear the moment they are assigned. Two
+/// instances are the same object only when they share this `Rc`.
 #[derive(Debug)]
 pub struct ObjectData {
     pub class_id: u32,
@@ -150,16 +120,12 @@ pub struct ObjectData {
 }
 
 impl Value {
-    /// Build an `Int` value from anything that converts into a `BigInt` — an
-    /// `i64`/`u8`/`usize` literal, or a computed `BigInt`. The single construction
-    /// helper so call sites never spell `BigInt::from` themselves.
     pub fn int(n: impl Into<BigInt>) -> Value {
         Value::Int(n.into())
     }
 
-    /// Build an `Int` from the decimal-digit string codegen emits for an integer
-    /// literal too large to fit an `i64` token. The compiler only ever emits a
-    /// valid digit run here, so a parse failure is a compiler bug, not a user error.
+    /// Codegen emits this for an integer literal too large for an `i64` token.
+    /// It only ever emits a valid digit run, so a parse failure is a compiler bug.
     pub fn int_lit(digits: &str) -> Value {
         Value::Int(
             digits
@@ -168,33 +134,28 @@ impl Value {
         )
     }
 
-    /// Build a `Decimal` value from an exact `BigDecimal`.
     pub fn decimal(d: BigDecimal) -> Value {
         Value::Decimal(d)
     }
 
-    /// Build a `Str` value from anything string-like.
     pub fn str(s: impl AsRef<str>) -> Value {
         Value::Str(Rc::from(s.as_ref()))
     }
 
-    /// Build a `Bytes` value from any byte slice.
     pub fn bytes(b: impl AsRef<[u8]>) -> Value {
         Value::Bytes(Rc::from(b.as_ref()))
     }
 
-    /// Build a `List` value from a vector of elements.
     pub fn list(items: Vec<Value>) -> Value {
         Value::List(Rc::new(RefCell::new(items)))
     }
 
-    /// Build a `Dict` value from an insertion-ordered map.
     pub fn dict(entries: OrderedMap) -> Value {
         Value::Dict(Rc::new(RefCell::new(entries)))
     }
 
-    /// Build a fresh instance of the class with `class_id`/`class_name` and no
-    /// fields yet — the constructor fills them in with `attr_set`.
+    /// A fresh instance with no fields: the constructor fills them in with
+    /// `attr_set`.
     pub fn object(class_id: u32, class_name: &str) -> Value {
         Value::Object(Rc::new(RefCell::new(ObjectData {
             class_id,
@@ -203,9 +164,8 @@ impl Value {
         })))
     }
 
-    /// Build a caught `Error` value from a raised error's category, message, and
-    /// the file/line it was raised at (`err.type` / `err.message` / `err.file` /
-    /// `err.line`). Built by [`crate::error::error_value`] at each catch site.
+    /// The value an `oh no` block catches; built by [`crate::error::error_value`]
+    /// at each catch site.
     pub fn error(kind: ErrorKind, message: &str, file: Rc<str>, line: u32) -> Value {
         Value::Error(Rc::new(ErrorData {
             kind,
@@ -215,9 +175,6 @@ impl Value {
         }))
     }
 
-    /// Build a first-class function value with `fn_id`, display `name`, and the
-    /// captured `captures` cells (empty for a top-level function or a closure that
-    /// captures nothing).
     pub fn function(fn_id: u32, name: &str, captures: Vec<Cell>) -> Value {
         Value::Function(Rc::new(FunctionData {
             fn_id,
@@ -226,8 +183,7 @@ impl Value {
         }))
     }
 
-    /// Build a bound-method value capturing `receiver` and the `method` name. The
-    /// receiver is any value method dispatch accepts — a `many` instance, or a
+    /// `receiver` is any value method dispatch accepts: a `many` instance, or a
     /// List/Dict for its collection methods.
     pub fn bound_method(receiver: Value, method: &str) -> Value {
         Value::BoundMethod(Rc::new(BoundMethodData {
@@ -236,30 +192,24 @@ impl Value {
         }))
     }
 
-    /// Build a socket value wrapping an initial [`SocketState`] — a fresh
-    /// listener or connection from the `howl` module.
     pub fn socket(state: SocketState) -> Value {
         Value::Socket(Rc::new(SocketData {
             state: RefCell::new(state),
         }))
     }
 
-    /// Build a running pup value around the join handle of its OS thread.
     pub fn pup(handle: JoinHandle<Result<Packed, PackedError>>) -> Value {
         Value::Pup(Rc::new(PupData {
             state: RefCell::new(PupState::Running(handle)),
         }))
     }
 
-    /// Build a bowl value around a channel handle — a fresh channel from
-    /// `pack.bowl`, or a shared handle rebuilt on the far side of a pup boundary.
     pub fn bowl(handle: BowlHandle) -> Value {
         Value::Bowl(Rc::new(BowlData { handle }))
     }
 
-    /// Build a class value from the constructor arm `fn_id` and the class `name`.
-    /// A class captures nothing — calling it always builds a fresh instance — so
-    /// its `captures` are empty and two values for the same class compare equal.
+    /// A class captures nothing (calling it always builds a fresh instance), so
+    /// two values for the same class compare equal.
     pub fn class(fn_id: u32, name: &str) -> Value {
         Value::Class(Rc::new(FunctionData {
             fn_id,
@@ -268,9 +218,8 @@ impl Value {
         }))
     }
 
-    /// Build a `Dict` from key/value pairs evaluated by a dict literal. Every
-    /// key must be a `Str`; anything else is a catchable type error. Pairs are
-    /// inserted in order, so when a key repeats the last entry wins.
+    /// A dict literal. A non-`Str` key is a catchable `TypeError`; when a key
+    /// repeats, the last entry wins.
     pub fn dict_from_pairs(pairs: Vec<(Value, Value)>) -> crate::error::DogeResult {
         let mut entries = OrderedMap::new();
         for (key, value) in pairs {
@@ -289,8 +238,8 @@ impl Value {
         Ok(Value::dict(entries))
     }
 
-    /// Python-style truthiness: `0`, `0.0`, `""`, empty list/dict, `none` and
-    /// `false` are falsy; everything else is truthy.
+    /// Zero, empty Str/Bytes/List/Dict, `none` and `false` are falsy; everything
+    /// else is truthy.
     pub fn truthy(&self) -> bool {
         match self {
             Value::Int(n) => !n.is_zero(),
@@ -313,7 +262,6 @@ impl Value {
         }
     }
 
-    /// The user-facing type name, used in error messages.
     pub fn type_name(&self) -> &'static str {
         match self {
             Value::Int(_) => "Int",
@@ -336,8 +284,8 @@ impl Value {
         }
     }
 
-    /// The type name with the right English article, for error messages —
-    /// `"a Str"`, `"an Int"`. Single source so every diagnostic reads the same.
+    /// The type name with its article (`"a Str"`, `"an Int"`), so every
+    /// diagnostic reads the same.
     pub fn describe(&self) -> String {
         let name = self.type_name();
         let article = match name.chars().next() {
@@ -368,9 +316,7 @@ mod tests {
         assert!(!Value::list(vec![]).truthy());
         assert!(Value::list(vec![Value::int(1)]).truthy());
         assert!(!Value::dict(OrderedMap::new()).truthy());
-        // An object is always truthy, even with no fields.
         assert!(Value::object(0, "Shibe").truthy());
-        // A function is always truthy.
         assert!(Value::function(0, "greet", vec![]).truthy());
     }
 
@@ -425,7 +371,6 @@ mod tests {
     fn str_constructor_shares_via_rc() {
         let a = Value::str("kabosu");
         let b = a.clone();
-        // Cloning a Str clones the Rc, not the bytes — assignment never "moves".
         match (&a, &b) {
             (Value::Str(x), Value::Str(y)) => assert!(Rc::ptr_eq(x, y)),
             _ => panic!("expected two Str values"),

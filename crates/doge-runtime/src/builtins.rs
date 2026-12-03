@@ -13,17 +13,14 @@ use crate::value::Value;
 const INT_TEXT_HINT: &str = "use fewer digits";
 const DECIMAL_HINT: &str = "use fewer digits or a smaller exponent";
 
-/// `bark x` — print a value on its own line and evaluate to `none`, so
-/// `bark` can sit anywhere an expression is expected.
+/// Evaluates to `none`, so `bark` can sit anywhere an expression is expected.
 pub fn bark(v: &Value) -> Value {
     println!("{v}");
     Value::None
 }
 
-/// `gib()` / `gib("prompt")` — read one line from standard input. An optional
-/// prompt, which must be a Str, is written without a trailing newline and flushed
-/// first. The returned Str has its trailing newline stripped; at end of input the
-/// result is `none`. A stdin read failure is a catchable IOError.
+/// The prompt is written without a newline and flushed first. The trailing
+/// newline is stripped; end of input is `none`.
 pub fn gib(prompt: Option<&Value>) -> DogeResult {
     if let Some(p) = prompt {
         let text = match p {
@@ -45,8 +42,7 @@ pub fn gib(prompt: Option<&Value>) -> DogeResult {
     }
 }
 
-/// `len(x)` — character count for a Str, byte count for a Bytes, element count
-/// for a List or Dict. Anything else is a catchable type error.
+/// Characters for a Str, bytes for a Bytes.
 pub fn len(v: &Value) -> DogeResult {
     match v {
         Value::Str(s) => Ok(Value::int(s.chars().count())),
@@ -60,13 +56,11 @@ pub fn len(v: &Value) -> DogeResult {
     }
 }
 
-/// `str(x)` — the value's printed form as a Str. Always succeeds.
 pub fn to_str(v: &Value) -> Value {
     Value::str(v.to_string())
 }
 
-/// String interpolation (`"a {b} c"`) — join each part's display form, the same
-/// text `bark`/`str` would show, into one Str. Always succeeds.
+/// String interpolation: each part shows as `bark` would print it.
 pub fn interp(parts: &[Value]) -> Value {
     let mut out = String::new();
     for part in parts {
@@ -75,9 +69,8 @@ pub fn interp(parts: &[Value]) -> Value {
     Value::str(out)
 }
 
-/// `int(x)` — Int unchanged, Float and Decimal truncated toward zero, Bool to
-/// 0/1, a Str parsed as a whole number (of any size). A Str that isn't a number
-/// is a catchable `ValueError`; other types are a `TypeError`.
+/// Floats and Decimals truncate toward zero. A non-numeric Str is a catchable
+/// `ValueError`; other non-numbers are a `TypeError`.
 pub fn to_int(v: &Value) -> DogeResult {
     match v {
         Value::Int(n) => Ok(Value::Int(n.clone())),
@@ -109,9 +102,8 @@ pub fn to_int(v: &Value) -> DogeResult {
     }
 }
 
-/// `float(x)` — Int and Bool widen to Float, Decimal rounds to the nearest Float,
-/// Float is unchanged, a numeric Str is parsed. A non-numeric Str is a catchable
-/// `ValueError`; other types are a `TypeError`.
+/// A Decimal rounds to the nearest Float. A non-numeric Str is a catchable
+/// `ValueError`; other non-numbers are a `TypeError`.
 pub fn to_float(v: &Value) -> DogeResult {
     match v {
         Value::Int(n) => n
@@ -134,11 +126,9 @@ pub fn to_float(v: &Value) -> DogeResult {
     }
 }
 
-/// `dec(x)` — an exact `Decimal`. An Int converts exactly; a Bool to 0/1; a
-/// numeric Str parses exactly (`dec("0.10")`); a Float converts via its shortest
-/// decimal form, so `dec(0.1)` is exactly `0.1` and not the binary noise a raw
-/// cast would carry. A Decimal is returned unchanged. A non-numeric Str is a
-/// catchable `ValueError`; other types are a `TypeError`.
+/// A Float converts via its shortest decimal form, so `dec(0.1)` is exactly
+/// `0.1`, not the binary noise a raw cast would carry. A non-numeric Str is a
+/// catchable `ValueError`; other non-numbers are a `TypeError`.
 pub fn to_decimal(v: &Value) -> DogeResult {
     match v {
         Value::Decimal(_) => Ok(v.clone()),
@@ -163,17 +153,15 @@ pub fn to_decimal(v: &Value) -> DogeResult {
     }
 }
 
-/// `d` as a Decimal value, or a catchable Overflow when writing it out in full
-/// would pass the size limit for one number (`dec("1e999999999")`).
+/// A catchable `Overflow` when writing `d` out in full would pass the size limit
+/// (`dec("1e999999999")`).
 fn sized_decimal(d: BigDecimal, what: &str) -> DogeResult {
     check_decimal_digits(decimal_digits(&d), what, DECIMAL_HINT)?;
     Ok(Value::decimal(d))
 }
 
-/// `bytes(x)` — raw bytes from a value. A Str is UTF-8 encoded; a List of Ints
-/// becomes those bytes, each of which must be in `0..=255` (a catchable
-/// `ValueError` otherwise); a Bytes is returned unchanged. Any other type is a
-/// catchable `TypeError`.
+/// A Str is UTF-8 encoded; a List element outside `0..=255` is a catchable
+/// `ValueError`.
 pub fn to_bytes(v: &Value) -> DogeResult {
     match v {
         Value::Bytes(_) => Ok(v.clone()),
@@ -208,12 +196,9 @@ pub fn to_bytes(v: &Value) -> DogeResult {
     }
 }
 
-/// `range(start, end)` — the Ints `start, start+1, …, end-1` as an eager List.
-/// When `end <= start` the List is naturally empty. Both arguments must be Int;
-/// anything else is a catchable type error. A bound too large to be a machine
-/// index is a catchable value error, and a span too large to fit in memory a
-/// catchable Overflow, checked before any Int is built. The one-argument Doge
-/// form `range(n)` is compiled as `range(0, n)`, so the runtime has one signature.
+/// Eager. A bound past `i64` is a catchable `ValueError`, and a span too large
+/// for memory an `Overflow`, checked before any Int is built. `range(n)` compiles
+/// to `range(0, n)`.
 pub fn range(start: &Value, end: &Value) -> DogeResult {
     match (start, end) {
         (Value::Int(a), Value::Int(b)) => {
@@ -287,7 +272,6 @@ mod tests {
 
     #[test]
     fn len_counts_characters_and_elements() {
-        // Char count, not byte count — 'é' is one character.
         assert!(values_equal(
             &len(&Value::str("héllo")).unwrap(),
             &Value::int(5)
@@ -308,7 +292,6 @@ mod tests {
             Value::None,
         ];
         assert!(matches!(interp(&parts), Value::Str(s) if &*s == "age 7, none"));
-        // Nested Strs embed bare, matching bark/str, not the quoted repr.
         let nested = [Value::str("["), Value::str("hi"), Value::str("]")];
         assert!(matches!(interp(&nested), Value::Str(s) if &*s == "[hi]"));
         assert!(matches!(interp(&[]), Value::Str(s) if s.is_empty()));
@@ -330,7 +313,6 @@ mod tests {
 
     #[test]
     fn int_parses_arbitrary_precision_strings() {
-        // A value far past i64 parses exactly as an Int.
         let big = "123456789012345678901234567890";
         let parsed = to_int(&Value::str(big)).unwrap();
         assert_eq!(parsed.to_string(), big);
@@ -343,7 +325,6 @@ mod tests {
             &to_decimal(&Value::int(3)).unwrap(),
             &to_decimal(&Value::str("3")).unwrap()
         ));
-        // A Float converts via its shortest decimal form, not the binary noise.
         assert_eq!(to_decimal(&Value::Float(0.1)).unwrap().to_string(), "0.1");
         assert_eq!(
             to_decimal(&Value::str("nope")).unwrap_err().kind,
@@ -377,15 +358,12 @@ mod tests {
 
     #[test]
     fn to_bytes_from_str_list_and_bytes() {
-        // A Str UTF-8-encodes: 'é' is the two bytes 0xC3 0xA9.
         assert!(matches!(
             to_bytes(&Value::str("é")).unwrap(),
             Value::Bytes(b) if b[..] == [0xc3, 0xa9]
         ));
-        // A List of Ints becomes those bytes.
         let from_list = to_bytes(&Value::list(vec![Value::int(104), Value::int(105)])).unwrap();
         assert!(matches!(from_list, Value::Bytes(b) if b[..] == [104, 105]));
-        // A Bytes is returned unchanged.
         assert!(matches!(
             to_bytes(&Value::bytes([1, 2])).unwrap(),
             Value::Bytes(b) if b[..] == [1, 2]

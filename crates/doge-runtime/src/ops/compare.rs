@@ -7,14 +7,11 @@ use num_bigint::BigInt;
 use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
 
-/// Whether `v` is one of the three numeric types (`Int`/`Float`/`Decimal`), which
-/// compare across each other rather than by exact type.
 fn is_numeric(v: &Value) -> bool {
     matches!(v, Value::Int(_) | Value::Float(_) | Value::Decimal(_))
 }
 
-/// A numeric value as `f64`, for a comparison that pairs a `Float` with a
-/// `Decimal`. `None` only for a non-number or a `Float` NaN.
+/// Only for pairing a `Float` with a `Decimal`. `None` for a non-number or NaN.
 fn numeric_f64(v: &Value) -> Option<f64> {
     match v {
         Value::Int(n) => n.to_f64(),
@@ -24,9 +21,8 @@ fn numeric_f64(v: &Value) -> Option<f64> {
     }
 }
 
-/// Ordering between two numeric values: exact for Int/Decimal pairs and for an
-/// Int against a Float, via `f64` for a Decimal against a Float. `None` when a
-/// NaN is involved (no ordering). Both operands must be numeric.
+/// Exact except for a Decimal against a Float, which goes through `f64`. `None`
+/// when a NaN is involved. Both operands must be numeric.
 fn numeric_cmp(a: &Value, b: &Value) -> Option<Ordering> {
     match (a, b) {
         (Value::Int(x), Value::Int(y)) => Some(x.cmp(y)),
@@ -61,9 +57,8 @@ fn int_float_cmp(x: &BigInt, f: f64) -> Option<Ordering> {
     })
 }
 
-/// Numeric equality when both operands are numbers (`Some`), else `None` so the
-/// caller falls through to structural/type comparison. Uses value ordering, so
-/// `dec("0.10") == dec("0.1")` and `1 == 1.0` both hold.
+/// `None` unless both are numbers, so the caller falls through to structural
+/// comparison. Compares by value: `dec("0.10") == dec("0.1")` and `1 == 1.0`.
 fn numeric_equal(a: &Value, b: &Value) -> Option<bool> {
     if is_numeric(a) && is_numeric(b) {
         Some(numeric_cmp(a, b) == Some(Ordering::Equal))
@@ -72,8 +67,8 @@ fn numeric_equal(a: &Value, b: &Value) -> Option<bool> {
     }
 }
 
-/// Structural, Python-style equality: `1 == 1.0`, deep list/dict comparison,
-/// everything else across types is unequal.
+/// Numbers compare across types and lists/dicts deeply; any other cross-type
+/// pair is unequal.
 pub fn values_equal(a: &Value, b: &Value) -> bool {
     if let Some(numeric) = numeric_equal(a, b) {
         return numeric;
@@ -94,9 +89,7 @@ pub fn values_equal(a: &Value, b: &Value) -> bool {
                     .iter()
                     .all(|(k, v)| yb.get(k).is_some_and(|w| values_equal(v, w)))
         }
-        // Objects are equal only when they are the very same instance.
         (Value::Object(x), Value::Object(y)) => Rc::ptr_eq(x, y),
-        // Function equality includes captured-cell identity, not just its definition.
         (Value::Function(x), Value::Function(y)) => {
             x.fn_id == y.fn_id
                 && x.captures.len() == y.captures.len()
@@ -105,19 +98,14 @@ pub fn values_equal(a: &Value, b: &Value) -> bool {
                     .zip(y.captures.iter())
                     .all(|(p, q)| Rc::ptr_eq(p, q))
         }
-        // Classes have no captures, so constructor identity is sufficient.
         (Value::Class(x), Value::Class(y)) => x.fn_id == y.fn_id,
-        // Bound methods include receiver identity.
         (Value::BoundMethod(x), Value::BoundMethod(y)) => {
             x.method == y.method && values_equal(&x.receiver, &y.receiver)
         }
-        // Errors are equal when their type, message, and raise site all match.
         (Value::Error(x), Value::Error(y)) => {
             x.kind == y.kind && x.message == y.message && x.file == y.file && x.line == y.line
         }
-        // Sockets are equal only when they are the very same handle.
         (Value::Socket(x), Value::Socket(y)) => Rc::ptr_eq(x, y),
-        // Pups and bowls, like sockets, are equal only to the very same handle.
         (Value::Pup(x), Value::Pup(y)) => Rc::ptr_eq(x, y),
         (Value::Bowl(x), Value::Bowl(y)) => Rc::ptr_eq(x, y),
         // Explicit variants make a new same-type equality case mandatory.
@@ -141,32 +129,25 @@ pub fn values_equal(a: &Value, b: &Value) -> bool {
     }
 }
 
-/// `==`.
 pub fn eq(a: Value, b: Value) -> DogeResult {
     Ok(Value::Bool(values_equal(&a, &b)))
 }
 
-/// `!=`.
 pub fn ne(a: Value, b: Value) -> DogeResult {
     Ok(Value::Bool(!values_equal(&a, &b)))
 }
 
-/// Whether `target` is structurally equal to some element of `items`. Shared by
-/// the `in` operator and `List.contains` so their membership rule is identical.
+/// Shared by `in` and `List.contains` so their membership rule is identical.
 pub(crate) fn slice_contains(items: &[Value], target: &Value) -> bool {
     items.iter().any(|element| values_equal(element, target))
 }
 
-/// `needle in container`. Python-style: a List tests element membership, a Dict
-/// tests key membership, a Str tests substring. Every other container type is a
-/// catchable type error. Matched by container variant (not a wildcard) so a new
-/// `Value` variant forces its own decision here.
+/// A List tests elements, a Dict keys, a Str substrings, Bytes a byte or a
+/// sub-slice. Any other container is a catchable `TypeError`.
 pub fn in_(needle: Value, container: Value) -> DogeResult {
     contains(&needle, &container).map(Value::Bool)
 }
 
-/// `needle not in container` — the negation of [`in_`], sharing its type rules so
-/// `x not in xs` and `not (x in xs)` always agree.
 pub fn not_in(needle: Value, container: Value) -> DogeResult {
     contains(&needle, &container).map(|found| Value::Bool(!found))
 }
@@ -188,7 +169,6 @@ fn contains(needle: &Value, container: &Value) -> DogeResult<bool> {
                 )));
             }
         },
-        // Int tests byte membership; Bytes tests a contiguous sub-slice.
         Value::Bytes(haystack) => match needle {
             Value::Int(n) => n.to_u8().is_some_and(|b| haystack.contains(&b)),
             Value::Bytes(sub) => {
@@ -223,9 +203,8 @@ fn contains(needle: &Value, container: &Value) -> DogeResult<bool> {
     Ok(found)
 }
 
-/// Ordering for `< <= > >=`: numbers compare across Int/Float/Decimal, Str and
-/// Bytes compare lexicographically, anything else is a type error. The list
-/// `sort` method reuses this so its ordering matches the comparison operators.
+/// Numbers compare across types; Str and Bytes compare lexicographically;
+/// anything else is a `TypeError`. `List.sort` reuses this so it matches `<`.
 pub(crate) fn order(a: &Value, b: &Value) -> DogeResult<Ordering> {
     if is_numeric(a) && is_numeric(b) {
         return numeric_cmp(a, b).ok_or_else(|| {
@@ -249,12 +228,10 @@ pub(crate) fn order(a: &Value, b: &Value) -> DogeResult<Ordering> {
     )))
 }
 
-/// `<`.
 pub fn lt(a: Value, b: Value) -> DogeResult {
     Ok(Value::Bool(order(&a, &b)? == Ordering::Less))
 }
 
-/// `<=`.
 pub fn le(a: Value, b: Value) -> DogeResult {
     Ok(Value::Bool(matches!(
         order(&a, &b)?,
@@ -262,12 +239,10 @@ pub fn le(a: Value, b: Value) -> DogeResult {
     )))
 }
 
-/// `>`.
 pub fn gt(a: Value, b: Value) -> DogeResult {
     Ok(Value::Bool(order(&a, &b)? == Ordering::Greater))
 }
 
-/// `>=`.
 pub fn ge(a: Value, b: Value) -> DogeResult {
     Ok(Value::Bool(matches!(
         order(&a, &b)?,
@@ -282,7 +257,6 @@ mod tests {
     #[test]
     fn bytes_membership_subslice_and_ordering() {
         let hay = Value::bytes([104, 105, 33]);
-        // `int in bytes` is byte membership; a value outside 0..=255 is simply absent.
         assert!(matches!(
             in_(Value::int(105), hay.clone()).unwrap(),
             Value::Bool(true)
@@ -295,7 +269,6 @@ mod tests {
             in_(Value::int(999), hay.clone()).unwrap(),
             Value::Bool(false)
         ));
-        // `bytes in bytes` is a contiguous sub-slice.
         assert!(matches!(
             in_(Value::bytes([105, 33]), hay.clone()).unwrap(),
             Value::Bool(true)
@@ -304,7 +277,6 @@ mod tests {
             in_(Value::bytes([104, 33]), hay.clone()).unwrap(),
             Value::Bool(false)
         ));
-        // Ordering is byte-wise.
         assert_eq!(
             order(&Value::bytes([1, 2]), &Value::bytes([1, 3])).unwrap(),
             Ordering::Less
@@ -348,17 +320,14 @@ mod tests {
     fn bound_methods_equal_only_on_the_same_receiver_and_name() {
         let a = Value::object(0, "Shibe");
         let b = Value::object(0, "Shibe");
-        // Same instance, same method → equal.
         assert!(values_equal(
             &Value::bound_method(a.clone(), "speak"),
             &Value::bound_method(a.clone(), "speak"),
         ));
-        // Same instance, different method → not equal.
         assert!(!values_equal(
             &Value::bound_method(a.clone(), "speak"),
             &Value::bound_method(a.clone(), "wag"),
         ));
-        // Different instances of the same class → not equal.
         assert!(!values_equal(
             &Value::bound_method(a, "speak"),
             &Value::bound_method(b, "speak"),

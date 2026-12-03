@@ -18,7 +18,6 @@ fn dec(s: &str) -> Value {
 
 #[test]
 fn division_always_float() {
-    // 5 / 2 is 2.5, never 2 — the whole reason `/` differs from `//`.
     assert!(matches!(div(int(5), int(2)).unwrap(), Value::Float(f) if f == 2.5));
     assert!(matches!(div(int(4), int(2)).unwrap(), Value::Float(f) if f == 2.0));
 }
@@ -26,14 +25,12 @@ fn division_always_float() {
 #[test]
 fn floordiv_is_integer_division() {
     assert!(values_equal(&floordiv(int(5), int(2)).unwrap(), &int(2)));
-    // Floors toward negative infinity, Python-style, not toward zero.
     assert!(values_equal(&floordiv(int(-7), int(2)).unwrap(), &int(-4)));
     assert!(values_equal(&floordiv(int(7), int(-2)).unwrap(), &int(-4)));
 }
 
 #[test]
 fn floordiv_and_rem_are_consistent() {
-    // a == (a // b) * b + (a % b) for the tricky negative cases.
     for (a, b) in [(-7, 2), (7, -2), (-7, -2), (7, 2)] {
         let q = floordiv(int(a), int(b)).unwrap();
         let r = rem(int(a), int(b)).unwrap();
@@ -122,14 +119,11 @@ fn oversized_sequence_repetition_is_catchable() {
 
 #[test]
 fn int_grows_past_i64_instead_of_overflowing() {
-    // i64::MAX + 1 no longer overflows — Int is arbitrary precision, so it simply
-    // keeps more digits. Never a silent wrap, and never an error.
     let expected = Value::int(BigInt::from(i64::MAX) + 1);
     assert!(values_equal(
         &add(int(i64::MAX), int(1)).unwrap(),
         &expected
     ));
-    // A product far past the range is exact, too.
     let big = mul(int(i64::MAX), int(i64::MAX)).unwrap();
     let expected = Value::int(BigInt::from(i64::MAX) * BigInt::from(i64::MAX));
     assert!(values_equal(&big, &expected));
@@ -153,7 +147,6 @@ fn division_by_zero_is_catchable() {
 
 #[test]
 fn decimals_are_exact_and_promote_with_ints() {
-    // The canonical binary-float failure `0.1 + 0.2 != 0.3` holds exactly here.
     assert!(values_equal(
         &add(dec("0.1"), dec("0.2")).unwrap(),
         &dec("0.3")
@@ -170,16 +163,13 @@ fn decimals_are_exact_and_promote_with_ints() {
         &div(dec("1"), dec("4")).unwrap(),
         &dec("0.25")
     ));
-    // Int and Decimal are both exact, so they promote to Decimal.
     assert!(values_equal(&add(int(1), dec("0.5")).unwrap(), &dec("1.5")));
     assert!(values_equal(&mul(dec("0.1"), int(3)).unwrap(), &dec("0.3")));
-    // Trailing zeros don't affect equality — comparison is by value.
     assert!(values_equal(&dec("0.10"), &dec("0.1")));
 }
 
 #[test]
 fn mixing_float_and_decimal_is_a_type_error() {
-    // Silently joining an exact Decimal with an inexact Float would corrupt it.
     assert_eq!(
         add(dec("0.1"), float(0.2)).unwrap_err().kind,
         ErrorKind::TypeError
@@ -237,7 +227,6 @@ fn errors_are_equal_by_type_message_and_location() {
     let c = crate::error::error_value(&DogeError::overflow("boom"), "s.doge", 5);
     assert!(values_equal(&a, &b));
     assert!(!values_equal(&a, &c));
-    // Cross-type comparison with an Error is unequal, never an error.
     assert!(!values_equal(&a, &Value::str("boom")));
 }
 
@@ -245,18 +234,14 @@ fn errors_are_equal_by_type_message_and_location() {
 fn equality_cross_numeric() {
     assert!(values_equal(&int(1), &float(1.0)));
     assert!(!values_equal(&int(1), &float(1.5)));
-    // Int and Decimal compare by value across types.
     assert!(values_equal(&int(2), &dec("2")));
-    // Different types are simply unequal, never an error.
     assert!(!values_equal(&int(1), &Value::str("1")));
 }
 
 #[test]
 fn objects_are_equal_only_by_identity() {
     let a = Value::object(0, "Shibe");
-    // A clone shares the same Rc — still the same object.
     assert!(values_equal(&a, &a.clone()));
-    // A second, independently built instance is a different object.
     let b = Value::object(0, "Shibe");
     assert!(!values_equal(&a, &b));
 }
@@ -264,13 +249,11 @@ fn objects_are_equal_only_by_identity() {
 #[test]
 fn ordering_across_numbers_and_strings() {
     assert!(matches!(lt(int(1), float(1.5)).unwrap(), Value::Bool(true)));
-    // Decimals order against ints too.
     assert!(matches!(lt(dec("1.5"), int(2)).unwrap(), Value::Bool(true)));
     assert!(matches!(
         gt(Value::str("cheems"), Value::str("bonk")).unwrap(),
         Value::Bool(true)
     ));
-    // Comparing across incomparable types is a catchable error.
     assert_eq!(
         lt(int(1), Value::str("x")).unwrap_err().kind,
         ErrorKind::TypeError
@@ -288,7 +271,6 @@ fn membership_in_a_list_uses_structural_equality() {
         in_(int(9), xs.clone()).unwrap(),
         Value::Bool(false)
     ));
-    // 1 and 1.0 are equal, so an Int needle finds a Float element.
     assert!(matches!(
         in_(int(1), Value::list(vec![float(1.0)])).unwrap(),
         Value::Bool(true)
@@ -308,7 +290,6 @@ fn membership_in_a_dict_tests_keys() {
         in_(Value::str("age"), d.clone()).unwrap(),
         Value::Bool(false)
     ));
-    // A non-Str needle can never be a key — absent, not an error.
     assert!(matches!(in_(int(1), d).unwrap(), Value::Bool(false)));
 }
 
@@ -323,7 +304,6 @@ fn membership_in_a_string_is_substring() {
         in_(Value::str("xyz"), s.clone()).unwrap(),
         Value::Bool(false)
     ));
-    // A non-Str needle against a Str is a catchable type error.
     assert_eq!(in_(int(1), s).unwrap_err().kind, ErrorKind::TypeError);
 }
 
@@ -344,7 +324,6 @@ fn not_in_negates_membership() {
         Value::Bool(false)
     ));
     assert!(matches!(not_in(int(9), xs).unwrap(), Value::Bool(true)));
-    // It shares in_'s type rules, so a bad container is the same error.
     assert_eq!(
         not_in(int(5), int(5)).unwrap_err().kind,
         ErrorKind::TypeError
@@ -353,7 +332,6 @@ fn not_in_negates_membership() {
 
 #[test]
 fn string_indexing_is_char_based() {
-    // Byte indexing would split the two-byte 'é'; Doge indexes characters.
     let hello = Value::str("héllo");
     assert!(matches!(index_get(&hello, &int(1)).unwrap(), Value::Str(s) if &*s == "é"));
     assert!(matches!(index_get(&hello, &int(0)).unwrap(), Value::Str(s) if &*s == "h"));
@@ -377,7 +355,6 @@ fn oob_index_is_catchable_error() {
         index_get(&xs, &int(-3)).unwrap_err().kind,
         ErrorKind::IndexOutOfBounds
     );
-    // An index too large to even be a machine index is out of bounds, not a panic.
     let huge = Value::int(BigInt::from(i64::MAX) * 2);
     assert_eq!(
         index_get(&xs, &huge).unwrap_err().kind,
@@ -412,7 +389,6 @@ fn index_set_mutates_list_and_dict() {
         &int(7)
     ));
 
-    // Strings are immutable — a catchable type error, not a panic.
     assert_eq!(
         index_set(&Value::str("dog"), &int(0), Value::str("x"))
             .unwrap_err()
@@ -426,7 +402,6 @@ fn negation_and_not() {
     assert!(values_equal(&neg(int(5)).unwrap(), &int(-5)));
     assert!(matches!(neg(float(2.5)).unwrap(), Value::Float(f) if f == -2.5));
     assert!(values_equal(&neg(dec("2.5")).unwrap(), &dec("-2.5")));
-    // Negating i64::MIN no longer overflows — it grows past the range.
     let expected = Value::int(-BigInt::from(i64::MIN));
     assert!(values_equal(&neg(int(i64::MIN)).unwrap(), &expected));
     assert!(matches!(not_(int(0)).unwrap(), Value::Bool(true)));
@@ -440,7 +415,6 @@ fn negation_and_not() {
 fn iter_value_snapshots_a_list() {
     let xs = Value::list(vec![int(1), int(2)]);
     let snapshot = iter_value(&xs).unwrap();
-    // Pushing to the original after the snapshot must not grow the snapshot.
     if let Value::List(items) = &xs {
         items.borrow_mut().push(int(3));
     }
@@ -449,7 +423,6 @@ fn iter_value_snapshots_a_list() {
 
 #[test]
 fn iter_value_walks_str_characters() {
-    // Char-based, not byte-based — the two-byte 'é' is a single element.
     let chars = iter_value(&Value::str("héllo")).unwrap();
     assert_eq!(chars.len(), 5);
     assert!(matches!(&chars[1], Value::Str(s) if &**s == "é"));
@@ -476,7 +449,6 @@ fn iter_value_walks_dict_keys_in_insertion_order() {
         })
         .collect();
     assert_eq!(keys, ["name", "kind"]);
-    // Inserting a key after the snapshot must not grow the snapshot.
     if let Value::Dict(entries) = &d {
         entries.borrow_mut().insert("age".to_string(), int(7));
     }
@@ -560,10 +532,8 @@ fn unpack_value_rejects_a_non_iterable() {
 fn pow_keeps_ints_and_grows_past_i64() {
     assert!(values_equal(&pow(int(2), int(10)).unwrap(), &int(1024)));
     assert!(values_equal(&pow(int(5), int(0)).unwrap(), &int(1)));
-    // A result past the i64 range is exact, never a wraparound or an error.
     let expected = Value::int(BigInt::from(2).pow(64));
     assert!(values_equal(&pow(int(2), int(64)).unwrap(), &expected));
-    // Decimals raise to a non-negative Int exponent exactly.
     assert!(values_equal(
         &pow(dec("1.5"), int(2)).unwrap(),
         &dec("2.25")
@@ -572,7 +542,6 @@ fn pow_keeps_ints_and_grows_past_i64() {
 
 #[test]
 fn pow_promotes_to_float() {
-    // A negative exponent or a Float operand yields a Float.
     assert!(matches!(pow(int(2), int(-1)).unwrap(), Value::Float(f) if f == 0.5));
     assert!(matches!(pow(float(2.0), int(3)).unwrap(), Value::Float(f) if f == 8.0));
 }
@@ -597,16 +566,12 @@ fn pow_on_a_non_number_is_a_type_error() {
 fn slice_defaults_and_negative_step() {
     let xs = Value::list(vec![int(10), int(20), int(30), int(40), int(50)]);
     let none = Value::None;
-    // xs[1:3]
     let mid = slice_get(&xs, &int(1), &int(3), &none).unwrap();
     assert_eq!(mid.to_string(), "[20, 30]");
-    // xs[:] copies the whole list.
     let all = slice_get(&xs, &none, &none, &none).unwrap();
     assert_eq!(all.to_string(), "[10, 20, 30, 40, 50]");
-    // xs[-2:] uses a negative start.
     let tail = slice_get(&xs, &int(-2), &none, &none).unwrap();
     assert_eq!(tail.to_string(), "[40, 50]");
-    // xs[::-1] reverses.
     let rev = slice_get(&xs, &none, &none, &int(-1)).unwrap();
     assert_eq!(rev.to_string(), "[50, 40, 30, 20, 10]");
 }
@@ -615,7 +580,6 @@ fn slice_defaults_and_negative_step() {
 fn slice_clamps_out_of_range_bounds() {
     let xs = Value::list(vec![int(1), int(2), int(3)]);
     let none = Value::None;
-    // Bounds past the ends clamp instead of erroring.
     let clamped = slice_get(&xs, &int(-100), &int(100), &none).unwrap();
     assert_eq!(clamped.to_string(), "[1, 2, 3]");
 }
@@ -624,7 +588,6 @@ fn slice_clamps_out_of_range_bounds() {
 fn slice_of_a_str_is_character_based() {
     let s = Value::str("héllo");
     let none = Value::None;
-    // "héllo"[1:3] spans the two-byte 'é' as one character.
     assert_eq!(
         slice_get(&s, &int(1), &int(3), &none).unwrap().to_string(),
         "él"
@@ -649,7 +612,6 @@ fn slice_step_zero_and_bad_types_are_catchable() {
             .kind,
         ErrorKind::TypeError
     );
-    // A Dict is not sliceable.
     let dict = Value::dict_from_pairs(vec![]).unwrap();
     assert_eq!(
         slice_get(&dict, &none, &none, &none).unwrap_err().kind,

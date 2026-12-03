@@ -1,22 +1,18 @@
-//! The one registry of natives: every builtin and stdlib module function as a
-//! slice-taking wrapper, keyed by the runtime-function name the compiler's
-//! `BUILTINS`/`MODULES` tables give it. A function value or an interpreted call
-//! reaches a native through [`call_native`], which checks the count against the
-//! compiler table's range; each wrapper then spreads the slice into its typed
-//! function, padding an omitted optional trailing argument with `none`.
+//! Wrappers are keyed by the runtime-function name the compiler's
+//! `BUILTINS`/`MODULES` tables give. [`call_native`] checks the count against the
+//! compiler table's range; each wrapper then pads an omitted optional trailing
+//! argument with `none`.
 
 use crate::error::{DogeError, DogeResult};
 use crate::functions::function_arity_error;
 use crate::pack::{Packed, PupEntry};
 use crate::value::Value;
 
-/// A native called with its arguments as a slice.
 pub type NativeFn = fn(&[Value]) -> DogeResult<Value>;
 
 const NONE: &Value = &Value::None;
 
-/// Call the native `name` (as the user wrote it, e.g. `nerd.round`) through `f`
-/// when `args` fits `min..=max`, or raise the indirect-call arity error.
+/// `name` is as the user wrote it, e.g. `nerd.round`.
 pub fn call_native(
     name: &str,
     min: usize,
@@ -30,8 +26,7 @@ pub fn call_native(
     f(args)
 }
 
-/// `args` as exactly `N` references, the last `N - required` of them optional
-/// and read as `none` when omitted.
+/// The last `N - required` slots read as `none` when omitted.
 fn spread<'a, const N: usize>(
     runtime_fn: &str,
     args: &'a [Value],
@@ -43,8 +38,8 @@ fn spread<'a, const N: usize>(
     Ok(std::array::from_fn(|i| args.get(i).unwrap_or(NONE)))
 }
 
-/// A wrapper handed a count outside its range: [`call_native`] rules that out,
-/// so reaching this is an engine bug, still raised as a catchable error.
+/// [`call_native`] rules this out, so reaching it is an engine bug, still raised
+/// as a catchable error.
 fn miscounted(runtime_fn: &str, got: usize) -> DogeError {
     DogeError::type_error(format!(
         "doge bug: the native {runtime_fn} cannot take an argument count of {got}"
@@ -69,7 +64,6 @@ macro_rules! natives {
             }
         )*
 
-        /// The wrapper for the runtime function `runtime_fn`, if it is a native.
         pub fn native(runtime_fn: &str) -> Option<NativeFn> {
             Some(match runtime_fn {
                 $(stringify!($name) => $name,)*
@@ -78,7 +72,6 @@ macro_rules! natives {
             })
         }
 
-        /// The value of the module constant whose runtime function is `runtime_fn`.
         pub fn module_const(runtime_fn: &str) -> Option<Value> {
             match runtime_fn {
                 $(stringify!($konst) => Some(crate::$konst()),)*
@@ -191,7 +184,6 @@ pub fn to_str(args: &[Value]) -> DogeResult<Value> {
     Ok(crate::to_str(x))
 }
 
-/// `range(n)` counts from zero; `range(a, b)` from `a`.
 pub fn range(args: &[Value]) -> DogeResult<Value> {
     match args {
         [end] => crate::range(&Value::int(0), end),
@@ -200,7 +192,6 @@ pub fn range(args: &[Value]) -> DogeResult<Value> {
     }
 }
 
-/// `gib()` reads a line; `gib(prompt)` prints the prompt first.
 pub fn gib(args: &[Value]) -> DogeResult<Value> {
     match args {
         [] => crate::gib(None),
@@ -209,8 +200,8 @@ pub fn gib(args: &[Value]) -> DogeResult<Value> {
     }
 }
 
-/// `pack.zoom` as a function value: it also needs the generated pup trampoline
-/// and a globals snapshot, so it is not a plain [`NativeFn`].
+/// Not a plain [`NativeFn`]: it also needs the pup trampoline and a globals
+/// snapshot.
 pub fn pack_zoom(entry: PupEntry, globals: Packed, args: &[Value]) -> DogeResult<Value> {
     let [f, job] = spread("pack_zoom", args, 2)?;
     crate::pack_zoom(entry, globals, f, job)

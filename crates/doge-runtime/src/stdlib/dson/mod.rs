@@ -1,10 +1,6 @@
-//! `dson` — parse and emit DSON, Doge Serialized Object Notation
-//! (<https://dogeon.xyz/>): JSON's shape wearing doge-speak. Objects are
-//! `such … wow` with `is` between key and value, arrays are `so … many`, the
-//! literals are `yes`/`no`/`empty`, and every number is written in octal. The
-//! value mapping and catchable-error contract match the [`json`](super::json)
-//! codec — object → Dict, array → List, the rest → Str/Int/Float/Bool/none — so
-//! the two are interchangeable but for their surface syntax.
+//! DSON (<https://dogeon.xyz/>) is JSON's shape in doge-speak with every number
+//! in octal. The value mapping and error contract match the [`json`](super::json)
+//! codec, except that a Decimal has no DSON form.
 
 use std::fmt::Write;
 
@@ -19,20 +15,16 @@ mod parse;
 
 use parse::document;
 
-/// The longest exact base-8 fraction a finite `f64` can have: a subnormal's
-/// fraction is a dyadic rational with up to 1074 bits, and each octal digit
-/// carries three bits, so the expansion terminates within `ceil(1074 / 3)`
-/// digits. Used only as a safety bound — a correct expansion always stops sooner.
+/// A subnormal's fraction has up to 1074 bits and each octal digit carries three,
+/// so an exact expansion ends within `ceil(1074 / 3)` digits. Only a safety
+/// bound: a correct expansion always stops sooner.
 const OCTAL_FRACTION_LIMIT: usize = 358;
 
-/// `dson.parse(text)` — the value a DSON document denotes. Leading and trailing
-/// whitespace is ignored; anything after the top-level value is an error.
+/// Anything after the top-level value is an error.
 pub fn dson_parse(text: &Value) -> DogeResult {
     document(str_arg("dson.parse", text)?)
 }
 
-/// `dson.emit(value)` — a DSON document for `value`. Dict/List/Str/Int/Float/Bool/
-/// none serialize; any other type, or a non-finite Float, is a catchable error.
 pub fn dson_emit(value: &Value) -> DogeResult {
     let mut out = String::new();
     emit(value, &mut out, 0)?;
@@ -52,8 +44,7 @@ fn emit(value: &Value, out: &mut String, depth: usize) -> Result<(), DogeError> 
         Value::Bool(b) => out.push_str(if *b { "yes" } else { "no" }),
         Value::Int(n) => emit_int(n, out),
         Value::Float(x) => emit_float(*x, out)?,
-        // DSON numbers are octal; an exact base-10 Decimal has no faithful octal
-        // form, so it joins objects/functions as an unserializable value (below).
+        // An exact base-10 Decimal has no faithful octal form.
         Value::Str(s) => escape_str(s, out, dson_unicode),
         Value::List(items) => {
             let items = items.borrow();
@@ -92,15 +83,12 @@ fn emit(value: &Value, out: &mut String, depth: usize) -> Result<(), DogeError> 
     Ok(())
 }
 
-/// An Int as signed octal. `to_str_radix` already carries a leading `-` for a
-/// negative value, and it handles arbitrary precision.
 fn emit_int(n: &BigInt, out: &mut String) {
     out.push_str(&n.to_str_radix(8));
 }
 
-/// A finite Float as its exact octal expansion, always with a fractional part
-/// (`0.4` for 0.5) so it re-parses as a Float rather than an Int. NaN/±infinity
-/// have no DSON form and are a catchable error.
+/// The exact octal expansion, always with a fractional part (`0.4` for 0.5) so
+/// it re-parses as a Float rather than an Int.
 fn emit_float(x: f64, out: &mut String) -> Result<(), DogeError> {
     if !x.is_finite() {
         return Err(DogeError::value_error(
@@ -114,7 +102,6 @@ fn emit_float(x: f64, out: &mut String) -> Result<(), DogeError> {
     let int_part = v.trunc();
     v -= int_part;
 
-    // Integer part in octal, most-significant digit first.
     if int_part < 1.0 {
         out.push('0');
     } else {
@@ -127,8 +114,8 @@ fn emit_float(x: f64, out: &mut String) -> Result<(), DogeError> {
         out.extend(digits.iter().rev());
     }
 
-    // Fractional part: multiply by 8 and take the whole part each step. Every
-    // finite f64 fraction is a dyadic rational and 8 = 2^3, so this terminates.
+    // Every finite f64 fraction is a dyadic rational and 8 = 2^3, so this
+    // terminates.
     out.push('.');
     if v == 0.0 {
         out.push('0');

@@ -1,8 +1,6 @@
-//! `List.sort`, with or without a key function. Sorting runs on a snapshot of the
-//! elements: keys are computed first (the key function is user code and may touch
-//! the list), every key is validated so the comparator is a total order, then the
-//! (key, element) pairs are stably sorted and written back. A broken order could
-//! make std's sort panic, which the runtime never does.
+//! Sorting runs on a snapshot: keys are computed first (the key function is user
+//! code and may touch the list), then every key is validated so the comparator is
+//! a total order, because a broken order could make std's sort panic.
 
 use std::cell::RefCell;
 use std::cmp::Ordering;
@@ -13,8 +11,7 @@ use crate::error::{DogeError, DogeResult};
 use crate::ops::order;
 use crate::value::Value;
 
-/// How deep List keys may nest. A List that contains itself would otherwise make
-/// validation recurse forever.
+/// A List that contains itself would otherwise make validation recurse forever.
 const MAX_KEY_DEPTH: usize = 128;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -25,8 +22,6 @@ enum SortClass {
     List,
 }
 
-/// Sort `items` in place by `key` (each element itself when `None`), calling a key
-/// function through `call`.
 pub(super) fn sort_list(
     items: &Rc<RefCell<Vec<Value>>>,
     key: Option<Value>,
@@ -67,10 +62,8 @@ pub(super) fn sort_list(
     Ok(())
 }
 
-/// Check that every value in `column` shares one [`SortClass`], recursing into
-/// List positions so that item `i` of every List shares one class too. `path` is
-/// the List position being checked, for the error. On failure returns what was
-/// wrong, e.g. `an Int and a Str at position [1]`.
+/// Recurses into List positions so item `i` of every List shares one class too.
+/// On failure returns what was wrong, e.g. `an Int and a Str at position [1]`.
 fn validate_keys(column: &[Value], path: &mut Vec<usize>) -> Result<(), String> {
     let at = || {
         if path.is_empty() {
@@ -127,7 +120,7 @@ fn validate_keys(column: &[Value], path: &mut Vec<usize>) -> Result<(), String> 
 
 /// A Decimal beside a Float compares through `f64`, which is not a total order
 /// (two different Decimals can both equal one Float), so a column mixing them is
-/// rejected — the same split Decimal and Float keep in arithmetic.
+/// rejected.
 fn check_exactness(column: &[Value]) -> Result<(), String> {
     let has_decimal = column.iter().any(|v| matches!(v, Value::Decimal(_)));
     let has_float = column.iter().any(|v| matches!(v, Value::Float(_)));
@@ -156,9 +149,8 @@ fn unsortable(value: &Value) -> String {
     }
 }
 
-/// The sort comparator over validated keys: Lists compare item by item, a prefix
-/// first; everything else delegates to the `<` ordering. `order` cannot fail
-/// here — [`validate_keys`] guarantees a total order — so `Equal` is never used.
+/// Lists compare item by item, a prefix first. `order` cannot fail on validated
+/// keys, so the `Equal` fallback is never used.
 fn sort_order(a: &Value, b: &Value) -> Ordering {
     if let (Value::List(x), Value::List(y)) = (a, b) {
         let (x, y) = (x.borrow(), y.borrow());

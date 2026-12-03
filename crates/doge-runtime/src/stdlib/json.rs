@@ -1,10 +1,5 @@
-//! `json` — parse and emit JSON. `json.parse(text)` turns a JSON document into a
-//! Doge value (object → Dict, array → List, the rest → Str/Int/Float/Bool/none —
-//! or Decimal for non-integers under `{"numbers": "decimal"}`);
-//! `json.emit(value)` turns one back into compact JSON text. Every malformed input
-//! is a catchable `ValueError` with the offset it failed at, and a value that has
-//! no JSON form (an object, function, socket, …) is a catchable `TypeError` —
-//! neither ever panics.
+//! Malformed input is a catchable `ValueError` carrying the offset it failed at;
+//! a value with no JSON form is a catchable `TypeError`.
 
 use std::fmt::Write;
 
@@ -21,11 +16,10 @@ use crate::value::Value;
 const NUMBER_WHAT: &str = "json.parse: a number in this JSON";
 const NUMBER_HINT: &str = "store it as a JSON string instead";
 
-/// `json.parse(text, opts)` — the value a JSON document denotes. Leading and
-/// trailing whitespace is ignored; anything after the top-level value is an error.
-/// `opts` is a Dict (or `none` for no options) whose only key, `"numbers"`, is
-/// `"float"` (the default) or `"decimal"` — the latter reads every number with a
-/// fraction or exponent as an exact Decimal, never passing through a Float.
+/// Anything after the top-level value is an error. `opts` is a Dict or `none`;
+/// its only key, `"numbers"`, is `"float"` (the default) or `"decimal"`, which
+/// reads every number with a fraction or exponent as an exact Decimal, never
+/// passing through a Float.
 pub fn json_parse(text: &Value, opts: &Value) -> DogeResult {
     let text = str_arg("json.parse", text)?;
     let mut p = Parser {
@@ -42,9 +36,6 @@ pub fn json_parse(text: &Value, opts: &Value) -> DogeResult {
     Ok(value)
 }
 
-/// Whether `json.parse`'s options ask for non-integer numbers as Decimal. A
-/// non-Dict `opts` or a non-Str `"numbers"` is a TypeError; an unknown key or
-/// numbers mode is a ValueError.
 fn decimal_numbers(opts: &Value) -> DogeResult<bool> {
     let entries = match opts {
         Value::None => return Ok(false),
@@ -72,9 +63,8 @@ fn decimal_numbers(opts: &Value) -> DogeResult<bool> {
     Ok(decimal)
 }
 
-/// `json.emit(value)` — a compact JSON document (no insignificant whitespace) for
-/// `value`. Dict/List/Str/Int/Float/Bool/none serialize; any other type, or a
-/// non-finite Float (JSON has no NaN/infinity), is a catchable error.
+/// Compact, with no insignificant whitespace. A non-finite Float is a catchable
+/// error: JSON has no NaN or infinity.
 pub fn json_emit(value: &Value) -> DogeResult {
     let mut out = String::new();
     emit(value, &mut out, 0)?;
@@ -91,9 +81,8 @@ fn emit(value: &Value, out: &mut String, depth: usize) -> Result<(), DogeError> 
         Value::Int(n) => {
             let _ = write!(out, "{n}");
         }
-        // A Decimal emits as a bare JSON number, preserving its exact digits.
-        // JSON has no decimal type, so a plain `json.parse` reads it back as a
-        // Float; `{"numbers": "decimal"}` reads it back exactly.
+        // JSON has no decimal type: a plain `json.parse` reads this back as a
+        // Float, `{"numbers": "decimal"}` exactly.
         Value::Decimal(d) => {
             let _ = write!(out, "{d}");
         }
@@ -103,8 +92,8 @@ fn emit(value: &Value, out: &mut String, depth: usize) -> Result<(), DogeError> 
                     "json.emit cannot serialize a Float that is not finite",
                 ));
             }
-            // A whole-number Float keeps its decimal point so it re-parses as a
-            // Float, matching how `bark` prints it (3.0, never 3).
+            // Keeps the decimal point so it re-parses as a Float, as `bark`
+            // prints it (3.0, never 3).
             if x.fract() == 0.0 {
                 let _ = write!(out, "{x:.1}");
             } else {
@@ -296,9 +285,8 @@ impl Parser {
         Ok(())
     }
 
-    /// A `\uXXXX` escape (the leading `\u` already consumed). A high surrogate is
-    /// paired with a following `\uXXXX` low surrogate into one code point, so
-    /// astral characters written as surrogate pairs decode correctly.
+    /// The leading `\u` is already consumed. A high surrogate pairs with the
+    /// following `\uXXXX` low surrogate into one code point.
     fn unicode_escape(&mut self, s: &mut String) -> DogeResult<()> {
         let hi = self.hex4()?;
         let cp = if (0xd800..=0xdbff).contains(&hi) {
@@ -343,8 +331,8 @@ impl Parser {
         Ok(value)
     }
 
-    /// A JSON number. With neither a fraction nor an exponent it is an Int; with
-    /// either, it is a Float, or an exact Decimal in decimal-numbers mode.
+    /// With neither a fraction nor an exponent it is an Int; otherwise a Float, or
+    /// an exact Decimal in decimal-numbers mode.
     fn number(&mut self) -> DogeResult {
         let start = self.pos;
         if self.peek() == Some('-') {
@@ -446,8 +434,6 @@ mod tests {
 
     #[test]
     fn an_integer_past_i64_parses_exactly() {
-        // 2^63 does not fit i64, but Int is arbitrary precision, so it parses
-        // exactly rather than losing precision to a Float.
         let big = "9223372036854775808";
         assert_eq!(parse(big).unwrap().to_string(), big);
     }
@@ -461,7 +447,6 @@ mod tests {
 
     #[test]
     fn a_surrogate_pair_decodes_to_one_astral_character() {
-        // U+1F415 DOG, written as a UTF-16 surrogate pair.
         assert!(matches!(parse("\"\\ud83d\\udc15\"").unwrap(), Value::Str(s) if &*s == "🐕"));
     }
 

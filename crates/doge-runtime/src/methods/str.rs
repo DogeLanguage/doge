@@ -3,13 +3,10 @@ use crate::codec;
 use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
 
-/// Every method name [`str_method`] dispatches, for the bound-method gate
-/// (`has_builtin_method`). Kept in step with the `match` below by a unit test.
+/// Kept in step with the `match` below by a unit test.
 pub(super) const STR_METHODS: &[&str] = &["from_b64", "from_hex"];
 
-/// Dispatch a method call on a Str value. `from_b64`/`from_hex` decode the text
-/// back into Bytes — the inverse of the Bytes `b64()`/`hex()` renderers — and raise
-/// a catchable `ValueError` when the text is not valid for that encoding.
+/// Invalid base64 or hex text is a catchable `ValueError`.
 pub(super) fn str_method(recv: &Value, name: &str, args: Vec<Value>) -> DogeResult {
     let Value::Str(text) = recv else {
         unreachable!("compiler bug: str_method called on a non-Str")

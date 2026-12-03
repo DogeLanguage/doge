@@ -1,6 +1,6 @@
-//! The size limit every Int and Decimal result obeys. The bignum crates abort the
-//! process when an allocation fails, so a result too large for memory must be
-//! refused before it is computed, from a cheap upper bound on its size.
+//! The bignum crates abort the process when an allocation fails, so a result too
+//! large for memory must be refused before it is computed, from a cheap upper
+//! bound on its size. Every function here returns such a bound.
 
 use bigdecimal::{BigDecimal, ToPrimitive};
 use num_bigint::BigInt;
@@ -10,8 +10,8 @@ use crate::error::{DogeError, DogeResult};
 /// The largest Int magnitude, in bits: 32 MiB.
 pub(crate) const MAX_INT_BITS: u64 = 1 << 28;
 
-/// The largest Decimal, in digits written out in full (integer part plus
-/// fraction): the same 32 MiB budget as [`MAX_INT_BITS`].
+/// Digits written out in full (integer part plus fraction), on the same 32 MiB
+/// budget as [`MAX_INT_BITS`].
 pub(crate) const MAX_DECIMAL_DIGITS: u64 =
     (MAX_INT_BITS as u128 * MILLION / BITS_PER_DIGIT_MILLIONTHS) as u64;
 
@@ -24,8 +24,7 @@ const BITS_PER_DIGIT_MILLIONTHS: u128 = 3_321_929;
 /// log10(2) in millionths, rounded up so a bit count never underestimates digits.
 const DIGITS_PER_BIT_MILLIONTHS: u128 = 301_030;
 
-/// The Overflow raised for a number past the limit. `what` names the result
-/// ("the result of **") and `hint` is the concrete way out.
+/// `what` names the result ("the result of **"); `hint` is the concrete way out.
 #[cold]
 #[inline(never)]
 pub(crate) fn too_large(what: &str, hint: &str) -> DogeError {
@@ -36,7 +35,6 @@ pub(crate) fn too_large(what: &str, hint: &str) -> DogeError {
     ))
 }
 
-/// Refuse an Int result whose size bound `bits` is past [`MAX_INT_BITS`].
 pub(crate) fn check_int_bits(bits: u128, what: &str, hint: &str) -> DogeResult<()> {
     if bits > u128::from(MAX_INT_BITS) {
         Err(too_large(what, hint))
@@ -45,7 +43,6 @@ pub(crate) fn check_int_bits(bits: u128, what: &str, hint: &str) -> DogeResult<(
     }
 }
 
-/// Refuse a Decimal result whose size bound `digits` is past [`MAX_DECIMAL_DIGITS`].
 pub(crate) fn check_decimal_digits(digits: u128, what: &str, hint: &str) -> DogeResult<()> {
     if digits > u128::from(MAX_DECIMAL_DIGITS) {
         Err(too_large(what, hint))
@@ -54,28 +51,26 @@ pub(crate) fn check_decimal_digits(digits: u128, what: &str, hint: &str) -> Doge
     }
 }
 
-/// A non-negative Int as a `u128`, saturating: anything that large is already
-/// far past the limit.
+/// Saturating: anything that large is already far past the limit.
 fn saturating_u128(n: &BigInt) -> u128 {
     n.to_u128().unwrap_or(u128::MAX)
 }
 
-/// Bits in `x + y` (or `x - y`).
+/// Also for `x - y`.
 pub(crate) fn sum_bits(x: &BigInt, y: &BigInt) -> u128 {
     u128::from(x.bits().max(y.bits())) + 1
 }
 
-/// Bits in `x * y`.
 pub(crate) fn product_bits(x: &BigInt, y: &BigInt) -> u128 {
     u128::from(x.bits()) + u128::from(y.bits())
 }
 
-/// Bits in `x << count`, for a non-negative `count`.
+/// `count` must be non-negative.
 pub(crate) fn shift_bits(x: &BigInt, count: &BigInt) -> u128 {
     u128::from(x.bits()).saturating_add(saturating_u128(count))
 }
 
-/// Bits in `base ** exp`, for a non-negative `exp`. A base of 0 or ±1 never grows.
+/// `exp` must be non-negative. A base of 0 or ±1 never grows.
 pub(crate) fn power_bits(base: &BigInt, exp: &BigInt) -> u128 {
     if base.bits() <= 1 {
         return 1;
@@ -88,15 +83,12 @@ pub(crate) fn decimal_text_bits(len: usize) -> u128 {
     (len as u128).saturating_mul(BITS_PER_DIGIT_MILLIONTHS) / MILLION + 1
 }
 
-/// Decimal digits in the integer `m`.
 fn int_digits(m: &BigInt) -> u128 {
     u128::from(m.bits()) * DIGITS_PER_BIT_MILLIONTHS / MILLION + 1
 }
 
-/// Digits needed to write out in full a Decimal whose unscaled integer has
-/// `digits` digits and whose scale is `scale`: the integer part plus the fraction.
-/// This, not the unscaled integer alone, bounds the work of aligning two
-/// Decimals or rounding one to an Int.
+/// The integer part plus the fraction. This, not the unscaled integer alone,
+/// bounds the work of aligning two Decimals or rounding one to an Int.
 fn written_digits(digits: u128, scale: i128) -> u128 {
     let digits = i128::try_from(digits).unwrap_or(i128::MAX);
     let whole = digits.saturating_sub(scale).max(0);
@@ -109,13 +101,12 @@ fn parts(d: &BigDecimal) -> (u128, i128) {
     (int_digits(&m), i128::from(scale))
 }
 
-/// Digits in `d` written out in full.
 pub(crate) fn decimal_digits(d: &BigDecimal) -> u128 {
     let (digits, scale) = parts(d);
     written_digits(digits, scale)
 }
 
-/// Digits in `x + y` (or `x - y`): both are aligned to the larger scale first.
+/// Also for `x - y`. Both operands are aligned to the larger scale first.
 pub(crate) fn decimal_sum_digits(x: &BigDecimal, y: &BigDecimal) -> u128 {
     let (x_digits, x_scale) = parts(x);
     let (y_digits, y_scale) = parts(y);
@@ -125,15 +116,14 @@ pub(crate) fn decimal_sum_digits(x: &BigDecimal, y: &BigDecimal) -> u128 {
     written_digits(digits, scale)
 }
 
-/// Digits in `x * y`.
 pub(crate) fn decimal_product_digits(x: &BigDecimal, y: &BigDecimal) -> u128 {
     let (x_digits, x_scale) = parts(x);
     let (y_digits, y_scale) = parts(y);
     written_digits(x_digits + y_digits, x_scale + y_scale)
 }
 
-/// Digits in `base ** exp`, for a non-negative `exp`: the unscaled integer is
-/// raised to `exp` and the scale multiplied by it.
+/// `exp` must be non-negative: the unscaled integer is raised to `exp` and the
+/// scale multiplied by it.
 pub(crate) fn decimal_power_digits(base: &BigDecimal, exp: &BigInt) -> u128 {
     let (m, scale) = base.as_bigint_and_scale();
     let exp = saturating_u128(exp);

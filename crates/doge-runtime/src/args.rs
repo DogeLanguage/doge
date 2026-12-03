@@ -1,7 +1,5 @@
-//! Reading and validating the arguments of builtins, stdlib members, and
-//! collection methods. Every argument type error reads
-//! `{label} needs {expected}, got {a value}`, where `label` names the callee as
-//! the user wrote it (`strings.split`, `List.insert`).
+//! `label` everywhere names the callee as the user wrote it (`strings.split`,
+//! `List.insert`).
 
 use std::fmt::Display;
 use std::time::Duration;
@@ -30,13 +28,12 @@ pub(crate) fn bytes_arg(label: impl Display, v: &Value) -> DogeResult<&[u8]> {
     }
 }
 
-/// An Int as `i64`; one past the `i64` range is a `ValueError`.
+/// Past the `i64` range is a `ValueError`.
 pub(crate) fn int_arg(label: impl Display, v: &Value) -> DogeResult<i64> {
     index_arg(label, "an Int", v)
 }
 
-/// An Int used as a position. `expected` names its role (`an Int index`), and
-/// one past the `i64` range is a `ValueError` worded with that role.
+/// `expected` names the Int's role (`an Int index`) in the error wording.
 pub(crate) fn index_arg(label: impl Display, expected: &str, v: &Value) -> DogeResult<i64> {
     match v {
         Value::Int(n) => n.to_i64().ok_or_else(|| {
@@ -46,7 +43,6 @@ pub(crate) fn index_arg(label: impl Display, expected: &str, v: &Value) -> DogeR
     }
 }
 
-/// An Int or Float as `f64`; an Int too large for a Float is an `Overflow`.
 pub(crate) fn number_arg(label: impl Display, v: &Value) -> DogeResult<f64> {
     match v {
         Value::Int(n) => n
@@ -57,9 +53,8 @@ pub(crate) fn number_arg(label: impl Display, v: &Value) -> DogeResult<f64> {
     }
 }
 
-/// Int or Float seconds as a `Duration`. A negative, non-finite, or
-/// out-of-range count is a `ValueError`, never the panic
-/// `Duration::from_secs_f64` would raise.
+/// A negative, non-finite, or out-of-range count is a `ValueError`, never the
+/// panic `Duration::from_secs_f64` would raise.
 pub(crate) fn seconds_arg(label: impl Display, v: &Value) -> DogeResult<Duration> {
     let secs = match v {
         Value::Int(n) => n
@@ -80,7 +75,7 @@ pub(crate) fn seconds_arg(label: impl Display, v: &Value) -> DogeResult<Duration
     })
 }
 
-/// A positive Int byte count; zero or negative is a `ValueError`.
+/// Zero or negative is a `ValueError`.
 pub(crate) fn byte_count(label: impl Display, v: &Value) -> DogeResult<usize> {
     let n = int_arg(&label, v)?;
     if n <= 0 {
@@ -91,7 +86,6 @@ pub(crate) fn byte_count(label: impl Display, v: &Value) -> DogeResult<usize> {
     Ok(usize::try_from(n).unwrap_or(usize::MAX))
 }
 
-/// Exactly `N` method arguments, or the arity error `{owner}.{method} takes …`.
 pub(crate) fn take<const N: usize>(
     owner: &str,
     method: &str,

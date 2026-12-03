@@ -1,12 +1,7 @@
-//! `roll` — random numbers and sampling. A DnD-flavored RNG: `int` rolls a whole
-//! number in an inclusive range, `float` lands in `[0, 1)`, and `choice`/`shuffle`/
-//! `sample` draw from a List. `seed` fixes the sequence for reproducible runs.
-//!
-//! The generator is `xoshiro256**` seeded through `SplitMix64` — both are
-//! public-domain algorithms, so `roll` needs no third-party dependency (like
-//! `nap`'s calendar math). State is thread-local and lazily seeded from the system
-//! clock, so each `pack` pup gets its own independent stream; `roll.seed` reseeds
-//! only the calling thread. Every fallible member returns a catchable `DogeError`.
+//! The generator is `xoshiro256**` seeded through `SplitMix64`, both public
+//! domain, so `roll` needs no dependency. State is thread-local and lazily seeded
+//! from the clock, so each pup gets its own stream; `roll.seed` reseeds only the
+//! calling thread.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -17,22 +12,19 @@ use crate::args::{int_arg, needs};
 use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
 
-/// `2^53`, the number of representable Floats in `[0, 1)` — the divisor that turns
-/// 53 random bits into a uniform Float without ever reaching `1.0`.
+/// Turns 53 random bits into a uniform Float without ever reaching `1.0`.
 const FLOAT_DIVISOR: f64 = (1u64 << 53) as f64;
 
 /// Bumped once per lazy seed so two threads seeding in the same clock tick still
-/// get distinct streams. Process-global, and the only shared state in the module.
+/// get distinct streams.
 static SEED_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 thread_local! {
-    /// This thread's generator, lazily seeded from the clock on first use and
-    /// replaced wholesale by `roll.seed`.
     static RNG: RefCell<Xoshiro256ss> = RefCell::new(Xoshiro256ss::from_entropy());
 }
 
-/// SplitMix64 — expands a single 64-bit seed into the four well-mixed words
-/// `xoshiro256**` needs, so even a seed of `0` produces a healthy state.
+/// Expands one seed into four well-mixed words, so even a seed of `0` produces a
+/// healthy `xoshiro256**` state.
 struct SplitMix64(u64);
 
 impl SplitMix64 {
@@ -45,13 +37,11 @@ impl SplitMix64 {
     }
 }
 
-/// xoshiro256** — a fast, good-quality generator over four 64-bit words.
 struct Xoshiro256ss {
     s: [u64; 4],
 }
 
 impl Xoshiro256ss {
-    /// Seed the state from a single number via SplitMix64.
     fn from_seed(seed: u64) -> Self {
         let mut sm = SplitMix64(seed);
         Xoshiro256ss {
@@ -59,8 +49,6 @@ impl Xoshiro256ss {
         }
     }
 
-    /// Seed from the system clock, mixed with a per-thread counter so concurrent
-    /// pups never share a stream.
     fn from_entropy() -> Self {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -82,9 +70,8 @@ impl Xoshiro256ss {
         result
     }
 
-    /// A uniform integer in `[0, bound)` with no modulo bias (Lemire's method:
-    /// reject the low zone that would skew the mapping). `bound` is always
-    /// non-zero at the call sites.
+    /// Lemire's method: rejects the low zone that would skew the mapping, so there
+    /// is no modulo bias. `bound` must be non-zero.
     fn below(&mut self, bound: u64) -> u64 {
         let mut x = self.next_u64();
         let mut m = (x as u128).wrapping_mul(bound as u128);
@@ -100,19 +87,15 @@ impl Xoshiro256ss {
         (m >> 64) as u64
     }
 
-    /// A uniform Float in `[0, 1)` from the top 53 bits.
     fn next_float(&mut self) -> f64 {
         (self.next_u64() >> 11) as f64 / FLOAT_DIVISOR
     }
 }
 
-/// Run `f` against this thread's generator.
 fn with_rng<T>(f: impl FnOnce(&mut Xoshiro256ss) -> T) -> T {
     RNG.with(|rng| f(&mut rng.borrow_mut()))
 }
 
-/// A List argument as its shared backing vector, or a catchable type error naming
-/// the member.
 fn list_arg<'a>(fname: &str, v: &'a Value) -> DogeResult<&'a Rc<RefCell<Vec<Value>>>> {
     match v {
         Value::List(items) => Ok(items),
@@ -120,16 +103,13 @@ fn list_arg<'a>(fname: &str, v: &'a Value) -> DogeResult<&'a Rc<RefCell<Vec<Valu
     }
 }
 
-/// `roll.seed(n)` — reseed this thread's generator so the following draws repeat
-/// exactly on the next run. Returns `none`.
 pub fn roll_seed(n: &Value) -> DogeResult {
     let seed = int_arg("roll.seed", n)?;
     with_rng(|rng| *rng = Xoshiro256ss::from_seed(seed as u64));
     Ok(Value::None)
 }
 
-/// `roll.int(low, high)` — a uniform Int in the inclusive range `[low, high]`. A
-/// `low` above `high` is a catchable `ValueError`, not an empty range.
+/// Inclusive of `high`. `low` above `high` is a catchable `ValueError`.
 pub fn roll_int(low: &Value, high: &Value) -> DogeResult {
     let low = int_arg("roll.int", low)?;
     let high = int_arg("roll.int", high)?;
@@ -147,13 +127,11 @@ pub fn roll_int(low: &Value, high: &Value) -> DogeResult {
     Ok(Value::int((low as i128 + draw as i128) as i64))
 }
 
-/// `roll.float()` — a uniform Float in `0.0 <= x < 1.0`.
 pub fn roll_float() -> DogeResult {
     Ok(Value::Float(with_rng(|rng| rng.next_float())))
 }
 
-/// `roll.choice(list)` — one random element of a non-empty List. An empty List is
-/// a catchable `ValueError`.
+/// An empty List is a catchable `ValueError`.
 pub fn roll_choice(list: &Value) -> DogeResult {
     let items = list_arg("choice", list)?.borrow();
     if items.is_empty() {
@@ -165,9 +143,8 @@ pub fn roll_choice(list: &Value) -> DogeResult {
     Ok(items[index].clone())
 }
 
-/// `roll.shuffle(list)` — a new List holding the same elements in random order.
-/// The argument is left untouched (module functions are pure; only list *methods*
-/// mutate in place).
+/// Returns a new List: module functions are pure, only list methods mutate in
+/// place.
 pub fn roll_shuffle(list: &Value) -> DogeResult {
     let mut items: Vec<Value> = list_arg("shuffle", list)?.borrow().clone();
     let len = items.len();
@@ -175,9 +152,8 @@ pub fn roll_shuffle(list: &Value) -> DogeResult {
     Ok(Value::list(items))
 }
 
-/// `roll.sample(list, k)` — a new List of `k` distinct elements drawn from the
-/// List (by position, so duplicate values may appear if the List holds them). A
-/// `k` below zero or above the List's length is a catchable `ValueError`.
+/// Distinct by position, so duplicate values may appear if the List holds them.
+/// `k` below zero or above the length is a catchable `ValueError`.
 pub fn roll_sample(list: &Value, k: &Value) -> DogeResult {
     let items: Vec<Value> = list_arg("sample", list)?.borrow().clone();
     let k = int_arg("roll.sample", k)?;
@@ -194,9 +170,8 @@ pub fn roll_sample(list: &Value, k: &Value) -> DogeResult {
     Ok(Value::list(items))
 }
 
-/// Partial Fisher–Yates: shuffle the first `count` positions of `items` into a
-/// uniformly random selection, drawing each from the unshuffled remainder. With
-/// `count == items.len()` this is a full shuffle.
+/// Partial Fisher-Yates over the first `count` positions; with
+/// `count == items.len()` it is a full shuffle.
 fn fisher_yates(rng: &mut Xoshiro256ss, items: &mut [Value], count: usize) {
     let len = items.len();
     for i in 0..count.min(len) {
@@ -296,10 +271,8 @@ mod tests {
         seed(2024);
         let list = Value::list((0..8).map(Value::int).collect());
         let shuffled = as_list(roll_shuffle(&list).unwrap());
-        // The source List is unchanged (module functions are pure).
         let after: Vec<i64> = as_list(list).into_iter().map(as_int).collect();
         assert_eq!(after, (0..8).collect::<Vec<_>>());
-        // Same multiset, just reordered.
         let mut got: Vec<i64> = shuffled.into_iter().map(as_int).collect();
         got.sort_unstable();
         assert_eq!(got, (0..8).collect::<Vec<_>>());

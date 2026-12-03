@@ -1,10 +1,5 @@
-//! `chase` — run external programs. `chase.run(cmd, args, stdin)` spawns `cmd`
-//! with its argument list, optionally feeds it `stdin`, waits for it to finish,
-//! and gives back a Dict `{"code", "stdout", "stderr"}`. Every failure to launch
-//! the program — a missing binary, a permission problem — is a catchable IOError
-//! rather than a panic, and output that is not valid text is an IOError too (as in
-//! `fetch`/`howl`). Arguments are type-checked before anything is spawned, so a
-//! wrong type never leaves a stray process behind.
+//! Arguments are type-checked before anything is spawned, so a wrong type never
+//! leaves a stray process behind.
 
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -14,14 +9,11 @@ use crate::error::{DogeError, DogeResult};
 use crate::ordered_map::OrderedMap;
 use crate::value::Value;
 
-/// The exit code reported when a child is terminated by a signal and so has no
-/// ordinary exit status of its own.
+/// A child killed by a signal has no exit status of its own.
 const SIGNAL_EXIT_CODE: i64 = -1;
 
-/// `chase.run(cmd, args, stdin)` — run `cmd` with the Str `args`, feeding it the
-/// Str `stdin` (or nothing when `stdin` is `none`), and give back a Dict
-/// `{"code": Int, "stdout": Str, "stderr": Str}`. Failing to launch the program,
-/// or output that is not valid text, is a catchable IOError.
+/// Returns `{"code": Int, "stdout": Str, "stderr": Str}`. Failing to launch, or
+/// output that is not valid text, is a catchable `IOError`.
 pub fn chase_run(cmd: &Value, args: &Value, stdin: &Value) -> DogeResult {
     let cmd = str_arg("chase.run", cmd)?;
     let args = arg_list(args)?;
@@ -69,8 +61,6 @@ pub fn chase_run(cmd: &Value, args: &Value, stdin: &Value) -> DogeResult {
     Ok(Value::dict(result))
 }
 
-/// The `args` argument as a `Vec<String>`: a List whose every element is a Str.
-/// Anything else is a catchable type error.
 fn arg_list(args: &Value) -> DogeResult<Vec<String>> {
     let items = match args {
         Value::List(items) => items.borrow(),
@@ -91,8 +81,6 @@ fn arg_list(args: &Value) -> DogeResult<Vec<String>> {
     Ok(out)
 }
 
-/// The `stdin` argument: `Some(text)` for a Str to feed, `None` for `none` (no
-/// input). Any other type is a catchable type error.
 fn stdin_text(stdin: &Value) -> DogeResult<Option<String>> {
     match stdin {
         Value::Str(s) => Ok(Some(s.to_string())),
@@ -101,8 +89,6 @@ fn stdin_text(stdin: &Value) -> DogeResult<Option<String>> {
     }
 }
 
-/// Captured output bytes as text, or a catchable IOError naming the stream when
-/// they are not valid UTF-8.
 fn decode(cmd: &str, stream: &str, bytes: Vec<u8>) -> DogeResult<String> {
     String::from_utf8(bytes)
         .map_err(|_| DogeError::io_error(format!("{cmd} wrote non-text bytes to {stream}")))
@@ -119,8 +105,6 @@ mod tests {
         chase_run(&Value::str(cmd), &args, &stdin)
     }
 
-    /// Assert a Str/Int field of the result dict against an expected value,
-    /// keeping the `RefCell` borrow local to this helper.
     fn assert_str(dict: &Value, key: &str, expected: &str) {
         match dict {
             Value::Dict(entries) => match entries.borrow().get(key) {

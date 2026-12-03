@@ -1,6 +1,3 @@
-//! The `nerd` module: numeric helpers over Int, Float, and Decimal, and the
-//! constants `pi` and `e`.
-
 use std::cmp::Ordering;
 
 use bigdecimal::{FromPrimitive, RoundingMode, Signed, ToPrimitive};
@@ -10,8 +7,7 @@ use crate::args::needs;
 use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
 
-/// A numeric argument as `f64`, or a catchable type error naming the function.
-/// Used by the always-Float helpers (`sqrt`); exactness is lost on purpose.
+/// For the always-Float helpers (`sqrt`); exactness is lost on purpose.
 fn numeric(fname: &str, v: &Value) -> DogeResult<f64> {
     let f = match v {
         Value::Int(n) => n.to_f64(),
@@ -22,7 +18,6 @@ fn numeric(fname: &str, v: &Value) -> DogeResult<f64> {
     f.ok_or_else(|| DogeError::overflow(format!("{v} is too large for nerd.{fname}")))
 }
 
-/// Reject a non-numeric argument for the type-preserving helpers (`min`/`max`).
 fn ensure_number(fname: &str, v: &Value) -> DogeResult<()> {
     if matches!(v, Value::Int(_) | Value::Float(_) | Value::Decimal(_)) {
         Ok(())
@@ -31,9 +26,8 @@ fn ensure_number(fname: &str, v: &Value) -> DogeResult<()> {
     }
 }
 
-/// Turn a `f64` result back into an Int. Any finite value converts (Int is
-/// arbitrary precision); only an infinity or NaN — which a floor/ceil/round can
-/// never legitimately produce from a finite input — is a catchable Overflow.
+/// Only an infinity or NaN fails, as a catchable `Overflow`; floor/ceil/round
+/// never produce one from a finite input.
 fn float_to_int(f: f64) -> DogeResult {
     if f.is_finite() {
         BigInt::from_f64(f)
@@ -44,9 +38,7 @@ fn float_to_int(f: f64) -> DogeResult {
     }
 }
 
-/// Shared by floor/ceil/round: an Int passes straight through, a Float is
-/// transformed and narrowed back to an Int, a Decimal is rounded exactly to an
-/// integer using `mode`.
+/// A Decimal rounds exactly with `mode`; a Float goes through `float_op`.
 fn round_like(
     fname: &str,
     x: &Value,
@@ -64,19 +56,15 @@ fn round_like(
     }
 }
 
-/// `nerd.pi`.
 pub fn nerd_pi() -> Value {
     Value::Float(std::f64::consts::PI)
 }
 
-/// `nerd.e`.
 pub fn nerd_e() -> Value {
     Value::Float(std::f64::consts::E)
 }
 
-/// `nerd.abs(x)` — magnitude, keeping the argument's own type. An Int stays an
-/// Int (and never overflows — it is arbitrary precision), a Float a Float, a
-/// Decimal a Decimal.
+/// Keeps the argument's type.
 pub fn nerd_abs(x: &Value) -> DogeResult {
     match x {
         Value::Int(n) => Ok(Value::Int(n.abs())),
@@ -86,7 +74,7 @@ pub fn nerd_abs(x: &Value) -> DogeResult {
     }
 }
 
-/// `nerd.sqrt(x)` — always a Float. A negative input is a catchable ValueError.
+/// Always a Float. A negative input is a catchable `ValueError`.
 pub fn nerd_sqrt(x: &Value) -> DogeResult {
     let f = numeric("sqrt", x)?;
     if f < 0.0 {
@@ -95,24 +83,20 @@ pub fn nerd_sqrt(x: &Value) -> DogeResult {
     Ok(Value::Float(f.sqrt()))
 }
 
-/// `nerd.floor(x)` — round toward negative infinity, yielding an Int.
 pub fn nerd_floor(x: &Value) -> DogeResult {
     round_like("floor", x, f64::floor, RoundingMode::Floor)
 }
 
-/// `nerd.ceil(x)` — round toward positive infinity, yielding an Int.
 pub fn nerd_ceil(x: &Value) -> DogeResult {
     round_like("ceil", x, f64::ceil, RoundingMode::Ceiling)
 }
 
-/// `nerd.round(x)` — round half away from zero, yielding an Int.
+/// Half away from zero.
 pub fn nerd_round(x: &Value) -> DogeResult {
     round_like("round", x, f64::round, RoundingMode::HalfUp)
 }
 
-/// `nerd.min(a, b)` — the smaller of two numbers, keeping the winner's own type;
-/// a tie returns `a`. Compares exactly across Int/Decimal, via `f64` once a Float
-/// is involved.
+/// Keeps the winner's type; a tie returns `a`. Compares like `<`.
 pub fn nerd_min(a: &Value, b: &Value) -> DogeResult {
     ensure_number("min", a)?;
     ensure_number("min", b)?;
@@ -123,8 +107,7 @@ pub fn nerd_min(a: &Value, b: &Value) -> DogeResult {
     })
 }
 
-/// `nerd.max(a, b)` — the larger of two numbers, keeping the winner's own type;
-/// a tie returns `a`.
+/// Keeps the winner's type; a tie returns `a`.
 pub fn nerd_max(a: &Value, b: &Value) -> DogeResult {
     ensure_number("max", a)?;
     ensure_number("max", b)?;
@@ -135,9 +118,7 @@ pub fn nerd_max(a: &Value, b: &Value) -> DogeResult {
     })
 }
 
-/// `nerd.pow(base, exponent)` — the same rule as the `**` operator: Int^Int (a
-/// non-negative exponent) stays an arbitrary-precision Int, Decimal^Int an exact
-/// Decimal, and any other numeric mix returns a Float.
+/// Exactly the `**` operator.
 pub fn nerd_pow(a: &Value, b: &Value) -> DogeResult {
     crate::ops::pow(a.clone(), b.clone())
 }
@@ -160,7 +141,6 @@ mod tests {
         ));
         assert!(matches!(nerd_abs(&Value::Float(-2.5)).unwrap(), Value::Float(f) if f == 2.5));
         assert!(values_equal(&nerd_abs(&dec("-2.5")).unwrap(), &dec("2.5")));
-        // abs(i64::MIN) no longer overflows — it grows past the range.
         let expected = Value::Int(-BigInt::from(i64::MIN));
         assert!(values_equal(
             &nerd_abs(&Value::int(i64::MIN)).unwrap(),
@@ -199,7 +179,6 @@ mod tests {
             &nerd_floor(&Value::int(7)).unwrap(),
             &Value::int(7)
         ));
-        // Decimals round exactly.
         assert!(values_equal(
             &nerd_floor(&dec("2.9")).unwrap(),
             &Value::int(2)
@@ -231,12 +210,10 @@ mod tests {
             &nerd_max(&Value::int(3), &Value::Float(2.5)).unwrap(),
             &Value::int(3)
         ));
-        // A Decimal can win and keeps its type.
         assert!(values_equal(
             &nerd_min(&Value::int(3), &dec("1.5")).unwrap(),
             &dec("1.5")
         ));
-        // Ties return the first argument, unchanged.
         assert!(values_equal(
             &nerd_min(&Value::int(4), &Value::Float(4.0)).unwrap(),
             &Value::int(4)
@@ -259,7 +236,6 @@ mod tests {
             nerd_pow(&Value::int(2), &Value::Float(0.5)).unwrap(),
             Value::Float(_)
         ));
-        // 10^100 is exact now, never an overflow.
         let expected = Value::Int(BigInt::from(10).pow(100u32));
         assert!(values_equal(
             &nerd_pow(&Value::int(10), &Value::int(100)).unwrap(),

@@ -1,12 +1,7 @@
-//! Field access and method-dispatch helpers for `many Name:` instances. The
-//! generated code calls these; the object model — fields on assignment, missing
-//! field/method as a catchable error — lives here, not in codegen (Hard Rule 5).
-
 use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
 
-/// A class name with its English article, e.g. `"a Shibe"` / `"an Ostrich"`.
-/// Objects always describe themselves by class, never as "an Object".
+/// Objects describe themselves by class (`"an Ostrich"`), never as "an Object".
 fn a_class(name: &str) -> String {
     let article = match name.chars().next() {
         Some('A' | 'E' | 'I' | 'O' | 'U' | 'a' | 'e' | 'i' | 'o' | 'u') => "an",
@@ -15,10 +10,8 @@ fn a_class(name: &str) -> String {
     format!("{article} {name}")
 }
 
-/// Read `obj.name`. A missing field is a catchable [`ErrorKind::AttrError`];
-/// reading a field off a non-object is a catchable `TypeError`.
-///
-/// [`ErrorKind::AttrError`]: crate::ErrorKind::AttrError
+/// A missing field is a catchable `AttrError`; reading a field off a non-object
+/// is a catchable `TypeError`.
 pub fn attr_get(obj: &Value, name: &str) -> DogeResult {
     match obj {
         Value::Object(o) => {
@@ -35,14 +28,8 @@ pub fn attr_get(obj: &Value, name: &str) -> DogeResult {
     }
 }
 
-/// Read `obj.name` as a *value*, binding a method when there is no field of that
-/// name — the semantics of `such f = a.speak`. A field always wins over a method
-/// (fields appear on assignment). For a `many` instance, `class_has_method` tells
-/// whether the receiver's class (or an ancestor) defines `name`; for a List/Dict,
-/// [`has_builtin_method`] decides. A name that is neither a field nor a method is
-/// the same catchable error a bare [`attr_get`] would raise.
-///
-/// [`has_builtin_method`]: crate::methods::has_builtin_method
+/// `such f = a.speak`: binds a method when there is no field of that name; a
+/// field always wins. `class_has_method` must include inherited methods.
 pub fn attr_get_or_bind(
     obj: &Value,
     name: &str,
@@ -69,8 +56,7 @@ pub fn attr_get_or_bind(
     }
 }
 
-/// Write `obj.name = value`. A field appears the first time it is assigned;
-/// setting a field on a non-object is a catchable `TypeError`.
+/// A field appears the first time it is assigned.
 pub fn attr_set(obj: &Value, name: &str, value: Value) -> DogeResult<()> {
     match obj {
         Value::Object(o) => {
@@ -84,9 +70,7 @@ pub fn attr_set(obj: &Value, name: &str, value: Value) -> DogeResult<()> {
     }
 }
 
-/// The class id of a method-call receiver, so the dispatcher can pick the right
-/// arm. Calling a method on a value that has no methods is a catchable
-/// `AttrError`.
+/// A receiver that has no methods is a catchable `AttrError`.
 pub fn object_class_id(recv: &Value) -> DogeResult<u32> {
     match recv {
         Value::Object(o) => Ok(o.borrow().class_id),
@@ -94,9 +78,8 @@ pub fn object_class_id(recv: &Value) -> DogeResult<u32> {
     }
 }
 
-/// The error a method-call site raises when the receiver's class has no such
-/// method. `recv` is an object at every real call site; the non-object branch is
-/// a defensive fallback that mirrors [`object_class_id`].
+/// `recv` is an object at every real call site; the non-object branch is a
+/// defensive fallback that mirrors [`object_class_id`].
 pub fn no_such_method(recv: &Value, method: &str) -> DogeError {
     match recv {
         Value::Object(o) => {
@@ -110,16 +93,11 @@ pub fn no_such_method(recv: &Value, method: &str) -> DogeError {
     }
 }
 
-/// The error raised when a method is called on a value whose type has no methods
-/// at all (an Int, Str, Bool, …). Single source of the wording so it reads the
-/// same whether the receiver reached here through the dispatcher or a builtin.
 pub fn no_methods_error(recv: &Value) -> DogeError {
     DogeError::attr_error(format!("{} has no methods", recv.describe()))
 }
 
-/// The error a method call raises when the argument count is wrong, worded like
-/// the compiler's user-function arity message. `max` is `None` when the method is
-/// variadic.
+/// `max` is `None` when the method is variadic.
 pub fn method_arity_error(
     class: &str,
     method: &str,
@@ -165,7 +143,6 @@ mod tests {
     fn a_field_wins_over_a_method_of_the_same_name() {
         let obj = Value::object(0, "Shibe");
         attr_set(&obj, "speak", Value::int(1)).unwrap();
-        // The class "has" a method speak, but the field shadows it.
         let got = attr_get_or_bind(&obj, "speak", &|_, _| true).unwrap();
         assert!(crate::values_equal(&got, &Value::int(1)));
     }
@@ -183,7 +160,6 @@ mod tests {
         let list = Value::list(vec![]);
         let bound = attr_get_or_bind(&list, "append", &|_, _| false).expect("append binds");
         assert!(matches!(bound, Value::BoundMethod(_)));
-        // An unknown collection method stays the same error a bare read gives.
         let err = attr_get_or_bind(&list, "nope", &|_, _| false).unwrap_err();
         assert_eq!(err.kind, ErrorKind::TypeError);
     }

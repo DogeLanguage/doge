@@ -6,7 +6,6 @@ use crate::ordered_map::OrderedMap;
 use crate::stdlib::serialize::{too_deep, MAX_DEPTH};
 use crate::value::Value;
 
-/// The value the DSON document `text` denotes.
 pub(super) fn document(text: &str) -> DogeResult {
     let chars: Vec<char> = text.chars().collect();
     let (toks, offs) = lex(&chars)?;
@@ -23,8 +22,7 @@ pub(super) fn document(text: &str) -> DogeResult {
     Ok(value)
 }
 
-/// A DSON token. Numbers are resolved to a `Value` at lex time (octal is a
-/// lexical concern); the structural words and separators carry no payload.
+/// Numbers are resolved to a `Value` at lex time: octal is a lexical concern.
 #[derive(Debug, Clone)]
 enum Tok {
     Such,
@@ -169,8 +167,8 @@ impl Lexer<'_> {
         Ok(())
     }
 
-    /// A `\uOOOOOO` escape — six octal digits naming one code point (the leading
-    /// `\u` already consumed).
+    /// `\uOOOOOO`: six octal digits naming one code point. The leading `\u` is
+    /// already consumed.
     fn unicode_escape(&mut self, s: &mut String) -> DogeResult<()> {
         let mut cp = 0u32;
         for _ in 0..6 {
@@ -191,9 +189,9 @@ impl Lexer<'_> {
         }
     }
 
-    /// A DSON number in octal: `-?` octal digits, an optional `.`-fraction, and an
-    /// optional `very`/`VERY` exponent (meaning × 8^n). Integral, fraction-free,
-    /// exponent-free, and in `i64` range → Int; anything else → Float.
+    /// Octal digits, an optional `.`-fraction, and an optional `very`/`VERY`
+    /// exponent (× 8^n). Without a fraction or exponent it is an Int; otherwise a
+    /// Float.
     fn number(&mut self) -> DogeResult<Tok> {
         let neg = self.peek() == Some('-');
         if neg {
@@ -264,8 +262,6 @@ impl Lexer<'_> {
     }
 }
 
-/// Combine octal integer digits into an exact `BigInt`, or a catchable Overflow
-/// past the size limit for one number.
 fn octal_to_bigint(digits: &[u32], neg: bool) -> DogeResult<BigInt> {
     check_int_bits(
         digits.len() as u128 * u128::from(8u32.ilog2()),
@@ -276,8 +272,6 @@ fn octal_to_bigint(digits: &[u32], neg: bool) -> DogeResult<BigInt> {
     Ok(if neg { -magnitude } else { magnitude })
 }
 
-/// Combine octal integer digits, octal fraction digits, and a base-8 exponent
-/// into an `f64`.
 fn octal_to_f64(int_digits: &[u32], frac_digits: &[u32], exponent: i32, neg: bool) -> f64 {
     let mut mag = int_digits
         .iter()

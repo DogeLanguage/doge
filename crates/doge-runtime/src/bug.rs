@@ -1,14 +1,12 @@
-//! Panics are Doge compiler bugs (the runtime never panics on a user-program
-//! error), so a panic is reported as a bug in Doge's voice instead of Rust's
-//! default `thread '…' panicked at …` dump.
+//! The runtime never panics on a user-program error, so any panic is a Doge
+//! bug, reported in Doge's voice instead of Rust's default panic dump.
 
 use std::io::Write;
 
 const ISSUES_URL: &str = "https://github.com/DogeLanguage/doge/issues";
 
-/// Replace the default panic output with [`bug_report`] for the whole process,
-/// including pup threads. Called first thing in every generated `main` and in the
-/// `doge` binary.
+/// Covers the whole process, including pup threads. Called first thing in every
+/// generated `main` and in the `doge` binary.
 pub fn report_panics_as_bugs() {
     std::panic::set_hook(Box::new(|info| {
         let payload = info.payload();
@@ -25,7 +23,6 @@ pub fn report_panics_as_bugs() {
     }));
 }
 
-/// The bug report printed for a panic whose internal log is `log`.
 pub fn bug_report(log: &str) -> String {
     let mut report = format!(
         "very bug. much sorry.\n\n  \

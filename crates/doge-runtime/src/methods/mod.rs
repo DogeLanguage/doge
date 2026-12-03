@@ -1,11 +1,5 @@
-//! Built-in method dispatch for collection values — the counterpart of
-//! [`crate::objects`] for `many` instances. A method call on a non-`Object`
-//! receiver (`xs.append(1)`, `d.keys()`) routes here; [`crate::Dispatch`] runs
-//! `Object` receivers' methods itself and forwards everything else.
-//!
-//! Behaviour lives here, not in codegen (generated Rust is thin glue): each
-//! method mutates or reads the value's shared cell and returns a `Value`, and
-//! every failure is a catchable [`DogeError`], never a panic.
+//! A method call on a non-`Object` receiver (`xs.append(1)`, `d.keys()`) routes
+//! here; [`crate::Dispatch`] runs `Object` receivers' methods itself.
 
 use crate::error::DogeResult;
 use crate::value::Value;
@@ -23,11 +17,8 @@ use dict::dict_method;
 use list::list_method;
 use str::str_method;
 
-/// Dispatch a method call on a List or Dict. `recv` is the receiver, `name` the
-/// method, `args` the already-evaluated arguments. A non-collection receiver, an
-/// unknown method, or a wrong argument count is a catchable error. `call` calls a
-/// function value through the engine's own call path, which the runtime cannot
-/// reach by itself — `List.sort` uses it to call its key function.
+/// `call` calls a function value through the engine's own call path, which the
+/// runtime cannot reach by itself; `List.sort` uses it for its key function.
 pub fn builtin_method(
     recv: &Value,
     name: &str,
@@ -42,8 +33,8 @@ pub fn builtin_method(
         // Both engines route objects to their own class methods, never here; this
         // defensive branch names the class rather than claiming "no methods".
         Value::Object(_) => Err(crate::objects::no_such_method(recv, name)),
-        // No other value has methods at all. Listed by variant rather than a
-        // wildcard, so a new Value variant with methods forces a decision here.
+        // Listed by variant rather than a wildcard, so a new Value variant forces
+        // a decision here.
         Value::Int(_)
         | Value::Float(_)
         | Value::Decimal(_)
@@ -59,9 +50,8 @@ pub fn builtin_method(
     }
 }
 
-/// The built-in methods of every value type that has them, keyed by the type's
-/// user-facing name. Each method-name set lives beside its type's dispatch, so
-/// binding, dispatch, and the docs guard all read the same names.
+/// Keyed by the user-facing type name. Each name set lives beside its type's
+/// dispatch, so binding, dispatch, and the docs guard all read the same names.
 pub const METHOD_TABLES: &[(&str, &[&str])] = &[
     ("List", list::LIST_METHODS),
     ("Dict", dict::DICT_METHODS),
@@ -69,8 +59,6 @@ pub const METHOD_TABLES: &[(&str, &[&str])] = &[
     ("Str", str::STR_METHODS),
 ];
 
-/// Whether `recv`'s type has a built-in method named `name` (per [`METHOD_TABLES`]).
-/// A bound method read (`such f = xs.append`) checks this before capturing the receiver.
 pub fn has_builtin_method(recv: &Value, name: &str) -> bool {
     METHOD_TABLES
         .iter()

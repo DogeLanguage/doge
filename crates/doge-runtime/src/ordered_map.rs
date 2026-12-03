@@ -1,50 +1,37 @@
-//! The backing store for `Value::Dict`: a string→`Value` map that remembers the
-//! order keys were first inserted. Doge dicts are insertion-ordered (like
-//! Python's), so iteration, printing, and `keys()`/`values()`/`items()` are all
-//! deterministic.
-//!
-//! It is a `Vec<(String, Value)>` with linear-scan lookups. Script-sized dicts
-//! are small, so the simplicity is worth more than the asymptotics an ordered
-//! hash map would buy; if dicts ever grow large this is the one place to revisit.
+//! Linear-scan lookups over a `Vec`: script-sized dicts are small, so the
+//! simplicity is worth more than the asymptotics an ordered hash map would buy.
 
 use crate::value::Value;
 
-/// An insertion-ordered string→`Value` map.
 #[derive(Debug, Default)]
 pub struct OrderedMap {
     entries: Vec<(String, Value)>,
 }
 
 impl OrderedMap {
-    /// An empty map.
     pub fn new() -> Self {
         OrderedMap {
             entries: Vec::new(),
         }
     }
 
-    /// The number of entries.
     pub fn len(&self) -> usize {
         self.entries.len()
     }
 
-    /// Whether the map has no entries.
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
 
-    /// The value for `key`, if present.
     pub fn get(&self, key: &str) -> Option<&Value> {
         self.entries.iter().find(|(k, _)| k == key).map(|(_, v)| v)
     }
 
-    /// Whether `key` is present.
     pub fn contains_key(&self, key: &str) -> bool {
         self.entries.iter().any(|(k, _)| k == key)
     }
 
-    /// Insert or update. A new key is appended; an existing key keeps its
-    /// original position and only its value is replaced (Python semantics).
+    /// An existing key keeps its original position; only its value is replaced.
     pub fn insert(&mut self, key: String, value: Value) {
         if let Some((_, slot)) = self.entries.iter_mut().find(|(k, _)| *k == key) {
             *slot = value;
@@ -53,19 +40,15 @@ impl OrderedMap {
         }
     }
 
-    /// Remove `key`, returning its value if it was present. The remaining
-    /// entries keep their relative order.
     pub fn remove(&mut self, key: &str) -> Option<Value> {
         let pos = self.entries.iter().position(|(k, _)| k == key)?;
         Some(self.entries.remove(pos).1)
     }
 
-    /// Drop every entry.
     pub fn clear(&mut self) {
         self.entries.clear();
     }
 
-    /// Iterate entries in insertion order.
     pub fn iter(&self) -> impl Iterator<Item = &(String, Value)> {
         self.entries.iter()
     }
