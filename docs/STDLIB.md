@@ -9,9 +9,9 @@ implemented in Rust inside `doge-runtime`.
 | Builtin | Meaning |
 |---|---|
 | `len(x)` | character count of a Str, byte count of a Bytes, element count of a List/Dict |
-| `str(x)` | convert to Str (the same display form `bark` prints) |
+| `str(x)` | convert to Str (the same display form `bark` prints; a Float is the shortest text that reads back as it, see [SYNTAX.md](SYNTAX.md) §3) |
 | `int(x)` | convert to Int: a whole number of any size up to the 32 MiB limit per number from a Str, a Float/Decimal truncated toward zero, a Bool to 0/1. A NaN is a catchable `ValueError` and an infinity a catchable `Overflow` |
-| `float(x)` | convert to Float; an Int or Decimal past the largest Float (about 1.8e308) is a catchable `Overflow`, never infinity. A Str reads as an IEEE 754 double: `"inf"`, `"infinity"`, and `"nan"` (any case, optional sign) are infinity and NaN, a number past the largest Float (`"1e999"`) is infinity, and one too small is `0.0` |
+| `float(x)` | convert to Float; an Int or Decimal past the largest Float (about 1.8e308) is a catchable `Overflow`, never infinity. A Str (surrounding whitespace ignored) reads as an IEEE 754 double: any Int or Float literal (`"42"`, `"2.5e-3"`, `"1E5"`) with an optional sign, or a point with digits on one side only (`"5."`, `".5"`). `"inf"`, `"infinity"`, and `"nan"` (any case, optional sign) are infinity and NaN, a number past the largest Float (`"1e999"`) is infinity, and one too small is `0.0` |
 | `dec(x)` | convert to an exact Decimal: a Str/Int exactly, a Float via its shortest decimal form (so `dec(0.1)` is `0.1`, not binary noise), a Decimal unchanged |
 | `bytes(x)` | convert to Bytes: a Str is UTF-8-encoded, a List of Ints (each 0–255) becomes those bytes, a Bytes is returned unchanged |
 | `range(n)` / `range(a, b)` | a List of Ints `0 … n-1`, or `a … b-1` |
@@ -585,8 +585,9 @@ text. The mapping between the two is direct:
 | `null` | `none` |
 
 `json.emit` produces the compact form — no spaces, keys in the dict's insertion
-order (`{"name":"kabosu","tags":["doge","shibe"]}`). A whole-number `Float` keeps
-its point (`3.0`, not `3`) so it re-parses as a `Float`. Only
+order (`{"name":"kabosu","tags":["doge","shibe"]}`). A `Float` is written as `bark`
+prints it, so it re-parses as the same `Float`: a whole number keeps its point (`3.0`,
+not `3`), and a very large or small one is in exponent form (`1e300`, `2.5e-7`). Only
 `Dict`/`List`/`Str`/`Int`/`Float`/`Bool`/`none` have a JSON form: emitting an
 object, function, socket, or any other type is a catchable `TypeError`, and a
 non-finite `Float` (JSON has no `NaN`/infinity) is a catchable `ValueError`.

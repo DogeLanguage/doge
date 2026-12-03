@@ -36,6 +36,10 @@ impl Lexer {
         end
     }
 
+    /// A digit run, then an optional fraction and an optional exponent; either
+    /// one makes it a Float. A `.` is a decimal point only when a digit follows
+    /// it (`1.foo` is Int `1`, `.`, `foo`), and an `e` starts an exponent only
+    /// when digits follow it, after an optional sign (`1else` is Int `1`, `else`).
     pub(super) fn lex_number(
         &mut self,
         chars: &[char],
@@ -43,51 +47,50 @@ impl Lexer {
         start: usize,
     ) -> Result<usize, Diagnostic> {
         let col = (start + 1) as u32;
-        let mut end = start;
-        while end < chars.len() && chars[end].is_ascii_digit() {
-            end += 1;
+        let mut end = digits_end(chars, start);
+        let has_fraction = chars.get(end) == Some(&'.') && starts_digits(chars, end + 1);
+        if has_fraction {
+            end = digits_end(chars, end + 1);
         }
+        let exponent = exponent_end(chars, end);
+        if let Some(after) = exponent {
+            end = after;
+        }
+        let text: String = chars[start..end].iter().collect();
 
-        // A `.` counts as a decimal point only when a digit follows it, so
-        // `1.5` is a Float but `1.foo` is Int `1` then `.` then `foo`.
-        let is_float =
-            end + 1 < chars.len() && chars[end] == '.' && chars[end + 1].is_ascii_digit();
-        if is_float {
-            end += 1; // consume '.'
-            while end < chars.len() && chars[end].is_ascii_digit() {
-                end += 1;
-            }
-            let text: String = chars[start..end].iter().collect();
-            // A run of ASCII digits with one interior dot always parses as f64.
-            let value: f64 = text
+        if !has_fraction && exponent.is_none() {
+            // `Int` is arbitrary precision and the run is all ASCII digits, so
+            // any size parses.
+            let value = text
                 .parse()
-                .expect("compiler bug: digit-only float must parse");
-            if value.is_infinite() {
-                return Err(self
-                    .diag(
-                        ln,
-                        col,
-                        format!(
-                            "this Float is past the largest Float (about {:.1e})",
-                            f64::MAX
-                        ),
-                    )
-                    .with_headline("very float. much big.")
-                    .with_hint(
-                        "drop the fraction for an exact Int, or write dec(\"...\") for an exact Decimal",
-                    ));
-            }
-            self.push(TokenKind::Float(value), ln, col);
+                .expect("compiler bug: a digit run must parse as a BigInt");
+            self.push(TokenKind::Int(value), ln, col);
             return Ok(end);
         }
 
-        // `Int` is arbitrary precision and the run is all ASCII digits, so any
-        // size parses.
-        let text: String = chars[start..end].iter().collect();
-        let value = text
+        let value: f64 = text
             .parse()
-            .expect("compiler bug: a digit run must parse as a BigInt");
-        self.push(TokenKind::Int(value), ln, col);
+            .expect("compiler bug: a Float literal's digits must parse as f64");
+        if value.is_infinite() {
+            let hint = if exponent.is_some() {
+                format!("write dec(\"{text}\") for an exact Decimal")
+            } else {
+                "drop the fraction for an exact Int, or write dec(\"...\") for an exact Decimal"
+                    .to_string()
+            };
+            return Err(self
+                .diag(
+                    ln,
+                    col,
+                    format!(
+                        "this Float is past the largest Float (about {:.1e})",
+                        f64::MAX
+                    ),
+                )
+                .with_headline("very float. much big.")
+                .with_hint(hint));
+        }
+        self.push(TokenKind::Float(value), ln, col);
         Ok(end)
     }
 
@@ -192,4 +195,30 @@ impl Lexer {
         self.push(kind, ln, col);
         Ok(i + 1)
     }
+}
+
+fn starts_digits(chars: &[char], at: usize) -> bool {
+    chars.get(at).is_some_and(char::is_ascii_digit)
+}
+
+/// Just past the run of ASCII digits starting at `at`.
+fn digits_end(chars: &[char], at: usize) -> usize {
+    let mut end = at;
+    while starts_digits(chars, end) {
+        end += 1;
+    }
+    end
+}
+
+/// Just past an exponent (`e5`, `E-3`, `e+23`) starting at `at`, or `None`
+/// when no exponent digits follow.
+fn exponent_end(chars: &[char], at: usize) -> Option<usize> {
+    if !matches!(chars.get(at), Some('e' | 'E')) {
+        return None;
+    }
+    let digits_at = match chars.get(at + 1) {
+        Some('+' | '-') => at + 2,
+        _ => at + 1,
+    };
+    starts_digits(chars, digits_at).then(|| digits_end(chars, digits_at))
 }

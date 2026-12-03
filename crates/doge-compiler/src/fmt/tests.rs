@@ -74,6 +74,8 @@ fn reindents_a_scrambled_multi_line_bracket() {
 fn preserves_literal_spelling() {
     let out = fmt("bark 3.0\nbark \"a\\tb\"\nwow\n");
     assert_eq!(out, "bark 3.0\nbark \"a\\tb\"\nwow\n");
+    let out = fmt("bark 1E+5*2.50e-3-1e300\nwow\n");
+    assert_eq!(out, "bark 1E+5 * 2.50e-3 - 1e300\nwow\n");
 }
 
 #[test]

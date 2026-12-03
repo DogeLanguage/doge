@@ -1,4 +1,5 @@
 use super::{Expr, InterpPart, Params, Script, Stmt};
+use crate::token::float_spelling;
 
 /// Render a script as an indented tree (two spaces per level). This is what
 /// `doge check` prints on success, so keep it stable.
@@ -202,7 +203,7 @@ fn dump_block_expr(label: &str, expr: &Expr, level: usize, out: &mut String) {
 fn dump_expr(expr: &Expr, level: usize, out: &mut String) {
     match expr {
         Expr::Int { value, .. } => line(level, &format!("Int {value}"), out),
-        Expr::Float { value, .. } => line(level, &format!("Float {value}"), out),
+        Expr::Float { value, .. } => line(level, &format!("Float {}", float_spelling(*value)), out),
         Expr::Str { value, .. } => line(level, &format!("Str {value:?}"), out),
         Expr::Bool { value, .. } => line(level, &format!("Bool {value}"), out),
         Expr::None { .. } => line(level, "None", out),

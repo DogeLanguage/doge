@@ -136,7 +136,7 @@ pub fn to_decimal(v: &Value) -> DogeResult {
         Value::Float(f) => format!("{f}")
             .parse::<BigDecimal>()
             .map(Value::decimal)
-            .map_err(|_| DogeError::value_error(format!("cannot turn {f} into a Decimal"))),
+            .map_err(|_| DogeError::value_error(format!("cannot turn {v} into a Decimal"))),
         Value::Str(s) => {
             let text = s.trim();
             check_decimal_digits(text.len() as u128, "dec() of this Str", DECIMAL_HINT)?;

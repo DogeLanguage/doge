@@ -77,6 +77,17 @@ test('roll.int is claimed by the module pattern, not the builtin pattern', () =>
   assert.notEqual(matchAt(modules, line), -1, 'module pattern must match roll.int');
 });
 
+test('numbers match whole, exponent included', () => {
+  const re = pattern('numbers');
+  for (const literal of ['7', '3.14', '1e300', '2.5e-3', '1E5', '6.02e+23']) {
+    re.lastIndex = 0;
+    const m = re.exec(`bark ${literal}`);
+    assert.ok(m, `should match ${literal}`);
+    assert.equal(m[0], literal);
+  }
+  assert.equal(matchAt(re, 'such e5 = x'), -1, 'a name is not a number');
+});
+
 test('grammar lists every stdlib module name', () => {
   // Mirror of crates/doge-compiler/src/stdlib.rs MODULES — keep in sync when a
   // module is added or removed.

@@ -147,7 +147,7 @@ impl TokenKind {
             TokenKind::OhNo => "oh no".into(),
             TokenKind::Ident(name) => format!("name '{name}'"),
             TokenKind::Int(n) => format!("the number {n}"),
-            TokenKind::Float(f) => format!("the number {f}"),
+            TokenKind::Float(f) => format!("the number {}", float_spelling(*f)),
             TokenKind::Str(_) | TokenKind::StrInterp(_) => "a string".into(),
             TokenKind::Plus => "+".into(),
             TokenKind::Minus => "-".into(),
@@ -188,6 +188,14 @@ impl TokenKind {
     }
 }
 
+/// A Float literal's value as the runtime prints it. A literal is finite and
+/// never negative, and for those Rust's `Debug` gives the same text: the
+/// shortest digits, scientific outside decimal exponents -4 to 15, and `.0` on
+/// a whole number. A test pins it.
+pub(crate) fn float_spelling(value: f64) -> String {
+    format!("{value:?}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -207,6 +215,28 @@ mod tests {
         assert_eq!(keyword_spelling(&TokenKind::OhNo), None);
         assert_eq!(keyword_spelling(&TokenKind::Plus), None);
         assert_eq!(keyword_spelling(&TokenKind::Eof), None);
+    }
+
+    #[test]
+    fn a_float_literal_reads_as_the_runtime_prints_it() {
+        for (value, text) in [
+            (3.0, "3.0"),
+            (0.0, "0.0"),
+            (0.0001, "0.0001"),
+            (0.00001, "1e-5"),
+            (1e15, "1000000000000000.0"),
+            (1e16, "1e16"),
+            (1e300, "1e300"),
+            (2.5e-7, "2.5e-7"),
+            (2f64.powi(60), "1.152921504606847e18"),
+            (f64::from_bits(1), "5e-324"),
+        ] {
+            assert_eq!(float_spelling(value), text);
+            assert_eq!(
+                TokenKind::Float(value).describe(),
+                format!("the number {text}")
+            );
+        }
     }
 
     #[test]

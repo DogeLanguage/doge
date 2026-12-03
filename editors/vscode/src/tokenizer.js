@@ -44,15 +44,43 @@ function isIdentStart(ch) {
   return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch === '_';
 }
 
+function isDigit(ch) {
+  return ch >= '0' && ch <= '9';
+}
+
 function isIdentPart(ch) {
-  return isIdentStart(ch) || (ch >= '0' && ch <= '9');
+  return isIdentStart(ch) || isDigit(ch);
+}
+
+function digitsEnd(line, i) {
+  while (i < line.length && isDigit(line[i])) i++;
+  return i;
+}
+
+// Just past the number starting at `i`, as the compiler's `lex_number` reads it:
+// digits, a fraction only when a digit follows the `.`, and an exponent only when
+// digits follow the `e`/`E` and its optional sign (`1else` is `1` then `else`).
+function numberEnd(line, i) {
+  i = digitsEnd(line, i);
+  if (line[i] === '.' && isDigit(line[i + 1] || '')) {
+    i = digitsEnd(line, i + 1);
+  }
+  if (line[i] === 'e' || line[i] === 'E') {
+    const signed = line[i + 1] === '+' || line[i + 1] === '-';
+    const digitsAt = signed ? i + 2 : i + 1;
+    if (isDigit(line[digitsAt] || '')) {
+      i = digitsEnd(line, digitsAt);
+    }
+  }
+  return i;
 }
 
 // Scan one line into tokens, skipping comments and string literals (their
 // contents can contain keyword-looking text and `{expr}` interpolation holes,
 // none of which should be rainbow-coloured). Each token is
 // { start, length, text, kind } where kind is 'word' (identifier) or 'other'
-// (a single operator/punctuation/digit character used only for grouping).
+// (a whole number, or a single operator/punctuation character, used only for
+// grouping). A number is one token so its exponent never reads as a name.
 function scanLine(line) {
   const tokens = [];
   const n = line.length;
@@ -79,6 +107,12 @@ function scanLine(line) {
         }
         i++;
       }
+      continue;
+    }
+    if (isDigit(ch)) {
+      const start = i;
+      i = numberEnd(line, i);
+      tokens.push({ start, length: i - start, text: line.slice(start, i), kind: 'other' });
       continue;
     }
     if (isIdentStart(ch)) {

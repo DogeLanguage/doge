@@ -1,4 +1,5 @@
 use std::fmt;
+use std::ops::Range;
 
 use bigdecimal::Signed;
 use num_bigint::BigInt;
@@ -39,18 +40,29 @@ fn bytes_repr(bytes: &[u8]) -> String {
     out
 }
 
+/// The magnitudes a Float prints in plain notation: decimal exponents -4 to 15.
+const PLAIN_FLOATS: Range<f64> = 1e-4..1e16;
+
+/// The shortest digits that read back as the same Float. Outside
+/// [`PLAIN_FLOATS`] that is scientific notation (`1e300`, `-2.5e-7`); inside
+/// it a whole number keeps a `.0` so it stays distinct from an Int.
+fn write_float(f: &mut fmt::Formatter<'_>, x: f64) -> fmt::Result {
+    if !x.is_finite() {
+        write!(f, "{x}")
+    } else if x != 0.0 && !PLAIN_FLOATS.contains(&x.abs()) {
+        write!(f, "{x:e}")
+    } else if x.fract() == 0.0 {
+        write!(f, "{x:.1}")
+    } else {
+        write!(f, "{x}")
+    }
+}
+
 impl fmt::Display for Value {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Value::Int(n) => write!(f, "{n}"),
-            Value::Float(x) => {
-                // Keep whole Floats distinct from Ints.
-                if x.is_finite() && x.fract() == 0.0 {
-                    write!(f, "{x:.1}")
-                } else {
-                    write!(f, "{x}")
-                }
-            }
+            Value::Float(x) => write_float(f, *x),
             Value::Decimal(d) => write!(f, "{d}"),
             Value::Str(s) => write!(f, "{s}"),
             Value::Bytes(b) => write!(f, "{}", bytes_repr(b)),
@@ -148,6 +160,78 @@ mod tests {
         assert_eq!(Value::str("kabosu").to_string(), "kabosu");
         assert_eq!(Value::Bool(true).to_string(), "true");
         assert_eq!(Value::None.to_string(), "none");
+    }
+
+    fn shown(x: f64) -> String {
+        Value::Float(x).to_string()
+    }
+
+    #[test]
+    fn floats_switch_to_scientific_outside_exponents_minus_4_to_15() {
+        assert_eq!(shown(1e15), "1000000000000000.0");
+        assert_eq!(shown(9_999_999_999_999_998.0), "9999999999999998.0");
+        assert_eq!(shown(1e16), "1e16");
+        assert_eq!(shown(-1e16), "-1e16");
+        assert_eq!(shown(123_456_789_012_345.67), "123456789012345.67");
+        assert_eq!(shown(0.0001), "0.0001");
+        assert_eq!(shown(0.000_099_999_999_999_999_99), "9.999999999999999e-5");
+        assert_eq!(shown(0.00001), "1e-5");
+        assert_eq!(shown(1e300), "1e300");
+        assert_eq!(shown(1.000_000_000_000_000_6e-10), "1.0000000000000006e-10");
+        assert_eq!(shown(2f64.powi(60)), "1.152921504606847e18");
+        assert_eq!(shown(-2.5e-7), "-2.5e-7");
+        assert_eq!(shown(0.1 + 0.2), "0.30000000000000004");
+    }
+
+    #[test]
+    fn float_extremes_and_zeros_print_in_full() {
+        assert_eq!(shown(f64::MAX), "1.7976931348623157e308");
+        assert_eq!(shown(f64::MIN_POSITIVE), "2.2250738585072014e-308");
+        assert_eq!(shown(f64::from_bits(1)), "5e-324");
+        assert_eq!(shown(0.0), "0.0");
+        assert_eq!(shown(-0.0), "-0.0");
+        assert_eq!(shown(f64::INFINITY), "inf");
+        assert_eq!(shown(f64::NEG_INFINITY), "-inf");
+        assert_eq!(shown(f64::NAN), "NaN");
+    }
+
+    /// The literal grammar: digits, an optional fraction, an optional exponent
+    /// with an optional `-`, after an optional leading `-`.
+    fn reads_as_a_literal(text: &str) -> bool {
+        let digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+        let unsigned = text.strip_prefix('-').unwrap_or(text);
+        let (mantissa, exponent) = match unsigned.split_once('e') {
+            Some((m, e)) => (m, Some(e.strip_prefix('-').unwrap_or(e))),
+            None => (unsigned, None),
+        };
+        let mantissa_ok = match mantissa.split_once('.') {
+            Some((whole, fraction)) => digits(whole) && digits(fraction),
+            None => digits(mantissa),
+        };
+        mantissa_ok && exponent.is_none_or(digits)
+    }
+
+    #[test]
+    fn every_finite_float_prints_as_a_literal_that_reads_back_exactly() {
+        let mut state = 0x2545_F491_4F6C_DD1Du64;
+        let mut bits = || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        let edges = [0.0, -0.0, 1.0, 0.1, 1e-4, 1e16, f64::MAX, f64::MIN_POSITIVE];
+        let random = (0..200_000).map(|_| f64::from_bits(bits()));
+        for x in edges.into_iter().chain(random).filter(|x| x.is_finite()) {
+            let text = shown(x);
+            assert!(reads_as_a_literal(&text), "{text} is not literal syntax");
+            let back: f64 = text.parse().unwrap();
+            assert_eq!(back.to_bits(), x.to_bits(), "{text} reads back as {back:e}");
+            let scientific = text.contains('e');
+            let plain_range = (1e-4..1e16).contains(&x.abs()) || x == 0.0;
+            assert_eq!(scientific, !plain_range, "{text}");
+            assert!(scientific || text.contains('.'), "{text} lost its point");
+        }
     }
 
     #[test]
