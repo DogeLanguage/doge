@@ -136,8 +136,8 @@ fn compare(compiled: &Outcome, interpreted: &Outcome) -> Option<String> {
         ("stdout", &compiled.stdout, &interpreted.stdout),
         ("stderr", &compiled.stderr, &interpreted.stderr),
     ] {
-        if left != right {
-            parts.push(format!("{stream} {}", first_difference(left, right)));
+        if let Some(difference) = first_difference(("compiled", left), ("interp", right)) {
+            parts.push(format!("{stream}: {difference}"));
         }
     }
     Some(parts.join("\n"))

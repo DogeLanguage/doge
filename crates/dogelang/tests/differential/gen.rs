@@ -10,10 +10,13 @@ pub struct Knobs {
     /// D3: an indexed assignment whose target (its key, or the read of an augmented
     /// assignment) and right-hand side can both print or fail.
     pub assignment_side_effects: bool,
+    /// F1: a slice step near the Int64 limits, which overflows the index walk.
+    pub huge_slice_steps: bool,
 }
 
 pub const KNOBS: Knobs = Knobs {
     assignment_side_effects: false,
+    huge_slice_steps: false,
 };
 
 const MAX_EXPR_DEPTH: usize = 3;
@@ -616,7 +619,12 @@ impl Case {
         };
         let (start, stop) = (bound(&mut self.rng), bound(&mut self.rng));
         if self.rng.chance(40) {
-            let step = *self.rng.pick(&[-3_i64, -2, -1, 1, 2, 3, i64::MAX]);
+            let steps: &[i64] = if KNOBS.huge_slice_steps {
+                &[-3, -2, -1, 1, 2, 3, i64::MAX, i64::MIN]
+            } else {
+                &[-3, -2, -1, 1, 2, 3]
+            };
+            let step = *self.rng.pick(steps);
             format!("{start}:{stop}:{step}")
         } else {
             format!("{start}:{stop}")

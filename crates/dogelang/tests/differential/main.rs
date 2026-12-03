@@ -97,13 +97,20 @@ fn repro(seed: u64, compiled: &Outcome, interpreted: &Outcome) -> String {
         (&alone_compiled, &alone_interpreted)
     };
     let saved: PathBuf = dir.join("diff.doge");
+    let differences: Vec<String> = [
+        ("stdout", &left.stdout, &right.stdout),
+        ("stderr", &left.stderr, &right.stderr),
+    ]
+    .into_iter()
+    .filter_map(|(stream, l, r)| {
+        first_difference(("compiled", l), ("interp", r)).map(|d| format!("{stream}: {d}"))
+    })
+    .collect();
     format!(
-        "the engines disagree on seed {seed} (repro saved at {})\n\
-         stdout {}\nstderr {}\n\n=== program ===\n{source}\n=== compiled ===\n{}\n\
-         === interp ===\n{}",
+        "the engines disagree on seed {seed} (repro saved at {})\n{}\n\n=== program ===\n\
+         {source}\n=== compiled ===\n{}\n=== interp ===\n{}",
         saved.display(),
-        first_difference(&left.stdout, &right.stdout),
-        first_difference(&left.stderr, &right.stderr),
+        differences.join("\n"),
         left.render(),
         right.render(),
     )

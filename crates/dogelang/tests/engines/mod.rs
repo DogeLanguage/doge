@@ -160,21 +160,26 @@ fn lossy(reader: std::thread::JoinHandle<Vec<u8>>) -> String {
     String::from_utf8_lossy(&bytes).into_owned()
 }
 
-/// Where two texts first part ways, line by line.
-pub fn first_difference(left: &str, right: &str) -> String {
-    let left: Vec<&str> = left.lines().collect();
-    let right: Vec<&str> = right.lines().collect();
-    (0..left.len().max(right.len()))
-        .find(|&at| left.get(at) != right.get(at))
-        .map_or_else(
-            || "the texts differ only in trailing newlines".to_string(),
-            |at| {
-                format!(
-                    "first difference at line {}:\n  {:?}\n  {:?}",
-                    at + 1,
-                    left.get(at),
-                    right.get(at)
-                )
-            },
-        )
+/// Where two labelled texts first part ways, line by line; `None` when they are equal.
+pub fn first_difference(left: (&str, &str), right: (&str, &str)) -> Option<String> {
+    if left.1 == right.1 {
+        return None;
+    }
+    let left_lines: Vec<&str> = left.1.lines().collect();
+    let right_lines: Vec<&str> = right.1.lines().collect();
+    let shown =
+        |line: Option<&&str>| line.map_or("<no line>".to_string(), |line| format!("{line:?}"));
+    let at = (0..left_lines.len().max(right_lines.len()))
+        .find(|&at| left_lines.get(at) != right_lines.get(at));
+    Some(match at {
+        None => "they differ only in line endings or a trailing newline".to_string(),
+        Some(at) => format!(
+            "first difference at line {}:\n  {}: {}\n  {}: {}",
+            at + 1,
+            left.0,
+            shown(left_lines.get(at)),
+            right.0,
+            shown(right_lines.get(at))
+        ),
+    })
 }

@@ -1,9 +1,9 @@
 //! Every `examples/*.doge` with a `.out`, and every project example, is its own
 //! test case on each engine (`compiled::<name>`, `interp::<name>`), so one
 //! example runs with `cargo test -p dogelang --test examples -- <name>`. Each
-//! must exit 0 with stdout matching the committed output byte for byte, so the
-//! two engines never drift apart. `DOGE_BLESS=1` instead runs both engines,
-//! requires them to agree, and rewrites the expected output.
+//! must exit 0, print nothing to stderr, and match the committed stdout byte for
+//! byte, so the two engines never drift apart. `DOGE_BLESS=1` instead runs both
+//! engines, requires them to agree, and rewrites the expected output.
 
 mod engines;
 
@@ -77,9 +77,9 @@ fn outcome(engine: Engine, example: &Example) -> Result<engines::Outcome, Failed
         ..Invocation::default()
     };
     let outcome = run(engine, &cwd, &invocation)?;
-    if !outcome.success() {
+    if !outcome.success() || !outcome.stderr.is_empty() {
         return Err(format!(
-            "{} should run cleanly on the {} engine\n{}",
+            "{} should exit 0 with nothing on stderr on the {} engine\n{}",
             example.name,
             engine.name(),
             outcome.render()
@@ -92,16 +92,17 @@ fn outcome(engine: Engine, example: &Example) -> Result<engines::Outcome, Failed
 fn check(engine: Engine, example: &Example) -> Result<(), Failed> {
     let expected = read(&example.expected)?;
     let outcome = outcome(engine, example)?;
-    if outcome.stdout == expected {
+    let Some(difference) = first_difference(("expected", &expected), ("got", &outcome.stdout))
+    else {
         return Ok(());
-    }
+    };
     Err(format!(
         "{} stdout on the {} engine does not match {}\n{}\n\
          (once both engines print what you intend, rewrite it with {BLESS_ENV}=1)",
         example.name,
         engine.name(),
         example.expected.display(),
-        first_difference(&expected, &outcome.stdout)
+        difference
     )
     .into())
 }
@@ -109,11 +110,13 @@ fn check(engine: Engine, example: &Example) -> Result<(), Failed> {
 fn bless(example: &Example) -> Result<(), Failed> {
     let compiled = outcome(Engine::Compiled, example)?;
     let interpreted = outcome(Engine::Interpreted, example)?;
-    if compiled.stdout != interpreted.stdout {
+    if let Some(difference) = first_difference(
+        ("compiled", &compiled.stdout),
+        ("interp", &interpreted.stdout),
+    ) {
         return Err(format!(
-            "{}: the engines disagree, so there is nothing to bless\n{}",
-            example.name,
-            first_difference(&compiled.stdout, &interpreted.stdout)
+            "{}: the engines disagree, so there is nothing to bless\n{difference}",
+            example.name
         )
         .into());
     }
