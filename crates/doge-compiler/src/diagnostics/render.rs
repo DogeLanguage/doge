@@ -65,11 +65,11 @@ impl Diagnostic {
     /// ```text
     /// very unknown. much name. (error E0301)
     ///
-    ///   examples/hello.doge:4:6
-    ///   4 | bark nmae
+    ///   examples/hello.doge:2:6
+    ///   2 | bark nmae
     ///     |      ^^^^ doge does not know the name nmae
     ///
-    /// such fix: declare it first with such nmae = …, or check the spelling
+    /// such fix: declare it first: such nmae = …
     /// ```
     pub fn render(&self) -> String {
         self.render_styled(false)
@@ -133,13 +133,13 @@ impl Diagnostic {
             let (pad, width) = underline(mark.source_line, mark.span);
             let symbol = if mark.primary { "^" } else { "-" };
             let style = if mark.primary { accent } else { BLUE };
-            let underline = format!("{} {}", symbol.repeat(width), mark.message);
+            let marked = format!("{} {}", symbol.repeat(width), mark.message);
             let _ = writeln!(
                 out,
                 "  {:gutter$} | {}{}",
                 "",
                 " ".repeat(pad),
-                painter.paint(style, &underline)
+                painter.paint(style, &marked)
             );
         }
 
@@ -160,8 +160,8 @@ impl Diagnostic {
     }
 
     /// The diagnostic as one line of JSON (RFC 8259), the form `doge check
-    /// --format json` prints. Columns are 1-based character columns; `start` and
-    /// `end` are byte offsets into the file.
+    /// --format json` prints. Lines and columns are 1-based, columns counting
+    /// characters; each `offset` is a byte offset into the file.
     pub fn to_json(&self) -> String {
         let labels: Vec<String> = self
             .labels

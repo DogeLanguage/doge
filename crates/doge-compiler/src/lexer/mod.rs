@@ -38,8 +38,8 @@ struct Lexer {
     lines: Vec<String>,
     /// Byte offset in the source where each physical line starts.
     line_starts: Vec<usize>,
-    /// For the line being lexed: the byte offset of each character within the
-    /// line, plus one past the last, so a character range maps to bytes.
+    /// For the line being lexed: the source byte offset of each character, plus
+    /// one past the last, so a character range maps to a byte range.
     char_bytes: Vec<usize>,
     /// The empty span at the end of the source, where the end-of-input tokens sit.
     end: Span,
