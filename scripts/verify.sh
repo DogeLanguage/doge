@@ -25,7 +25,9 @@ Runs every check CI runs, in order, and stops at the first failure:
   msrv    rustc -V and cargo test --workspace --locked on Rust <rust-version>
           (rust-version from Cargo.toml, selected with RUSTUP_TOOLCHAIN so the script
           builds the tests run use it too; CARGO_TARGET_DIR=target/msrv)
-  vscode  node --test   (in editors/vscode)
+  vscode  in editors/vscode: npm ci --ignore-scripts, node --test, vsce package; then
+          cargo build -p dogelang and the VS Code smoke test under xvfb-run (skipped
+          without xvfb-run)
 
 The cargo stages use the Rust release rust-toolchain.toml pins; install it with
 `rustup toolchain install`.
@@ -147,11 +149,23 @@ toolchain_check() {
     die "Rust $channel (rust-toolchain.toml) is not installed; install it with \`rustup toolchain install\`"
 }
 
-vscode_tests() {
+vscode_checks() {
   command -v node >/dev/null ||
     die "vscode: node is not installed; install Node.js 22 (https://nodejs.org) or pass --skip vscode"
+  (
+    cd editors/vscode
+    run vscode npm ci --ignore-scripts --no-audit --no-fund
+    run vscode node --test
+    run vscode node_modules/.bin/vsce package --no-dependencies --out doge-vscode.vsix
+  )
+  if ! command -v xvfb-run >/dev/null; then
+    warnings+="vscode: smoke test skipped, install xvfb-run (xvfb) to run it (CI runs it)"$'\n'
+    return
+  fi
+  run vscode cargo build --locked -p dogelang
   cd editors/vscode
-  run vscode node --test
+  run vscode npm run bundle
+  run vscode xvfb-run -a npm run smoke
 }
 
 toolchain_check
@@ -164,7 +178,7 @@ wanted test && run test cargo test --workspace --locked
 wanted deps && dependency_check
 wanted release && release_checks
 wanted msrv && msrv_check
-wanted vscode && (vscode_tests)
+wanted vscode && vscode_checks
 
 printf '\n%s%sverify: all selected stages passed%s\n' "$BOLD" "$GREEN" "$RESET"
 [[ -z "$warnings" ]] || printf '%s%s%s' "$YELLOW" "$warnings" "$RESET"

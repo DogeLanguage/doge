@@ -27,6 +27,11 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   and stdlib members), go to definition, find references across the workspace, rename (keyword
   arguments and other files included, refusing builtins, stdlib members, imports, and methods),
   the document outline, and whole-document formatting.
+- The VS Code extension is packaged and attached to each release (`doge-vscode-<version>.vsix`,
+  in `SHA256SUMS` and attested), with hover, navigation, rename, outline, and formatting, a
+  restart command, a `doge.trace.server` setting, install instructions when `doge` is missing,
+  Workspace Trust support, and indentation-aware editing (`{}` pairs, indent after `:`, folding by
+  indentation).
 - The language server shows every diagnostic on the file it is in, clears it once fixed, and
   checks the open files importing a module again when it changes. It negotiates UTF-8 positions
   and syncs edits incrementally.

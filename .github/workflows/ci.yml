@@ -182,7 +182,7 @@ jobs:
   vscode:
     name: vscode extension
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: editors/vscode
@@ -194,7 +194,39 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: node --test
+      - run: node_modules/.bin/vsce package --no-dependencies --out doge-vscode.vsix
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: doge-vscode
+          path: editors/vscode/doge-vscode.vsix
+          if-no-files-found: error
+
+  vscode-smoke:
+    name: vscode extension smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: "1.96.0"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+      - run: cargo build --locked -p dogelang
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: editors/vscode
+      - run: npm run bundle
+        working-directory: editors/vscode
+      - run: xvfb-run -a npm run smoke
+        working-directory: editors/vscode
 
   # The single required check: every job above it must be in its needs.
   ci:
@@ -202,7 +234,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     if: always()
-    needs: [fmt, clippy, guards, dup, doc, test, package, deny, actionlint, zizmor, msrv, vscode]
+    needs: [fmt, clippy, guards, dup, doc, test, package, deny, actionlint, zizmor, msrv, vscode, vscode-smoke]
     steps:
       - name: Verify all jobs passed
         if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')

@@ -1,32 +1,64 @@
 'use strict';
 
 // Thin glue: launches the Doge language server (`doge lsp`) and connects it to
-// VS Code for diagnostics and completion. All language intelligence lives in the
-// Rust server; this file only spawns it and wires the transport. The server
-// binary is `doge` on PATH by default, overridable with `doge.serverPath`.
+// VS Code. All language intelligence lives in the Rust server; this file finds
+// the binary, explains how to install it when it is missing, and starts, stops,
+// and restarts the client.
 
 const vscode = require('vscode');
 const { LanguageClient, TransportKind } = require('vscode-languageclient/node');
+const { serverCommand, resolveCommand } = require('./server-path');
+
+const INSTALL_URL = 'https://github.com/DogeLanguage/doge#installation';
 
 let client;
 
-function start() {
-  const configured = vscode.workspace.getConfiguration('doge').get('serverPath');
-  const command = configured && configured.trim() ? configured.trim() : 'doge';
+async function missingBinary(command) {
+  const install = 'How to install';
+  const settings = 'Open settings';
+  const choice = await vscode.window.showErrorMessage(
+    `Doge: could not find the doge binary (\`${command}\`), so diagnostics, completion, and ` +
+      'navigation are off. Install Doge, or set doge.serverPath to the doge executable.',
+    install,
+    settings
+  );
+  if (choice === install) {
+    vscode.env.openExternal(vscode.Uri.parse(INSTALL_URL));
+  } else if (choice === settings) {
+    vscode.commands.executeCommand('workbench.action.openSettings', 'doge.serverPath');
+  }
+}
 
-  const invocation = { command, args: ['lsp'], transport: TransportKind.stdio };
+async function start() {
+  if (client) return;
+  const command = serverCommand(vscode.workspace.getConfiguration('doge').get('serverPath'));
+  const executable = resolveCommand(command);
+  if (!executable) {
+    await missingBinary(command);
+    return;
+  }
+  const invocation = { command: executable, args: ['lsp'], transport: TransportKind.stdio };
   const serverOptions = { run: invocation, debug: invocation };
   const clientOptions = { documentSelector: [{ language: 'doge' }] };
-
   client = new LanguageClient('doge', 'Doge Language Server', serverOptions, clientOptions);
-  client.start();
+  try {
+    await client.start();
+  } catch (error) {
+    client = undefined;
+    vscode.window.showErrorMessage(`Doge: the language server did not start: ${error.message}`);
+  }
 }
 
-function stop() {
-  if (!client) return undefined;
-  const stopping = client.stop();
+async function stop() {
+  if (!client) return;
+  const running = client;
   client = undefined;
-  return stopping;
+  await running.stop();
 }
 
-module.exports = { start, stop };
+async function restart() {
+  await stop();
+  await start();
+}
+
+module.exports = { start, stop, restart };

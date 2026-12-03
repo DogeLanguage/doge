@@ -34,6 +34,7 @@ Download the archive for your platform below, or:
 
     cargo binstall dogelang        # prebuilt binary
     cargo install --locked dogelang
+    code --install-extension doge-vscode-<version>.vsix   # the VS Code extension
 
 Verify a download:
 

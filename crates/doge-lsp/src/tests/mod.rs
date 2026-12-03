@@ -39,8 +39,13 @@ impl Workspace {
         let root = std::env::temp_dir().join(format!("doge-lsp-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).expect("create the workspace");
+        let canonical = std::fs::canonicalize(root).expect("canonical workspace");
+        let plain = canonical
+            .to_str()
+            .and_then(|path| path.strip_prefix(r"\\?\"))
+            .map(PathBuf::from);
         Workspace {
-            root: std::fs::canonicalize(root).expect("canonical workspace"),
+            root: plain.unwrap_or(canonical),
         }
     }
 
