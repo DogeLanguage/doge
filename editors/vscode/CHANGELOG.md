@@ -8,8 +8,8 @@ with `doge`; its changes are in the [Doge changelog](https://github.com/DogeLang
 
 ### Added
 
-- Hover, go to definition, find references, rename, the outline, and formatting, served by
-  `doge lsp`.
+- Hover, go to definition, find references, rename, the outline, formatting, and quick fixes,
+  served by `doge lsp`.
 - A "Restart Doge language server" command, and the `doge.trace.server` setting to log the
   protocol traffic.
 - A clear message with install instructions when the `doge` binary is not found.

@@ -62,6 +62,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   and stdlib members), go to definition, find references across the workspace, rename (keyword
   arguments and other files included, refusing builtins, stdlib members, imports, and methods),
   the document outline, and whole-document formatting.
+- The language server offers each diagnostic's one-edit fix as a preferred quick fix (code
+  action), so an editor's light bulb or auto fix applies it. An unused import's fix removes its
+  line, and `doge check --format json` carries it as the warning's `suggestion`.
 - The VS Code extension is packaged and attached to each release (`doge-vscode-<version>.vsix`,
   in `SHA256SUMS` and attested), with hover, navigation, rename, outline, and formatting, a
   restart command, a `doge.trace.server` setting, install instructions when `doge` is missing,

@@ -6,7 +6,8 @@
 
 - `lib.rs`: handshake, capabilities, `Dependencies`. `server.rs`: the message loop. `guard.rs`:
   big stack, panics caught. `analysis.rs`: programs, diagnostics. `deps.rs`: background fetches.
-  `features.rs`: requests. `convert.rs`: positions. `tests/`: `protocol`, `diagnostics`, `features`.
+  `features.rs`: requests. `convert.rs`: positions, quick fixes. `tests/`: `protocol`, `diagnostics`,
+  `features`, `actions`.
 
 ## Rules specific to this crate
 

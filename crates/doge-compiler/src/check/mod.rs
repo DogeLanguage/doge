@@ -55,7 +55,13 @@ pub fn check_program(program: &Program) -> Diagnostics {
             lines,
         };
         diags.extend(resolver.file(&file.script));
-        diags.extend(lint::file(&file.path, lines, &file.script, true));
+        diags.extend(lint::file(
+            &file.path,
+            &file.source,
+            lines,
+            &file.script,
+            true,
+        ));
     }
     diags.sort(|path| {
         program
@@ -138,7 +144,7 @@ fn check_one(
         lines: &lines,
     };
     diags.extend(resolver.file(script));
-    diags.extend(lint::file(path, &lines, script, imports));
+    diags.extend(lint::file(path, source, &lines, script, imports));
     diags.sort(|_| 0);
     diags
 }

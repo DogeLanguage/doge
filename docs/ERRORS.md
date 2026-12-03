@@ -25,7 +25,8 @@ json` gives the same as JSON ([CLI.md](CLI.md#diagnostics)).
 
 When the fix is one unambiguous edit (a misspelt name, another language's spelling such as `&&`
 or `print(x)`), the hint is followed by the line as it reads fixed, the new text marked with `~`,
-and the JSON carries the edit as a `suggestion` an editor can apply:
+and the JSON carries the edit as a `suggestion` an editor can apply (the language server offers it
+as a quick fix):
 
 ```
 very foreign. much syntax. (error E0213)

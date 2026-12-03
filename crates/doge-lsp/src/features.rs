@@ -1,5 +1,5 @@
 //! The requests: completion, hover, go to definition, find references, rename,
-//! outline, and formatting. Each maps a compiler answer to the protocol; the
+//! outline, formatting, and quick fixes. Each maps a compiler answer to the protocol; the
 //! analysis itself is `doge_compiler::Navigation` and friends.
 
 use std::collections::{HashMap, HashSet};
@@ -10,15 +10,16 @@ use doge_compiler::{
 };
 use lsp_server::{ErrorCode, Request, Response};
 use lsp_types::{
-    CompletionItem, CompletionItemKind, CompletionParams, CompletionResponse,
-    DocumentFormattingParams, DocumentSymbol, DocumentSymbolParams, DocumentSymbolResponse,
-    GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverContents, HoverParams, Location,
-    MarkupContent, MarkupKind, PrepareRenameResponse, Range, ReferenceParams, RenameParams,
-    SymbolKind, TextDocumentPositionParams, TextEdit, Url, WorkspaceEdit,
+    CodeActionKind, CodeActionOrCommand, CodeActionParams, CodeActionResponse, CompletionItem,
+    CompletionItemKind, CompletionParams, CompletionResponse, DocumentFormattingParams,
+    DocumentSymbol, DocumentSymbolParams, DocumentSymbolResponse, GotoDefinitionParams,
+    GotoDefinitionResponse, Hover, HoverContents, HoverParams, Location, MarkupContent, MarkupKind,
+    PrepareRenameResponse, Range, ReferenceParams, RenameParams, SymbolKind,
+    TextDocumentPositionParams, TextEdit, Url, WorkspaceEdit,
 };
 
 use crate::analysis::{document_path, normalize, Loaded};
-use crate::convert::LineIndex;
+use crate::convert::{quick_fix, LineIndex};
 use crate::server::State;
 
 /// A request that cannot be answered as asked, with the reason the user sees.
@@ -59,6 +60,7 @@ pub fn answer(state: &mut State, request: Request) -> Response {
         "textDocument/rename" => respond!(state, request, rename),
         "textDocument/documentSymbol" => respond!(state, request, document_symbols),
         "textDocument/formatting" => respond!(state, request, formatting),
+        "textDocument/codeAction" => respond!(state, request, code_actions),
         other => Response::new_err(
             request.id.clone(),
             ErrorCode::MethodNotFound as i32,
@@ -382,4 +384,32 @@ fn formatting(
     }
     let range = LineIndex::new(&text, state.encoding).full_range();
     Ok(Some(vec![TextEdit::new(range, formatted)]))
+}
+
+/// The quick fixes of the diagnostics published on the document that touch the
+/// requested range, unless the client asked only for other kinds of action.
+fn code_actions(state: &mut State, params: CodeActionParams) -> Answer<Option<CodeActionResponse>> {
+    let uri = &params.text_document.uri;
+    let quickfix = CodeActionKind::QUICKFIX;
+    let wanted = params.context.only.as_ref().is_none_or(|kinds| {
+        kinds.iter().any(|kind| {
+            let (kind, quickfix) = (kind.as_str(), quickfix.as_str());
+            kind.is_empty() || quickfix == kind || quickfix.starts_with(&format!("{kind}."))
+        })
+    });
+    let (Some(doc), Some(published)) = (state.docs.get(uri), state.published.get(uri)) else {
+        return Ok(None);
+    };
+    if !wanted {
+        return Ok(Some(Vec::new()));
+    }
+    let range = params.range;
+    Ok(Some(
+        published
+            .iter()
+            .filter(|diag| diag.range.start <= range.end && range.start <= diag.range.end)
+            .filter_map(|diag| quick_fix(uri, doc.version, diag))
+            .map(CodeActionOrCommand::CodeAction)
+            .collect(),
+    ))
 }

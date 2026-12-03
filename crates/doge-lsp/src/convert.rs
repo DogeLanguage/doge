@@ -1,11 +1,15 @@
 //! Positions, ranges, and diagnostics between the compiler's byte offsets and
 //! the protocol's lines and columns, in whichever encoding was negotiated.
 
-use doge_compiler::{codes, Code, Severity, Span};
+use std::collections::HashMap;
+
+use doge_compiler::{codes, Code, Severity, Span, Suggestion};
 use lsp_types::{
-    Diagnostic, DiagnosticRelatedInformation, DiagnosticSeverity, DiagnosticTag, Location,
-    NumberOrString, Position, PositionEncodingKind, Range, Url,
+    CodeAction, CodeActionKind, Diagnostic, DiagnosticRelatedInformation, DiagnosticSeverity,
+    DiagnosticTag, Location, NumberOrString, Position, PositionEncodingKind, Range, TextEdit, Url,
+    WorkspaceEdit,
 };
+use serde_json::{json, Value};
 
 /// What a protocol column counts. UTF-8 when the client offers it, since the
 /// compiler's offsets are bytes; otherwise the protocol's default, UTF-16.
@@ -91,6 +95,13 @@ impl<'t> LineIndex<'t> {
         Range::new(self.position(span.start), self.position(span.end))
     }
 
+    /// The text `span` covers.
+    pub fn slice(&self, span: Span) -> &'t str {
+        self.text
+            .get(span.start as usize..span.end as usize)
+            .unwrap_or_default()
+    }
+
     /// The whole text.
     pub fn full_range(&self) -> Range {
         Range::new(Position::new(0, 0), self.position(self.text.len() as u32))
@@ -106,11 +117,14 @@ const UNNECESSARY_CODES: &[&str] = &[
 
 /// A compiler diagnostic in the protocol's terms, on `uri` whose text is
 /// `index`: the meme headline, the message, and the `such fix` hint, with its
-/// labels as related information.
+/// labels as related information. Its machine-applicable fix, if any, goes in
+/// `data` for [`quick_fix`], stamped with `version`, the version of the open
+/// buffer `index` holds.
 pub fn to_lsp_diagnostic(
     uri: &Url,
     index: &LineIndex<'_>,
     diag: &doge_compiler::Diagnostic,
+    version: Option<i32>,
 ) -> Diagnostic {
     let mut message = format!("{}\n\n{}", diag.headline(), diag.message);
     if let Some(hint) = &diag.hint {
@@ -137,8 +151,50 @@ pub fn to_lsp_diagnostic(
         message,
         related_information: (!related.is_empty()).then_some(related),
         tags: tags(diag.code),
+        data: diag
+            .suggestion
+            .as_ref()
+            .map(|fix| fix_data(index, fix, version)),
         ..Default::default()
     }
+}
+
+fn fix_data(index: &LineIndex<'_>, fix: &Suggestion, version: Option<i32>) -> Value {
+    let original = index.slice(fix.span).trim();
+    let replacement = fix.replacement.trim();
+    let title = if replacement.is_empty() {
+        format!("Remove `{original}`")
+    } else if original.is_empty() {
+        format!("Insert `{replacement}`")
+    } else {
+        format!("Replace `{original}` with `{replacement}`")
+    };
+    let edit = TextEdit::new(index.range(fix.span), fix.replacement.clone());
+    json!({ "fix": { "title": title, "edit": edit, "version": version } })
+}
+
+/// The quick fix applying the fix [`to_lsp_diagnostic`] stored on `diag`, a
+/// diagnostic published on `uri`, whose open buffer is at `version`. A fix
+/// computed for another version would edit the wrong text, so there is none.
+/// It is the diagnostic's only fix, so it is the preferred one.
+pub fn quick_fix(uri: &Url, version: i32, diag: &Diagnostic) -> Option<CodeAction> {
+    let fix = diag.data.as_ref()?.get("fix")?;
+    if fix.get("version")?.as_i64()? != i64::from(version) {
+        return None;
+    }
+    let title = fix.get("title")?.as_str()?.to_string();
+    let edit: TextEdit = serde_json::from_value(fix.get("edit")?.clone()).ok()?;
+    Some(CodeAction {
+        title,
+        kind: Some(CodeActionKind::QUICKFIX),
+        diagnostics: Some(vec![diag.clone()]),
+        edit: Some(WorkspaceEdit {
+            changes: Some(HashMap::from([(uri.clone(), vec![edit])])),
+            ..Default::default()
+        }),
+        is_preferred: Some(true),
+        ..Default::default()
+    })
 }
 
 fn severity(severity: Severity) -> DiagnosticSeverity {

@@ -147,11 +147,12 @@ impl State {
             };
             let text = self.text_of(&diag.path, program);
             let index = LineIndex::new(&text, self.encoding);
+            let version = self.docs.get(&target).map(|doc| doc.version);
             contribution
                 .diagnostics
                 .entry(target.clone())
                 .or_default()
-                .push(to_lsp_diagnostic(&target, &index, diag));
+                .push(to_lsp_diagnostic(&target, &index, diag, version));
             contribution.covers.insert(normalize(Path::new(&diag.path)));
         }
     }

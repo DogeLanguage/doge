@@ -13,9 +13,10 @@ use std::sync::Arc;
 use doge_compiler::{DependencyMap, Diagnostic};
 use lsp_server::{Connection, ErrorCode, Response};
 use lsp_types::{
-    CompletionOptions, HoverProviderCapability, InitializeParams, InitializeResult, OneOf,
-    RenameOptions, ServerCapabilities, ServerInfo, TextDocumentSyncCapability,
-    TextDocumentSyncKind, WorkDoneProgressOptions,
+    CodeActionKind, CodeActionOptions, CodeActionProviderCapability, CompletionOptions,
+    HoverProviderCapability, InitializeParams, InitializeResult, OneOf, RenameOptions,
+    ServerCapabilities, ServerInfo, TextDocumentSyncCapability, TextDocumentSyncKind,
+    WorkDoneProgressOptions,
 };
 
 mod analysis;
@@ -85,8 +86,14 @@ fn serve(connection: &Connection, dependencies: Arc<dyn Dependencies>) -> Result
             .as_ref()
             .and_then(|general| general.position_encodings.as_deref()),
     );
+    let code_actions = params
+        .capabilities
+        .text_document
+        .as_ref()
+        .and_then(|text| text.code_action.as_ref())
+        .is_some_and(|actions| actions.code_action_literal_support.is_some());
     let result = InitializeResult {
-        capabilities: server_capabilities(encoding),
+        capabilities: server_capabilities(encoding, code_actions),
         server_info: Some(ServerInfo {
             name: "doge".to_string(),
             version: Some(env!("CARGO_PKG_VERSION").to_string()),
@@ -96,7 +103,9 @@ fn serve(connection: &Connection, dependencies: Arc<dyn Dependencies>) -> Result
     server::Server::new(connection, &params, encoding, dependencies).run()
 }
 
-fn server_capabilities(encoding: Encoding) -> ServerCapabilities {
+/// What the server answers. Its quick fixes are edits, which only a client that
+/// takes code action literals can receive, so only such a client is offered them.
+fn server_capabilities(encoding: Encoding, code_actions: bool) -> ServerCapabilities {
     ServerCapabilities {
         position_encoding: Some(encoding.kind()),
         text_document_sync: Some(TextDocumentSyncCapability::Kind(
@@ -115,6 +124,12 @@ fn server_capabilities(encoding: Encoding) -> ServerCapabilities {
             prepare_provider: Some(true),
             work_done_progress_options: WorkDoneProgressOptions::default(),
         })),
+        code_action_provider: code_actions.then(|| {
+            CodeActionProviderCapability::Options(CodeActionOptions {
+                code_action_kinds: Some(vec![CodeActionKind::QUICKFIX]),
+                ..Default::default()
+            })
+        }),
         ..Default::default()
     }
 }

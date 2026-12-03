@@ -11,12 +11,14 @@ use crate::ast::{collect_reads, collect_used, free_names};
 /// imports later snippets may use.
 pub(super) fn file(
     path: &str,
+    source: &str,
     lines: &[String],
     script: &Script,
     imports: bool,
 ) -> Vec<Diagnostic> {
     let mut lint = Lint {
         path,
+        source,
         lines,
         found: Vec::new(),
     };
@@ -30,6 +32,7 @@ pub(super) fn file(
 
 struct Lint<'a> {
     path: &'a str,
+    source: &'a str,
     lines: &'a [String],
     found: Vec<Diagnostic>,
 }
@@ -89,7 +92,12 @@ impl Lint<'_> {
                             *span,
                             format!("{module} is imported but never used"),
                         )
-                        .with_hint(format!("remove the line so {module}"));
+                        .with_suggestion(
+                            self.lines,
+                            self.whole_line(*span),
+                            "",
+                            format!("remove the line so {module}"),
+                        );
                     self.found.push(diag);
                 }
             }
@@ -165,6 +173,19 @@ impl Lint<'_> {
             rest.chars().count(),
             rest.len(),
         )
+    }
+
+    /// The line `span` starts on, through its line break, so deleting it leaves
+    /// no blank line behind.
+    fn whole_line(&self, span: Span) -> Span {
+        let before = self.source.get(..span.start as usize).unwrap_or_default();
+        let start = before.rfind('\n').map_or(0, |newline| newline + 1);
+        let line = self.source.get(start..).unwrap_or_default();
+        let end = match line.find('\n') {
+            Some(newline) => Span::on_line(span.line + 1, 1, start + newline + 1, 0, 0),
+            None => Span::on_line(span.line, 1, start, line.chars().count(), line.len()),
+        };
+        Span::on_line(span.line, 1, start, 0, 0).to(end)
     }
 
     fn diag(&self, code: Code, span: Span, message: impl Into<String>) -> Diagnostic {
