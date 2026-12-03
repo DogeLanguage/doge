@@ -397,3 +397,32 @@ fn an_interrupt_stops_the_test_run_silently() {
     );
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
 }
+
+/// Two functions in one file may each define a nested function of the same name:
+/// each call runs its own, capturing its own parameter (issue #87).
+#[test]
+fn nested_functions_with_one_name_stay_apart() {
+    let outer = "such een much a:\n    such binnen:\n        return \"een {a}\"\n    wow\n    return binnen()\nwow\n\n\
+        such twee much b:\n    such binnen:\n        return \"twee {b}\"\n    wow\n    return binnen()\nwow\n\n";
+    let two_outer = format!(
+        "{outer}such test_een:\n    amaze een(1) == \"een 1\"\nwow\n\n\
+         such test_twee:\n    amaze twee(2) == \"twee 2\"\nwow\nwow\n"
+    );
+    let in_test = format!(
+        "{outer}such test_own_binnen:\n    such binnen:\n        return \"test\"\n    wow\n    \
+         amaze een(1) == \"een 1\"\n    amaze binnen() == \"test\"\nwow\nwow\n"
+    );
+    let dir = suite(
+        "nested_names",
+        &[
+            ("test_two_outer.doge", two_outer.as_str()),
+            ("test_in_test.doge", in_test.as_str()),
+        ],
+    );
+    let (code, stdout, stderr) = test_in(&dir, &[]);
+    assert_eq!(code, Some(0), "{stdout}{stderr}");
+    for name in ["test_een", "test_twee", "test_own_binnen"] {
+        assert!(stdout.contains(&format!("ok {name}\n")), "{stdout}");
+    }
+    assert!(stdout.contains("3 passed."), "{stdout}");
+}
