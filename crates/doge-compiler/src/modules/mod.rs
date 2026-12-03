@@ -57,8 +57,21 @@ pub fn load_program_with_deps(
     entry_source: &str,
     deps: DependencyMap,
 ) -> Result<Program, Diagnostic> {
+    load_program_with_overlay(entry_path, entry_source, deps, &HashMap::new())
+}
+
+/// Load a program like [`load_program_with_deps`], but read a module from
+/// `overlay` (keyed by canonical path) when it is there instead of from disk: an
+/// editor's unsaved buffers.
+pub fn load_program_with_overlay(
+    entry_path: &str,
+    entry_source: &str,
+    deps: DependencyMap,
+    overlay: &HashMap<PathBuf, String>,
+) -> Result<Program, Diagnostic> {
     let entry_script = crate::parser::parse(entry_path, entry_source)?;
     let mut loader = Loader {
+        overlay,
         modules: Vec::new(),
         by_path: HashMap::new(),
         init_order: Vec::new(),
@@ -140,7 +153,8 @@ pub fn single_file_program(
 /// A file's resolved imports: `(stdlib name → entry, user name → file id)`.
 type ResolvedImports = (Vec<(String, &'static Module)>, Vec<(String, u32)>);
 
-struct Loader {
+struct Loader<'a> {
+    overlay: &'a HashMap<PathBuf, String>,
     /// Loaded modules in completion (dependency) order.
     modules: Vec<ProgramFile>,
     /// Canonical module path → file id, so a file reached twice loads once even
@@ -167,7 +181,7 @@ struct ActiveModule {
     key: PathBuf,
 }
 
-impl Loader {
+impl Loader<'_> {
     /// Resolve one file's `so` imports, loading any user modules it names, and
     /// return its `(stdlib imports, user imports)`.
     fn resolve_imports(
@@ -327,7 +341,11 @@ impl Loader {
         importer_source: &str,
         span: Span,
     ) -> Result<u32, Diagnostic> {
-        let source = match std::fs::read_to_string(target) {
+        let read = match self.overlay.get(&key) {
+            Some(text) => Ok(text.clone()),
+            None => std::fs::read_to_string(target),
+        };
+        let source = match read {
             Ok(source) => source,
             Err(err) => {
                 return Err(read_error_diag(
