@@ -114,60 +114,55 @@ fn offset_suffix(offset: i32) -> String {
 /// `ValueError`.
 pub fn nap_parse(text: &Value) -> DogeResult {
     let text = str_arg("nap.parse", text)?;
-    let secs = parse_iso8601(text).ok_or_else(|| {
-        DogeError::value_error(format!(
-            "cannot read \"{text}\" as a timestamp, expected \"YYYY-MM-DDTHH:MM:SSZ\""
-        ))
+    let secs = parse_iso8601(text).map_err(|problem| {
+        DogeError::value_error(format!("cannot read \"{text}\" as a timestamp, {problem}"))
     })?;
     Ok(Value::Float(secs as f64))
 }
 
-fn parse_iso8601(text: &str) -> Option<i64> {
-    let text = text.strip_suffix('Z').unwrap_or(text);
-    let (date, time) = text.split_once('T')?;
+/// `d` marks a digit; every other byte must match exactly.
+const ISO8601_LAYOUT: &[u8] = b"dddd-dd-ddTdd:dd:dd";
 
-    let mut date_parts = date.splitn(3, '-');
-    let year: i64 = signed_field(date_parts.next()?)?;
-    let month: i64 = field(date_parts.next()?)?;
-    let day: i64 = field(date_parts.next()?)?;
-    if date_parts.next().is_some() {
-        return None;
+fn parse_iso8601(text: &str) -> Result<i64, &'static str> {
+    let text = text.strip_suffix('Z').unwrap_or(text).as_bytes();
+    let fits = text.len() == ISO8601_LAYOUT.len()
+        && text.iter().zip(ISO8601_LAYOUT).all(|(&c, &want)| {
+            if want == b'd' {
+                c.is_ascii_digit()
+            } else {
+                c == want
+            }
+        });
+    if !fits {
+        return Err("expected \"YYYY-MM-DDTHH:MM:SSZ\"");
     }
-
-    let mut time_parts = time.splitn(3, ':');
-    let hour: i64 = field(time_parts.next()?)?;
-    let minute: i64 = field(time_parts.next()?)?;
-    let second: i64 = field(time_parts.next()?)?;
-    if time_parts.next().is_some() {
-        return None;
-    }
-
+    let number = |at: usize, width: usize| {
+        text[at..at + width]
+            .iter()
+            .fold(0i64, |n, &d| n * 10 + i64::from(d - b'0'))
+    };
+    let (year, month, day) = (number(0, 4), number(5, 2), number(8, 2));
+    let (hour, minute, second) = (number(11, 2), number(14, 2), number(17, 2));
     if !(1..=12).contains(&month)
-        || !(1..=31).contains(&day)
-        || !(0..=23).contains(&hour)
-        || !(0..=59).contains(&minute)
-        || !(0..=59).contains(&second)
+        || !(1..=days_in_month(year, month)).contains(&day)
+        || hour > 23
+        || minute > 59
+        || second > 59
     {
-        return None;
+        return Err("that date or time does not exist");
     }
 
     let days = days_from_civil(year, month, day);
-    Some(days * SECS_PER_DAY + hour * 3600 + minute * 60 + second)
+    Ok(days * SECS_PER_DAY + hour * 3600 + minute * 60 + second)
 }
 
-/// All ASCII digits: rejects signs and whitespace, so `" 3"`, `"+3"`, and `"-3"`
-/// never slip through.
-fn field(s: &str) -> Option<i64> {
-    if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    s.parse().ok()
-}
-
-fn signed_field(s: &str) -> Option<i64> {
-    match s.strip_prefix('-') {
-        Some(rest) => field(rest).map(|n| -n),
-        None => field(s),
+fn days_in_month(year: i64, month: i64) -> i64 {
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    match month {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
     }
 }
 
@@ -405,6 +400,44 @@ mod tests {
     }
 
     #[test]
+    fn parse_says_whether_the_layout_or_the_date_is_wrong() {
+        let message = |text: &str| nap_parse(&Value::str(text)).unwrap_err().message;
+        assert_eq!(
+            message("2024-1-5T1:2:3"),
+            "cannot read \"2024-1-5T1:2:3\" as a timestamp, expected \"YYYY-MM-DDTHH:MM:SSZ\""
+        );
+        assert_eq!(
+            message("2023-02-29T00:00:00Z"),
+            "cannot read \"2023-02-29T00:00:00Z\" as a timestamp, that date or time does not exist"
+        );
+    }
+
+    #[test]
+    fn parse_knows_every_month_length_and_leap_year() {
+        assert_eq!(
+            stamp(parse("2024-02-29T00:00:00Z") as i64),
+            "2024-02-29T00:00:00Z"
+        );
+        assert_eq!(
+            stamp(parse("2000-02-29T00:00:00Z") as i64),
+            "2000-02-29T00:00:00Z"
+        );
+        assert_eq!(
+            stamp(parse("2024-04-30T23:59:59Z") as i64),
+            "2024-04-30T23:59:59Z"
+        );
+        assert_eq!(
+            stamp(parse("2024-12-31T00:00:00Z") as i64),
+            "2024-12-31T00:00:00Z"
+        );
+        assert_eq!(parse("0000-01-01T00:00:00Z"), -62_167_219_200.0);
+        assert_eq!(
+            stamp(parse("9999-12-31T23:59:59Z") as i64),
+            "9999-12-31T23:59:59Z"
+        );
+    }
+
+    #[test]
     fn parse_tolerates_a_missing_z() {
         assert_eq!(parse("2000-01-01T00:00:00"), 946_684_800.0);
     }
@@ -420,6 +453,23 @@ mod tests {
             "2000/01/01T00:00:00Z",
             "2000-01-01T00:00:00+02:00",
             "",
+            "2024-1-5T1:2:3",
+            "2024-01-05T01:02:3Z",
+            "02024-01-05T01:02:03Z",
+            "824-01-05T01:02:03Z",
+            "2024-001-05T01:02:03Z",
+            "2024-01-05T001:02:03Z",
+            "2024-02-30T00:00:00Z",
+            "2024-02-31T00:00:00Z",
+            "2023-02-29T00:00:00Z",
+            "1900-02-29T00:00:00Z",
+            "2024-04-31T00:00:00Z",
+            "2024-00-10T00:00:00Z",
+            "2024-01-00T00:00:00Z",
+            "2024-01-01T00:60:00Z",
+            "2024-01-01T00:00:60Z",
+            "-001-01-01T00:00:00Z",
+            "2024-01-01T00:00:00ZZ",
         ] {
             assert_eq!(
                 nap_parse(&Value::str(bad)).unwrap_err().kind,

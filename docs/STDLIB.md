@@ -675,10 +675,13 @@ epoch simply reads back negative.
 
 `stamp` formats to whole-second UTC — `nap.stamp(0)` is `"1970-01-01T00:00:00Z"` —
 and `parse` reads that same shape (`"YYYY-MM-DDTHH:MM:SSZ"`, the trailing `Z`
-optional) back to seconds, so the two round-trip. A duration that is negative,
-non-finite, or absurdly large is a catchable `ValueError` from `rest` rather than
-a crash, and a timestamp `parse` cannot read — wrong layout, or a field out of
-range — is a catchable `ValueError` too.
+optional) back to seconds, so the two round-trip for the years 0000 to 9999. Every
+field has exactly its width (a four-digit year, two digits for the rest), and the
+date must exist: `"2024-02-29T00:00:00Z"` parses, `"2023-02-29T00:00:00Z"` does
+not. A duration that is negative, non-finite, or absurdly large is a catchable
+`ValueError` from `rest` rather than a crash, and a timestamp `parse` cannot read
+(wrong layout, or a date or time that does not exist) is a catchable `ValueError`
+too.
 
 Give `stamp` a zone — an IANA name such as `"Europe/Amsterdam"`,
 `"America/New_York"`, or `"UTC"` — and it formats the local time there with the
