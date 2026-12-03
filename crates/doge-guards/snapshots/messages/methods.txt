@@ -152,6 +152,7 @@
 {a: 1}.remove(pack.bowl()) TypeError: Dict.remove needs a Str key, got a Bowl
 {a: 1}.remove("") KeyError: no such key: ""
 {a: 1}.remove("1e999") KeyError: no such key: "1e999"
+{a: 1}.remove("UTC") KeyError: no such key: "UTC"
 {a: 1}.remove("1very777") KeyError: no such key: "1very777"
 {a: 1}.remove(none, none) TypeError: Dict.remove takes 1 argument, got 2
 {a: 1}.remove(none, none, none) TypeError: Dict.remove takes 1 argument, got 3
@@ -202,6 +203,7 @@
 {}.remove(pack.bowl()) TypeError: Dict.remove needs a Str key, got a Bowl
 {}.remove("") KeyError: no such key: ""
 {}.remove("1e999") KeyError: no such key: "1e999"
+{}.remove("UTC") KeyError: no such key: "UTC"
 {}.remove("1very777") KeyError: no such key: "1very777"
 {}.remove(none, none) TypeError: Dict.remove takes 1 argument, got 2
 {}.remove(none, none, none) TypeError: Dict.remove takes 1 argument, got 3
@@ -388,6 +390,7 @@ nan.nope() AttrError: a Float has no methods
 inf.nope() AttrError: a Float has no methods
 "".nope() AttrError: a Str has no method nope
 "1e999".nope() AttrError: a Str has no method nope
+"UTC".nope() AttrError: a Str has no method nope
 "1very777".nope() AttrError: a Str has no method nope
 [].nope() AttrError: a List has no method nope
 {}.nope() AttrError: a Dict has no method nope

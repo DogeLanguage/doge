@@ -96,6 +96,7 @@ const EDGES: &[Sample] = &[
     sample("inf", || Value::Float(f64::INFINITY)),
     sample("\"\"", || Value::str("")),
     sample("\"1e999\"", || Value::str("1e999")),
+    sample("\"UTC\"", || Value::str("UTC")),
     sample("\"1very777\"", || Value::str("1very777")),
     sample("[]", || Value::list(Vec::new())),
     sample("{}", || dict(Vec::new())),

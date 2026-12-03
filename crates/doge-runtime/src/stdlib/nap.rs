@@ -63,12 +63,12 @@ pub fn nap_stamp(secs: &Value, zone: &Value) -> DogeResult {
     if !((FIRST_STAMP - slack) as f64..=(LAST_STAMP + slack) as f64).contains(&utc) {
         return Err(stamp_out_of_range(secs, zone.map(|(name, _)| name)));
     }
-    let utc = utc as i64;
     let Some((name, tz)) = zone else {
-        return Ok(Value::str(format!("{}Z", civil_time(utc))));
+        return Ok(Value::str(format!("{}Z", civil_time(utc as i64))));
     };
-    let offset = offset_at(&tz, utc)?;
-    let local = utc + i64::from(offset);
+    let instant = zone_instant("stamp", utc, secs)?;
+    let offset = tz.to_offset(instant).seconds();
+    let local = instant.as_second() + i64::from(offset);
     if !(FIRST_STAMP..=LAST_STAMP).contains(&local) {
         return Err(stamp_out_of_range(secs, Some(name)));
     }
@@ -92,24 +92,27 @@ fn stamp_out_of_range(secs: &Value, zone: Option<&str>) -> DogeError {
     ))
 }
 
+/// Fractional seconds round down, as in [`nap_stamp`].
 pub fn nap_offset(secs: &Value, zone: &Value) -> DogeResult {
-    let secs = whole_seconds("offset", secs)?;
+    let instant = zone_instant("offset", number_arg("nap.offset", secs)?.floor(), secs)?;
     let (_, tz) = time_zone("offset", zone)?;
-    Ok(Value::int(offset_at(&tz, secs)?))
+    Ok(Value::int(tz.to_offset(instant).seconds()))
 }
 
-/// Floored toward negative infinity. A non-finite or out-of-`i64` value is a
-/// `ValueError`.
-fn whole_seconds(fname: &str, v: &Value) -> DogeResult<i64> {
-    let secs = number_arg(format_args!("nap.{fname}"), v)?;
-    if !secs.is_finite() || secs < i64::MIN as f64 || secs >= i64::MAX as f64 {
-        return Err(out_of_range());
+/// The instant at the whole second `utc`. One the time zone rules do not cover
+/// is a `ValueError` naming their span.
+fn zone_instant(fname: &str, utc: f64, secs: &Value) -> DogeResult<Timestamp> {
+    let (first, last) = (Timestamp::MIN.as_second(), Timestamp::MAX.as_second());
+    if !(first as f64..=last as f64).contains(&utc) {
+        return Err(DogeError::value_error(format!(
+            "nap.{fname} needs a timestamp from {first} to {last} ({}Z to {}Z, the span the time zone rules cover), got {}",
+            civil_time(first),
+            civil_time(last),
+            brief(secs)
+        )));
     }
-    Ok(secs.floor() as i64)
-}
-
-fn out_of_range() -> DogeError {
-    DogeError::value_error("that timestamp is outside the representable range")
+    Ok(Timestamp::from_second(utc as i64)
+        .expect("compiler bug: a second inside the zone rules' span is a Timestamp"))
 }
 
 /// The zone's name and rules. An unknown zone is a `ValueError`.
@@ -121,12 +124,6 @@ fn time_zone<'a>(fname: &str, zone: &'a Value) -> DogeResult<(&'a str, TimeZone)
         ))
     })?;
     Ok((name, tz))
-}
-
-/// An instant beyond the tz database's calendar range is a `ValueError`.
-fn offset_at(tz: &TimeZone, secs: i64) -> DogeResult<i32> {
-    let instant = Timestamp::from_second(secs).map_err(|_| out_of_range())?;
-    Ok(tz.to_offset(instant).seconds())
 }
 
 fn civil_time(secs: i64) -> String {
@@ -392,6 +389,51 @@ mod tests {
                 "{bad:?} should be a ValueError"
             );
         }
+    }
+
+    #[test]
+    fn a_zoned_timestamp_past_the_zone_rules_names_their_span() {
+        let span = "from -377705023201 to 253402207200 (-9999-01-02T01:59:59Z to 9999-12-30T22:00:00Z, the span the time zone rules cover)";
+        let zone = Value::str("UTC");
+        for (name, f) in [
+            ("stamp", nap_stamp as fn(&Value, &Value) -> DogeResult),
+            ("offset", nap_offset),
+        ] {
+            for (secs, shown) in [
+                (Value::int(253_402_207_201i64), "253402207201".to_string()),
+                (
+                    Value::Float(253_402_300_799.5),
+                    "253402300799.5".to_string(),
+                ),
+                (
+                    Value::Int(num_bigint::BigInt::from(10).pow(300)),
+                    "1000000000…0000000000 (301 digits)".to_string(),
+                ),
+            ] {
+                if name == "stamp" && matches!(secs, Value::Int(ref n) if n.bits() > 64) {
+                    continue;
+                }
+                let err = f(&secs, &zone).unwrap_err();
+                assert_eq!(err.kind, ErrorKind::ValueError);
+                assert_eq!(
+                    err.message,
+                    format!("nap.{name} needs a timestamp {span}, got {shown}")
+                );
+            }
+        }
+        assert_eq!(
+            zoned(253_402_207_200, "Pacific/Kiritimati"),
+            "9999-12-31T12:00:00+14:00"
+        );
+        assert!(matches!(
+            nap_offset(&Value::int(-377_705_023_201i64), &zone).unwrap(),
+            Value::Int(n) if n == 0.into()
+        ));
+        let err = nap_offset(&Value::int(-377_705_023_202i64), &zone).unwrap_err();
+        assert_eq!(
+            err.message,
+            format!("nap.offset needs a timestamp {span}, got -377705023202")
+        );
     }
 
     #[test]

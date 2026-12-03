@@ -710,7 +710,9 @@ diverged before 1970), so use zones for current and recent instants, where every
 up-to-date database agrees. An unknown zone name is a catchable `ValueError` that
 names it, a zone that is not a `Str` is a `TypeError`, and a timestamp whose local
 time falls outside the years 0000 to 9999, or that is past 9999-12-30T22:00:00Z
-where the zone rules end, is a `ValueError`. `parse` still reads only the UTC shape.
+where the zone rules end, is a `ValueError`. `offset` takes any timestamp the zone
+rules cover, -377705023201 to 253402207200 (-9999-01-02T01:59:59Z to
+9999-12-30T22:00:00Z); any other is a `ValueError` naming that span. `parse` still reads only the UTC shape.
 
 ```doge
 so nap
