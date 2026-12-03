@@ -1,5 +1,5 @@
 use std::collections::HashSet;
-use std::fmt;
+use std::fmt::{self, Write as _};
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -46,6 +46,60 @@ fn write_float(f: &mut fmt::Formatter<'_>, x: f64) -> fmt::Result {
     } else {
         write!(f, "{x}")
     }
+}
+
+/// A value in the form that reads back as a Doge literal where one exists: a Str
+/// quoted and escaped, anything else as it prints. The REPL echoes this form, and
+/// a container shows its items in it.
+pub struct Repr<'a>(&'a Value);
+
+impl Value {
+    pub fn repr(&self) -> Repr<'_> {
+        Repr(self)
+    }
+}
+
+impl fmt::Display for Repr<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.0 {
+            Value::Str(s) => write_str_repr(f, s),
+            other => write!(f, "{other}"),
+        }
+    }
+}
+
+/// A Str as a literal: `"`, `\` and `{` (which would open an interpolation hole)
+/// are escaped, as are control characters and any other character a terminal
+/// would not show, so the text reads back as the same Str.
+fn write_str_repr(f: &mut fmt::Formatter<'_>, s: &str) -> fmt::Result {
+    f.write_char('"')?;
+    for c in s.chars() {
+        match c {
+            '"' => f.write_str("\\\"")?,
+            '\\' => f.write_str("\\\\")?,
+            '{' => f.write_str("\\{")?,
+            '\n' => f.write_str("\\n")?,
+            '\t' => f.write_str("\\t")?,
+            '\r' => f.write_str("\\r")?,
+            '\0' => f.write_str("\\0")?,
+            c if c.is_ascii_control() => write!(f, "\\x{:02x}", c as u32)?,
+            c if c.is_ascii() => f.write_char(c)?,
+            c => write_non_ascii(f, c)?,
+        }
+    }
+    f.write_char('"')
+}
+
+/// Rust's own printable table decides: an unprintable character (a C1 control, a
+/// format character such as U+200B, a line separator) becomes `\u{…}`, which is
+/// also Doge's escape. The leading space keeps a combining mark literal, as it is
+/// mid-string.
+fn write_non_ascii(f: &mut fmt::Formatter<'_>, c: char) -> fmt::Result {
+    let pair = format!(" {c}");
+    for escaped in pair.escape_debug().skip(1) {
+        f.write_char(escaped)?;
+    }
+    Ok(())
 }
 
 impl fmt::Display for Value {
@@ -106,7 +160,8 @@ fn write_container(f: &mut fmt::Formatter<'_>, root: &Value) -> fmt::Result {
                     f.write_str(", ")?;
                 }
                 if let Some(key) = key {
-                    write!(f, "\"{key}\": ")?;
+                    write_str_repr(f, &key)?;
+                    f.write_str(": ")?;
                 }
                 write_item(f, &item, &mut stack, &mut open)?;
             }
@@ -124,8 +179,8 @@ fn write_container(f: &mut fmt::Formatter<'_>, root: &Value) -> fmt::Result {
     Ok(())
 }
 
-/// Writes one value as it shows inside a container (a Str gains quotes), or
-/// opens a nested List or Dict on the stack.
+/// Writes one value as it shows inside a container (its [`Repr`]), or opens a
+/// nested List or Dict on the stack.
 fn write_item(
     f: &mut fmt::Formatter<'_>,
     v: &Value,
@@ -154,8 +209,7 @@ fn write_item(
             stack.push((Open::Dict(snapshot, 0), id));
             f.write_str("{")
         }
-        Value::Str(s) => write!(f, "\"{s}\""),
-        other => write!(f, "{other}"),
+        other => write!(f, "{}", other.repr()),
     }
 }
 
@@ -314,6 +368,33 @@ mod tests {
         assert_eq!(Value::str("wow").to_string(), "wow");
         let list = Value::list(vec![Value::str("a"), Value::int(1)]);
         assert_eq!(list.to_string(), "[\"a\", 1]");
+    }
+
+    #[test]
+    fn a_str_repr_reads_back_as_the_same_literal() {
+        let repr = |s: &str| Value::str(s).repr().to_string();
+        assert_eq!(repr("wow"), "\"wow\"");
+        assert_eq!(repr("a\"b\\c"), "\"a\\\"b\\\\c\"");
+        assert_eq!(repr("{x} }"), "\"\\{x} }\"");
+        assert_eq!(repr("\n\t\r\0"), "\"\\n\\t\\r\\0\"");
+        assert_eq!(repr("\u{1b}[0m\u{7f}"), "\"\\x1b[0m\\x7f\"");
+        assert_eq!(repr("héllo 🐶"), "\"héllo 🐶\"");
+        assert_eq!(repr("e\u{301}"), "\"e\u{301}\"");
+        assert_eq!(
+            repr("a\u{200b}b\u{85}\u{2028}"),
+            "\"a\\u{200b}b\\u{85}\\u{2028}\""
+        );
+        assert_eq!(Value::int(7).repr().to_string(), "7");
+        assert_eq!(Value::None.repr().to_string(), "none");
+    }
+
+    #[test]
+    fn strings_inside_containers_are_escaped() {
+        let list = Value::list(vec![Value::str("a\"b"), Value::str("line\n")]);
+        assert_eq!(list.to_string(), "[\"a\\\"b\", \"line\\n\"]");
+        let mut map = crate::ordered_map::OrderedMap::new();
+        map.insert("k\"ey".to_string(), Value::str("{v}"));
+        assert_eq!(Value::dict(map).to_string(), "{\"k\\\"ey\": \"\\{v}\"}");
     }
 
     #[test]
