@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/DogeLanguage/doge/security/advisories/new
+    about: Report security problems privately, never in a public issue (see SECURITY.md).
+  - name: Language reference
+    url: https://github.com/DogeLanguage/doge/tree/main/docs
+    about: Syntax, standard library, errors, and CLI documentation.
