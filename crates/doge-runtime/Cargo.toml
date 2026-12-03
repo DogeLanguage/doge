@@ -14,6 +14,12 @@ categories = ["compilers"]
 [lints]
 workspace = true
 
+[features]
+default = ["http"]
+# `howl.get`/`post`/`request`. Generated scripts turn it on only when they import
+# `howl`, so every other script skips ureq and its TLS stack, most of a cold build.
+http = ["dep:ureq"]
+
 [dependencies]
 # Regex engine for the `hunt` module. A correct regex engine is large and
 # security-sensitive (catastrophic backtracking / ReDoS); `regex` is pure-Rust and
@@ -24,7 +30,7 @@ regex = "1"
 # HTTP(S) client for the `howl` module. TLS cannot be hand-rolled, so `howl.get`/
 # `howl.post` need a real HTTP stack; ureq is blocking/synchronous, matching the
 # runtime's no-async design, and rustls keeps it pure-Rust with bundled roots.
-ureq = { version = "2", default-features = false, features = ["tls"] }
+ureq = { version = "2", default-features = false, features = ["tls"], optional = true }
 # Arbitrary-precision numerics: `num-bigint` backs the `Int` value type (overflow
 # just grows instead of wrapping) and `bigdecimal` backs the exact base-10 `Decimal`
 # type (money/crypto). Both are pure-Rust and correctness-sensitive; hand-rolling a

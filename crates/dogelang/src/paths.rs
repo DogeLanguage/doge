@@ -1,0 +1,90 @@
+//! How a script path is shown: in error reports, and in the generated program, so
+//! one script reached as `x.doge`, `./x.doge`, or `../dir/x.doge` is one program
+//! (and one cache entry).
+
+use std::path::{Component, Path, PathBuf};
+
+/// The canonical path, relative to the current directory when it lies inside it;
+/// the path as given when it cannot be resolved (it is then reported as missing).
+pub fn display_path(path: &Path) -> PathBuf {
+    let Ok(canonical) = std::fs::canonicalize(path) else {
+        return path.to_path_buf();
+    };
+    let canonical = without_verbatim_prefix(canonical);
+    std::env::current_dir()
+        .ok()
+        .and_then(|cwd| std::fs::canonicalize(cwd).ok())
+        .map(without_verbatim_prefix)
+        .and_then(|cwd| canonical.strip_prefix(&cwd).ok().map(Path::to_path_buf))
+        .filter(|relative| relative.components().next().is_some())
+        .unwrap_or(canonical)
+}
+
+/// Windows canonical paths start with `\\?\`; a plain drive path reads better
+/// without it.
+fn without_verbatim_prefix(path: PathBuf) -> PathBuf {
+    let text = path.to_string_lossy();
+    match text.strip_prefix(r"\\?\") {
+        Some(rest) if rest.as_bytes().get(1) == Some(&b':') => PathBuf::from(rest),
+        _ => path,
+    }
+}
+
+/// Whether `name` is a single plain file name, so joining it to a directory can
+/// never leave that directory.
+pub fn is_plain_file_name(name: &str) -> bool {
+    let mut components = Path::new(name).components();
+    matches!(components.next(), Some(Component::Normal(_)))
+        && components.next().is_none()
+        && !name.contains(['/', '\\'])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_spelling_of_one_script_shows_the_same_path() {
+        let cwd = std::env::current_dir().expect("cwd");
+        let manifest = Path::new("Cargo.toml");
+        let shown = display_path(manifest);
+        assert_eq!(shown, PathBuf::from("Cargo.toml"));
+        assert_eq!(display_path(Path::new("./Cargo.toml")), shown);
+        assert_eq!(display_path(Path::new("src/../Cargo.toml")), shown);
+        assert_eq!(display_path(&cwd.join("Cargo.toml")), shown);
+        let parent_name = cwd.file_name().expect("cwd has a name");
+        assert_eq!(
+            display_path(&Path::new("..").join(parent_name).join("Cargo.toml")),
+            shown
+        );
+    }
+
+    #[test]
+    fn a_missing_path_is_kept_as_given() {
+        assert_eq!(
+            display_path(Path::new("./no/such.doge")),
+            PathBuf::from("./no/such.doge")
+        );
+    }
+
+    #[test]
+    fn a_verbatim_drive_prefix_is_dropped() {
+        assert_eq!(
+            without_verbatim_prefix(PathBuf::from(r"\\?\C:\x\y.doge")),
+            PathBuf::from(r"C:\x\y.doge")
+        );
+        assert_eq!(
+            without_verbatim_prefix(PathBuf::from(r"\\?\UNC\server\share")),
+            PathBuf::from(r"\\?\UNC\server\share")
+        );
+    }
+
+    #[test]
+    fn only_a_single_plain_name_is_a_file_name() {
+        assert!(is_plain_file_name("app"));
+        assert!(is_plain_file_name("my-app.exe"));
+        for name in ["", ".", "..", "../app", "a/b", "/abs", r"a\b"] {
+            assert!(!is_plain_file_name(name), "{name}");
+        }
+    }
+}

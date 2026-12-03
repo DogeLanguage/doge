@@ -15,24 +15,25 @@ in codegen. Generated Rust is thin glue over this crate (root rule 5).
   error, and `Dispatch`, which routes compiled method calls and calls through a value.
 - `objects.rs`: object fields, bound-method binding, and method-call errors.
 - `args.rs`: the one way to read arguments: `needs` (the `{label} needs {expected}, got {value}` type
-  error), typed readers (`str_arg`, `bytes_arg`, `int_arg`, `index_arg`, `number_arg`, `seconds_arg`,
-  `byte_count`), and `take`/`take_opt` for a method's exact argument count. Builtins, stdlib members,
-  and collection methods all use these; never re-parse an argument or hand-write its type error.
+  error), typed readers (`str_arg`, `int_arg`, `number_arg`, …), and `take`/`take_opt` for a method's
+  exact argument count. Builtins, stdlib members, and collection methods all use these; never
+  re-parse an argument or hand-write its type error.
 - `methods/`: `mod` (dispatch and `METHOD_TABLES`) + `list` + `dict` + `bytes` + `str` + `sort`
   (`List.sort`).
 - `codec.rs`: hand-written base64 and hex for the Bytes and Str methods.
 - `stdlib/`: `mod` + one `stdlib/<module>.rs` per [stdlib module](../../docs/STDLIB.md#modules), each
   member a `{module}_{member}` function, + `serialize` (helpers shared by the JSON and DSON codecs).
-  Two modules are directories: `stdlib/howl/` (`mod` raw TCP, `http` the HTTP(S) client, `tests`) and
+  Two modules are directories: `stdlib/howl/` (`mod` raw TCP, `http` the HTTP(S) client behind the
+  `http` feature, `no_http` its stand-in, `tests`) and
   `stdlib/dson/` (`mod` the API and emitter, `parse` the lexer and parser, `tests`).
-- `natives.rs`: the registry of builtin and stdlib wrappers, and `call_native`, the one arity check
-  plus call both engines use for them.
-- `pack.rs`: the concurrency boundary: a `Send`-able `Packed` mirror + `pack_value`/`unpack_packed`
-  deep-copy + `spawn_pup`, so pups cross threads without sharing `Rc`.
+- `natives.rs`: the builtin and stdlib wrappers, and `call_native`, the one arity check both engines
+  use.
+- `pack.rs`: the concurrency boundary: a `Send`-able `Packed` mirror, its deep copies, and
+  `spawn_pup`, so pups cross threads without sharing `Rc`.
 - `error.rs`: `DogeError`/`ErrorKind`, the `Error` value's fields, `bonk`/`amaze` errors, the
   recursion guard, and `finish_run` (the uncaught-error report).
-- `bug.rs`: `report_panics_as_bugs`, the panic hook every generated `main` and the `doge` binary
-  install first.
+- `bug.rs`: `report_panics_as_bugs`, the panic hook. `entry.rs`: `run_main` (a generated `main`:
+  hook, arguments, big stack) and `on_big_stack`, shared with the `doge` binary.
 
 ## Rules specific to this crate
 

@@ -21,15 +21,14 @@ value *means* belongs in `doge-runtime`, not here.
   (docs/ARCHITECTURE.md §0).
 - `modules/`: `mod` + `diag`. The import loader: stdlib, dependency, sibling, and string-path
   imports into one `Program`, with cycle detection.
-- `manifest.rs` parses `doge.toml`; `project.rs` resolves the dependency graph (git sources go
-  through a caller-supplied closure, so this crate never touches the network or the cache).
+- `manifest.rs` parses and validates `doge.toml` (`semver.rs`: versions and the `doge` requirement);
+  `project.rs` resolves the dependency graph (git sources through a caller's closure: no network).
 - `stdlib.rs`: the module table `MODULES`, one `member!` line per member. `builtins.rs`: the
   `BuiltinFn` table `BUILTINS`. Both are the single source for check, codegen, and the interpreter.
 - `codegen/`: `mod` + `program` + `names` + `analysis` + `callable` + `stmt` + `assign` + `expr` +
   `calls` + `dispatch`. Rust codegen.
 - `fmt/`: `mod`, the token-stream formatter behind `doge fmt`.
-- `complete.rs`: LSP completion, reusing the keyword, builtin, and module tables plus
-  AST scope facts.
+- `complete.rs`: LSP completion from the keyword, builtin, and module tables and AST scopes.
 - `diagnostics.rs`: `Diagnostic`, `arity_phrase`, `source_line`, `split_source_lines`.
 
 ## Rules specific to this crate

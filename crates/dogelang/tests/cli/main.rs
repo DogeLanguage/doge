@@ -3,8 +3,11 @@
 
 mod bark;
 mod build;
+mod cache;
 mod check;
 mod common;
+#[cfg(unix)]
+mod deps;
 mod errors;
 mod fmt;
 mod lsp;

@@ -466,7 +466,7 @@ impl Parser {
 /// Whether `s` is a legal Doge identifier: a leading letter or `_`, then letters,
 /// digits, or `_`. Mirrors the lexer's word rule ([`crate::lexer`]) so an import
 /// path's stem can only bind a name the lexer would accept.
-fn is_ident(s: &str) -> bool {
+pub(crate) fn is_ident(s: &str) -> bool {
     let mut chars = s.chars();
     match chars.next() {
         Some(c) if c.is_ascii_alphabetic() || c == '_' => {}

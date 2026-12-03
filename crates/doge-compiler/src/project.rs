@@ -19,6 +19,25 @@ pub type DependencyMap = HashMap<PathBuf, HashMap<String, PathBuf>>;
 
 const RESOLVE_HEADLINE: &str = "very dependency. much missing.";
 
+/// Why a `git_dir` closure could not provide a git dependency, reported at the
+/// dependency's line in `doge.toml`. A plain `String` converts with the generic
+/// headline and a hint to fetch with `doge bark`.
+pub struct FetchError {
+    pub headline: &'static str,
+    pub message: String,
+    pub hint: String,
+}
+
+impl From<String> for FetchError {
+    fn from(message: String) -> FetchError {
+        FetchError {
+            headline: RESOLVE_HEADLINE,
+            message,
+            hint: "run doge bark to fetch dependencies".to_string(),
+        }
+    }
+}
+
 /// The nearest ancestor of `start` (inclusive) that holds a `doge.toml`, or
 /// `None` when `start` is not inside any project.
 pub fn discover_root(start: &Path) -> Option<PathBuf> {
@@ -52,9 +71,10 @@ pub fn read_manifest(root: &Path) -> Result<Manifest, Diagnostic> {
 /// Resolve `root`'s dependency graph into a [`DependencyMap`]. `git_dir` turns a
 /// git source into a local package directory (fetching or reading a cache); a
 /// path dependency is resolved relative to the package declaring it.
-pub fn resolve_project<F>(root: &Path, git_dir: &mut F) -> Result<DependencyMap, Diagnostic>
+pub fn resolve_project<F, E>(root: &Path, git_dir: &mut F) -> Result<DependencyMap, Diagnostic>
 where
-    F: FnMut(&str, &GitRev) -> Result<PathBuf, String>,
+    F: FnMut(&str, &GitRev) -> Result<PathBuf, E>,
+    E: Into<FetchError>,
 {
     let mut map = DependencyMap::new();
     let root_manifest = read_manifest(root)?;
@@ -64,14 +84,15 @@ where
 
 /// Resolve one package's dependencies into `map` and recurse into each. `manifest`
 /// is the already-parsed manifest for `pkg`.
-fn resolve_package<F>(
+fn resolve_package<F, E>(
     pkg: &Path,
     manifest: &Manifest,
     map: &mut DependencyMap,
     git_dir: &mut F,
 ) -> Result<(), Diagnostic>
 where
-    F: FnMut(&str, &GitRev) -> Result<PathBuf, String>,
+    F: FnMut(&str, &GitRev) -> Result<PathBuf, E>,
+    E: Into<FetchError>,
 {
     let canon = std::fs::canonicalize(pkg).map_err(|err| {
         Diagnostic::new(
@@ -121,24 +142,22 @@ where
 
 /// The local directory for one dependency: a path source resolved against the
 /// declaring package, or a git source handed to `git_dir`.
-fn dep_directory<F>(
+fn dep_directory<F, E>(
     pkg: &Path,
     manifest_path: &str,
     dep: &Dependency,
     git_dir: &mut F,
 ) -> Result<PathBuf, Diagnostic>
 where
-    F: FnMut(&str, &GitRev) -> Result<PathBuf, String>,
+    F: FnMut(&str, &GitRev) -> Result<PathBuf, E>,
+    E: Into<FetchError>,
 {
     match &dep.source {
         DependencySource::Path(rel) => Ok(pkg.join(rel)),
-        DependencySource::Git { url, rev } => git_dir(url, rev).map_err(|message| {
-            resolve_diag(
-                manifest_path,
-                dep,
-                &message,
-                "run doge bark to fetch dependencies",
-            )
+        DependencySource::Git { url, rev } => git_dir(url, rev).map_err(|failure| {
+            let failure = failure.into();
+            resolve_diag(manifest_path, dep, &failure.message, &failure.hint)
+                .with_headline(failure.headline)
         }),
     }
 }
@@ -228,8 +247,10 @@ mod tests {
         dir.write("app/main.doge", "so greet\nbark greet.hi()\nwow\n");
 
         let app = dir.0.join("app");
-        let map = resolve_project(&app, &mut |_, _| unreachable!("no git deps here"))
-            .expect("should resolve");
+        let map = resolve_project(&app, &mut |_, _| -> Result<PathBuf, String> {
+            unreachable!("no git deps here")
+        })
+        .expect("should resolve");
 
         assert_eq!(
             map[&canon(&app)]["greet"],
@@ -260,7 +281,7 @@ mod tests {
             calls += 1;
             assert_eq!(url, "https://example.com/cool.git");
             assert_eq!(rev.as_ref_name(), Some("v1"));
-            Ok(vendor.clone())
+            Ok::<_, String>(vendor.clone())
         })
         .expect("should resolve");
 
@@ -297,8 +318,10 @@ mod tests {
         );
         dir.write("app/main.doge", "so gone\nwow\n");
 
-        let err = resolve_project(&dir.0.join("app"), &mut |_, _| unreachable!())
-            .expect_err("a missing path dep should fail");
+        let err = resolve_project(&dir.0.join("app"), &mut |_, _| -> Result<PathBuf, String> {
+            unreachable!()
+        })
+        .expect_err("a missing path dep should fail");
         assert_eq!(err.headline, RESOLVE_HEADLINE);
         assert!(err.message.contains("no package"));
     }

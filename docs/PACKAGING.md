@@ -75,8 +75,9 @@ the project root it sits in is the anchor imports resolve against.
 ```toml
 [package]
 name = "my_app"        # required; also the default `doge build` binary name
-version = "0.1.0"       # optional, defaults to "0.0.0"
+version = "0.1.0"       # optional SemVer 2.0.0, defaults to "0.0.0"
 entry = "main.doge"     # optional, defaults to "main.doge"; relative to the root
+doge = ">=0.4"          # optional: the doge versions this project builds with
 
 [dependencies]
 greet = { path = "lib/greet" }                                # a local package
@@ -93,12 +94,17 @@ imports resolve to stdlib modules and local files.
 
 The manifest format is a small, strict subset of TOML: `[package]` and
 `[dependencies]` tables, `key = "string"` pairs, and inline-table dependency values.
-Anything outside that subset is a doge-flavored error naming the line.
+Anything outside that subset is a doge-flavored error naming the line, and so is a
+repeated section or key. The `name` follows the `doge new` rule (a letter, then
+letters, digits, `-`, `_`), so `doge build` never writes outside the current
+directory. `doge` is a Cargo-style requirement (`0.4` means `^0.4`; also `>=0.4, <0.6`,
+`~0.4.1`, `=0.4.2`, `0.*`); a doge outside it stops with `very doge. much old.` (or
+`much new.`) before building.
 
 ## Dependencies
 
 A dependency is **itself a project** — a directory with its own `doge.toml`. The
-key in `[dependencies]` is the local **alias**: `so <alias>` imports that package's
+key in `[dependencies]` is the local **alias**, a Doge identifier: `so <alias>` imports that package's
 entry module, exactly like a local module (member access, first-class functions,
 constants, and classes all work the same — see [SYNTAX.md](SYNTAX.md) §9). A
 dependency may declare its own dependencies; the whole graph is resolved
@@ -126,22 +132,24 @@ ambiguous and doge asks you to rename one — it never guesses. A string-path im
 
 ### The lockfile
 
-Fetched git dependencies are recorded in `doge.lock` at the project root, pinning
-each `(url, requested-revision)` to the exact commit that was resolved. Commit
-`doge.lock` so collaborators and CI build the same commits. Path dependencies need
-no lock entry. A git package is cloned once into the shared cache
-(`<cache>/deps/git/<url-hash>/<sha>/`) and reused offline on later builds; delete
-the lock entry (or the cache) to pick up a newer commit of a moving branch.
+`doge.lock` at the project root pins each git dependency's `(url, revision)` to a
+commit; commit it so collaborators and CI build the same code. A pinned commit is
+always the one checked out, fetched again if the cache lacks it; a revision is
+resolved only when it has no pin, or by `doge update` (all git dependencies, or
+`doge update <alias>`). Pins the manifest does not reach are dropped. With
+`--locked`, a missing or unused pin is an error and the lock is never written. Each
+repository is mirrored once into `<cache>/deps/git/<url-hash>/`, and each commit
+checked out beside it; a cached commit builds offline.
 
 ## Sharing a program
 
 - **Source** — share the project directory (`doge.toml` + `.doge` files, plus
   `doge.lock`). A recipient with `doge` and a Rust toolchain runs it with
   `doge bark`.
-- **Binary** — `doge build` compiles the project to a single native executable
-  named after `[package].name`, dropped in the current directory. It is
-  self-contained (the runtime is linked in) and needs no doge or Rust toolchain to
-  run. `doge build` targets the host platform only; there is no cross-compilation.
+- **Binary** — `doge build` compiles the project to one self-contained native
+  executable (`./<name>`, or `-o <path>`) that needs no doge or Rust to run.
+  `--target <triple>` builds for another platform whose Rust target is installed;
+  linking may also need that platform's linker.
 
 ## Editor support
 

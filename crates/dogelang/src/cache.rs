@@ -1,20 +1,32 @@
 use std::path::{Path, PathBuf};
 
-use crate::build::SCRIPT_LOCK;
 use crate::fnv::fnv1a_hex;
+use crate::script_crate::SCRIPT_LOCK;
 
 const NO_CACHE_HOME: &str = "\
 very homeless. much confuse.
 
-  doge could not find a place to cache builds: no DOGE_CACHE_DIR, XDG_CACHE_HOME, HOME, or LOCALAPPDATA is set.
+  doge could not find a place to cache builds: none of DOGE_CACHE_DIR, HOME, or the platform's cache variable is set.
 
 such fix: set DOGE_CACHE_DIR to a writable directory";
+
+/// Marks the root as a cache (bford.info/cachedir), so backup tools skip it and
+/// `doge cache clean` knows a `DOGE_CACHE_DIR` really is one.
+pub const CACHEDIR_TAG: &str = "CACHEDIR.TAG";
+const CACHEDIR_TAG_TEXT: &str = "Signature: 8a477f597d28d172789f06886806bc55\n\
+# This file is a cache directory tag created by doge.\n";
+
+/// Touched on every use of a script entry, so the daily clean-up can tell which
+/// entries are still wanted.
+pub const LAST_USED: &str = "last-used";
 
 /// `manifest` has its package name left empty: the name is derived from the key,
 /// so it cannot be part of it.
 pub struct BuildInputs<'a> {
     pub generated: &'a str,
     pub manifest: &'a str,
+    /// The `--target` triple; `None` builds for the host.
+    pub target: Option<&'a str>,
 }
 
 /// Salted with the crate version, the `doge-runtime` source hash, and the embedded
@@ -45,6 +57,7 @@ fn cache_key_from(
         lock_hash,
         &generated_hash,
         &manifest_hash,
+        inputs.target.unwrap_or(""),
     ] {
         buf.extend_from_slice(part.as_bytes());
         buf.push(0);
@@ -52,35 +65,74 @@ fn cache_key_from(
     fnv1a_hex(&buf)
 }
 
-fn cache_root() -> Result<PathBuf, String> {
-    cache_root_from(|var| std::env::var(var).ok().filter(|value| !value.is_empty()))
+#[derive(Clone, Copy)]
+enum Platform {
+    MacOs,
+    Windows,
+    OtherUnix,
 }
 
-/// An explicit lookup, so the chain is testable without mutating process env.
-/// `LOCALAPPDATA` is last so a Unix shell on Windows that exports `HOME` still gets
-/// `$HOME/.cache/doge`.
-fn cache_root_from<F>(lookup: F) -> Result<PathBuf, String>
+const PLATFORM: Platform = if cfg!(target_os = "macos") {
+    Platform::MacOs
+} else if cfg!(windows) {
+    Platform::Windows
+} else {
+    Platform::OtherUnix
+};
+
+pub fn root() -> Result<PathBuf, String> {
+    cache_root_from(PLATFORM, |var| {
+        std::env::var(var).ok().filter(|value| !value.is_empty())
+    })
+}
+
+/// Whether the root came from `DOGE_CACHE_DIR` rather than the platform default.
+pub fn root_is_custom() -> bool {
+    std::env::var_os("DOGE_CACHE_DIR").is_some_and(|value| !value.is_empty())
+}
+
+/// The platform's cache directory: `~/Library/Caches` on macOS, `%LOCALAPPDATA%` on
+/// Windows, `$XDG_CACHE_HOME` (else `~/.cache`) elsewhere. `DOGE_CACHE_DIR` wins
+/// everywhere. An explicit lookup, so every platform is testable on any host.
+fn cache_root_from<F>(platform: Platform, lookup: F) -> Result<PathBuf, String>
 where
     F: Fn(&str) -> Option<String>,
 {
-    for (var, suffix) in [
-        ("DOGE_CACHE_DIR", None),
-        ("XDG_CACHE_HOME", Some("doge")),
-        ("HOME", Some(".cache/doge")),
-        ("LOCALAPPDATA", Some("doge")),
-    ] {
-        if let Some(value) = lookup(var) {
-            let mut root = PathBuf::from(value);
-            if let Some(suffix) = suffix {
-                root.push(suffix);
-            }
-            return Ok(root);
+    if let Some(explicit) = lookup("DOGE_CACHE_DIR") {
+        return Ok(PathBuf::from(explicit));
+    }
+    let candidates: &[(&str, &[&str])] = match platform {
+        Platform::MacOs => &[("HOME", &["Library", "Caches", "doge"])],
+        Platform::Windows => &[("LOCALAPPDATA", &["doge"]), ("HOME", &[".cache", "doge"])],
+        Platform::OtherUnix => &[("XDG_CACHE_HOME", &["doge"]), ("HOME", &[".cache", "doge"])],
+    };
+    for (var, suffix) in candidates {
+        let Some(value) = lookup(var) else {
+            continue;
+        };
+        let base = PathBuf::from(value);
+        if *var == "XDG_CACHE_HOME" && !base.is_absolute() {
+            continue;
         }
+        return Ok(suffix.iter().fold(base, |path, part| path.join(part)));
     }
     Err(NO_CACHE_HOME.to_string())
 }
 
+/// The cache root, created and tagged.
+pub fn prepared_root() -> Result<PathBuf, String> {
+    let root = root()?;
+    let tag = root.join(CACHEDIR_TAG);
+    if !tag.exists() {
+        std::fs::create_dir_all(&root)
+            .and_then(|()| std::fs::write(&tag, CACHEDIR_TAG_TEXT))
+            .map_err(disk_err)?;
+    }
+    Ok(root)
+}
+
 pub struct CachePaths {
+    pub root: PathBuf,
     /// Holds this script's Cargo.toml, Cargo.lock, and src/main.rs.
     pub entry_dir: PathBuf,
     /// Shared by every script.
@@ -91,15 +143,18 @@ pub struct CachePaths {
 }
 
 pub fn resolve(inputs: &BuildInputs) -> Result<CachePaths, String> {
-    let root = cache_root()?;
+    let root = prepared_root()?;
     let hash = cache_key(inputs);
-    let package = format!("doge_script_{hash}");
-    let entry_dir = root.join("scripts").join(&hash);
-    let target_dir = root.join("target");
-    let binary = target_dir
-        .join("release")
-        .join(format!("{package}{}", std::env::consts::EXE_SUFFIX));
+    let package = format!("{SCRIPT_PREFIX}{hash}");
+    let entry_dir = root.join(SCRIPTS_DIR).join(&hash);
+    let target_dir = root.join(TARGET_DIR);
+    let profile_dir = match inputs.target {
+        Some(triple) => target_dir.join(triple).join("release"),
+        None => target_dir.join("release"),
+    };
+    let binary = profile_dir.join(format!("{package}{}", exe_suffix(inputs.target)));
     Ok(CachePaths {
+        root,
         entry_dir,
         target_dir,
         binary,
@@ -107,20 +162,57 @@ pub fn resolve(inputs: &BuildInputs) -> Result<CachePaths, String> {
     })
 }
 
+pub const SCRIPTS_DIR: &str = "scripts";
+pub const TARGET_DIR: &str = "target";
+pub const DEPS_DIR: &str = "deps";
+pub const SCRIPT_PREFIX: &str = "doge_script_";
+
+/// The executable suffix of a target triple, the host's when there is none.
+pub fn exe_suffix(target: Option<&str>) -> &'static str {
+    match target {
+        None => std::env::consts::EXE_SUFFIX,
+        Some(triple) if triple.contains("windows") => ".exe",
+        Some(_) => "",
+    }
+}
+
 /// Shared across projects, so a given repository is cloned once per machine.
 pub fn deps_root() -> Result<PathBuf, String> {
-    Ok(cache_root()?.join("deps"))
+    Ok(prepared_root()?.join(DEPS_DIR))
 }
 
 /// The byte-identical stored sources guard against hash collisions and torn
-/// writes.
+/// writes. A hit marks the entry as used.
 pub fn cache_hit(paths: &CachePaths, generated: &str, manifest: &str) -> bool {
     let stored = |file: &Path, expected: &str| {
         std::fs::read_to_string(file).is_ok_and(|content| content == expected)
     };
-    paths.binary.exists()
+    let hit = paths.binary.exists()
         && stored(&paths.entry_dir.join("Cargo.toml"), manifest)
-        && stored(&paths.entry_dir.join("src").join("main.rs"), generated)
+        && stored(&paths.entry_dir.join("src").join("main.rs"), generated);
+    if hit {
+        mark_used(&paths.entry_dir);
+    }
+    hit
+}
+
+/// Best effort: an entry that cannot be marked only risks an early clean-up.
+pub fn mark_used(entry_dir: &Path) {
+    let _ = touch(&entry_dir.join(LAST_USED));
+}
+
+/// Creates `path` if needed and sets its modification time to now.
+pub fn touch(path: &Path) -> std::io::Result<()> {
+    std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path)?
+        .set_modified(std::time::SystemTime::now())
+}
+
+pub fn disk_err(err: std::io::Error) -> String {
+    format!("very disk. much sad.\n\n  doge could not write its build cache: {err}")
 }
 
 #[cfg(test)]
@@ -138,6 +230,7 @@ mod tests {
             &BuildInputs {
                 generated,
                 manifest,
+                target: None,
             },
         )
     }
@@ -151,51 +244,33 @@ mod tests {
     }
 
     #[test]
-    fn cache_key_changes_with_the_generated_code() {
-        assert_ne!(
-            key("0.1.1", "rt", "lock", GENERATED, MANIFEST),
-            key("0.1.1", "rt", "lock", "fn main() { }\n", MANIFEST)
-        );
-    }
-
-    #[test]
-    fn cache_key_changes_with_the_manifest() {
-        assert_ne!(
-            key("0.1.1", "rt", "lock", GENERATED, MANIFEST),
+    fn cache_key_changes_with_every_input() {
+        let base = key("0.1.1", "rt", "lock", GENERATED, MANIFEST);
+        for other in [
+            key("0.1.1", "rt", "lock", "fn main() { }\n", MANIFEST),
             key(
                 "0.1.1",
                 "rt",
                 "lock",
                 GENERATED,
-                "[package]\nname = \"\"\n\n"
-            )
-        );
-    }
-
-    #[test]
-    fn cache_key_changes_with_the_runtime_hash() {
-        // A doge-runtime change alters behaviour without changing generated code.
-        assert_ne!(
-            key("0.1.1", "aaaa", "lock", GENERATED, MANIFEST),
-            key("0.1.1", "bbbb", "lock", GENERATED, MANIFEST)
-        );
-    }
-
-    #[test]
-    fn cache_key_changes_with_the_script_lockfile() {
-        // So no cached binary keeps running against old dependency pins.
-        assert_ne!(
-            key("0.1.1", "rt", "aaaa", GENERATED, MANIFEST),
-            key("0.1.1", "rt", "bbbb", GENERATED, MANIFEST)
-        );
-    }
-
-    #[test]
-    fn cache_key_changes_with_the_version() {
-        assert_ne!(
-            key("0.1.1", "rt", "lock", GENERATED, MANIFEST),
-            key("0.1.2", "rt", "lock", GENERATED, MANIFEST)
-        );
+                "[package]\nname = \"\"\n\n",
+            ),
+            key("0.1.1", "bbbb", "lock", GENERATED, MANIFEST),
+            key("0.1.1", "rt", "bbbb", GENERATED, MANIFEST),
+            key("0.1.2", "rt", "lock", GENERATED, MANIFEST),
+            cache_key_from(
+                "0.1.1",
+                "rt",
+                "lock",
+                &BuildInputs {
+                    generated: GENERATED,
+                    manifest: MANIFEST,
+                    target: Some("x86_64-pc-windows-gnu"),
+                },
+            ),
+        ] {
+            assert_ne!(base, other);
+        }
     }
 
     #[test]
@@ -203,66 +278,93 @@ mod tests {
         let key = cache_key(&BuildInputs {
             generated: GENERATED,
             manifest: MANIFEST,
+            target: None,
         });
         assert_eq!(key.len(), 16);
         assert!(key.chars().all(|c| c.is_ascii_hexdigit()));
     }
 
-    fn fake_lookup<'a>(vars: &'a [(&str, &str)]) -> impl Fn(&str) -> Option<String> + 'a {
-        move |var| {
+    #[test]
+    fn a_target_triple_picks_its_executable_suffix() {
+        assert_eq!(exe_suffix(Some("x86_64-pc-windows-msvc")), ".exe");
+        assert_eq!(exe_suffix(Some("aarch64-unknown-linux-gnu")), "");
+        assert_eq!(exe_suffix(None), std::env::consts::EXE_SUFFIX);
+    }
+
+    fn root_with(platform: Platform, vars: &[(&str, &str)]) -> Result<PathBuf, String> {
+        cache_root_from(platform, |var| {
             vars.iter()
                 .find(|(name, _)| *name == var)
                 .map(|(_, value)| value.to_string())
                 .filter(|value| !value.is_empty())
+        })
+    }
+
+    const ALL: &[(&str, &str)] = &[
+        ("DOGE_CACHE_DIR", "/explicit"),
+        ("XDG_CACHE_HOME", "/xdg"),
+        ("HOME", "/home/user"),
+        ("LOCALAPPDATA", "/local"),
+    ];
+
+    #[test]
+    fn doge_cache_dir_wins_on_every_platform() {
+        for platform in [Platform::MacOs, Platform::Windows, Platform::OtherUnix] {
+            assert_eq!(root_with(platform, ALL), Ok(PathBuf::from("/explicit")));
         }
     }
 
     #[test]
-    fn cache_root_prefers_doge_cache_dir_with_no_suffix() {
-        let root = cache_root_from(fake_lookup(&[
-            ("DOGE_CACHE_DIR", "/explicit"),
-            ("XDG_CACHE_HOME", "/xdg"),
-            ("HOME", "/home/user"),
-            ("LOCALAPPDATA", "/local"),
-        ]));
-        assert_eq!(root, Ok(PathBuf::from("/explicit")));
-    }
-
-    #[test]
-    fn cache_root_falls_back_to_localappdata_on_default_windows() {
-        let root = cache_root_from(fake_lookup(&[(
-            "LOCALAPPDATA",
-            r"C:\Users\doge\AppData\Local",
-        )]));
+    fn each_platform_uses_its_own_cache_directory() {
+        let without_override = &ALL[1..];
         assert_eq!(
-            root,
-            Ok(PathBuf::from(r"C:\Users\doge\AppData\Local").join("doge"))
+            root_with(Platform::MacOs, without_override),
+            Ok(PathBuf::from("/home/user")
+                .join("Library")
+                .join("Caches")
+                .join("doge"))
+        );
+        assert_eq!(
+            root_with(Platform::Windows, without_override),
+            Ok(PathBuf::from("/local").join("doge"))
+        );
+        assert_eq!(
+            root_with(Platform::OtherUnix, without_override),
+            Ok(PathBuf::from("/xdg").join("doge"))
         );
     }
 
     #[test]
-    fn cache_root_home_beats_localappdata() {
-        let root = cache_root_from(fake_lookup(&[
-            ("HOME", "/home/user"),
-            ("LOCALAPPDATA", r"C:\Local"),
-        ]));
-        assert_eq!(root, Ok(PathBuf::from("/home/user").join(".cache/doge")));
+    fn unix_falls_back_to_home_and_ignores_a_relative_xdg_cache_home() {
+        assert_eq!(
+            root_with(
+                Platform::OtherUnix,
+                &[("XDG_CACHE_HOME", "relative"), ("HOME", "/home/user")]
+            ),
+            Ok(PathBuf::from("/home/user").join(".cache").join("doge"))
+        );
+        assert_eq!(
+            root_with(Platform::Windows, &[("HOME", "/home/user")]),
+            Ok(PathBuf::from("/home/user").join(".cache").join("doge"))
+        );
     }
 
     #[test]
-    fn cache_root_skips_empty_values() {
-        let root = cache_root_from(fake_lookup(&[
-            ("DOGE_CACHE_DIR", ""),
-            ("XDG_CACHE_HOME", ""),
-            ("HOME", ""),
-            ("LOCALAPPDATA", "/local"),
-        ]));
-        assert_eq!(root, Ok(PathBuf::from("/local").join("doge")));
-    }
-
-    #[test]
-    fn cache_root_errors_when_nothing_is_set() {
-        let root = cache_root_from(fake_lookup(&[]));
-        assert_eq!(root, Err(NO_CACHE_HOME.to_string()));
+    fn empty_values_are_skipped_and_nothing_set_is_an_error() {
+        assert_eq!(
+            root_with(
+                Platform::OtherUnix,
+                &[
+                    ("DOGE_CACHE_DIR", ""),
+                    ("XDG_CACHE_HOME", ""),
+                    ("HOME", "/h")
+                ]
+            ),
+            Ok(PathBuf::from("/h").join(".cache").join("doge"))
+        );
+        assert_eq!(
+            root_with(Platform::OtherUnix, &[]),
+            Err(NO_CACHE_HOME.to_string())
+        );
     }
 }
