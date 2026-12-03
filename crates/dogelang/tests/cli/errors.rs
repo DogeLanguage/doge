@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use crate::common::{cli_fixtures_dir, doge, doge_cached};
 
 #[test]
@@ -51,6 +53,34 @@ fn runtime_error_reports_path_line_and_source() {
         stderr.contains(&source_line),
         "should embed the offending line-3 source ({source_line:?}), got:\n{stderr}"
     );
+}
+
+#[test]
+fn both_engines_show_the_same_source_line_for_carriage_return_endings() {
+    let dir = PathBuf::from(concat!(env!("CARGO_TARGET_TMPDIR"), "/carriage-return"));
+    std::fs::create_dir_all(&dir).expect("create the scratch dir");
+    let script = dir.join("cr.doge");
+    std::fs::write(&script, "such x = 0\r\nbark 1 / x\r\nwow\r").expect("write the script");
+
+    let compiled = doge_cached()
+        .arg("bark")
+        .arg(&script)
+        .output()
+        .expect("the doge binary should run");
+    let interpreted = doge()
+        .env("DOGE_INTERP", "1")
+        .arg("bark")
+        .arg(&script)
+        .output()
+        .expect("the doge binary should run");
+
+    let compiled = String::from_utf8(compiled.stderr).expect("utf-8 stderr");
+    let interpreted = String::from_utf8(interpreted.stderr).expect("utf-8 stderr");
+    assert!(
+        compiled.contains("cr.doge:2\n    bark 1 / x\n"),
+        "should point at line 2 without its carriage return, got:\n{compiled:?}"
+    );
+    assert_eq!(compiled, interpreted, "both engines render the same report");
 }
 
 #[test]

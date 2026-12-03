@@ -45,24 +45,47 @@ enum ModuleRef {
     User(u32),
 }
 
-/// One source file's top-level scope: its persistent globals and its resolved
-/// imports (local name → module).
+/// One source file's top-level scope: its persistent globals, its resolved
+/// imports (local name → module), and the `fn_id` of each function defined inside
+/// a top-level block.
+#[derive(Default)]
 struct FileScope {
     globals: Scope,
     imports: HashMap<String, ModuleRef>,
+    block_funcs: HashMap<String, usize>,
 }
 
-/// A user-defined function, method, or closure, keyed by a program-wide `fn_id`.
-/// The `capture_names` name each captured cell a closure value carries, in the
-/// same order, so a call can rebuild the closure's captured scope.
+/// Where a statement or expression runs: its call frame, the file it belongs to,
+/// and the user function whose body it is (`None` at a file's top level).
+#[derive(Clone, Copy)]
+struct Ctx<'a> {
+    frame: &'a Scope,
+    fid: u32,
+    func: Option<&'a Template>,
+}
+
+impl<'a> Ctx<'a> {
+    fn top(frame: &'a Scope, fid: u32) -> Ctx<'a> {
+        Ctx {
+            frame,
+            fid,
+            func: None,
+        }
+    }
+}
+
+/// A user-defined function, method, or closure. The `capture_names` name each
+/// captured cell a closure value carries, in the same order, so a call can rebuild
+/// the closure's captured scope; `nested` maps each function its body defines to
+/// that function's `fn_id`.
 struct Template {
-    name: String,
     file_id: u32,
     params: dc::Params,
     body: Rc<[dc::Stmt]>,
     capture_names: Vec<String>,
-    /// The class a method belongs to (for `super`); `None` for a plain function.
-    method_class: Option<u32>,
+    nested: HashMap<String, usize>,
+    /// For a method, its class's parent, which `super` resolves against.
+    super_class: Option<u32>,
 }
 
 /// A builtin or stdlib module function: its user-facing name, the runtime
@@ -75,7 +98,7 @@ struct Native {
     wrapper: Option<doge_runtime::NativeFn>,
 }
 
-/// Anything callable through a `fn_id`: a user definition, a runtime native, or a
+/// Anything callable through a `fn_id`: a user function, a runtime native, or a
 /// class constructor (a class name used as a value calls this to build an
 /// instance, carrying the class's `class_id`).
 enum Callable {
@@ -85,13 +108,14 @@ enum Callable {
 }
 
 /// One class, keyed by a program-wide `class_id`: its name, defining file, parent
-/// (for inheritance and `super`), own methods (method name → `fn_id`), and the
-/// `fn_id` of its constructor callable (for materializing the class as a value).
+/// (for inheritance and `super`), own methods, and the `fn_id` of its constructor
+/// callable (for materializing the class as a value). Methods live only here, so
+/// no function value can run one without its receiver.
 struct ClassData {
     name: String,
     file_id: u32,
     parent: Option<u32>,
-    methods: HashMap<String, usize>,
+    methods: HashMap<String, Rc<Template>>,
     ctor_fn_id: usize,
 }
 
@@ -123,8 +147,6 @@ pub struct Interp {
     depth: usize,
     cur_fid: u32,
     cur_line: u32,
-    /// The class whose method body is currently running, for `super` resolution.
-    current_method_class: Option<u32>,
     /// A module constant initializer that failed during integration; surfaced
     /// when the entry runs, matching the compiled program's initialization order.
     pending_module_error: Option<DogeError>,
@@ -178,10 +200,7 @@ impl Interp {
         let mut interp = Interp {
             callables: Vec::new(),
             classes: Vec::new(),
-            file_scopes: vec![FileScope {
-                globals: scope(),
-                imports: HashMap::new(),
-            }],
+            file_scopes: vec![FileScope::default()],
             file_funcs: vec![HashMap::new()],
             file_class_ids: vec![HashMap::new()],
             builtin_ids: HashMap::new(),
@@ -190,7 +209,6 @@ impl Interp {
             depth: 0,
             cur_fid: 0,
             cur_line: 0,
-            current_method_class: None,
             pending_module_error: None,
             session_consts: Vec::new(),
             program: None,
@@ -207,11 +225,16 @@ impl Interp {
         self.file_scopes[fid as usize].imports.get(name).copied()
     }
 
-    /// Look up a name in a call frame, then the file's globals.
-    fn lookup(&self, frame: &Scope, fid: u32, name: &str) -> Option<Cell> {
-        if let Some(c) = frame.borrow().get(name) {
+    /// Look up a name in the call frame, then the file's globals.
+    fn lookup(&self, cx: Ctx, name: &str) -> Option<Cell> {
+        if let Some(c) = cx.frame.borrow().get(name) {
             return Some(c.clone());
         }
+        self.global(cx.fid, name)
+    }
+
+    /// Look up a top-level name of file `fid`.
+    fn global(&self, fid: u32, name: &str) -> Option<Cell> {
         self.file_scopes[fid as usize]
             .globals
             .borrow()
@@ -248,10 +271,7 @@ impl Interp {
         for file in &program.files {
             let fid = file.file_id as usize;
             while self.file_scopes.len() <= fid {
-                self.file_scopes.push(FileScope {
-                    globals: scope(),
-                    imports: HashMap::new(),
-                });
+                self.file_scopes.push(FileScope::default());
                 self.file_funcs.push(HashMap::new());
                 self.file_class_ids.push(HashMap::new());
                 self.file_paths.push(Rc::from("<repl>"));
@@ -301,7 +321,7 @@ impl Interp {
                 .entry(name)
                 .or_insert_with(|| cell(Value::None));
         }
-        self.hoist_functions(stmts, &globals, fid);
+        self.hoist_functions(stmts, Ctx::top(&globals, fid));
     }
 
     /// Run one file's constant initializers in its own scope (a module during
@@ -310,7 +330,7 @@ impl Interp {
         let globals = self.globals(fid);
         for stmt in stmts {
             if matches!(stmt, dc::Stmt::ConstDecl { .. }) {
-                self.exec_stmt(stmt, &globals, fid)?;
+                self.exec_stmt(stmt, Ctx::top(&globals, fid))?;
             }
         }
         Ok(())
@@ -331,7 +351,7 @@ impl Interp {
             ) {
                 continue;
             }
-            match self.exec_stmt(stmt, &globals, 0)? {
+            match self.exec_stmt(stmt, Ctx::top(&globals, 0))? {
                 Flow::Normal => {}
                 // `return`/`bork`/`continue` at the top level are rejected by the
                 // checker, so reaching here would be a checked-away impossibility.
@@ -372,7 +392,7 @@ impl Interp {
                     methods: data
                         .methods
                         .iter()
-                        .map(|(method, fn_id)| self.func_info(method, *fn_id))
+                        .map(|(method, template)| func_info(method, template))
                         .collect(),
                 }
             })
@@ -392,15 +412,12 @@ impl Interp {
         }
     }
 
-    /// The header of the user function at `fn_id`, named `name` for the checker.
+    /// The header of the top-level function at `fn_id`, named `name` for the checker.
     fn func_info(&self, name: &str, fn_id: usize) -> FuncInfo {
         let Callable::User(template) = self.callables[fn_id].as_ref() else {
-            unreachable!("compiler bug: a top-level function or method id points at a native");
+            unreachable!("compiler bug: a top-level function id points at a native");
         };
-        FuncInfo {
-            name: name.to_string(),
-            params: template.params.clone(),
-        }
+        func_info(name, template)
     }
 
     /// Evaluate one checked REPL snippet in the session: integrate its definitions,
@@ -417,22 +434,23 @@ impl Interp {
         self.hoist_file(&script.stmts, 0);
 
         let globals = self.globals(0);
+        let cx = Ctx::top(&globals, 0);
         let count = script.stmts.len();
         for (i, stmt) in script.stmts.iter().enumerate() {
             match stmt {
                 dc::Stmt::FuncDef { .. } | dc::Stmt::ObjDef { .. } | dc::Stmt::Import { .. } => {}
                 dc::Stmt::ExprStmt { expr } if i + 1 == count => {
                     self.mark(0, expr.span());
-                    return Ok(Some(self.eval(expr, &globals, 0)?));
+                    return Ok(Some(self.eval(expr, cx)?));
                 }
                 dc::Stmt::ConstDecl { name, .. } => {
-                    self.exec_stmt(stmt, &globals, 0)?;
+                    self.exec_stmt(stmt, cx)?;
                     if !self.session_consts.iter().any(|c| c == name) {
                         self.session_consts.push(name.clone());
                     }
                 }
                 _ => {
-                    self.exec_stmt(stmt, &globals, 0)?;
+                    self.exec_stmt(stmt, cx)?;
                 }
             }
         }
@@ -459,5 +477,13 @@ impl Interp {
                 ),
             )),
         }
+    }
+}
+
+/// A function header as the checker sees it, named `name`.
+fn func_info(name: &str, template: &Template) -> FuncInfo {
+    FuncInfo {
+        name: name.to_string(),
+        params: template.params.clone(),
     }
 }

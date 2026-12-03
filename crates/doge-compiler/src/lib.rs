@@ -21,9 +21,9 @@ pub use ast::{
     Stmt, UnOp,
 };
 pub use builtins::{builtin, is_builtin, BuiltinFn, BuiltinShape, BUILTINS};
-pub use check::{check_snippet, ClassInfo, FuncInfo, SessionScope};
+pub use check::{check_snippet, ClassInfo, FuncInfo, SessionScope, KEYWORD_DYNAMIC_MESSAGE};
 pub use complete::{complete, Completion, CompletionKind};
-pub use diagnostics::{arity_phrase, Diagnostic};
+pub use diagnostics::{arity_phrase, split_source_lines, Diagnostic};
 pub use keywords::keyword_names;
 pub use manifest::{Dependency, DependencySource, GitRev, Manifest, MANIFEST_NAME};
 pub use modules::{

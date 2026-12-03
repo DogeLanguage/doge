@@ -17,6 +17,7 @@ mod stmt;
 mod tests;
 
 use calls::CallSite;
+pub use calls::KEYWORD_DYNAMIC_MESSAGE;
 use headlines::NAME_TWICE;
 use resolve::Resolver;
 pub use session::{ClassInfo, FuncInfo, SessionScope};

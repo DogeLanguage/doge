@@ -21,6 +21,11 @@ pub(super) struct CallSite<'s> {
 
 const DYNAMIC_CALLEE_HINT: &str = "call this by a known function name to use keyword arguments";
 
+/// Why a call through a value cannot take keyword arguments. The interpreter
+/// raises the same text if an unchecked program makes such a call.
+pub const KEYWORD_DYNAMIC_MESSAGE: &str =
+    "keyword arguments only work when doge knows the function at compile time";
+
 impl Resolver<'_> {
     pub(super) fn call<'s>(
         &self,
@@ -250,10 +255,7 @@ impl Resolver<'_> {
             return Ok(());
         }
         Err(self
-            .diag(
-                site.span,
-                "keyword arguments only work when doge knows the function at compile time",
-            )
+            .diag(site.span, KEYWORD_DYNAMIC_MESSAGE)
             .with_headline(KEYWORD_DYNAMIC)
             .with_hint(hint))
     }

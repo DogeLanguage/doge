@@ -26,21 +26,11 @@ const OVERSIZED: &[(&str, usize)] = &[];
 const LONG_COMMENTS: &[(&str, usize)] = &[
     ("crates/doge-compiler/src/codegen/calls.rs", 1),
     ("crates/doge-compiler/src/codegen/stmt.rs", 1),
-    ("crates/doge-interp/src/call.rs", 1),
     ("crates/dogelang/src/build.rs", 1),
 ];
 
 /// Panicking calls outside tests whose message is not a `compiler bug:`, as `path:message`.
-const PANIC_ALLOWLIST: &[&str] = &[
-    "crates/doge-interp/src/call.rs:a method frame always binds self",
-    "crates/doge-interp/src/call.rs:checker guarantees a parent defines the method",
-    "crates/doge-interp/src/call.rs:checker guarantees super is inside a method",
-    "crates/doge-interp/src/call.rs:checker guarantees the class has a parent",
-    "crates/doge-interp/src/call.rs:guarded to an Ident base",
-    "crates/doge-interp/src/call.rs:guarded: base is an import",
-    "crates/doge-interp/src/call.rs:interp bug: a method id points at a native",
-    "crates/doge-interp/src/call.rs:interp bug: a method id points at a native",
-];
+const PANIC_ALLOWLIST: &[&str] = &[];
 
 const CODEGEN_USER_DIAGNOSTICS: usize = 0;
 
