@@ -34,6 +34,9 @@ pub struct Program {
 pub struct ProgramFile {
     pub file_id: u32,
     pub is_entry: bool,
+    /// Part of a package fetched from git ([`crate::ResolvedPackage::from_git`]):
+    /// [`crate::check_program`] reports its errors but not its warnings.
+    pub from_git: bool,
     /// The module name (a user module's import name, or the entry's file stem).
     pub name: String,
     pub path: String,
@@ -102,6 +105,7 @@ fn load_from(
     let entry = ProgramFile {
         file_id: 0,
         is_entry: true,
+        from_git: false,
         name: file_stem(entry.path),
         path: entry.path.to_string(),
         source: entry.source.to_string(),
@@ -198,6 +202,7 @@ pub fn single_file_program(
     let entry = ProgramFile {
         file_id: 0,
         is_entry: true,
+        from_git: false,
         name: file_stem(path),
         path: path.to_string(),
         source: source.to_string(),

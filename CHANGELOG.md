@@ -141,6 +141,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - Colour also stays off when `CLICOLOR=0` or `TERM=dumb` is set (a `CLICOLOR_FORCE` other than
   `0` still forces it, and `--color always|never` still wins), in `doge` and in built binaries
   alike.
+- Warnings in a git dependency's files (and its own path dependencies) are not shown and do not
+  fail `doge check --deny-warnings`, as cargo caps a non-local dependency's lints; its errors still
+  show, and path dependencies keep their warnings.
 
 ### Fixed
 

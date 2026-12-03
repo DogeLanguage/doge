@@ -5,6 +5,7 @@ pub(super) use crate::diagnostics::{codes, Code, Diagnostic, Diagnostics};
 pub(super) use crate::modules::Program;
 pub(super) use crate::token::Span;
 
+use crate::diagnostics::Severity;
 use crate::symbols::{walk_ancestry, ProgramIndex};
 
 mod calls;
@@ -27,7 +28,8 @@ pub use session::{ClassInfo, FuncInfo, ModuleInfo, SessionScope};
 /// the extra "defines things only" rule on top. Then every file's names and calls
 /// resolve against one index of the whole program, so a call into another file
 /// is checked like a local one. Every error and warning comes back, ordered by
-/// file and then position.
+/// file and then position, except the warnings in a file from git
+/// ([`crate::ProgramFile::from_git`]).
 pub fn check_program(program: &Program) -> Diagnostics {
     let lines: Vec<Vec<String>> = program
         .files
@@ -63,6 +65,15 @@ pub fn check_program(program: &Program) -> Diagnostics {
             .iter()
             .position(|file| file.path == path)
             .unwrap_or(usize::MAX)
+    });
+    let from_git: Vec<&str> = program
+        .files
+        .iter()
+        .filter(|file| file.from_git)
+        .map(|file| file.path.as_str())
+        .collect();
+    diags.retain(|diag| {
+        diag.severity() == Severity::Error || !from_git.contains(&diag.path.as_str())
     });
     diags
 }

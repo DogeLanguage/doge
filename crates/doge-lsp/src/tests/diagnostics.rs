@@ -164,10 +164,16 @@ impl Dependencies for SlowGit {
 
 impl SlowGit {
     fn map(&self, root: &Path) -> DependencyMap {
-        DependencyMap::from([(
+        let mut map = DependencyMap::new();
+        let aliases = [("greet".to_string(), self.entry.clone())].into();
+        map.insert(
             root.to_path_buf(),
-            [("greet".to_string(), self.entry.clone())].into(),
-        )])
+            doge_compiler::ResolvedPackage {
+                aliases,
+                from_git: false,
+            },
+        );
+        map
     }
 }
 

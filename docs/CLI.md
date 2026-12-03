@@ -64,7 +64,8 @@ The `doge` binary and its build cache. Internals of the compile pipeline it driv
 Every compile error and warning a run finds prints to stderr in the [ERRORS.md](ERRORS.md) shape,
 in file and position order; past 20 errors the report stops with a note counting the rest. Any
 error makes the command exit 1. A warning never does (`doge check --deny-warnings` aside) and never
-changes stdout: `doge check`, `bark`, `build`, `test`, and the REPL all print it and go on. Colour
+changes stdout: `doge check`, `bark`, `build`, `test`, and the REPL all print it and go on. A git
+dependency's warnings are not shown ([PACKAGING.md](PACKAGING.md#dependencies)). Colour
 marks the headline, underlines, and hint as `--color` decides ([Arguments and options](#arguments-and-options)).
 An uncaught runtime error is coloured the same way, whether `doge bark` (either engine),
 `doge test`, or the REPL prints it. A built binary run on its own has no `--color` and follows

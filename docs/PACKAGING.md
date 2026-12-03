@@ -122,6 +122,11 @@ Two sources are supported (there is no central registry):
   revision with exactly one of `rev` (a commit sha), `tag`, or `branch`; with none,
   the repository's default branch is used.
 
+Warnings in a git package's files (and in the path dependencies it declares) are not
+shown, and `doge check --deny-warnings` ignores them: they are its author's to fix,
+as cargo caps the lints of a dependency that is not local. Its errors still show.
+A path dependency is your own code, so its warnings show like the project's.
+
 ### Import resolution order
 
 A bare `so <name>` resolves in this order:
