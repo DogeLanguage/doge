@@ -57,17 +57,19 @@ verify a download.
 
 | Command | Effect |
 |---|---|
-| `doge new <name>` | scaffold a new project (`doge.toml`, `main.doge`, `.gitignore`) |
-| `doge bark script.doge` | compile (cached) and run |
+| `doge new <name>` | create a project (`doge.toml`, `main.doge`, a sample module and test, `README.md`, `.gitignore`) |
+| `doge init` | make the current directory a project, keeping its files |
+| `doge bark script.doge` | compile (cached) and run; `doge < script.doge` runs stdin |
 | `doge build script.doge` | compile the binary to `./<name>` (or `-o <path>`) |
 | `doge check script.doge` | parse and check only, no build |
-| `doge fmt script.doge` | format the file in place; `--check` only reports |
-| `doge test <file-or-dir>` | run the `test`-prefixed functions and report pass/fail |
-| `doge update [alias]` | re-resolve git dependencies into `doge.lock` |
+| `doge fmt [paths]` | format files and directories in place; `--check` and `--diff` only report |
+| `doge test [paths]` | run the `test`-prefixed functions (`--filter`, `--junit`) and report pass/fail |
+| `doge update [dependency]` | re-resolve git dependencies into `doge.lock` |
 | `doge cache clean` | empty the build cache (`doge cache dir` shows where it is) |
 | `doge explain <code>` | explain an error code such as `E0301` |
 | `doge lsp` | start the language server for editors |
 | `doge repl` (or bare `doge`) | interactive interpreter, evaluate Doge with no build |
+| `doge help [command]` | help for `doge` or a command (also `--help`) |
 
 Every flag and detail is in [CLI.md](docs/CLI.md). The `examples/` folder tours the language; start with `examples/tour.doge`.
 

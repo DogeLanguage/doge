@@ -151,21 +151,22 @@ bark s.speak()
 
 Doge transpiles to Rust and caches the binary, so first run pays a compile cost, then it's instant.
 
-- `doge check script.doge`: parse + semantic checks only, no build; reports the first compile error a
-  build would. **Fastest way to validate a script.** `--format json` prints it as a JSON line.
+- `doge check script.doge`: parse + semantic checks only, no build; silent when clean, else the first
+  compile error a build would report. **Fastest way to validate a script.** `--format json` for JSON.
 - `doge explain E0301`: what an error code (shown as `(error E0301)` after the headline) or a runtime
   error kind (`ValueError`) means and how to fix it.
 - `doge bark script.doge [args…]`: compile (cached) and run; `args…` reach the script via `env.args()`.
+  `doge bark -` (or `doge < script.doge`) runs stdin.
 - `doge build script.doge`: compile the native binary to `./<name>` (`-o <path>`, `--target <triple>`).
-- `doge fmt script.doge`: format in place to canonical style (four-space indent); `--check` for CI.
+- `doge fmt [paths…]`: format in place (default: the project); `--check`/`--diff` for CI.
 - `doge repl` (or bare `doge`): interactive session on the interpreter, no build.
-- `doge new <name>`: scaffold a project (`doge.toml`, `main.doge`, `.gitignore`); inside one, `bark`,
+- `doge new <name>` / `doge init`: create a project in a new or the current directory; inside one, `bark`,
   `build`, and `check` need no path, and `--locked` (before the path) refuses to change `doge.lock`.
-- `doge update [alias]`: re-resolve git dependencies and rewrite `doge.lock`.
+- `doge update [dependency]`: re-resolve git dependencies and rewrite `doge.lock`.
 - `doge cache clean`: empty the build cache; `doge cache dir` prints where it is.
-- `doge lsp`: the language server editors start (diagnostics and completion).
-- `doge test <file-or-dir>`: runs every top-level zero-arg function whose name starts with `test`,
-  asserting with `amaze`:
+- `doge lsp`: the language server editors start. `doge help [command]`: every option.
+- `doge test [paths…]`: runs each `test_*.doge` file's top-level code, then every zero-arg function
+  named `test…` (`--filter <text>`); assert with `amaze`:
 
 ```doge
 such test_addition:

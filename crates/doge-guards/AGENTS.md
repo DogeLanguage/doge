@@ -5,25 +5,25 @@ with the exact fix. No language behaviour here; never published.
 
 ## Layout
 
-- `src/repo.rs`: `repo_root`, `read` (CRLF-normalised), `rel` (`/`-separated), `rs_files`,
-  `crate_dirs`, `doc_files`, `workflow_files`.
+- `src/repo.rs`: `repo_root`, `read` (CRLF-normalised), `rel`, `rs_files`, `crate_dirs`,
+  `doc_files`, `workflow_files`.
 - `src/rust_src.rs`: lexical Rust view: code vs comments/literals, production vs `#[cfg(test)]` code,
   plain `//` blocks, panicking calls with their message, `enum_variants`.
 - `src/md.rs`: just enough Markdown: sections, table rows, backticked tokens, links, anchors.
 - `src/toml_lite.rs` / `src/yaml_lite.rs`: just enough `Cargo.toml` and GitHub-workflow parsing.
 - `src/ratchet.rs`: allowlists and counters that only shrink.
 - `src/contract.rs`: list comparison and failure reports for contract tests.
+- `src/cli.rs`: the `doge` command table (dogelang `commands.rs`, by path).
 - `tests/architecture.rs`: file sizes, comment blocks, crate dependency matrix, check/codegen
-  isolation, panic messages, em dashes in messages, codegen diagnostics and emitted control
-  flow, dependency reasons.
+  isolation, panic messages, em dashes, codegen diagnostics and control flow, dependency reasons.
 - `tests/workspace.rs`: version/MSRV invariants, CI package and aggregate jobs, CI ↔ `verify.sh`
   parity, jscpd pin and limits, `CHANGELOG.md`.
 - `tests/workflows.rs`: workflow hardening, toolchain pin, release publish plan.
 - `tests/docs_contract.rs`: docs and editor files against the code: stdlib modules, builtins,
-  methods, keywords, CLI subcommands, value types, error kinds, dependencies, arity wording.
+  methods, keywords, CLI commands and options, value types, error kinds, dependencies, arity wording.
 - `tests/docs_hygiene.rs`: crate layouts, paths and links, lists outside their owner doc, history
-  phrasing (docs and Rust comments), examples that run as tests, the docs index copy, bug-report URLs.
-- `tests/natives.rs`: the runtime `natives` registry against `BUILTINS`/`MODULES` (names, consts, arity).
+  phrasing, examples that run as tests, the docs index copy, bug-report URLs.
+- `tests/natives.rs`: the runtime `natives` registry against `BUILTINS`/`MODULES`.
 - `tests/messages.rs`: runtime error messages over a sample grid against `snapshots/messages/`
   (`DOGE_BLESS=1` re-blesses). Linux only, temp dir.
 - `tests/doc_examples.rs`: each ```doge block in docs and skills checks, unless fenced

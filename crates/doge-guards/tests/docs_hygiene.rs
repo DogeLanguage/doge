@@ -18,7 +18,6 @@ const README: &str = "README.md";
 const ERRORS_MD: &str = "docs/ERRORS.md";
 const CLI: &str = "docs/CLI.md";
 const SKILL_STDLIB: &str = ".agents/skills/writing-doge/references/stdlib.md";
-const MAIN_RS: &str = "crates/dogelang/src/main.rs";
 const LIST_THRESHOLD: usize = 6;
 const REPO_PATH_PREFIXES: &[&str] = &[
     "crates/",
@@ -251,15 +250,6 @@ fn paths_exist() {
     );
 }
 
-fn subcommands() -> BTreeSet<String> {
-    read(MAIN_RS)
-        .split("cmd == \"")
-        .skip(1)
-        .filter_map(|rest| rest.split('"').next())
-        .map(str::to_string)
-        .collect()
-}
-
 fn backticked_words(line: &str) -> BTreeSet<String> {
     backticked(line)
         .into_iter()
@@ -289,7 +279,7 @@ fn lists_live_in_owner_docs() {
         ),
         (
             "subcommands",
-            &subcommands(),
+            &doge_guards::cli::command_names(),
             &[CLI][..],
             "docs/CLI.md#commands",
         ),

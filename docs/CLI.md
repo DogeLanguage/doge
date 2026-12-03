@@ -7,23 +7,58 @@ The `doge` binary and its build cache. Internals of the compile pipeline it driv
 
 | Command | Effect |
 |---|---|
-| `doge new <name>` | scaffold a new project directory (`doge.toml`, `main.doge`, `.gitignore`) |
-| `doge bark [--locked] [script.doge] [args…]` | compile (cached) and run, forwarding `args…` to the script (`env.args()`); exits with the script's own code. With no path, runs the current project's entry. Options go before the path |
-| `doge build [--locked] [-o <path>] [--target <triple>] [script.doge]` | compile (cached) and write the binary to `./<name>` (the package name, or the script stem; `.exe` for Windows), to `<path>`, or into `<path>` when it is a directory. `--target` builds for an installed Rust target (`rustup target add <triple>`) |
-| `doge check [--locked] [--format json] [script.doge]` | parse + checks only, no build: reports the first compile error a build would; prints the parsed AST when the script is clean. With `--format json`, prints each diagnostic as a JSON line on stdout instead ([Diagnostics](#diagnostics)) |
-| `doge fmt script.doge` | format the file in place to canonical style; `--check` reports without writing |
-| `doge test [--locked] <file.doge>` \| `doge test <dir>` | discover and run test functions, reporting aggregate pass/fail |
-| `doge update [alias]` | resolve the project's git dependencies again (all, or the one named `alias`) and rewrite `doge.lock` |
+| `doge new <name>` | create a project in a new directory: `doge.toml`, `main.doge`, a `greeting.doge` module with its test `test_greeting.doge`, `README.md`, `.gitignore`; starts a git repository ([Projects](#projects-and-dependencies)) |
+| `doge init [path] [--name <name>]` | the same in an existing directory (default `.`), keeping every file already there |
+| `doge bark [--locked] [script.doge \| -] [args…]` | compile (cached) and run, forwarding `args…` to the script (`env.args()`); exits with the script's own code. `-` reads the script from stdin; with no path, runs the current project's entry. Options go before the path |
+| `doge build [--locked] [-o/--output <path>] [--target <triple>] [script.doge \| -]` | compile (cached) and write the binary to `./<name>` (the package name, or the script stem; `.exe` for Windows), to `<path>`, or into `<path>` when it is a directory. `--target` builds for an installed Rust target (`rustup target add <triple>`) |
+| `doge check [--locked] [--format text\|json] [script.doge \| -]` | parse + checks only, no build: reports the first compile error a build would and prints nothing for a clean script. With `--format json`, prints each diagnostic as a JSON line on stdout instead ([Diagnostics](#diagnostics)) |
+| `doge fmt [--check] [--diff] [paths… \| -]` | format files and directories in place to canonical style ([Formatting](#formatting)) |
+| `doge test [--locked] [--filter <text>] [--nocapture] [--junit <file>] [paths…]` | discover and run test functions, reporting aggregate pass/fail ([Testing](#testing)) |
+| `doge update [dependency]` | resolve the project's git dependencies again (all, or the one named) and rewrite `doge.lock` |
 | `doge cache clean` \| `doge cache dir` | empty the build cache, or print where it is |
 | `doge explain <code>` | print the [error index](../crates/doge-compiler/ERROR_INDEX.md) entry for a diagnostic code (`E0301`) or a runtime error kind (`ValueError`) |
-| `doge lsp` | start the language server (LSP over stdin/stdout) for editors — diagnostics and completion |
-| `doge repl` (or bare `doge`) | start the interactive interpreter — evaluate Doge without a build |
+| `doge lsp [--stdio]` | start the language server (LSP over stdin/stdout) for editors |
+| `doge repl` (or bare `doge`) | start the interactive interpreter; a bare `doge` with stdin not a terminal runs the piped script instead (`doge < script.doge`, like `doge bark -`) |
+| `doge help [command]` | print help for `doge` or one command, as `--help` does |
+
+## Arguments and options
+
+- **Help and version.** `-h`/`--help` on `doge` or after any command prints its help to stdout
+  and exits 0, whatever else is on the line, so `doge new --help` creates nothing. `-V`/`--version`
+  prints `doge <version>`.
+- **Option syntax.** A long option takes its value after a space or an `=` (`--format json`,
+  `--format=json`), a short one after a space or attached (`-o out`, `-oout`). Options may come
+  before, between, or after a command's paths, except for `bark`, where everything after the script
+  is the script's own. `--` ends the options, so a path may start with `-`
+  (`doge fmt -- -odd.doge`); right after `bark`'s script it is dropped, so
+  `doge bark script.doge -- --flag` hands the script `--flag`. Giving an option twice is an error.
+- **Colour.** `--color auto|always|never` is accepted by `doge` and every command. `auto` (the
+  default) colours a stream that is a terminal; a non-empty `NO_COLOR` turns colour off, and a
+  `CLICOLOR_FORCE` other than `0` turns it on. `always` and `never` win over both variables.
+  Diagnostics, usage errors, `doge test`, `doge fmt --diff`, and help are coloured.
+- **Symbols.** `doge test` marks results with `✓`/`✗` when stdout is a terminal that shows
+  Unicode: a Windows console, or elsewhere a locale (the first set of `LC_ALL`, `LC_CTYPE`, `LANG`)
+  naming UTF-8. Otherwise, including in pipes and CI logs, it prints `ok`/`FAILED`.
+- **Mistakes.** An unknown command or option, a missing or extra argument, or a bad value is a
+  usage error: `very usage. much confuse.` on stderr with the command's usage line and, for a near
+  miss, a `did you mean` fix (`doge barc` suggests `doge bark`; a `.doge` file suggests `doge bark`).
+  A path that is a directory, missing, unreadable, or not UTF-8 is reported as exactly that.
+
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | success: the script ran cleanly, the check passed, every test passed, nothing needed formatting |
+| `1` | failure: a compile error, an uncaught runtime error, a failed or missing test, a file `fmt --check`/`--diff` would change, a project, file, or toolchain problem |
+| `2` | usage error: the arguments do not fit the command |
+| `101` | a doge bug (`very bug. much sorry.`) |
+| `128 + N` | `doge bark`'s script was killed by signal `N`; `141` when the reader of its output went away |
+| any other | `doge bark` exits with the script's own code |
 
 ## Diagnostics
 
 A compile error prints in the [ERRORS.md](ERRORS.md) shape, and the command exits 1. Colour marks
-the headline, underlines, and hint when stderr is a terminal; a non-empty `NO_COLOR` turns it off,
-else `CLICOLOR_FORCE` other than `0` turns it on.
+the headline, underlines, and hint as `--color` decides ([Arguments and options](#arguments-and-options)).
 
 `doge check --format json` (or `--format=json`) writes each diagnostic to stdout as one JSON line,
 nothing for a clean script:
@@ -34,8 +69,10 @@ nothing for a clean script:
 
 `severity` is `error` or `warning`. Lines and columns are 1-based (columns count characters),
 `offset` is in bytes, `end` is just past the range, and each label has a `message` and `range`.
-`range` is `null` for a whole-file problem. A `doge.toml` problem found while locating the project
-still prints as text.
+`range` is `null` for a whole-file problem. A problem in `doge.toml`, `doge.lock`, or a dependency
+found while resolving the project prints the same way; one with no file (no project found, a
+directory given as the script) stays a text report on stderr. `doge check --ast` (a debugging aid,
+left out of `--help`) prints the parsed syntax tree of a clean script.
 
 ## Script arguments and input
 
@@ -57,20 +94,31 @@ exit status 141, as a shell reports a program stopped by `SIGPIPE`.
 
 ## Projects and dependencies
 
-`doge new <name>` scaffolds a project — a directory with a `doge.toml` manifest, a
-runnable `main.doge`, and a `.gitignore`. The `<name>` is a single path segment of
-letters, digits, `-`, and `_` (so it names one new directory here, never a nested or
-parent path). Inside a project, `doge bark`/`build`/
-`check` run without a script path (using `[package].entry`) and `doge build` names
-the binary after the package. A project declares dependencies (local `path` or
-`git`) that `so <alias>` then imports. `--locked` (on `bark`, `build`, `check`,
-`test`) turns any change `doge.lock` would need into an error, for CI. The full
-story (manifest format, dependency sources, the `doge.lock` lockfile, install and
-sharing) is in [PACKAGING.md](PACKAGING.md).
+`doge new <name>` creates a project in a new directory `<name>`: a `doge.toml` manifest, a
+runnable `main.doge` that imports a sample `greeting.doge` module, its test
+`test_greeting.doge`, a `README.md`, and a `.gitignore` that ignores the binary `doge build`
+writes (`/<name>` and `/<name>.exe`). `doge init [path]` does the same in an existing directory
+(the current one by default), named after the directory unless `--name <name>` says otherwise; it
+refuses a directory that already has a `doge.toml`, never overwrites a file, writes the sample
+only when none of its three files exist, and adds only the missing lines to an existing
+`.gitignore`. The name follows the package-name rule: a letter, then letters, digits, `-`, and
+`_`, so it is one new directory here and never reads as an option; `doge new 9lives` is refused
+with a valid name to use instead. Both run `git init` when git is installed and the project is
+not already inside a git work tree, and skip it silently otherwise.
+
+Inside a project, `doge bark`/`build`/`check` run without a script path (using
+`[package].entry`), `doge fmt` and `doge test` default to the project directory, and `doge build`
+names the binary after the package. A project declares dependencies (local `path` or `git`) that
+`so <alias>` then imports. `--locked` (on `bark`, `build`, `check`, `test`) turns any change
+`doge.lock` would need into an error, for CI. The full story (manifest format, dependency sources,
+the `doge.lock` lockfile, install and sharing) is in [PACKAGING.md](PACKAGING.md).
 
 ## REPL
 
-`doge repl`, or running `doge` with no arguments, starts an interactive session.
+`doge repl`, or running `doge` with no arguments on a terminal, starts an interactive session.
+When stdin is not a terminal, a bare `doge` runs stdin as a script instead (`doge < script.doge`,
+`echo 'bark 1' | doge`), exactly as `doge bark -` does: compiled and cached, named `<stdin>` in
+its errors, with the dependencies of the project around the current directory.
 Unlike `bark`/`build`, it never invokes `rustc`: each line is parsed, checked, and
 evaluated by the tree-walking interpreter ([ARCHITECTURE.md](ARCHITECTURE.md)), so
 results appear instantly. The interpreter runs the same `doge-runtime` a compiled
@@ -98,11 +146,22 @@ output through both engines (an enforced test).
 
 ## Formatting
 
-`doge fmt script.doge` rewrites the file in canonical style; it prints
-`such format: <path>` when it changes something and stays silent when the file was
-already formatted. `doge fmt --check script.doge` never writes — it exits `0` if the
-file is already formatted and non-zero (with a doge-flavored message) if it is not,
-for use in CI.
+`doge fmt` rewrites files in canonical style. It takes any number of files and directories; a
+directory is searched for `*.doge` files, skipping hidden entries (a name starting with `.`),
+`target/` directories, and symbolic links to directories. With no path it formats the project
+around the current directory (the directory holding `doge.toml`), else the current directory. It
+prints `such format: <path>` for each file it changed and never touches an already formatted
+one. A file is replaced whole: the new text goes to a temporary file in the same directory, which
+is renamed over the old one with its permissions (through a symbolic link, the target is
+replaced and the link stays).
+
+- `doge fmt -` formats stdin to stdout (and takes no other path).
+- `--check` writes nothing; it exits 1 and lists every file that needs formatting, for CI.
+- `--diff` writes nothing; it prints a unified diff (`diff -u`, three lines of context) of each
+  such file on stdout and exits 1, as `--check` does.
+
+A file that does not parse is reported and left alone, the rest are still formatted, and the
+command exits 1.
 
 The formatter works on the token stream, not the AST, so it preserves every `#`
 comment (own-line and trailing). It only normalizes whitespace — it never adds or
@@ -138,29 +197,39 @@ such test_addition:
 wow
 ```
 
-- `doge test script.doge` runs every test function in that one file.
-- `doge test <dir>` discovers every `test_*.doge` file beneath the directory
-  (recursively, in path order) and runs each one's tests.
+- `doge test file.doge` runs every test function in that one file.
+- `doge test <dir>` discovers every `test_*.doge` file beneath the directory (recursively, in path
+  order, skipping hidden entries, `target/` directories, and symbolic links to directories, so a
+  link cycle never loops). Several paths may be given.
+- `doge test` with no path searches the project around the current directory (the directory
+  holding `doge.toml`), else the current directory.
+- `--filter <text>` runs only the tests whose name contains `<text>` (case-sensitive); the
+  totals count the rest as filtered out, and a filter that matches nothing is an error.
+- `--nocapture` lets every test's output through as it runs. Without it, what a test prints with
+  `bark` is captured and shown only under that test's failure.
+- `--junit <file>` also writes the results as JUnit XML, the format CI services read: one
+  `<testsuite>` per file, a failed `amaze` as a `<failure>`, any other error (and a file that
+  does not compile) as an `<error>`, and a test's captured output as `<system-out>`.
 
 A test file inside a project ([PACKAGING.md](PACKAGING.md)) resolves that project's
 dependencies just like `doge bark`/`build`/`check`, so a test may `so <alias>` a
 declared dependency, not only a sibling file.
 
-Each test runs on the tree-walking interpreter ([ARCHITECTURE.md](ARCHITECTURE.md)),
-so there is no `rustc` build and one test's error never aborts the rest: a failing
-`amaze` (or any other catchable runtime error) fails just that test, printed with its
-type, message, and `path:line`. `doge test` exits `0` only when at least one test ran
-and all of them passed; it exits non-zero if any test fails, any file fails to compile,
-or no tests are found at all (`very empty. much untested.`), so CI catches a broken or
-empty suite. Tests in one file share that file's top-level state, in the order they are
-written. A test file's top-level `so` constants are evaluated once before its tests run
-(like an imported module's constants), so they make natural fixtures; the file's other
-top-level code is not run under `doge test`.
+Each test file runs on the tree-walking interpreter ([ARCHITECTURE.md](ARCHITECTURE.md)), so
+there is no `rustc` build. Its top-level code runs first, as `doge bark` would run it, so its
+`so` constants and `such` variables make natural fixtures; then its tests run in the order they
+are written and share that state. A failing `amaze` (or any other catchable runtime error) fails
+just that test: a line marks it as it finishes, and after the run each failure is printed with
+its error type and message, its `path:line`, the source line with a caret under it, and its
+captured output. An error in the top-level code fails the file under the name `(top level)`.
+`doge test` exits `0` only when at least one test ran and all of them passed; it exits 1 if any
+test fails, any file fails to compile, or no tests are found at all
+(`very empty. much untested.`), so CI catches a broken or empty suite.
 
 ## Editor integration (language server)
 
 `doge lsp` runs the Doge language server, speaking the Language Server Protocol
-over stdin/stdout (`doge lsp --stdio` is the same — LSP clients conventionally
+over stdin/stdout (`doge lsp --stdio` is the same: LSP clients conventionally
 append that flag). Editors spawn it to get:
 
 - **Diagnostics** — the same front end `doge check` runs (`load` + checks), so an
