@@ -20,10 +20,11 @@ in codegen. Generated Rust is thin glue over this crate (root rule 5).
   and collection methods all use these; never re-parse an argument or hand-write its type error.
 - `methods/`: `mod` (dispatch and `METHOD_TABLES`) + `list` + `dict` + `bytes` + `str` + `sort`
   (`List.sort`).
-- `codec.rs`: hand-written base64 and hex for the Bytes and Str methods.
-- `stdlib/`: `mod` (plus the OS-error wording every module shares) + one `stdlib/<module>.rs` per [stdlib module](../../docs/STDLIB.md#modules), each
-  member a `{module}_{member}` function, + `serialize` (helpers shared by the JSON and DSON codecs).
-  Two modules are directories: `stdlib/howl/` (`mod` raw TCP, `http` the HTTP(S) client, `tests`) and
+- `codec.rs`: hand-written base64 and hex.
+- `stdlib/`: `mod` (+ shared OS-error wording) + one `stdlib/<module>.rs` per
+  [stdlib module](../../docs/STDLIB.md#modules), each member a `{module}_{member}` function, +
+  `serialize` (helpers shared by the JSON and DSON codecs).
+  Two modules are directories: `stdlib/howl/` (`mod` raw TCP, `http` the HTTP(S) client, `tests/{mod,http}`) and
   `stdlib/dson/` (`mod` the API and emitter, `parse` the lexer and parser, `tests`).
 - `natives.rs`: the registry of builtin and stdlib wrappers, and `call_native`, the one arity check
   plus call both engines use for them.

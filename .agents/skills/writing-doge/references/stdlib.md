@@ -97,17 +97,13 @@ OS failures are `IOError`; `join`/`basename`/`ext` are pure string ops. `write`/
 `set_timeout(conn, secs)` (`none` clears) · `close(sock)` ·
 `get(url)`→`{status, body, headers}` · `post(url, body)`→`{status, body, headers}` ·
 `request(method, url[, opts])`→`{status, body, headers}`.
-Network failures are `IOError`, a malformed URL a `ValueError`; a non-2xx HTTP response is a normal Dict.
-Response `headers` keys are lowercased. `request` `method` is `GET`/`POST`/`PUT`/`PATCH`/`DELETE`/`HEAD`/`OPTIONS`
-(else `ValueError`); optional `opts` Dict takes `"headers"` (Str→Str), `"body"` (Str→UTF-8 or Bytes→raw),
-`"timeout"` (secs, default 30), `"max_bytes"` (default 10 MiB), `"bytes": true` (body as Bytes);
-other key or a bad header (CR/LF, non-token name) → `ValueError`. Repeated headers join with `, `;
-`set-cookie` is a List. Proxy env vars (`HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`) are honoured.
-`recv_line` `max` caps the line content in bytes (terminator excluded); a longer line → `IOError`, read stops at the cap
-(treat the connection as unusable); omitted → no cap.
-`send_bytes`/`recv_bytes` carry raw `Bytes` with no UTF-8 check — for binary bodies/uploads.
-Raw TCP reads block forever unless `set_timeout` is set; then a read with no data for `secs` → `IOError`
-(per wait for data, not per call); after a timeout, close the conn. Zero/negative/non-finite `secs` → `ValueError`.
+Network failures and timeouts are `IOError`, a bad URL a `ValueError`; a non-2xx response is a normal Dict.
+Response `headers` keys are lowercased (repeats joined with `, `; `set-cookie` a List). `method`: `GET`/`POST`/
+`PUT`/`PATCH`/`DELETE`/`HEAD`/`OPTIONS`. `opts`: `"headers"` (Str→Str), `"body"` (Str or Bytes), `"timeout"`
+(secs, default 30), `"max_bytes"` (default 10 MiB), `"bytes": true` (body as Bytes); another key or a bad header
+(CR/LF, non-token name) → `ValueError`. Proxy env vars (`HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`) are honoured.
+`recv_line` `max` caps line content; longer → `IOError` (close the conn). `send_bytes`/`recv_bytes`: raw Bytes.
+Reads block unless `set_timeout` (per wait for data; then `IOError`, close the conn).
 
 ### `pack` — threads (pups) and channels (bowls)
 `zoom(f, args)`→Pup (runs `f(args…)` on a new thread) · `fetch(pup)`→result (blocks; re-raises the pup's error) ·
@@ -126,9 +122,9 @@ Parse errors name a character offset; JSON rejects leading zeros (`01`).
 ### `nap` — time (seconds as Float)
 `now()`→Float (Unix epoch, UTC) · `mono()`→Float (monotonic; use differences for benchmarking) ·
 `rest(seconds)` (sleep) · `stamp(secs)`→ISO-8601 UTC Str (`…Z`) ·
-`stamp(secs, zone)`→local ISO-8601 Str in an IANA zone (`"Europe/Amsterdam"`), numeric offset
-(`+01:00`; `"UTC"` gives `+00:00`) · `offset(secs, zone)`→Int seconds east of UTC (DST-aware) ·
-`parse(text)`→Float (RFC 3339: `Z` or `±HH:MM` required, optional `.fraction`). Unknown zone, or a stamp year outside 0000-9999 → catchable `ValueError`. Pre-1970 zone results can differ by OS.
+`stamp(secs, zone)`→local ISO-8601 Str in an IANA zone (`"Europe/Amsterdam"`), numeric offset ·
+`offset(secs, zone)`→Int seconds east of UTC · `parse(text)`→Float (RFC 3339: `Z` or `±HH:MM` required,
+optional `.fraction`). Unknown zone or a year outside 0000-9999 → `ValueError`.
 
 ### `roll` — random
 `seed(n)` · `int(low, high)`→Int (inclusive, any size) · `float()`→Float in `[0,1)` · `choice(list)`→element ·
@@ -144,5 +140,5 @@ Seeding is per-pup; `shuffle`/`sample` return new lists (don't mutate). Not for 
 `sha256(data)`→Bytes (32) · `sha512(data)`→Bytes (64) · `hmac_sha256(key, data)`→Bytes (32) ·
 `token(n)`→Bytes (n secure random) · `same(a, b)`→Bool (constant-time) ·
 `hash_password(pw)`→Str (Argon2id PHC string, salted, slow on purpose; store this, never a sha256) ·
-`verify_password(pw, hash)`→Bool (bad hash string → `ValueError`). `data`/`key`/`a`/`b` are Str (hashed as UTF-8) or Bytes.
-Render a digest with `.hex()`. `token(n)` uses the OS CSPRNG (not `roll`); `n <= 0` or `n > 1048576` (1 MiB) → `ValueError`. Wrong types → `TypeError`.
+`verify_password(pw, hash)`→Bool (bad hash → `ValueError`). Inputs are Str (UTF-8) or Bytes; `.hex()` renders.
+`token(n)`: OS CSPRNG, `n` in 1..1048576 else `ValueError`.
