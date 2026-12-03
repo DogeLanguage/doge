@@ -4,8 +4,7 @@ use crate::common::{cli_fixtures_dir, doge, doge_cached};
 
 #[test]
 fn an_unknown_command_prints_usage_and_exits_two() {
-    // A bare `doge` now starts the REPL, so usage is reported for an unrecognized
-    // subcommand instead.
+    // A bare `doge` starts the REPL, so only an unrecognized subcommand gets usage.
     let output = doge()
         .arg("frobnicate")
         .arg("x.doge")
@@ -185,7 +184,6 @@ fn recursion_limit_is_a_catchable_doge_error() {
         stderr.contains("too much recursion"),
         "should explain the recursion limit, got:\n{stderr}"
     );
-    // The Rust stack never overflows — the user sees no rustc/abort noise.
     assert!(
         !stderr.contains("stack overflow") && !stderr.contains("panicked"),
         "no Rust abort should leak, got:\n{stderr}"

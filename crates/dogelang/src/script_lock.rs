@@ -1,11 +1,7 @@
-//! Finding the `Cargo.lock` CI tested, which `build.rs` embeds so every generated
-//! script crate builds with exactly those dependency versions.
-
 use std::path::{Path, PathBuf};
 
-/// The lockfile to embed, given the dogelang crate's manifest dir: the crate's own
-/// `Cargo.lock` when it was installed from a published package, else the workspace
-/// lockfile two levels up in a checkout. Never falls back to an unpinned build.
+/// The crate's own `Cargo.lock` in a published package, else the workspace lockfile
+/// in a checkout. Never falls back to an unpinned build.
 pub fn locate(manifest_dir: &Path) -> Result<PathBuf, String> {
     let candidates = [
         manifest_dir.join("Cargo.lock"),

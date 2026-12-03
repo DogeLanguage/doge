@@ -1,13 +1,8 @@
-//! Salt the build cache with the `doge-runtime` source: a runtime change alters
-//! what a script does without changing its generated code. We hash the non-test
-//! `.rs` files under the runtime's `src/` plus its `Cargo.toml` and expose the
-//! digest as `DOGE_RUNTIME_HASH`, which `cache.rs` folds into each script's cache
-//! key. In a packaged crate the sibling runtime directory is absent and the digest
-//! is constant; the generated crate then pins the runtime by exact version, and
-//! that manifest is part of the key.
-//!
-//! It also copies the tested `Cargo.lock` into `OUT_DIR` as `script.Cargo.lock`,
-//! which `src/build.rs` embeds and writes into every generated script crate.
+//! `DOGE_RUNTIME_HASH` salts the build cache with the `doge-runtime` source: a
+//! runtime change alters what a script does without changing its generated code.
+//! In a packaged crate the sibling runtime directory is absent and the digest is
+//! constant; the generated crate then pins the runtime by exact version, and that
+//! manifest is part of the key.
 
 #[path = "src/fnv.rs"]
 mod fnv;
@@ -45,8 +40,8 @@ fn main() {
     );
 }
 
-/// Copy the tested lockfile to `OUT_DIR/script.Cargo.lock`, or fail the build:
-/// without it scripts would resolve the newest dependency versions instead.
+/// Fails the build without the lockfile: scripts would otherwise resolve the
+/// newest dependency versions.
 fn embed_script_lock(manifest_dir: &Path) {
     let lock = script_lock::locate(manifest_dir).unwrap_or_else(|error| panic!("{error}"));
     println!("cargo:rerun-if-changed={}", lock.display());
@@ -57,8 +52,8 @@ fn embed_script_lock(manifest_dir: &Path) {
     }
 }
 
-/// Every `.rs` file under `dir`, recursively, skipping `tests.rs` files and
-/// `tests/` directories: tests never reach a script binary.
+/// Skips `tests.rs` files and `tests/` directories: tests never reach a script
+/// binary.
 fn collect_source_files(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;

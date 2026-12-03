@@ -1,7 +1,5 @@
 use crate::common::doge;
 
-/// Drive the interactive REPL by piping a scripted session into it and asserting
-/// on the echoed values and printed output.
 fn repl_session(input: &str) -> String {
     use std::io::Write;
     use std::process::Stdio;
@@ -25,8 +23,6 @@ fn repl_session(input: &str) -> String {
 
 #[test]
 fn repl_runs_a_session_and_persists_bindings() {
-    // Declare a variable, use it, redefine it, and echo a trailing expression —
-    // across separate lines, so the session must persist state between them.
     let stdout = repl_session("such x = 20\nbark x + 1\nsuch x = 100\nx * 2\nwow\n");
     assert!(
         stdout.contains("21"),
@@ -40,7 +36,6 @@ fn repl_runs_a_session_and_persists_bindings() {
 
 #[test]
 fn repl_recovers_after_an_error() {
-    // An unknown name reports an error, then the session keeps going.
     let stdout = repl_session("bark nope\nbark 7\nwow\n");
     assert!(
         stdout.contains("7"),

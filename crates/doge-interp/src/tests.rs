@@ -1,13 +1,11 @@
-//! Unit tests for the interpreter: language features exercised end to end through
-//! the front end, asserting on returned values and raised errors rather than
-//! printed output (the examples parity suite covers stdout).
+//! Asserts on returned values and raised errors; the examples parity suite covers
+//! stdout.
 
 use super::*;
 use doge_runtime::ErrorKind;
 
-/// The interpreter recurses on the native stack, so run every test on a thread
-/// with a generous stack — the same guard the CLI applies — and return only the
-/// `Send` result. `Rc`-based interpreter state never leaves the thread.
+/// The interpreter recurses on the native stack, so every test gets the same big
+/// stack the CLI uses. `Rc`-based interpreter state never leaves the thread.
 fn on_big_stack<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
     std::thread::Builder::new()
         .stack_size(doge_runtime::BIG_STACK_BYTES)
@@ -17,8 +15,7 @@ fn on_big_stack<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T 
         .expect("joins")
 }
 
-/// Evaluate a REPL-style snippet and return the display form of its trailing
-/// expression — the value the prompt would echo.
+/// The display form of the snippet's trailing expression, as the prompt echoes it.
 fn eval(source: &str) -> String {
     let source = source.to_string();
     on_big_stack(move || {
@@ -36,7 +33,6 @@ fn eval(source: &str) -> String {
     })
 }
 
-/// Run a script expected to raise an uncaught error, returning its kind.
 fn run_err(source: &str) -> ErrorKind {
     let source = source.to_string();
     on_big_stack(move || {
@@ -169,8 +165,6 @@ wow
 
 #[test]
 fn a_class_value_in_a_collection_constructs_an_instance() {
-    // The factory pattern from the issue: store classes, call one to build an
-    // instance, and read the field its `init` set.
     let source = "\
 many Shibe:
     such init much name:
@@ -458,8 +452,6 @@ fn prepare_then_call_entry_function_drives_tests() {
 
 #[test]
 fn prepare_initializes_the_entry_files_own_top_level_constants() {
-    // A top-level `so` constant in the test file itself must be initialized before
-    // the tests run — under `prepare` it used to stay at its hoisted `none`.
     let source =
         "so LABEL = \"kabosu\"\nsuch test_uses_const:\n    amaze LABEL == \"kabosu\"\nwow\nwow\n"
             .to_string();
@@ -477,10 +469,7 @@ fn prepare_initializes_the_entry_files_own_top_level_constants() {
     });
 }
 
-/// Run a whole program through the interpreter, returning the kind of any uncaught
-/// error (the `Send` part of the error, so it can leave the big-stack thread). Used
-/// for `pack` tests, which assert inside the script with `amaze` so a mismatch
-/// becomes an uncaught error.
+/// Returns only the error kind, the `Send` part that can leave the big-stack thread.
 fn run(source: &str) -> Result<(), ErrorKind> {
     let source = source.to_string();
     on_big_stack(move || {
@@ -510,8 +499,6 @@ fn a_bowl_passes_a_value_between_pups_in_the_interpreter() {
         .expect("a value dropped in a pup is sniffed on the main thread");
 }
 
-/// Check `next` against the scope a session leaves after running each of `earlier`,
-/// as the REPL does before evaluating a snippet.
 fn check_after(earlier: &'static [&'static str], next: &'static str) -> Result<(), String> {
     on_big_stack(move || {
         let mut interp = Interp::new();
@@ -654,8 +641,6 @@ wow
     assert_eq!(eval(source), "[\"nested\", \"woof!\"]");
 }
 
-/// Check and run each snippet of a REPL session in turn, returning the echo of
-/// the last one.
 fn session(snippets: &'static [&'static str]) -> String {
     on_big_stack(move || {
         let mut interp = Interp::new();

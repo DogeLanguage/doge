@@ -1,7 +1,3 @@
-//! Adapt `doge-compiler` diagnostics and completions to LSP types. Language logic
-//! stays in the compiler: diagnostics use `load` + `check_program`, and completion
-//! uses `doge_compiler::complete`.
-
 use doge_compiler::{Completion, CompletionKind};
 use lsp_types::{
     CompletionItem, CompletionItemKind, CompletionParams, Diagnostic, DiagnosticSeverity, Position,
@@ -10,9 +6,7 @@ use lsp_types::{
 
 use crate::Documents;
 
-/// The diagnostics for `text` (the editor's current buffer for `uri`): zero when
-/// it compiles, or the single front-end error otherwise (the compiler stops at
-/// the first problem, so a failed check yields exactly one).
+/// At most one: the compiler stops at the first problem.
 pub fn diagnostics_for(uri: &Url, text: &str) -> Vec<Diagnostic> {
     let path = document_path(uri);
     let outcome = match load_document(&path, text) {
@@ -25,10 +19,9 @@ pub fn diagnostics_for(uri: &Url, text: &str) -> Vec<Diagnostic> {
     }
 }
 
-/// Load `path`'s program, resolving project dependencies when the file lives in a
-/// project. The server never fetches: path dependencies resolve from disk, and a
-/// git dependency that hasn't been fetched yet surfaces as one honest diagnostic
-/// pointing the user at `doge bark` (rather than a false "unknown module").
+/// The server never fetches: path dependencies resolve from disk, and an unfetched
+/// git dependency surfaces as one honest diagnostic pointing at `doge bark` rather
+/// than a false "unknown module".
 fn load_document(
     path: &str,
     text: &str,
@@ -49,8 +42,6 @@ fn load_document(
     }
 }
 
-/// The completion items offered at the request's cursor position, from the
-/// buffer the editor last sent us. An unknown document yields nothing.
 pub fn completions_for(docs: &Documents, params: &CompletionParams) -> Vec<CompletionItem> {
     let uri = &params.text_document_position.text_document.uri;
     let position = params.text_document_position.position;
@@ -65,8 +56,8 @@ pub fn completions_for(docs: &Documents, params: &CompletionParams) -> Vec<Compl
         .collect()
 }
 
-/// A filesystem path for `uri` (so imports resolve from disk), falling back to
-/// the raw URI string for a non-file document.
+/// A filesystem path, so imports resolve from disk; the raw URI for a non-file
+/// document.
 fn document_path(uri: &Url) -> String {
     uri.to_file_path()
         .ok()
@@ -74,11 +65,8 @@ fn document_path(uri: &Url) -> String {
         .unwrap_or_else(|| uri.to_string())
 }
 
-/// Map one doge [`doge_compiler::Diagnostic`] to an LSP diagnostic, keeping the
-/// meme headline and `such fix` hint so the doge flavor reaches the editor. When
-/// the error is in an imported file rather than the active one, it is anchored at
-/// the top and its real location is named in the message (v1 does not open other
-/// files to place the squiggle).
+/// Keeps the meme headline and `such fix` hint. An error in an imported file is
+/// anchored at the top of the active one, with its real location in the message.
 fn to_lsp_diagnostic(doc_path: &str, diag: &doge_compiler::Diagnostic) -> Diagnostic {
     let same_file = diag.path == doc_path;
     let position = if same_file {

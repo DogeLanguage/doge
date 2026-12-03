@@ -31,7 +31,6 @@ fn runtime_error_in_a_module_reports_that_module_and_line() {
 
     assert_eq!(output.status.code(), Some(1), "a runtime error exits 1");
     let stderr = String::from_utf8(output.stderr).expect("utf-8 stderr");
-    // The error surfaces the *module's* file and line, not the entry's.
     assert!(
         stderr.contains("rterr_lib.doge:2"),
         "should point into the module, got:\n{stderr}"

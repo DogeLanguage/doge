@@ -1,9 +1,6 @@
-//! The Doge language server: diagnostics and completion for `.doge` files over
-//! LSP. It is thin glue — every language decision lives in `doge-compiler`
-//! ([`convert`]); this module speaks the protocol and tracks open buffers.
-//!
-//! `doge lsp` (in `dogelang`) calls [`run_stdio`]; the VS Code extension spawns
-//! that and talks to it over stdin/stdout.
+//! The Doge language server: diagnostics and completion for `.doge` files. Every
+//! language decision lives in `doge-compiler`; this crate speaks the protocol and
+//! tracks open buffers. `doge lsp` calls [`run_stdio`].
 
 use std::collections::HashMap;
 use std::error::Error;
@@ -22,8 +19,8 @@ mod tests;
 
 use convert::{completions_for, diagnostics_for};
 
-/// Errors here are protocol/transport failures reported to the editor's log, not
-/// Doge program errors — those are diagnostics, which never surface as an `Err`.
+/// Protocol/transport failures for the editor's log. Doge program errors are
+/// diagnostics and never surface as an `Err`.
 type ServerError = Box<dyn Error + Send + Sync>;
 
 /// Run the language server over stdin/stdout until the client shuts it down.
@@ -39,8 +36,6 @@ pub fn run_stdio() -> Result<(), ServerError> {
     Ok(())
 }
 
-/// What this server can do: full-text document sync, and completion triggered on
-/// `.` (member access) as well as on request.
 fn server_capabilities() -> ServerCapabilities {
     ServerCapabilities {
         text_document_sync: Some(TextDocumentSyncCapability::Kind(TextDocumentSyncKind::FULL)),
@@ -52,8 +47,7 @@ fn server_capabilities() -> ServerCapabilities {
     }
 }
 
-/// The open buffers, keyed by URI. Full-text sync means each change carries the
-/// whole document, so the stored text is always the editor's current content.
+/// Full-text sync, so the stored text is always the editor's current content.
 #[derive(Default)]
 struct Documents {
     open: HashMap<Url, String>,
@@ -136,7 +130,7 @@ fn handle_notification(
         "textDocument/didClose" => {
             let params: DidCloseTextDocumentParams = serde_json::from_value(notification.params)?;
             docs.open.remove(&params.text_document.uri);
-            // Clear any squiggles the closed file was showing.
+            // Clears the squiggles the closed file was showing.
             publish_diagnostics(connection, params.text_document.uri, Vec::new())?;
         }
         _ => {}

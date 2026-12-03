@@ -1,7 +1,3 @@
-//! Statement execution. Each statement runs in a [`Ctx`]: its call frame and the
-//! file it belongs to. Control flow that escapes a statement (`return`, `bork`,
-//! `continue`) bubbles up as a [`Flow`] the caller acts on.
-
 use doge_compiler as dc;
 use doge_runtime::{
     assert_error, bonk_error, error_value, index_set, iter_value, unpack_value, DogeResult, Value,
@@ -10,8 +6,6 @@ use doge_runtime::{
 use crate::{cell, Ctx, Flow, Interp, Scope};
 
 impl Interp {
-    /// Run a block of statements, stopping early if one escapes with a non-`Normal`
-    /// flow (which the caller propagates or acts on).
     pub(crate) fn exec_stmts(&mut self, stmts: &[dc::Stmt], cx: Ctx) -> DogeResult<Flow> {
         for stmt in stmts {
             match self.exec_stmt(stmt, cx)? {
@@ -95,8 +89,7 @@ impl Interp {
                 self.bind_name(cx.frame, name, value);
                 Ok(Flow::Normal)
             }
-            // Classes are registered during analysis; only top-level object
-            // definitions are supported, matching the compiler.
+            // Registered during analysis; the compiler supports only top-level objects.
             dc::Stmt::ObjDef { .. } => Ok(Flow::Normal),
             dc::Stmt::Try {
                 body,
@@ -142,9 +135,6 @@ impl Interp {
         }
     }
 
-    /// A `for` loop: snapshot the iterable, then bind each element (destructuring
-    /// when the header names several targets) and run the body, honoring `bork`
-    /// and `continue`.
     fn exec_for(
         &mut self,
         vars: &[String],
@@ -165,9 +155,6 @@ impl Interp {
         Ok(Flow::Normal)
     }
 
-    /// Bind `value` to one or more names. A single name with no collector binds
-    /// directly; anything else unpacks the value across the names plus an optional
-    /// trailing `many` collector, exactly like the compiler's destructuring.
     fn bind_destructure(
         &mut self,
         names: &[String],
@@ -192,8 +179,6 @@ impl Interp {
         Ok(())
     }
 
-    /// Execute an assignment: a plain, augmented, or destructuring store into one
-    /// or more targets (`name`, `xs[i]`, `x.field`).
     fn exec_assign(
         &mut self,
         targets: &[dc::Expr],
@@ -223,8 +208,7 @@ impl Interp {
         Ok(())
     }
 
-    /// `target op= rhs`: read the target once, combine it with the right-hand side,
-    /// and store the result back. Index/field receivers are evaluated once.
+    /// Index/field receivers are evaluated once.
     fn exec_augmented(
         &mut self,
         target: &dc::Expr,
@@ -258,7 +242,6 @@ impl Interp {
         }
     }
 
-    /// Store `value` into an assignment target (`name`, `xs[i]`, or `x.field`).
     fn assign_target(&mut self, target: &dc::Expr, value: Value, cx: Ctx) -> DogeResult<()> {
         match target {
             dc::Expr::Ident { name, .. } => {
@@ -278,8 +261,7 @@ impl Interp {
         }
     }
 
-    /// Declare or overwrite `name` in `frame`, reusing its existing cell so a
-    /// closure that captured it keeps seeing updates.
+    /// Reuses an existing cell so a closure that captured it keeps seeing updates.
     pub(crate) fn bind_name(&self, frame: &Scope, name: &str, value: Value) {
         if let Some(existing) = frame.borrow().get(name) {
             *existing.borrow_mut() = value;
@@ -288,7 +270,6 @@ impl Interp {
         frame.borrow_mut().insert(name.to_string(), cell(value));
     }
 
-    /// Reassign an already-declared `name`, updating whichever scope holds it.
     fn store_name(&self, cx: Ctx, name: &str, value: Value) {
         if let Some(existing) = self.lookup(cx, name) {
             *existing.borrow_mut() = value;

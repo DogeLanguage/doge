@@ -1,6 +1,5 @@
 use crate::common::doge;
 
-/// Frame one JSON-RPC message the way an LSP client writes it to the server.
 fn lsp_frame(body: &str) -> String {
     format!("Content-Length: {}\r\n\r\n{body}", body.len())
 }
@@ -10,8 +9,7 @@ fn lsp_serves_a_session_when_spawned_with_the_stdio_flag() {
     use std::io::Write;
     use std::process::Stdio;
 
-    // VS Code's language client spawns `doge lsp --stdio`; a full
-    // initialize → shutdown → exit handshake must succeed under that argv.
+    // VS Code's language client spawns `doge lsp --stdio`.
     let session = [
         r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}"#,
         r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#,

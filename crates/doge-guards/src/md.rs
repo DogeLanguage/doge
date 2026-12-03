@@ -1,6 +1,4 @@
-//! Just enough Markdown for the docs guards: headings and their sections, table rows,
-//! backticked tokens, and links. Fenced code never counts as a heading, a table, a
-//! backticked token, or a link.
+//! Fenced code never counts as a heading, a table, a backticked token, or a link.
 
 use std::collections::BTreeSet;
 

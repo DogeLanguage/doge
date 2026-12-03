@@ -13,7 +13,6 @@ fn bark_runs_and_caches() {
     assert!(first.status.success(), "first run should exit 0");
     assert_eq!(String::from_utf8_lossy(&first.stdout), expected);
 
-    // After the first build, the script's cache entry must exist on disk.
     let scripts = cache_dir().join("scripts");
     assert!(
         scripts.exists() && scripts.read_dir().expect("scripts dir").next().is_some(),
@@ -21,7 +20,6 @@ fn bark_runs_and_caches() {
         scripts.display()
     );
 
-    // The second run is a cache hit and must produce identical output.
     let second = doge_cached()
         .arg("bark")
         .arg(&hello)
@@ -33,8 +31,6 @@ fn bark_runs_and_caches() {
 
 #[test]
 fn bark_prints_a_function_value() {
-    // func_value.doge uses a bare function name as a value — now a first-class
-    // function that `bark` prints as `<function name>`.
     let fixture = cli_fixtures_dir().join("func_value.doge");
     let output = doge_cached()
         .arg("bark")
@@ -49,8 +45,6 @@ fn bark_prints_a_function_value() {
 
 #[test]
 fn bark_prints_a_class_value_and_it_constructs() {
-    // class_value.doge uses a bare class name as a value — a callable that `bark`
-    // prints as `<class Name>` and that builds an instance when called.
     let fixture = cli_fixtures_dir().join("class_value.doge");
     let output = doge_cached()
         .arg("bark")
@@ -65,7 +59,6 @@ fn bark_prints_a_class_value_and_it_constructs() {
 
 #[test]
 fn bark_forwards_command_line_arguments_to_the_script() {
-    // Everything after the script path reaches the program through `env.args()`.
     let fixture = cli_fixtures_dir().join("args_echo.doge");
     let output = doge_cached()
         .arg("bark")
@@ -119,9 +112,8 @@ fn gib_reads_a_line_of_input_and_none_at_end() {
 
 #[test]
 fn concurrent_builds_of_one_script_all_succeed() {
-    // Several `doge` processes building the same script share one cache entry.
-    // Without the build lock, one process's cargo relink races another's run
-    // ("os error 2"); with it, one builds and the rest reuse the binary.
+    // Without the build lock, one process's cargo relink races another's run of
+    // the shared cache entry ("os error 2").
     let fixture = cli_fixtures_dir().join("concurrent.doge");
     let expected = "much concurrent. very safe.\n";
 

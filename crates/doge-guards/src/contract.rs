@@ -1,9 +1,5 @@
-//! Shared plumbing for the contract tests: comparing a doc's list with the code's and failing
-//! with the fix.
-
 use std::collections::BTreeSet;
 
-/// A sorted set of owned names.
 pub fn names(items: impl IntoIterator<Item = impl Into<String>>) -> BTreeSet<String> {
     items.into_iter().map(Into::into).collect()
 }

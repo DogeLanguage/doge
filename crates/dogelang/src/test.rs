@@ -1,9 +1,5 @@
-//! `doge test`: discover and run Doge test functions, reporting aggregate pass/fail.
-//! A test is a top-level, zero-argument function whose name starts with `test`,
-//! written with `amaze` assertions. `doge test <file.doge>` runs one file's tests;
-//! `doge test <dir>` runs every `test_*.doge` beneath the directory (recursive).
 //! Tests run on the tree-walking interpreter, so each test's error is isolated and
-//! reported with its own location — no rustc build is involved.
+//! reported with its own location, and no rustc build is involved.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -12,23 +8,16 @@ use doge_compiler::Stmt;
 
 use crate::{EXIT_FAILURE, EXIT_OK, MISSING_FILE_HEADLINE};
 
-/// A function is a test when its name starts with this and it takes no arguments.
 const TEST_PREFIX: &str = "test";
-/// In a directory, only files whose name starts with this and ends in `.doge` are
-/// searched for tests.
 const TEST_FILE_PREFIX: &str = "test_";
 const DOGE_EXT: &str = ".doge";
 
-/// Every test passed.
 const PASS_HEADLINE: &str = "much wow. very pass.";
-/// At least one test (or a whole file) failed.
 const FAIL_HEADLINE: &str = "very fail. much sad.";
-/// No test functions were discovered anywhere.
 const EMPTY_HEADLINE: &str = "very empty. much untested.";
 
-/// Running totals across every file in a run. A file that fails to read, load,
-/// check, or integrate counts as one `failed` (it discovered nothing), so a broken
-/// suite never masquerades as an empty one.
+/// A file that fails to read, load, check, or integrate counts as one `failed`, so a
+/// broken suite never masquerades as an empty one.
 #[derive(Default)]
 struct Totals {
     discovered: usize,
@@ -36,8 +25,7 @@ struct Totals {
     failed: usize,
 }
 
-/// `doge test <path>`: run the tests in a file, or every `test_*.doge` under a
-/// directory. Exits `0` only when at least one test ran and all of them passed.
+/// Exits `0` only when at least one test ran and all of them passed.
 pub(crate) fn run_test(path: &str) -> ExitCode {
     let files = match collect_files(path) {
         Ok(files) => files,
@@ -69,9 +57,6 @@ pub(crate) fn run_test(path: &str) -> ExitCode {
     }
 }
 
-/// Load, check, and run one test file, folding its outcome into `totals`. Any
-/// failure to get the file running is reported in doge-flavored form and counted as
-/// a single failure so the overall run turns red.
 fn run_file(path: &Path, totals: &mut Totals) {
     let display = path.display().to_string();
 
@@ -85,7 +70,7 @@ fn run_file(path: &Path, totals: &mut Totals) {
     };
 
     // A test file inside a project sees that project's dependencies, exactly as
-    // `doge bark`/`build`/`check` do — the whole CLI resolves through one path.
+    // `doge bark`/`build`/`check` do.
     let deps = match crate::deps::locate(Some(&display)) {
         Ok(located) => located.deps,
         Err(message) => {
@@ -160,8 +145,6 @@ fn run_file(path: &Path, totals: &mut Totals) {
     }
 }
 
-/// Resolve the path argument into the list of files to run: a single file as-is, or
-/// every `test_*.doge` beneath a directory (recursive, sorted for a stable order).
 fn collect_files(path: &str) -> Result<Vec<PathBuf>, ExitCode> {
     let root = Path::new(path);
     let meta = std::fs::metadata(root).map_err(|err| {
@@ -179,7 +162,6 @@ fn collect_files(path: &str) -> Result<Vec<PathBuf>, ExitCode> {
     Ok(files)
 }
 
-/// Walk `dir` recursively, collecting every `test_*.doge` file into `out`.
 fn collect_dir(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), ExitCode> {
     let entries = std::fs::read_dir(dir).map_err(|err| {
         eprintln!(
@@ -207,7 +189,6 @@ fn collect_dir(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), ExitCode> {
     Ok(())
 }
 
-/// Whether a file's name marks it as a test file for directory discovery.
 fn is_test_file(path: &Path) -> bool {
     path.file_name()
         .and_then(|name| name.to_str())

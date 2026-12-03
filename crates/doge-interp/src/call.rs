@@ -1,8 +1,3 @@
-//! Calls in every form Doge has: direct function calls, calls through a function
-//! value, method dispatch, constructors, module-member calls, and `super`. Each
-//! resolves its target, evaluates arguments, binds them to the callee's header
-//! (defaults, keyword arguments, and the `many` variadic), and runs the body.
-
 use std::rc::Rc;
 
 use doge_compiler as dc;
@@ -14,14 +9,11 @@ use doge_runtime::{
 use crate::natives::call_native;
 use crate::{cell, scope, Callable, Ctx, Flow, Interp, ModuleRef, Template};
 
-/// A call's evaluated arguments: positional values, then `(name, value)` keyword
-/// pairs in source order.
 type EvaluatedArgs = (Vec<Value>, Vec<(String, Value)>);
 
 impl Interp {
-    /// Evaluate a call expression, resolving the callee the same way the compiler
-    /// does: a known function/constructor/module member statically, anything else
-    /// through the value it evaluates to.
+    /// Resolves the callee the same way the compiler does: a known
+    /// function/constructor/module member statically, anything else through its value.
     pub(crate) fn eval_call(
         &mut self,
         callee: &dc::Expr,
@@ -31,8 +23,7 @@ impl Interp {
     ) -> DogeResult<Value> {
         match callee {
             dc::Expr::Ident { name, .. } => {
-                // A bound name (local, or a top-level function/variable held as a
-                // value) is called through its value.
+                // A bound name shadows a builtin or class of the same name.
                 if let Some(cell) = self.lookup(cx, name) {
                     let value = cell.borrow().clone();
                     let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
@@ -51,18 +42,15 @@ impl Interp {
                 )))
             }
             dc::Expr::Attr { obj, name, .. } => match self.module_base(obj, cx) {
-                // `nerd.sqrt(...)` / `utils.square(...)`: a member call on a module.
                 Some((module, base)) => {
                     self.call_module_member(module, base, name, args, kwargs, cx)
                 }
-                // `kabosu.speak(...)`: a method call, dispatched on the receiver.
                 None => {
                     let recv = self.eval(obj, cx)?;
                     let args = self.eval_positional(args, kwargs, cx)?;
                     self.call_method(recv, name, args)
                 }
             },
-            // Any other callee expression is called through its value.
             other => {
                 let value = self.eval(other, cx)?;
                 let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
@@ -71,10 +59,9 @@ impl Interp {
         }
     }
 
-    /// Call a top-level function of the entry file by name with no arguments,
-    /// returning its value or the (catchable) error it raised. The test runner
-    /// drives each discovered `test`-prefixed function through this, after
-    /// [`Interp::prepare`](crate::Interp::prepare) has integrated the program.
+    /// Call a top-level function of the entry file by name with no arguments. The
+    /// test runner drives each `test`-prefixed function through this, after
+    /// [`Interp::prepare`](crate::Interp::prepare).
     pub fn call_entry_function(&mut self, name: &str) -> DogeResult<Value> {
         let value = self
             .global(0, name)
@@ -85,7 +72,6 @@ impl Interp {
         self.call_value(value, Vec::new(), Vec::new())
     }
 
-    /// Evaluate the arguments of a call that takes positional arguments only.
     fn eval_positional(
         &mut self,
         args: &[dc::Expr],
@@ -100,7 +86,6 @@ impl Interp {
         Ok(out)
     }
 
-    /// Evaluate positional then keyword arguments, left to right.
     fn eval_args(
         &mut self,
         args: &[dc::Expr],
@@ -115,10 +100,8 @@ impl Interp {
         Ok((positional, keyword))
     }
 
-    /// Call a function value: unwrap it, then dispatch on its `fn_id`. Arity
-    /// diagnostics name the function by its own definition name, not the call site.
-    /// A bound method routes back through method dispatch, exactly as a direct
-    /// `a.speak(...)` would.
+    /// Arity diagnostics name the function by its own definition name, not the
+    /// call site.
     pub(crate) fn call_value(
         &mut self,
         value: Value,
@@ -141,8 +124,6 @@ impl Interp {
         )
     }
 
-    /// Dispatch a call to the callable at `fn_id`: a native, or a user function
-    /// with its captured cells.
     fn call_id(
         &mut self,
         id: usize,
@@ -153,8 +134,7 @@ impl Interp {
     ) -> DogeResult<Value> {
         let callable = self.callables[id].clone();
         match callable.as_ref() {
-            // `pack.zoom` is the one native that needs interpreter state: it spawns
-            // a fresh interpreter over the same program on a new thread.
+            // The one native that needs interpreter state.
             Callable::Native(native) if native.runtime_fn == dc::PACK_ZOOM_RUNTIME_FN => {
                 let (min, max) = native.arity;
                 doge_runtime::call_native(&native.name, min, max, &args, |args| {
@@ -165,16 +145,13 @@ impl Interp {
             Callable::User(template) => {
                 self.call_user(template, &captures, args, kwargs, None, label)
             }
-            // A class value called: build an instance through its constructor.
             Callable::Ctor(class_id) => self.construct(*class_id, args, kwargs, label),
         }
     }
 
-    /// Run a user function/method/closure: bind its arguments, then guard
-    /// recursion, build its frame (captures, `self`, parameters, hoisted locals),
-    /// execute, and return the value it `return`s (or `none` if it falls off the
-    /// end). Binding comes first because the compiled program binds at the call
-    /// site or in the dispatcher, before the callee counts against the limit.
+    /// Binding comes before the recursion guard because the compiled program binds
+    /// at the call site or in the dispatcher, before the callee counts against the
+    /// limit.
     fn call_user(
         &mut self,
         template: &Template,
@@ -211,8 +188,8 @@ impl Interp {
                 f.insert(name.clone(), cell(value));
             }
         }
-        // Hoist the body's remaining local names to `none`, like the compiler's
-        // hoisted `Env` fields; nested-function values bind when their statement runs.
+        // Like the compiler's hoisted `Env` fields; nested-function values bind when
+        // their statement runs.
         for name in dc::hoisted_names(&template.body) {
             frame
                 .borrow_mut()
@@ -227,13 +204,12 @@ impl Interp {
         };
         match self.exec_stmts(&template.body, cx)? {
             Flow::Return(value) => Ok(value),
-            // Falling off the end (or a checked-away stray bork/continue) yields none.
+            // Falls off the end; a stray `bork`/`continue` is checked away.
             _ => Ok(Value::None),
         }
     }
 
-    /// Bind a call's arguments to a header as the compiler plans it
-    /// ([`dc::Params::bind_plan`]), returning one value per binding slot. A
+    /// Binds as [`dc::Params::bind_plan`] plans it, one value per binding slot. A
     /// default is evaluated only for a slot no argument reached.
     pub(crate) fn bind_args(
         &mut self,
@@ -261,9 +237,6 @@ impl Interp {
         Ok(bound)
     }
 
-    /// Dispatch a method call: an object routes through its class's method table
-    /// (walking its ancestry); any other receiver forwards to the runtime's
-    /// collection methods, exactly like the compiled dispatcher.
     fn call_method(&mut self, recv: Value, name: &str, args: Vec<Value>) -> DogeResult<Value> {
         if !matches!(recv, Value::Object(_)) {
             return builtin_method(&recv, name, args, &mut |f, a| {
@@ -280,8 +253,6 @@ impl Interp {
         }
     }
 
-    /// `super.method(args)`: resolve `method` in the running method's parent class
-    /// chain and call it with the current `self`.
     pub(crate) fn eval_super_call(
         &mut self,
         method: &str,
@@ -296,8 +267,7 @@ impl Interp {
         self.call_user(&template, &[], args, Vec::new(), Some(self_value), &label)
     }
 
-    /// The method `super.method` names from `cx`, the class defining it, and the
-    /// receiver to call it on.
+    /// The method, the class defining it, and the receiver.
     fn super_target(&self, method: &str, cx: Ctx) -> Option<(Rc<Template>, u32, Value)> {
         let parent = cx.func?.super_class?;
         let (template, def_class) = self.resolve_method(parent, method)?;
@@ -305,16 +275,13 @@ impl Interp {
         Some((template, def_class, self_value))
     }
 
-    /// The method named `name` callable on `class_id`: the nearest definition up
-    /// its ancestry, with the class that defines it.
+    /// The nearest definition up the ancestry, with the class that defines it.
     pub(crate) fn resolve_method(&self, class_id: u32, name: &str) -> Option<(Rc<Template>, u32)> {
         let parent_of = |cid: u32| self.classes[cid as usize].parent;
         dc::walk_ancestry(class_id, parent_of, self.classes.len())
             .find_map(|cid| Some((self.classes[cid as usize].methods.get(name)?.clone(), cid)))
     }
 
-    /// Construct an instance of `class_id`: build the object, then run its
-    /// effective `init` (its own or the nearest inherited one) with `self` bound.
     fn construct(
         &mut self,
         class_id: u32,
@@ -329,15 +296,13 @@ impl Interp {
                 self.call_user(&init, &[], args, kwargs, Some(object.clone()), label)?;
             }
             None => {
-                // No init anywhere in the chain: construction takes no arguments.
+                // No `init` anywhere in the chain: construction takes no arguments.
                 self.bind_args(&dc::Params::default(), args, kwargs, label, class.file_id)?;
             }
         }
         Ok(object)
     }
 
-    /// A call to a module member: a stdlib function, or a user module's function or
-    /// constructor.
     fn call_module_member(
         &mut self,
         module: ModuleRef,
@@ -378,8 +343,8 @@ impl Interp {
     }
 }
 
-/// Reject keyword arguments at a call whose callee is not known statically. The
-/// checker reports the same message, so this fires only for an unchecked program.
+/// The checker reports the same message, so this fires only for an unchecked
+/// program.
 fn positional_only<T>(kwargs: &[T]) -> DogeResult<()> {
     if kwargs.is_empty() {
         return Ok(());

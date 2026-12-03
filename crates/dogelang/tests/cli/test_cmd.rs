@@ -107,8 +107,6 @@ fn test_discovers_test_files_recursively_in_a_directory() {
 
 #[test]
 fn test_resolves_a_projects_declared_dependency() {
-    // A test file inside a project must see that project's dependencies, exactly
-    // as `doge bark`/`build`/`check` do — not just sibling files.
     let workdir = PathBuf::from(concat!(env!("CARGO_TARGET_TMPDIR"), "/test-with-deps"));
     let _ = std::fs::remove_dir_all(&workdir);
     let greet = workdir.join("lib/greet");

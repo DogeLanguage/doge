@@ -1,9 +1,6 @@
-//! Resolving a project's dependencies for the CLI: discover the `doge.toml` above
-//! a script, fetch any git dependencies into the cache, and hand the compiler a
-//! resolved [`DependencyMap`]. Path dependencies are resolved by the compiler
-//! itself; this module supplies the one thing the compiler crate deliberately
-//! leaves out — shelling out to `git` and caching the result, pinned through
-//! `doge.lock` for reproducibility.
+//! The compiler resolves path dependencies itself; this module supplies what the
+//! compiler crate deliberately leaves out: shelling out to `git`, caching the
+//! checkout, and pinning it in `doge.lock` for reproducibility.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -12,7 +9,6 @@ use doge_compiler::{DependencyMap, GitRev};
 
 use crate::cache;
 
-/// The lockfile that pins git dependencies, at the project root.
 const LOCK_NAME: &str = "doge.lock";
 
 const GIT_MISSING: &str = "\
@@ -29,19 +25,15 @@ very project. much missing.
 
 such fix: run doge new <name>, or pass a script path";
 
-/// A located entry point plus its resolved project context.
 pub struct Located {
-    /// The script to compile and run.
     pub entry: PathBuf,
-    /// The resolved dependency graph (empty for a bare script with no project).
+    /// Empty for a bare script with no project.
     pub deps: DependencyMap,
-    /// The project's package name, when the entry belongs to a project.
     pub package_name: Option<String>,
 }
 
-/// Find the entry script and resolve its project. With an explicit `path`, that
-/// script is the entry and any enclosing `doge.toml` supplies its dependencies;
-/// without one, the nearest project's `[package].entry` is used.
+/// An explicit path is the entry, and any enclosing `doge.toml` supplies its
+/// dependencies; without one, the nearest project's `[package].entry` is used.
 pub fn locate(explicit: Option<&str>) -> Result<Located, String> {
     match explicit {
         Some(path) => {
@@ -71,8 +63,6 @@ pub fn locate(explicit: Option<&str>) -> Result<Located, String> {
     }
 }
 
-/// Resolve the project at `root`, returning the located entry with its dependency
-/// graph and package name.
 fn resolve_at(root: &Path, entry: PathBuf) -> Result<Located, String> {
     let manifest = doge_compiler::read_manifest(root).map_err(|diag| diag.render())?;
     let mut lock = Lock::load(root);
@@ -89,10 +79,7 @@ fn resolve_at(root: &Path, entry: PathBuf) -> Result<Located, String> {
     })
 }
 
-/// Ensure a git dependency is present locally and return its package directory.
-/// A locked, already-cached checkout is reused offline; otherwise the repository
-/// is cloned, checked out at the requested revision, and pinned to the resolved
-/// commit under `<cache>/deps/git/<url-hash>/<sha>/`.
+/// A locked, already-cached checkout is reused offline, without git.
 fn ensure_git(
     deps_dir: &Path,
     lock: &mut Lock,
@@ -180,8 +167,8 @@ fn git_head(dir: &Path) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
 }
 
-/// A git failure, framed as a dependency problem (not a doge bug — the repository,
-/// revision, or network is the user's to fix). Git's own message is included.
+/// Framed as a dependency problem, not a doge bug: the repository, revision, or
+/// network is the user's to fix.
 fn git_error(action: &str, subject: &str, output: &std::process::Output) -> String {
     let detail = String::from_utf8_lossy(&output.stderr);
     let detail = detail.trim();
@@ -198,9 +185,8 @@ fn disk_err(err: std::io::Error) -> String {
     format!("very disk. much sad.\n\n  doge could not write its dependency cache: {err}")
 }
 
-/// The `doge.lock` file: pinned resolved commits for git dependencies, keyed by
-/// `(url, requested-spec)`. It is a cache for reproducibility — a corrupt or
-/// missing lock is simply treated as empty and regenerated.
+/// Pinned commits for git dependencies, keyed by `(url, requested-spec)`. A corrupt
+/// or missing lock is treated as empty and regenerated.
 struct Lock {
     entries: Vec<LockEntry>,
 }
@@ -260,7 +246,6 @@ impl Lock {
     }
 }
 
-/// Parse a `doge.lock`: `[[git]]` blocks of `url`/`rev`/`resolved` string pairs.
 /// Anything unrecognized is ignored, so an old or hand-edited lock never errors.
 fn parse_lock(source: &str) -> Vec<LockEntry> {
     let mut entries = Vec::new();
@@ -294,7 +279,6 @@ fn parse_lock(source: &str) -> Vec<LockEntry> {
     entries
 }
 
-/// The quoted value of a `key = "value"` lock line, if `line` is that key.
 fn lock_value(line: &str, key: &str) -> Option<String> {
     let rest = line.strip_prefix(key)?.trim_start();
     let rest = rest.strip_prefix('=')?.trim();

@@ -1,12 +1,6 @@
-//! The static pass that turns a file's statements into the interpreter's
-//! callable and class tables. It mirrors the compiler's whole-program analysis:
-//! every function and closure gets a program-wide `fn_id` and records the
-//! enclosing names it captures (decided by the compiler's `capture_layout`, so
-//! both engines capture identically), and every object becomes a `ClassData`
-//! holding its method templates, with a program-wide `class_id` and its parent
-//! resolved within its file. Runs incrementally: a REPL snippet appends new ids
-//! without renumbering old ones, so function values created by earlier snippets
-//! keep working.
+//! Builds the callable and class tables incrementally: a REPL snippet appends new
+//! ids without renumbering old ones, so function values created by earlier
+//! snippets keep working.
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -16,8 +10,6 @@ use doge_runtime::Value;
 
 use crate::{cell, Callable, ClassData, Ctx, Interp, Template};
 
-/// What a template's body belongs to: a plain function, or a method of a class
-/// whose parent (if any) `super` resolves against.
 #[derive(Clone, Copy)]
 enum Owner {
     Function,
@@ -25,8 +17,6 @@ enum Owner {
 }
 
 impl Interp {
-    /// Analyze every top-level definition in `stmts` (belonging to file `fid`):
-    /// register top-level functions, object classes (with methods), and closures.
     pub(crate) fn analyze_file(&mut self, stmts: &[dc::Stmt], fid: u32) {
         let empty = HashSet::new();
 
@@ -35,8 +25,7 @@ impl Interp {
             self.file_funcs[fid as usize].insert(def.name.to_string(), id);
         }
 
-        // Objects: assign class ids first (a parent may be declared later in the
-        // file), then resolve parents, then build each method's template.
+        // Class ids first: a parent may be declared later in the file.
         let mut new_classes: Vec<(u32, Option<String>, &[dc::Stmt])> = Vec::new();
         for stmt in stmts {
             if let dc::Stmt::ObjDef {
@@ -66,8 +55,6 @@ impl Interp {
                 let template = self.template(def, fid, owner, &empty);
                 method_templates.insert(def.name.to_string(), Rc::new(template));
             }
-            // Register the constructor as a callable so a class name used as a
-            // value dispatches here to build an instance.
             let ctor_fn_id = self.callables.len();
             self.callables.push(Rc::new(Callable::Ctor(class_id)));
             self.classes[class_id as usize] = Rc::new(ClassData {
@@ -79,8 +66,8 @@ impl Interp {
             });
         }
 
-        // Closures nested inside top-level blocks capture nothing (their enclosing
-        // scope is the file's run body, which holds no cells).
+        // Closures nested inside top-level blocks capture nothing: their enclosing
+        // scope is the file's run body, which holds no cells.
         for stmt in stmts {
             if matches!(
                 stmt,
@@ -99,7 +86,6 @@ impl Interp {
         }
     }
 
-    /// Analyze one function or closure into a callable, returning its `fn_id`.
     fn analyze_fn(
         &mut self,
         def: dc::FuncDefRef,
@@ -111,9 +97,6 @@ impl Interp {
         self.callables.len() - 1
     }
 
-    /// Build the template of one function, method, or closure: its capture names
-    /// (the free names that are cells in the enclosing frame) and the `fn_id` of
-    /// every function its body defines, analyzed first.
     fn template(
         &mut self,
         def: dc::FuncDefRef,
@@ -143,9 +126,8 @@ impl Interp {
         }
     }
 
-    /// Bind every top-level function defined in `stmts` to a function value in the
-    /// file scope `cx`. Functions nested in blocks are bound when their definition
-    /// statement runs, not here.
+    /// Functions nested in blocks are bound when their definition statement runs,
+    /// not here.
     pub(crate) fn hoist_functions(&mut self, stmts: &[dc::Stmt], cx: Ctx) {
         for stmt in stmts {
             if let dc::Stmt::FuncDef { name, .. } = stmt {
@@ -158,9 +140,6 @@ impl Interp {
         }
     }
 
-    /// Build the function value for the nested definition of `name` running in
-    /// `cx`: the function the running body (or the file's top-level blocks) defines
-    /// under that name.
     pub(crate) fn make_function(&self, name: &str, cx: Ctx) -> Value {
         let defined = match cx.func {
             Some(func) => &func.nested,
@@ -172,8 +151,6 @@ impl Interp {
         self.function_value(id, name, cx)
     }
 
-    /// The value of the function at `id`, carrying the cells its template captures
-    /// from `cx` (falling back to file globals for a hoisted name).
     fn function_value(&self, id: usize, name: &str, cx: Ctx) -> Value {
         let captures = match self.callables[id].as_ref() {
             Callable::User(template) => template
