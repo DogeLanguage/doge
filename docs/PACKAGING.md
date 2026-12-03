@@ -25,8 +25,9 @@ the project root it sits in is the anchor imports resolve against.
 ```toml
 [package]
 name = "my_app"        # required; also the default `doge build` binary name
-version = "0.1.0"       # optional, defaults to "0.0.0"
+version = "0.1.0"       # optional SemVer 2.0.0, defaults to "0.0.0"
 entry = "main.doge"     # optional, defaults to "main.doge"; relative to the root
+doge = ">=0.4"          # optional: the doge versions this project builds with
 
 [dependencies]
 greet = { path = "lib/greet" }                                # a local package
@@ -43,12 +44,17 @@ imports resolve to stdlib modules and local files.
 
 The manifest format is a small, strict subset of TOML: `[package]` and
 `[dependencies]` tables, `key = "string"` pairs, and inline-table dependency values.
-Anything outside that subset is a doge-flavored error naming the line.
+Anything outside that subset is a doge-flavored error naming the line, and so is a
+repeated section or key. The `name` follows the `doge new` rule (a letter, then
+letters, digits, `-`, `_`), so `doge build` never writes outside the current
+directory. `doge` is a Cargo-style requirement (`0.4` means `^0.4`; also `>=0.4, <0.6`,
+`~0.4.1`, `=0.4.2`, `0.*`); a doge outside it stops with `very doge. much old.` (or
+`much new.`) before building.
 
 ## Dependencies
 
 A dependency is **itself a project** — a directory with its own `doge.toml`. The
-key in `[dependencies]` is the local **alias**: `so <alias>` imports that package's
+key in `[dependencies]` is the local **alias**, a Doge identifier: `so <alias>` imports that package's
 entry module, exactly like a local module (member access, first-class functions,
 constants, and classes all work the same — see [SYNTAX.md](SYNTAX.md) §9). A
 dependency may declare its own dependencies; the whole graph is resolved

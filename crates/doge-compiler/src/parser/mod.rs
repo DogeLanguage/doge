@@ -5,6 +5,8 @@ pub(super) use crate::token::{Span, StrSegment, Token, TokenKind};
 
 mod expr;
 mod stmt;
+
+pub(crate) use stmt::is_ident;
 mod targets;
 #[cfg(test)]
 mod tests;

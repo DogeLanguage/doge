@@ -2,18 +2,30 @@
 //! tables, `key = "string"` pairs, inline-table dependency values), so this
 //! parser stays hand-written rather than pulling in a TOML crate.
 
+use std::collections::HashSet;
+
 use crate::diagnostics::{source_line, split_source_lines, Diagnostic};
+use crate::semver;
 
 pub const MANIFEST_NAME: &str = "doge.toml";
 
 pub(crate) const MANIFEST_HEADLINE: &str = "very manifest. much confuse.";
 
+const TOO_OLD_HEADLINE: &str = "very doge. much old.";
+const TOO_NEW_HEADLINE: &str = "very doge. much new.";
+
+/// The compiler this manifest is checked against; every crate shares one version.
+const RUNNING_DOGE: &str = env!("CARGO_PKG_VERSION");
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Manifest {
     /// The package name (also the default binary name for `doge build`).
     pub name: String,
-    /// The package version. Defaults to `0.0.0` when omitted.
+    /// The package version, valid SemVer 2.0.0. Defaults to `0.0.0` when omitted.
     pub version: String,
+    /// The `doge` requirement on the compiler version, already checked against the
+    /// running compiler.
+    pub doge: Option<String>,
     /// The entry script, relative to the project root. Defaults to `main.doge`.
     pub entry: String,
     /// Declared dependencies, in file order.
@@ -68,6 +80,11 @@ enum Section {
 
 /// Parse `doge.toml` source (named `path` for diagnostics) into a [`Manifest`].
 pub fn parse(path: &str, source: &str) -> Result<Manifest, Diagnostic> {
+    parse_for(path, source, RUNNING_DOGE)
+}
+
+/// [`parse`] against an explicit compiler version, so the `doge` check is testable.
+fn parse_for(path: &str, source: &str, running: &str) -> Result<Manifest, Diagnostic> {
     let lines = split_source_lines(source);
     let err = |line: u32, message: &str, hint: &str| {
         Diagnostic::new(path, line, 1, source_line(&lines, line), message)
@@ -76,10 +93,13 @@ pub fn parse(path: &str, source: &str) -> Result<Manifest, Diagnostic> {
     };
 
     let mut section = Section::None;
-    let mut name: Option<String> = None;
+    let mut name: Option<(String, u32)> = None;
     let mut version: Option<String> = None;
     let mut entry: Option<String> = None;
+    let mut doge: Option<String> = None;
     let mut dependencies: Vec<Dependency> = Vec::new();
+    let mut seen_sections = HashSet::new();
+    let mut seen_keys = HashSet::new();
 
     for (index, raw) in lines.iter().enumerate() {
         let line_no = (index + 1) as u32;
@@ -96,7 +116,8 @@ pub fn parse(path: &str, source: &str) -> Result<Manifest, Diagnostic> {
                     "write [package] or [dependencies]",
                 )
             })?;
-            section = match header.trim() {
+            let header = header.trim();
+            section = match header {
                 "package" => Section::Package,
                 "dependencies" => Section::Dependencies,
                 other => {
@@ -107,6 +128,13 @@ pub fn parse(path: &str, source: &str) -> Result<Manifest, Diagnostic> {
                     ))
                 }
             };
+            if !seen_sections.insert(header.to_string()) {
+                return Err(err(
+                    line_no,
+                    &format!("[{header}] appears twice"),
+                    "merge the two sections into one",
+                ));
+            }
             continue;
         }
 
@@ -117,6 +145,14 @@ pub fn parse(path: &str, source: &str) -> Result<Manifest, Diagnostic> {
                 "write name = \"my_app\" under [package]",
             )
         })?;
+
+        if !matches!(section, Section::None) && !seen_keys.insert((section.name(), key)) {
+            return Err(err(
+                line_no,
+                &format!("{key} is set twice in [{}]", section.name()),
+                "keep one of the two lines",
+            ));
+        }
 
         match section {
             Section::None => {
@@ -135,19 +171,46 @@ pub fn parse(path: &str, source: &str) -> Result<Manifest, Diagnostic> {
                     )
                 })?;
                 match key {
-                    "name" => name = Some(string),
-                    "version" => version = Some(string),
+                    "name" => {
+                        check_package_name(&string).map_err(|why| {
+                            err(line_no, &why, "rename it, e.g. name = \"my_app\"")
+                        })?;
+                        name = Some((string, line_no));
+                    }
+                    "version" => {
+                        semver::parse_version(&string).map_err(|why| {
+                            err(
+                                line_no,
+                                &format!("version {string:?} is not a SemVer version: {why}"),
+                                "write MAJOR.MINOR.PATCH, e.g. version = \"0.1.0\"",
+                            )
+                        })?;
+                        version = Some(string);
+                    }
                     "entry" => entry = Some(string),
+                    "doge" => {
+                        check_doge(&string, running).map_err(|(headline, why, hint)| {
+                            err(line_no, &why, &hint).with_headline(headline)
+                        })?;
+                        doge = Some(string);
+                    }
                     other => {
                         return Err(err(
                             line_no,
                             &format!("[package] has no key named {other}"),
-                            "known keys: name, version, entry",
+                            "known keys: name, version, entry, doge",
                         ))
                     }
                 }
             }
             Section::Dependencies => {
+                check_alias(key).map_err(|why| {
+                    err(
+                        line_no,
+                        &why,
+                        "name the dependency like a variable, e.g. greet_lib = { … }",
+                    )
+                })?;
                 let source = parse_dependency(value, line_no, &err)?;
                 dependencies.push(Dependency {
                     alias: key.to_string(),
@@ -158,7 +221,7 @@ pub fn parse(path: &str, source: &str) -> Result<Manifest, Diagnostic> {
         }
     }
 
-    let name = name.ok_or_else(|| {
+    let (name, _) = name.ok_or_else(|| {
         Diagnostic::new(
             path,
             1,
@@ -174,8 +237,81 @@ pub fn parse(path: &str, source: &str) -> Result<Manifest, Diagnostic> {
         name,
         version: version.unwrap_or_else(|| "0.0.0".to_string()),
         entry: entry.unwrap_or_else(|| "main.doge".to_string()),
+        doge,
         dependencies,
     })
+}
+
+impl Section {
+    fn name(&self) -> &'static str {
+        match self {
+            Section::None => "",
+            Section::Package => "package",
+            Section::Dependencies => "dependencies",
+        }
+    }
+}
+
+/// The rule `doge new` enforces: a leading ASCII letter, then letters, digits, `-`,
+/// and `_`. So a name can never be a path (`doge build` writes `./<name>`) or look
+/// like a command-line flag.
+pub fn check_package_name(name: &str) -> Result<(), String> {
+    let mut chars = name.chars();
+    let starts_with_letter = chars.next().is_some_and(|c| c.is_ascii_alphabetic());
+    if starts_with_letter && chars.all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        return Ok(());
+    }
+    Err(format!(
+        "the package name {name:?} is not valid: it starts with a letter and has only \
+         letters, digits, - and _"
+    ))
+}
+
+/// An alias is the name `so <alias>` binds, so it must lex as one identifier.
+fn check_alias(alias: &str) -> Result<(), String> {
+    if crate::parser::is_ident(alias) && crate::keywords::lookup(alias).is_none() {
+        return Ok(());
+    }
+    Err(format!(
+        "the dependency name {alias:?} is not a Doge name, so so {alias} could not import it"
+    ))
+}
+
+/// `(headline, message, hint)` when the requirement is malformed or `running`
+/// does not meet it.
+fn check_doge(requirement: &str, running: &str) -> Result<(), (&'static str, String, String)> {
+    let parsed = semver::parse_requirement(requirement).map_err(|why| {
+        (
+            MANIFEST_HEADLINE,
+            format!("doge = {requirement:?} is not a version requirement: {why}"),
+            "write the oldest doge this project needs, e.g. doge = \">=0.3\"".to_string(),
+        )
+    })?;
+    let version = semver::parse_version(running).map_err(|why| {
+        (
+            MANIFEST_HEADLINE,
+            format!("this doge has an unreadable version {running:?}: {why}"),
+            "reinstall doge".to_string(),
+        )
+    })?;
+    if parsed.matches(&version) {
+        return Ok(());
+    }
+    let message = format!("this project needs doge {requirement}, but this is doge {running}");
+    if parsed.is_above(&version) {
+        return Err((
+            TOO_OLD_HEADLINE,
+            message,
+            "update doge: cargo install dogelang --locked".to_string(),
+        ));
+    }
+    Err((
+        TOO_NEW_HEADLINE,
+        message,
+        format!(
+            "install a doge that matches {requirement}, or widen the project's doge requirement"
+        ),
+    ))
 }
 
 /// Drop a trailing `# comment` from a line, ignoring `#` inside a quoted string.
@@ -254,6 +390,13 @@ fn parse_dependency(
                 "quote the value, e.g. path = \"lib/greet\"",
             )
         })?;
+        if key != "path" && string.starts_with('-') {
+            return Err(err(
+                line,
+                &format!("{key} = {string:?} starts with -, which git would read as an option"),
+                "write the url or revision without a leading -",
+            ));
+        }
         let slot = match key {
             "path" => &mut path,
             "git" => &mut git,
@@ -268,7 +411,13 @@ fn parse_dependency(
                 ))
             }
         };
-        *slot = Some(string);
+        if slot.replace(string).is_some() {
+            return Err(err(
+                line,
+                &format!("{key} is set twice in this dependency"),
+                "keep one of the two fields",
+            ));
+        }
     }
 
     match (path, git) {
@@ -427,6 +576,120 @@ mod tests {
     fn an_unknown_section_is_an_error() {
         let err = parse("doge.toml", "[deps]\nx = 1\n").unwrap_err();
         assert!(err.message.contains("[deps]"));
+    }
+
+    fn parse_err(source: &str) -> Diagnostic {
+        parse("doge.toml", source).expect_err("the manifest should be rejected")
+    }
+
+    #[test]
+    fn a_name_must_be_one_safe_segment() {
+        for name in [
+            "../escaped",
+            "a/b",
+            "a\\b",
+            "-x",
+            "9lives",
+            "",
+            "has space",
+            "é",
+        ] {
+            let err = parse_err(&format!("[package]\nname = \"{name}\"\n"));
+            assert!(err.message.contains("not valid"), "{name}: {}", err.message);
+            assert_eq!(err.line, 2);
+        }
+        for name in ["app", "my-app", "My_App2"] {
+            assert_eq!(
+                parse_ok(&format!("[package]\nname = \"{name}\"\n")).name,
+                name
+            );
+        }
+    }
+
+    #[test]
+    fn duplicate_keys_and_sections_are_rejected() {
+        let err = parse_err("[package]\nname = \"a\"\nname = \"b\"\n");
+        assert!(err.message.contains("name is set twice in [package]"));
+        assert_eq!(err.line, 3);
+        let err = parse_err("[package]\nname = \"a\"\n[package]\nversion = \"1.0.0\"\n");
+        assert!(err.message.contains("[package] appears twice"));
+        let err = parse_err(
+            "[package]\nname = \"a\"\n[dependencies]\nx = { path = \"p\" }\nx = { path = \"q\" }\n",
+        );
+        assert!(err.message.contains("x is set twice in [dependencies]"));
+        let err = parse_err(
+            "[package]\nname = \"a\"\n[dependencies]\nx = { path = \"p\", path = \"q\" }\n",
+        );
+        assert!(err.message.contains("path is set twice"));
+    }
+
+    #[test]
+    fn the_version_must_be_semver() {
+        assert_eq!(
+            parse_ok("[package]\nname = \"a\"\nversion = \"1.2.3-rc.1+b5\"\n").version,
+            "1.2.3-rc.1+b5"
+        );
+        let err = parse_err("[package]\nname = \"a\"\nversion = \"1.0\"\n");
+        assert!(
+            err.message.contains("not a SemVer version"),
+            "{}",
+            err.message
+        );
+    }
+
+    #[test]
+    fn an_alias_must_be_an_importable_name() {
+        for alias in ["my-lib", "9x", "wow", "if"] {
+            let err = parse_err(&format!(
+                "[package]\nname = \"a\"\n[dependencies]\n{alias} = {{ path = \"p\" }}\n"
+            ));
+            assert!(
+                err.message.contains("not a Doge name"),
+                "{alias}: {}",
+                err.message
+            );
+        }
+    }
+
+    #[test]
+    fn git_values_may_not_look_like_options() {
+        for field in [
+            "git = \"-uhttps://x\"",
+            "git = \"https://x\", tag = \"--upload-pack=x\"",
+        ] {
+            let err = parse_err(&format!(
+                "[package]\nname = \"a\"\n[dependencies]\nx = {{ {field} }}\n"
+            ));
+            assert!(
+                err.message.contains("starts with -"),
+                "{field}: {}",
+                err.message
+            );
+        }
+    }
+
+    #[test]
+    fn the_doge_requirement_is_checked_against_the_running_compiler() {
+        let manifest = "[package]\nname = \"a\"\ndoge = \">=0.4\"\n";
+        let ok = parse_for("doge.toml", manifest, "0.4.1").expect("0.4.1 meets >=0.4");
+        assert_eq!(ok.doge.as_deref(), Some(">=0.4"));
+        let err = parse_for("doge.toml", manifest, "0.3.6").expect_err("0.3.6 is too old");
+        assert_eq!(err.headline, TOO_OLD_HEADLINE);
+        assert_eq!(
+            err.message,
+            "this project needs doge >=0.4, but this is doge 0.3.6"
+        );
+        assert_eq!(err.line, 3);
+        let err = parse_for(
+            "doge.toml",
+            "[package]\nname = \"a\"\ndoge = \"0.2\"\n",
+            "0.3.6",
+        )
+        .expect_err("0.3.6 is past ^0.2");
+        assert_eq!(err.headline, TOO_NEW_HEADLINE);
+        let err = parse_err("[package]\nname = \"a\"\ndoge = \"soon\"\n");
+        assert_eq!(err.headline, MANIFEST_HEADLINE);
+        assert!(err.message.contains("not a version requirement"));
     }
 
     #[test]
