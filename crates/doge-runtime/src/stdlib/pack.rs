@@ -1,12 +1,201 @@
-//! The user-facing members; the copy-at-the-boundary model lives in
-//! [`crate::pack`].
+//! The user-facing members and the bowl channel; the copy-at-the-boundary model
+//! lives in [`crate::pack`].
 
-use std::sync::mpsc::RecvError;
+use std::collections::VecDeque;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::thread::ThreadId;
+use std::time::Instant;
 
-use crate::args::needs;
+use crate::args::{needs, seconds_arg};
+use crate::display::brief;
 use crate::error::{DogeError, DogeResult, BIG_STACK_BYTES};
-use crate::pack::{pack_value, unpack_packed, BowlHandle, PackMode, Packed, PackedError, PupEntry};
+use crate::pack::{pack_value, unpack_packed, PackMode, Packed, PackedError, PupEntry};
 use crate::value::{BowlData, PupState, Value};
+
+/// One end of a bowl. Every bowl value holds one, owned by the pup it lives on;
+/// a handle packed for another pup is in transit until that pup unpacks it. The
+/// channel counts handles per owner, so `sniff` can tell when every handle left
+/// belongs to a pup waiting in `sniff` itself, and nothing can ever arrive.
+#[derive(Debug)]
+pub struct BowlHandle {
+    channel: Arc<Channel>,
+    owner: Option<ThreadId>,
+}
+
+#[derive(Debug, Default)]
+struct Channel {
+    state: Mutex<ChannelState>,
+    changed: Condvar,
+}
+
+#[derive(Debug, Default)]
+struct ChannelState {
+    queue: VecDeque<Packed>,
+    owners: Vec<(ThreadId, usize)>,
+    in_transit: usize,
+    sniffers: Vec<ThreadId>,
+    closed: bool,
+}
+
+impl ChannelState {
+    fn hold(&mut self, owner: Option<ThreadId>) {
+        let Some(owner) = owner else {
+            self.in_transit += 1;
+            return;
+        };
+        match self.owners.iter_mut().find(|(id, _)| *id == owner) {
+            Some((_, count)) => *count += 1,
+            None => self.owners.push((owner, 1)),
+        }
+    }
+
+    fn release(&mut self, owner: Option<ThreadId>) {
+        let Some(owner) = owner else {
+            self.in_transit -= 1;
+            return;
+        };
+        if let Some(at) = self.owners.iter().position(|(id, _)| *id == owner) {
+            self.owners[at].1 -= 1;
+            if self.owners[at].1 == 0 {
+                self.owners.swap_remove(at);
+            }
+        }
+    }
+
+    /// Whether a handle in transit, or on a pup other than `me` that is not
+    /// itself waiting in `sniff`, could still drop a value.
+    fn writers_left(&self, me: ThreadId) -> bool {
+        self.in_transit > 0
+            || self
+                .owners
+                .iter()
+                .any(|(id, _)| *id != me && !self.sniffers.contains(id))
+    }
+}
+
+enum SniffFailure {
+    Closed,
+    NoWriters,
+    TimedOut,
+}
+
+impl BowlHandle {
+    pub fn new() -> BowlHandle {
+        let channel = Arc::new(Channel::default());
+        let owner = Some(std::thread::current().id());
+        channel.lock().hold(owner);
+        BowlHandle { channel, owner }
+    }
+
+    /// Makes the calling pup this handle's owner, as it arrives there.
+    pub(crate) fn adopt(mut self) -> BowlHandle {
+        let me = Some(std::thread::current().id());
+        if self.owner != me {
+            let mut state = self.channel.lock();
+            state.release(self.owner);
+            state.hold(me);
+            self.owner = me;
+            self.channel.changed.notify_all();
+        }
+        self
+    }
+
+    /// `false` once the bowl is closed.
+    fn put(&self, value: Packed) -> bool {
+        let mut state = self.channel.lock();
+        if state.closed {
+            return false;
+        }
+        state.queue.push_back(value);
+        self.channel.changed.notify_all();
+        true
+    }
+
+    fn close(&self) {
+        self.channel.lock().closed = true;
+        self.channel.changed.notify_all();
+    }
+
+    /// Waits for a value until `deadline`, or forever without one. Every pup
+    /// that starts waiting wakes the others to check again whether any writer is
+    /// left.
+    fn take(&self, deadline: Option<Instant>) -> Result<Packed, SniffFailure> {
+        let me = std::thread::current().id();
+        let mut state = self.channel.lock();
+        loop {
+            if let Some(value) = state.queue.pop_front() {
+                return Ok(value);
+            }
+            if state.closed {
+                return Err(SniffFailure::Closed);
+            }
+            if !state.writers_left(me) {
+                return Err(SniffFailure::NoWriters);
+            }
+            let wait = match deadline {
+                None => None,
+                Some(deadline) => match deadline.checked_duration_since(Instant::now()) {
+                    Some(left) if !left.is_zero() => Some(left),
+                    _ => return Err(SniffFailure::TimedOut),
+                },
+            };
+            state.sniffers.push(me);
+            self.channel.changed.notify_all();
+            state = match wait {
+                None => self
+                    .channel
+                    .changed
+                    .wait(state)
+                    .unwrap_or_else(|poison| poison.into_inner()),
+                Some(left) => {
+                    self.channel
+                        .changed
+                        .wait_timeout(state, left)
+                        .unwrap_or_else(|poison| poison.into_inner())
+                        .0
+                }
+            };
+            if let Some(at) = state.sniffers.iter().position(|id| *id == me) {
+                state.sniffers.swap_remove(at);
+            }
+        }
+    }
+}
+
+impl Channel {
+    /// A pup that panicked holding the lock is a compiler bug already reported;
+    /// the queue itself is still sound.
+    fn lock(&self) -> MutexGuard<'_, ChannelState> {
+        self.state
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+    }
+}
+
+/// Cloning is how a bowl is packed for another pup, so the copy starts in
+/// transit.
+impl Clone for BowlHandle {
+    fn clone(&self) -> BowlHandle {
+        self.channel.lock().hold(None);
+        BowlHandle {
+            channel: Arc::clone(&self.channel),
+            owner: None,
+        }
+    }
+}
+
+impl Drop for BowlHandle {
+    fn drop(&mut self) {
+        self.channel.lock().release(self.owner);
+        self.channel.changed.notify_all();
+    }
+}
+
+impl Default for BowlHandle {
+    fn default() -> Self {
+        BowlHandle::new()
+    }
+}
 
 /// Shared by both engines: the compiler passes a generated trampoline, the
 /// interpreter a closure that runs a fresh interpreter. A thread the OS refuses
@@ -72,32 +261,48 @@ pub fn pack_bowl() -> DogeResult {
     Ok(Value::bowl(BowlHandle::new()))
 }
 
-/// Transfers `value`, so a socket moves along. A bowl whose every reader is gone
-/// is a catchable `IOError` rather than a silent loss.
+/// Transfers `value`, so a socket moves along. A closed bowl is a catchable
+/// `IOError`.
 pub fn pack_drop(bowl: &Value, value: &Value) -> DogeResult {
     let bowl = bowl_arg("drop", bowl)?;
     let packed = pack_value(value, PackMode::Transfer)?;
-    bowl.handle
-        .sender
-        .send(packed)
-        .map(|()| Value::None)
-        .map_err(|_| DogeError::io_error("this bowl has no readers left"))
+    if bowl.handle.put(packed) {
+        Ok(Value::None)
+    } else {
+        Err(DogeError::io_error(
+            "this bowl is closed, so nothing more can be dropped in",
+        ))
+    }
 }
 
-/// An empty bowl whose every writer is gone is a catchable `IOError` rather than
-/// a forever-block.
-pub fn pack_sniff(bowl: &Value) -> DogeResult {
+/// Values already in the bowl can still be sniffed; idempotent.
+pub fn pack_close(bowl: &Value) -> DogeResult {
+    bowl_arg("close", bowl)?.handle.close();
+    Ok(Value::None)
+}
+
+/// Waits for a value, or at most `seconds` (`0` only looks; one past the
+/// clock's range waits forever). An empty bowl that
+/// is closed, or that no one left could drop into, or a wait past `seconds`, is a
+/// catchable `IOError` rather than a forever-block.
+pub fn pack_sniff(bowl: &Value, seconds: &Value) -> DogeResult {
     let bowl = bowl_arg("sniff", bowl)?;
-    let receiver = bowl
-        .handle
-        .receiver
-        .lock()
-        .unwrap_or_else(|poison| poison.into_inner());
-    match receiver.recv() {
+    let deadline = match seconds {
+        Value::None => None,
+        _ => Instant::now().checked_add(seconds_arg("pack.sniff", seconds)?),
+    };
+    match bowl.handle.take(deadline) {
         Ok(value) => Ok(unpack_packed(value)),
-        Err(RecvError) => Err(DogeError::io_error(
+        Err(SniffFailure::Closed) => Err(DogeError::io_error(
+            "this bowl is closed and empty, so there is nothing left to sniff",
+        )),
+        Err(SniffFailure::NoWriters) => Err(DogeError::io_error(
             "this bowl is empty and every writer is gone, so there is nothing left to sniff",
         )),
+        Err(SniffFailure::TimedOut) => Err(DogeError::io_error(format!(
+            "pack.sniff timed out: nothing arrived in the bowl within {} seconds",
+            brief(seconds)
+        ))),
     }
 }
 
@@ -154,7 +359,7 @@ mod tests {
             ErrorKind::TypeError
         );
         assert_eq!(
-            pack_sniff(&Value::int(1)).unwrap_err().kind,
+            pack_sniff(&Value::int(1), &Value::None).unwrap_err().kind,
             ErrorKind::TypeError
         );
     }
@@ -168,12 +373,137 @@ mod tests {
             _ => unreachable!(),
         };
         let pup = spawn_pup(move || {
-            pack_drop(&Value::bowl(handle), &Value::str("treat")).ok();
+            pack_drop(&Value::bowl(handle.adopt()), &Value::str("treat")).ok();
             finish_pup(Ok(Value::None))
         })
         .unwrap();
-        assert!(matches!(pack_sniff(&bowl).unwrap(), Value::Str(s) if &*s == "treat"));
+        assert!(
+            matches!(pack_sniff(&bowl, &Value::None).unwrap(), Value::Str(s) if &*s == "treat")
+        );
         pack_fetch(&pup).unwrap();
+    }
+
+    fn handle_of(bowl: &Value) -> BowlHandle {
+        match bowl {
+            Value::Bowl(bowl) => bowl.handle.clone(),
+            _ => unreachable!(),
+        }
+    }
+
+    fn sniff_message(bowl: &Value, seconds: Value) -> String {
+        let err = pack_sniff(bowl, &seconds).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::IOError);
+        err.message
+    }
+
+    const NO_WRITERS: &str =
+        "this bowl is empty and every writer is gone, so there is nothing left to sniff";
+
+    #[test]
+    fn a_bowl_no_one_else_holds_raises_once_empty() {
+        let bowl = pack_bowl().unwrap();
+        pack_drop(&bowl, &Value::int(1)).unwrap();
+        assert!(crate::values_equal(
+            &pack_sniff(&bowl, &Value::None).unwrap(),
+            &Value::int(1)
+        ));
+        assert_eq!(sniff_message(&bowl, Value::None), NO_WRITERS);
+    }
+
+    #[test]
+    fn sniff_raises_when_the_last_writer_pup_ends() {
+        let bowl = pack_bowl().unwrap();
+        let handle = handle_of(&bowl);
+        let pup = spawn_pup(move || {
+            std::thread::sleep(std::time::Duration::from_millis(30));
+            pack_drop(&Value::bowl(handle.adopt()), &Value::str("treat")).ok();
+            finish_pup(Ok(Value::None))
+        })
+        .unwrap();
+        assert!(
+            matches!(pack_sniff(&bowl, &Value::None).unwrap(), Value::Str(s) if &*s == "treat")
+        );
+        assert_eq!(sniff_message(&bowl, Value::None), NO_WRITERS);
+        pack_fetch(&pup).unwrap();
+    }
+
+    #[test]
+    fn sniffers_waiting_on_each_other_both_raise() {
+        let bowl = pack_bowl().unwrap();
+        let handle = handle_of(&bowl);
+        let pup = spawn_pup(move || {
+            std::thread::sleep(std::time::Duration::from_millis(30));
+            let other = Value::bowl(handle.adopt());
+            finish_pup(pack_sniff(&other, &Value::None))
+        })
+        .unwrap();
+        assert_eq!(sniff_message(&bowl, Value::None), NO_WRITERS);
+        assert_eq!(pack_fetch(&pup).unwrap_err().message, NO_WRITERS);
+    }
+
+    /// A pup holds the bowl twice (an argument and the globals snapshot), yet
+    /// while it waits in `sniff` neither copy can drop.
+    #[test]
+    fn a_waiting_pup_holding_two_handles_counts_as_no_writer() {
+        let bowl = pack_bowl().unwrap();
+        let (first, second) = (handle_of(&bowl), handle_of(&bowl));
+        let pup = spawn_pup(move || {
+            let held = [Value::bowl(first.adopt()), Value::bowl(second.adopt())];
+            finish_pup(pack_sniff(&held[0], &Value::None))
+        })
+        .unwrap();
+        assert_eq!(sniff_message(&bowl, Value::None), NO_WRITERS);
+        assert_eq!(pack_fetch(&pup).unwrap_err().message, NO_WRITERS);
+    }
+
+    #[test]
+    fn a_closed_bowl_drains_then_raises_and_refuses_drops() {
+        let bowl = pack_bowl().unwrap();
+        let _writer = handle_of(&bowl);
+        pack_drop(&bowl, &Value::int(7)).unwrap();
+        pack_close(&bowl).unwrap();
+        pack_close(&bowl).unwrap();
+        assert_eq!(
+            pack_drop(&bowl, &Value::int(8)).unwrap_err().message,
+            "this bowl is closed, so nothing more can be dropped in"
+        );
+        assert!(crate::values_equal(
+            &pack_sniff(&bowl, &Value::None).unwrap(),
+            &Value::int(7)
+        ));
+        assert_eq!(
+            sniff_message(&bowl, Value::None),
+            "this bowl is closed and empty, so there is nothing left to sniff"
+        );
+        assert_eq!(
+            pack_close(&Value::int(1)).unwrap_err().kind,
+            ErrorKind::TypeError
+        );
+    }
+
+    #[test]
+    fn sniff_with_seconds_gives_up_in_time() {
+        let bowl = pack_bowl().unwrap();
+        let _writer = handle_of(&bowl);
+        let started = std::time::Instant::now();
+        assert_eq!(
+            sniff_message(&bowl, Value::Float(0.05)),
+            "pack.sniff timed out: nothing arrived in the bowl within 0.05 seconds"
+        );
+        assert!(started.elapsed() >= std::time::Duration::from_millis(45));
+        assert_eq!(
+            sniff_message(&bowl, Value::int(0)),
+            "pack.sniff timed out: nothing arrived in the bowl within 0 seconds"
+        );
+        pack_drop(&bowl, &Value::int(3)).unwrap();
+        assert!(crate::values_equal(
+            &pack_sniff(&bowl, &Value::int(0)).unwrap(),
+            &Value::int(3)
+        ));
+        assert_eq!(
+            pack_sniff(&bowl, &Value::int(-1)).unwrap_err().kind,
+            ErrorKind::ValueError
+        );
     }
 
     #[test]

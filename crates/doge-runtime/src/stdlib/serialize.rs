@@ -59,66 +59,88 @@ pub(crate) fn escape_str(s: &str, out: &mut String, unicode: impl Fn(&mut String
     out.push('"');
 }
 
-/// The quoted-string grammar both parsers share. The formats differ only in what
-/// follows `\u`, which each implements as [`StringScanner::unicode_code_point`].
+/// How many characters of `text` come before the byte offset `byte`: the parsers
+/// scan bytes, but a Doge user counts and indexes a Str by character.
+pub(crate) fn char_offset(text: &str, byte: usize) -> usize {
+    let bytes = text.as_bytes();
+    bytes[..byte.min(bytes.len())]
+        .iter()
+        .filter(|&&b| b & 0xC0 != 0x80)
+        .count()
+}
+
+/// The quoted-string grammar both parsers share, over the document's bytes. The
+/// formats differ only in what follows `\u`, which each implements as
+/// [`StringScanner::unicode_code_point`].
 pub(crate) trait StringScanner {
     /// The codec name errors start with: `json.parse: much invalid. ...`.
     const MODULE: &'static str;
-    fn text(&self) -> &[char];
+    fn text(&self) -> &str;
+    /// A byte offset into [`StringScanner::text`].
     fn offset(&self) -> usize;
-    fn advance(&mut self);
+    fn seek(&mut self, offset: usize);
     /// The leading `\u` is already consumed.
     fn unicode_code_point(&mut self) -> DogeResult<u32>;
 
-    fn peek(&self) -> Option<char> {
-        self.text().get(self.offset()).copied()
+    fn peek(&self) -> Option<u8> {
+        self.text().as_bytes().get(self.offset()).copied()
     }
 
+    fn advance(&mut self) {
+        self.seek(self.offset() + 1);
+    }
+
+    /// The offset is reported in characters, as Str indexing counts.
     fn error(&self, what: &str) -> DogeError {
         DogeError::value_error(format!(
             "{}.parse: much invalid. {what} at offset {}",
             Self::MODULE,
-            self.offset()
+            char_offset(self.text(), self.offset())
         ))
     }
 
-    /// Starts on the opening `"`.
+    /// Starts on the opening `"`. A run of plain characters is copied whole: it
+    /// ends only at an ASCII byte, so it never splits a character.
     fn string(&mut self) -> DogeResult<String> {
         self.advance();
         let mut s = String::new();
         loop {
+            let start = self.offset();
+            let stop = self.text().as_bytes()[start..]
+                .iter()
+                .position(|&b| b == b'"' || b == b'\\' || b < 0x20)
+                .map(|len| start + len);
+            let Some(stop) = stop else {
+                self.seek(self.text().len());
+                return Err(self.error("unterminated string"));
+            };
+            s.push_str(&self.text()[start..stop]);
+            self.seek(stop);
             match self.peek() {
-                None => return Err(self.error("unterminated string")),
-                Some('"') => {
+                Some(b'"') => {
                     self.advance();
                     return Ok(s);
                 }
-                Some('\\') => {
+                Some(b'\\') => {
                     self.advance();
                     self.escape(&mut s)?;
                 }
-                Some(c) if (c as u32) < 0x20 => {
-                    return Err(self.error("control character in a string"))
-                }
-                Some(c) => {
-                    s.push(c);
-                    self.advance();
-                }
+                _ => return Err(self.error("control character in a string")),
             }
         }
     }
 
     fn escape(&mut self, s: &mut String) -> DogeResult<()> {
         let short = match self.peek() {
-            Some('"') => '"',
-            Some('\\') => '\\',
-            Some('/') => '/',
-            Some('b') => '\u{08}',
-            Some('f') => '\u{0c}',
-            Some('n') => '\n',
-            Some('r') => '\r',
-            Some('t') => '\t',
-            Some('u') => {
+            Some(b'"') => '"',
+            Some(b'\\') => '\\',
+            Some(b'/') => '/',
+            Some(b'b') => '\u{08}',
+            Some(b'f') => '\u{0c}',
+            Some(b'n') => '\n',
+            Some(b'r') => '\r',
+            Some(b't') => '\t',
+            Some(b'u') => {
                 self.advance();
                 let cp = self.unicode_code_point()?;
                 let c = char::from_u32(cp)

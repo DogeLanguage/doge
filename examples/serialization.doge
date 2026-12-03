@@ -45,4 +45,12 @@ pls
     json.parse("[1, 2,")
 oh no err!
     bark "caught {err.type}"
+
+# JSON forbids leading zeros; the offset counts characters, so it indexes the text.
+such zeros = "[\"café\", 007]"
+pls
+    json.parse(zeros)
+oh no err!
+    bark err.message
+    bark zeros[9:12]
 wow

@@ -131,6 +131,7 @@ literally, other bytes as `\xNN`.
 |---|---|---|
 | `hex()` | `Str` | the bytes as lowercase hexadecimal (`bytes("hi").hex()` is `"6869"`) |
 | `b64()` | `Str` | the bytes as standard base64 (RFC 4648, with padding — `bytes("hi").b64()` is `"aGk="`) |
+| `b64url()` | `Str` | the bytes as URL-safe base64 (RFC 4648 §5: `-` and `_` for `+` and `/`, no padding), the form tokens in URLs and JWTs use (`bytes([251, 255]).b64url()` is `"-_8"`) |
 | `decode()` | `Str` | the bytes decoded as UTF-8 text; invalid UTF-8 is a catchable `ValueError` |
 | `find(needle[, start])` | `Int` | byte offset of the first `needle` (a `Bytes`) at or after `start` (default 0), or `-1` when absent — for locating a boundary in a raw byte stream without decoding it |
 | `split(sep)` | `List` | the pieces (each a `Bytes`) between every non-overlapping `sep`, empty pieces kept; splitting on an empty `sep` is a catchable `ValueError` |
@@ -155,12 +156,16 @@ bark len(body.split(bytes("--X--"))) # 3
 
 ### Str methods
 
-A `Str` has two methods, both decoding text into `Bytes`; every other string
-transform lives in the [`strings`](#strings-text-helpers) module.
+A `Str` has three methods, all decoding text into `Bytes`; every other string
+transform lives in the [`strings`](#strings-text-helpers) module. The base64
+decoders accept only the canonical encoding (RFC 4648 §3.5): a stray character,
+wrong padding, or nonzero bits past the last byte (`"aGl="` for `"aGk="`) is a
+catchable `ValueError`, so every Bytes has exactly one encoding that decodes to it.
 
 | Method | Returns | Meaning |
 |---|---|---|
-| `from_b64()` | `Bytes` | decode a standard base64 `Str`; malformed input is a catchable `ValueError` |
+| `from_b64()` | `Bytes` | decode a standard base64 `Str`, padding included; malformed input is a catchable `ValueError` |
+| `from_b64url()` | `Bytes` | decode a URL-safe base64 `Str`, with or without its padding; malformed input is a catchable `ValueError` |
 | `from_hex()` | `Bytes` | decode a hex `Str` (upper- or lowercase); malformed input is a catchable `ValueError` |
 
 ### Decimal
@@ -207,7 +212,7 @@ catchable `TypeError`, like any other unserializable value.
 
 | Module | Members |
 |---|---|
-| `nerd` | `abs`, `sqrt`, `floor`, `ceil`, `round`, `min`, `max`, `pow`; constants `pi`, `e` |
+| `nerd` | `abs`, `sqrt`, `floor`, `ceil`, `round`, `min`, `max`, `pow`, `log`, `exp`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `isnan`, `isinf`; constants `pi`, `e`, `inf`, `nan` |
 | `strings` | `beeg` (uppercase), `smoll` (lowercase), `trim`, `split`, `join`, `contains`, `index`, `replace` |
 | `hunt` | `test`, `find`, `find_all`, `groups`, `replace` — regular-expression matching |
 | `fetch` | `read`, `write`, `append`, `read_bytes`, `write_bytes`, `exists`, `delete`, `list`, `make_dir`, `remove_dir`, `rename`, `copy`, `stat`, `join`, `basename`, `ext` — files, directories, metadata, and path helpers |
@@ -216,10 +221,10 @@ catchable `TypeError`, like any other unserializable value.
 | `json` | `parse`, `emit` — JSON to and from Doge values |
 | `dson` | `parse`, `emit` — DSON (Doge Serialized Object Notation) to and from Doge values |
 | `nap` | `now`, `mono`, `rest`, `stamp`, `offset`, `parse` — clocks, sleep, UTC timestamps, and local time in IANA zones |
-| `pack` | `zoom`, `fetch`, `bowl`, `drop`, `sniff` — threads (pups) and channels (bowls) |
+| `pack` | `zoom`, `fetch`, `bowl`, `drop`, `sniff`, `close`: threads (pups) and channels (bowls) |
 | `chase` | `run` — run an external program and capture its output |
 | `roll` | `seed`, `int`, `float`, `choice`, `shuffle`, `sample` — random numbers and sampling |
-| `crypto` | `sha256`, `hmac_sha256`, `token`, `same` — hashing, HMAC, secure random bytes, and constant-time compare |
+| `crypto` | `sha256`, `sha512`, `hmac_sha256`, `token`, `same`, `hash_password`, `verify_password`: hashing, HMAC, secure random bytes, constant-time compare, and password storage |
 
 A member is either a function, like `nerd.sqrt(16)` or `strings.beeg("wow")`, or a
 constant (`nerd.pi`). Arity and unknown-member errors are caught at compile time
@@ -229,16 +234,28 @@ from a module table in the compiler that mirrors the runtime.
 
 Numeric helpers over Int, Float, and Decimal (there is no `math` module). A
 non-number argument is a catchable `TypeError`, and an Int or Decimal past the
-largest Float given to `sqrt` is a catchable `Overflow`.
+largest Float given to a Float function (`sqrt`, `exp`, the trigonometry) is a
+catchable `Overflow`. Floats follow IEEE 754: a result too large for a Float is
+`inf` (`nerd.exp(1000)`) and a NaN argument gives NaN. An argument where the
+function has no real value, its *domain error*, is a catchable `ValueError` that
+names the domain: `sqrt` of a negative, `log` of 0 or a negative, `asin`/`acos`
+outside -1 to 1, and `sin`/`cos`/`tan` of an infinity.
 
 | Member | Returns | Meaning |
 |---|---|---|
 | `abs(x)` | same type as `x` | the magnitude; an Int stays an arbitrary-precision Int |
 | `sqrt(x)` | `Float` | the square root; a negative `x`, `-inf` included, is a catchable `ValueError` (NaN gives NaN) |
 | `floor(x)` / `ceil(x)` / `round(x)` | `Int` | round down, up, or half away from zero; an Int passes through, a Decimal rounds exactly. As for `int()`, a NaN is a catchable `ValueError` and an infinity a catchable `Overflow` |
-| `min(a, b)` / `max(a, b)` | the winner, unchanged | the smaller or larger number, keeping its own type; a tie returns `a`, and a NaN on either side gives NaN |
+| `min(a, b)` / `max(a, b)` | the winner, unchanged | the smaller or larger number, keeping its own type; a tie returns `a`, except that `-0.0` counts as below `0` (IEEE 754 `minimum`/`maximum`), and a NaN on either side gives NaN |
 | `pow(base, exp)` | like `**` | the `**` operator as a function: Int to a non-negative Int stays an Int, Decimal to an Int stays exact, any other mix is a Float |
+| `log(x)` / `log(x, base)` | `Float` | the natural logarithm, or the logarithm in `base` (above 0 and not 1); bases 2 and 10 are exact on their powers (`nerd.log(1000, 10)` is `3.0`), and an Int past the largest Float still has a logarithm |
+| `exp(x)` | `Float` | e to the power `x` |
+| `sin(x)` / `cos(x)` / `tan(x)` | `Float` | the trigonometric functions of `x` radians |
+| `asin(x)` / `acos(x)` / `atan(x)` | `Float` | their inverses, in radians |
+| `atan2(y, x)` | `Float` | the angle of the point (`x`, `y`) from the positive x axis, from -π to π; defined for every pair |
+| `isnan(x)` / `isinf(x)` | `Bool` | whether `x` is NaN, or an infinity; an Int or Decimal is neither |
 | `pi` / `e` | `Float` | the constants π and e |
+| `inf` / `nan` | `Float` | positive infinity and NaN |
 
 ```doge
 so nerd
@@ -247,6 +264,8 @@ bark nerd.sqrt(16)      # 4.0
 bark nerd.round(2.5)    # 3
 bark nerd.max(3, 7.5)   # 7.5
 bark nerd.pow(2, 100)   # 1267650600228229401496703205376
+bark nerd.log(1024, 2)  # 10.0
+bark nerd.isnan(nerd.nan)   # true
 ```
 
 ### `strings`: text helpers
@@ -278,8 +297,12 @@ bark strings.index("héllo", "l")          # 2
 Pattern matching over a Str: the dog hunts a pattern through the text. Every member
 takes the pattern as its first argument and the text to search as its second; both
 must be a Str, or it is a catchable `TypeError`. An invalid pattern is a catchable
-`ValueError` (`err.type == "ValueError"`), never a crash. Matches come back as the
-matching *substrings*, so character indexing is never a concern.
+`ValueError` (`err.type == "ValueError"`), never a crash; its message names the
+problem, the character it starts at (counting from 1), and a fix:
+`the pattern "ab(cd" is not valid: a group opened with ( is never closed at character 3; add the missing )`.
+Matches come back as the matching *substrings*, so character indexing is never a
+concern. Each thread keeps its 128 most recently used patterns compiled, so a
+pattern used in a loop is compiled once.
 
 | Member | Returns | Meaning |
 |---|---|---|
@@ -287,7 +310,7 @@ matching *substrings*, so character indexing is never a concern.
 | `find(pat, text)` | `Str` or `none` | the first substring that matches, or `none` when there is no match |
 | `find_all(pat, text)` | `List` of `Str` | every non-overlapping match, in order (an empty List when none) |
 | `groups(pat, text)` | `List` or `none` | the capture groups of the first match — group 0 (the whole match) first; a group that did not participate is `none`. `none` overall when `pat` does not match |
-| `replace(pat, text, repl)` | `Str` | every match replaced by `repl`, which may reference groups as `$1` or `${name}` |
+| `replace(pat, text, repl)` | `Str` | every match replaced by `repl`, which may reference groups as `$1`, `$name`, `${1}` or `${name}` (`$$` is a literal `$`) |
 
 The pattern syntax is the standard one (character classes `[0-9]`, anchors `^`/`$`,
 quantifiers `*`/`+`/`?`, groups `(...)`, alternation `|`); the engine matches in
@@ -296,6 +319,12 @@ linear time, so no pattern can hang the program. A backslash escape like `\d` or
 is a string escape (only `\n`, `\t`, `\r`, `\0`, `\"`, `\\`, `\{`, `\}`, `\xNN`,
 `\u{…}` are known) — the character classes `[0-9]`, `[a-z]` and the like need no
 backslash and read fine.
+
+In a `replace` replacement, `$` takes the longest run of letters, digits, and `_`
+after it as the group, so `$1x` names a group called `1x`. A reference to a group
+the pattern does not have is a catchable `ValueError` whose fix shows the braced
+form (`${1}x` puts `x` right after group 1; in a Doge string literal the brace is
+escaped, `"$\{1}x"`), never a silently empty insert.
 
 ```doge
 so hunt
@@ -317,19 +346,18 @@ wow
 
 ### `fetch` — file I/O
 
-Every path must be a Str, the text operations take/return a Str, and the binary
-operations take/return `Bytes`; anything else is a catchable `TypeError`. Every OS
-failure — a missing file, a permission problem — is a catchable `IOError`
-(`err.type == "IOError"`), never a crash. Read a file whose bytes are not valid
-text with `read` and it is an `IOError`; use `read_bytes` for binary files.
+Paths and text are Str, binary data `Bytes`; another type is a `TypeError`, a NUL
+in a path a `ValueError`. Every OS failure is a catchable `IOError` in the
+operating system's own words (`cannot read notes.txt: No such file or directory`);
+`read` of bytes that are not text names the first bad one (use `read_bytes`).
 
 | Member | Returns | Meaning |
 |---|---|---|
 | `read(path)` | `Str` | the whole file as text (missing file or non-text bytes are an `IOError`) |
-| `write(path, text)` | `none` | replace the file's contents with `text`, creating it if needed |
+| `write(path, text)` | `none` | replace the file's contents with `text` atomically, creating it if needed |
 | `append(path, text)` | `none` | add `text` to the end of the file, creating it if needed |
 | `read_bytes(path)` | `Bytes` | the whole file as raw bytes, for binary data (a missing file is an `IOError`) |
-| `write_bytes(path, bytes)` | `none` | replace the file's contents with raw `bytes`, creating it if needed |
+| `write_bytes(path, bytes)` | `none` | replace the file's contents with raw `bytes` atomically, creating it if needed |
 | `exists(path)` | `Bool` | whether anything exists at `path` |
 | `delete(path)` | `none` | remove the file (a missing file is an `IOError`) |
 | `list(path)` | `List` of `Str` | the entry names in a directory, sorted (a missing path or non-directory is an `IOError`) |
@@ -341,6 +369,14 @@ text with `read` and it is an `IOError`; use `read_bytes` for binary files.
 | `join(a, b)` | `Str` | join two path segments with `/` (an absolute `b` replaces `a`) |
 | `basename(path)` | `Str` | the final component of a path (`"a/b/c.txt"` → `"c.txt"`) |
 | `ext(path)` | `Str` | the extension including the leading dot (`"c.txt"` → `".txt"`), or `""` when none |
+
+`write` and `write_bytes` are atomic: the data goes to a new file in the same
+directory, is flushed to disk, then renamed over the target, so a reader or a crash
+sees the old contents or the new, never half a file. A symlink is followed, an
+existing file keeps its permissions, a read-only one is an `IOError`, and the
+directory must let you create files. `append` adds in place. `list` raises an
+`IOError` naming (with `\xNN` escapes) an entry whose name is not UTF-8, since no
+Str could name it to open it.
 
 `stat` returns a Dict with three keys: `size` (an `Int` byte count), `modified`
 (a `Float` of Unix seconds, negative before the epoch), and `is_dir` (a `Bool`).
@@ -368,30 +404,25 @@ fetch.remove_dir("logs")
 
 `env.args()` reflects the arguments after the script when run with
 `doge bark script.doge alpha beta` (`["alpha", "beta"]`), or the arguments to a
-standalone `doge build` binary. `env.get(name)` needs a Str name; a missing or
-non-text variable reads back as `none`.
+standalone `doge build` binary. `env.get(name)` needs a Str name; an unset
+variable reads back as `none`. A name no variable can have (empty, or holding `=`
+or a NUL) and a value that is not UTF-8 text are catchable `ValueError`s, never a
+`none` that would read as unset.
 
 ### `howl` — TCP sockets and HTTP
 
-Networking. Raw TCP for building servers and clients, plus a minimal HTTP(S)
-client. Every network failure — a refused connection, an unknown host, a broken
-pipe, a TLS or timeout error, or any operation on a closed socket — is a catchable
-`IOError` (`err.type == "IOError"`), never a crash. A wrong argument type (a
-non-Str host, a non-Socket where one belongs) is a catchable `TypeError`, and a
-port outside `0…65535` or a non-positive `recv`/`recv_line` size is a catchable
-`ValueError`.
-
-A **Socket** is a value like any other: it can be stored, passed to a function, or
-returned. Sockets are opaque — they have no fields or methods, compare equal only
-to the very same socket, and close automatically when the last reference is
-dropped. `howl.listen` and `howl.accept` are for servers; `howl.connect` is for
-clients; both ends read and write with `send`/`recv`/`recv_line`.
+Raw TCP for servers and clients, plus an HTTP(S) client. Every network failure (a
+refused connection, an unknown host, a broken pipe, a TLS error, a timeout, any use
+of a closed socket) is a catchable `IOError`; a wrong argument type is a
+`TypeError`; a port outside `0…65535` or a non-positive size is a `ValueError`.
+A **Socket** is an opaque value: no fields or methods, equal only to itself, and
+closed when its last reference goes.
 
 | Member | Returns | Meaning |
 |---|---|---|
 | `listen(host, port)` | `Socket` | bind a TCP listener on `host:port`; port `0` lets the OS choose a free one |
-| `connect(host, port)` | `Socket` | open a TCP connection to `host:port` |
-| `accept(listener)` | `Socket` | block until a client connects, then give back the new connection |
+| `connect(host, port[, secs])` | `Socket` | open a TCP connection to `host:port`, giving up after `secs` seconds when given |
+| `accept(listener[, secs])` | `Socket` | block until a client connects (at most `secs` seconds when given), then give back the new connection |
 | `port(sock)` | `Int` | the local port a listener or connection is bound to (read a port-`0` listener's real port back) |
 | `peer(sock)` | `Dict` | the connection's remote endpoint as `{"host": Str, "port": Int}`; a listener is a `TypeError` |
 | `send(conn, text)` | `none` | write `text` to a connection as UTF-8 |
@@ -405,72 +436,60 @@ clients; both ends read and write with `send`/`recv`/`recv_line`.
 | `post(url, body)` | `Dict` | HTTP(S) POST of `body` as `text/plain` → `{"status": Int, "body": Str, "headers": Dict}` |
 | `request(method, url[, opts])` | `Dict` | HTTP(S) request with a chosen method, headers, and body → `{"status": Int, "body": Str, "headers": Dict}` |
 
-`recv` carries one `Str` type: it never splits a multi-byte character across two
-reads (an incomplete trailing sequence is held for the next call, so every read
-returns at least one whole character or `none`), and bytes that are not valid text
-are an `IOError`. The text `recv` returns is at most `max_bytes` bytes, cut at the
-last character boundary that fits, including text an earlier `recv_line` already
-buffered. The one exception: when the next character alone is longer than
-`max_bytes` (`recv(conn, 1)` facing `é`), `recv` returns that whole character, so
-it can exceed `max_bytes` by up to 3 bytes. `send_bytes`/`recv_bytes` are the binary counterpart: they carry
-raw `Bytes` with no UTF-8 validation, so non-text data is never an error and each
-`recv_bytes` returns bytes exactly as they arrive — the way to handle a binary
-upload or byte-accurate framing (a `Content-Length` body), where `recv`'s
-partial-character buffering would get the count wrong. `max_bytes` is an upper
-bound, not a buffer size: one read takes at most 64 KiB whatever `max_bytes` says,
-so read in a loop until the data you expect (or `none`) has arrived.
+`recv` never splits a character: an incomplete trailing sequence waits for the
+next call, invalid text is an `IOError`, and the result is at most `max_bytes`
+bytes, cut at a character boundary (text an earlier `recv_line` buffered counts),
+except that a single character longer than `max_bytes` comes whole.
+`send_bytes`/`recv_bytes` carry raw `Bytes` unchecked, exactly as they arrive: use
+them for binary data and byte-accurate framing (a `Content-Length` body). One read
+takes at most 64 KiB whatever `max_bytes` says, so loop until you have what you
+expect (or `none`).
 
-`recv_line(conn)` reads until a newline however long the line is. A line-based
-server facing untrusted peers should pass a cap: `recv_line(conn, max_bytes)` limits
-the line's content to `max_bytes` bytes (a positive `Int`), not counting the `\n` or
-`\r\n` terminator, and enforces it while reading — a peer that sends a flood
-without a newline is cut off once the cap is passed, never buffered in full. A
-longer line is a catchable `IOError` (`howl.recv_line: line exceeded 16384 bytes`);
-the bytes of it read so far are discarded and the connection is left mid-line, so
-treat it as unusable — answer an error (HTTP `431`, say) and close it. A line that
-fits returns exactly as without a cap, and bytes after its newline stay buffered for
-the next `recv`/`recv_bytes`/`recv_line`. Omitting `max_bytes` (or passing `none`)
-means no cap; any other non-`Int` is a catchable `TypeError`.
+`recv_line(conn, max_bytes)` caps a line's content (terminator excluded) while
+reading, so a flood without a newline is cut off at the cap: a longer line is an
+`IOError` (`howl.recv_line: line exceeded 16384 bytes`) that discards what was
+read and leaves the connection mid-line, so answer an error and close it. Bytes
+after a newline stay buffered for the next read. No `max_bytes` (or `none`) means
+no cap.
 
-Raw TCP reads block forever by default. `howl.set_timeout(conn, secs)` bounds how
-long a connection's reads wait: afterwards, a `recv`, `recv_bytes`, or `recv_line`
-that sees no data for `secs` seconds (a positive Int or Float) is a catchable
-`IOError` (`howl.recv_line timed out: no data arrived for 5 seconds`), so a server
-can drop an idle client instead of holding it forever. The bound is on each wait
-for data, not on the whole call: any bytes arriving restart it, so a `recv_line`
-fed by a peer that trickles in one byte every few seconds never times out, even if
-the full line takes far longer than `secs`. After a timeout, the portable response
-is to close the connection; a retry that continues from the bytes already buffered
-(half a line, part of a character) is guaranteed only on Linux and macOS.
-`howl.set_timeout(conn, none)` clears the timeout back to blocking forever. A zero,
-negative, non-finite, or absurdly large `secs` is a catchable `ValueError`, a
-non-number is a `TypeError`, a listening socket is a `TypeError`, and a closed
-socket is an `IOError`. Writes (`send`/`send_bytes`) are not affected.
+Reads block forever until `howl.set_timeout(conn, secs)` bounds each wait for data
+(any byte arriving restarts it): a read that waits `secs` is an `IOError`
+(`howl.recv_line timed out: no data arrived for 5.0 seconds`); then close the
+connection, since resuming mid-line is guaranteed only on Linux and macOS. `none`
+clears it; writes are unaffected. `connect` and `accept` with `secs` give up the
+same way (`howl.accept timed out: no client connected within 0.5 seconds`);
+`connect` bounds each address the host resolves to, not the name lookup. A zero,
+negative, or non-finite `secs` is a `ValueError`, and `set_timeout` on a listener
+a `TypeError`.
 
-`howl.get`/`howl.post`/`howl.request` time out after 30 seconds (a catchable
-`IOError`). For HTTP, only a transport, TLS, or timeout failure is an error — a
-non-2xx response (a `404`, say) comes back as an ordinary
-`{"status", "body", "headers"}` Dict, so the script decides what a status means.
-A malformed URL (one without a scheme and host, like `"example.com"`, an invalid
-host or port, or a scheme other than `http://`/`https://`) is a catchable
-`ValueError` that says so. The body is read as
-text (bytes that are not UTF-8 become `U+FFFD`), up to 10 MiB; a longer body is a
-catchable `IOError`.
-Every HTTP response carries a `"headers"` Dict whose keys are lowercased, so
-`resp["headers"]["content-type"]` reads the same regardless of how the server cased
-the header.
+For HTTP, only a transport, TLS, or timeout failure is an error: a non-2xx status
+comes back as an ordinary `{"status", "body", "headers"}` Dict. A malformed URL (no
+scheme and host, a bad host or port, a scheme other than `http://`/`https://`) is a
+`ValueError`. A request times out after 30 seconds and reads at most 10 MiB of body
+(text, invalid UTF-8 becoming `U+FFFD`), both changeable in `opts`. Header keys are
+lowercased; a repeated header is one entry joined with `, ` (RFC 9110 §5.3), except
+`set-cookie`, always a List with one Str per cookie. Requests on one pup reuse
+connections. The proxy variables are honoured as curl and Python read them:
+`https_proxy`/`HTTPS_PROXY` for `https://`, `http_proxy`/`HTTP_PROXY` for
+`http://` (lower case first; `HTTP_PROXY` is ignored in a CGI script, where a
+client could set it), skipping loopback and hosts in `no_proxy`/`NO_PROXY` (`*`,
+`example.com` and its subdomains, `.example.com` subdomains only, IPs,
+`10.0.0.0/8` blocks, an optional `:port`). A proxy that is not `http://` is a
+`ValueError`.
 
-`howl.get`/`howl.post` are the shorthand for a plain GET and a `text/plain` POST.
-`howl.request(method, url, opts)` is the general form for real APIs — a chosen method,
-custom headers, and a typed body:
+`howl.get`/`howl.post` are a plain GET and a `text/plain` POST; `howl.request` is
+the general form:
 
 - `method` is one of `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`
   (case-insensitive); any other verb is a catchable `ValueError`.
-- `opts` is optional. When given, it is a Dict with the optional keys `"headers"` (a
-  Dict of Str→Str) and `"body"` (a `Str`, sent as UTF-8, or `Bytes`, sent raw). Any
-  other key is a catchable `ValueError`, and a non-Str header value or a body that is
-  neither `Str` nor `Bytes` is a catchable `TypeError`. Omitting `opts` sends no extra
-  headers and no body.
+- `opts`, optional, is a Dict with any of `"headers"` (Str to Str), `"body"` (a
+  `Str` sent as UTF-8 or `Bytes` sent raw), `"timeout"` (seconds for the whole
+  request), `"max_bytes"` (the body cap), and `"bytes"` (`true` for the body as
+  `Bytes`, exactly as sent). Another key is a `ValueError`; a non-Str header value
+  or other body type a `TypeError`. Headers are checked before sending: a name must
+  be an RFC 9110 token (letters, digits, ``!#$%&'*+-.^_`|~``) and a value visible
+  ASCII, spaces, and tabs, so a line break that would inject a header is a
+  `ValueError` naming it.
 
 ```doge
 so howl
@@ -502,11 +521,9 @@ bark resp["headers"]["content-type"]      # response headers, keys lowercased
 
 ### `pack` — threads and channels
 
-Parallel execution. `pack.zoom` runs a function on its own OS thread — a **pup** —
-so real work happens on several cores at once; `pack.fetch` waits for a pup's
-result; and a **bowl** is a channel (`bowl`/`drop`/`sniff`) pups pass values over.
-Every misuse — a non-callable `zoom`, a second `fetch` of the same pup, a wrong
-handle type, an un-sendable value — is a catchable error, never a crash.
+`pack.zoom` runs a function on its own OS thread, a **pup**, so work uses several
+cores; `pack.fetch` waits for its result; a **bowl** is a channel pups pass values
+over. Every misuse is a catchable error, never a crash.
 
 | Member | Returns | Meaning |
 |---|---|---|
@@ -514,40 +531,36 @@ handle type, an un-sendable value — is a catchable error, never a crash.
 | `fetch(pup)` | the result | block until the pup finishes and return what `f` returned, or re-raise the error it hit |
 | `bowl()` | `Bowl` | open a fresh, empty channel |
 | `drop(bowl, value)` | `none` | send `value` into a bowl |
-| `sniff(bowl)` | the value | block until a value arrives in the bowl, then return it |
+| `sniff(bowl[, seconds])` | the value | block until a value arrives in the bowl (at most `seconds` when given; `0` only looks), then return it |
+| `close(bowl)` | `none` | mark the bowl done: no more drops, and `sniff` raises once it is empty |
 
-**Each pup is its own world.** Doge values are reference-counted and
-single-threaded, so a pup never shares mutable state with the thread that spawned
-it. Instead, everything a pup needs is **deep-copied** across the boundary when it
-starts: the callee and its captured variables, each argument, and a snapshot of the
-script's top-level variables as they were at `zoom` time. The return value is copied
-back the same way. A pup mutating a copied list or object changes only its own copy
-— there are no shared-memory races to reason about, and no locks to hold.
+**Each pup is its own world.** Values are reference-counted and single-threaded,
+so a pup shares no mutable state: the callee with its captures, each argument, and
+a snapshot of the top-level variables at `zoom` time are **deep-copied** in, and
+the result is copied back. Mutating a copy changes only that copy, so there are no
+races and no locks. Two things are shared instead:
 
-Two things are shared rather than copied, because sharing is their point:
+- A **bowl**: every side holds the *same* channel, first-in first-out; any pup may
+  drop or sniff.
+- A **socket** ([`howl`](#howl--tcp-sockets-and-http)) sent as a `zoom` argument or
+  `drop` payload is *transferred*: the pup takes the live connection and the
+  sender's handle closes. One merely caught in the snapshot or a closure arrives
+  closed, so a pup never steals a listener you still use.
 
-- A **bowl** hands both sides a handle to the *same* channel, so a value dropped in
-  one pup can be sniffed in another. `sniff` is first-in first-out and blocks until
-  a value is available. Any pup may drop or sniff.
-- A **socket** ([`howl`](#howl--tcp-sockets-and-http)) is *transferred* when you
-  send it explicitly — as a `zoom` argument or a `drop` payload — the pup takes over
-  the live connection and the sender's handle becomes closed. (A socket merely
-  caught in the globals snapshot or a closure arrives closed instead, so spawning a
-  pup never silently steals a listener you are still using.)
+A **Pup** and a **Bowl** are opaque, equal only to the same handle. Sending a pup
+to a pup is a `TypeError`, copying a self-referential value a `ValueError`, and a
+second `fetch` of a pup an error. A pup's error travels back: `fetch` re-raises it
+with its own type, message, and location. The script exits when its top level
+finishes, without waiting for pups, so `fetch` what you need first.
 
-A **Pup** and a **Bowl** are opaque values like a Socket: no fields or methods, and
-equal only to the very same handle. A pup itself cannot be sent to another pup (a
-catchable `TypeError`), and a self-referential value cannot be copied across (a
-catchable `ValueError`). Fetching a pup twice is a catchable error — its result can
-only be claimed once. If a pup raises, the error travels back and `fetch` re-raises
-it with the pup's own type, message, and source location, so `pls`/`oh no` on the
-`fetch` catches it exactly as if the call had run locally.
-
-The script exits when its top-level statements finish; it does **not** wait for
-pups still running, so `fetch` whatever results you need before the end. A program
-where every thread is blocked in `sniff` with nothing left to drop is a deadlock of
-your own making — a bowl whose every writer is gone raises a catchable `IOError`
-from `sniff` rather than blocking forever.
+`sniff` never waits for a value that cannot come. Every pup holding the bowl (as an
+argument, a capture, or in the snapshot) is a possible writer until it finishes;
+once the bowl is empty and only sniffers hold it, `sniff` raises a catchable
+`IOError` (`this bowl is empty and every writer is gone`). A pup that runs on
+without dropping still holds it, so say "no more" with `close`: later drops are an
+`IOError`, values already in the bowl can still be sniffed, then `sniff` raises.
+`close` is idempotent. `sniff(bowl, seconds)` gives up after `seconds` (`0` takes
+a value only if one is there) with an `IOError`.
 
 ```doge
 so pack
@@ -604,8 +617,10 @@ catchable `Overflow`, and so is one read as a Float past the largest Float
 (`1e-999`) reads as `0.0`.
 
 Every malformed input is a catchable `ValueError` that names the offset it failed
-at — a truncated document, a bad escape, trailing text after the value, or nesting
-deeper than 128 levels (the depth cap that keeps a pathological or self-describing
+at, counted in characters from 0 (so `text[offset]` is the character it stopped on):
+a truncated document, a bad escape, trailing text after the value, a number with a
+leading zero (`01`, `-007`; RFC 8259 allows a lone `0` only), or nesting deeper
+than 128 levels (the depth cap that keeps a pathological or self-describing
 input from exhausting the stack). Nothing here ever crashes.
 
 ```doge
@@ -676,45 +691,36 @@ numbers and keeps sub-second precision).
 | `stamp(secs)` | `Str` | the ISO-8601 UTC string for a unix timestamp |
 | `stamp(secs, zone)` | `Str` | the ISO-8601 local time in the IANA zone `zone`, with its numeric offset |
 | `offset(secs, zone)` | `Int` | seconds east of UTC in effect in the IANA zone `zone` at `secs` |
-| `parse(text)` | `Float` | unix seconds for an ISO-8601 UTC string |
+| `parse(text)` | `Float` | unix seconds for an RFC 3339 timestamp (`Z` or a numeric offset, optional fraction) |
 
-Use `now()` for wall-clock timestamps and `mono()` for benchmarking — `mono()`
-never jumps when the system clock is adjusted, so `nap.mono() - start` is a
-trustworthy elapsed time. `now()` never fails; a system clock set before the
-epoch simply reads back negative.
+Use `now()` for wall-clock time and `mono()` for measuring: it never jumps when the
+system clock is adjusted. `now()` never fails (a clock set before 1970 reads
+negative). `rest` of a negative, non-finite, or out-of-range duration is a
+catchable `ValueError` (an Int past the largest Float an `Overflow`).
 
-`stamp` formats to whole-second UTC — `nap.stamp(0)` is `"1970-01-01T00:00:00Z"` —
-and `parse` reads that same shape (`"YYYY-MM-DDTHH:MM:SSZ"`, the trailing `Z`
-optional) back to seconds. The two always round-trip: `stamp` writes only the years
-0000 to 9999 (timestamps -62167219200 to 253402300799), and any other timestamp is a
-catchable `ValueError`. Every field has exactly its width (a four-digit year, two
-digits for the rest), and the date must exist: `"2024-02-29T00:00:00Z"` parses, `"2023-02-29T00:00:00Z"` does
-not. A duration that is negative, non-finite, or absurdly large is a catchable
-`ValueError` from `rest` rather than a crash (an Int past the largest Float is an
-`Overflow`, as for `float()`), and a timestamp `parse` cannot read
-(wrong layout, or a date or time that does not exist) is a catchable `ValueError`
-too.
+`stamp` writes whole-second UTC (`nap.stamp(0)` is `"1970-01-01T00:00:00Z"`), only
+for the years 0000 to 9999 (timestamps -62167219200 to 253402300799); any other
+timestamp is a `ValueError`. `parse` reads RFC 3339: `"YYYY-MM-DDTHH:MM:SS"`, an
+optional fraction (`.5`, any number of digits, kept in the Float), then the
+required zone, `Z` or `+HH:MM`/`-HH:MM` (`"2024-05-01T14:00:00+02:00"` is noon
+UTC). `T` and `Z` may be lower case; every field has its exact width and the date
+must exist (`2024-02-29` parses, `2023-02-29` and a leap second `:60` do not). It
+also reads the `+HH:MM:SS` offsets `stamp` writes for historical zones, so
+everything `stamp` writes reads back to the same instant. Anything else (a space
+for the `T`, no zone, `+0200`) is a `ValueError` saying what is wrong.
 
-Give `stamp` a zone — an IANA name such as `"Europe/Amsterdam"`,
-`"America/New_York"`, or `"UTC"` — and it formats the local time there with the
-offset in effect at that instant, DST included:
+With an IANA zone (`"Europe/Amsterdam"`, `"UTC"`), `stamp` writes the local time
+and the offset in effect then, DST included:
 `nap.stamp(1784116800, "Europe/Amsterdam")` is `"2026-07-15T14:00:00+02:00"`. The
-offset is always numeric (`"UTC"` gives `+00:00`; only the one-argument form ends
-in `Z`), and widens to `+HH:MM:SS` for the rare historical offsets that are not a
-whole minute. `offset` returns that same offset as Int seconds — `3600` in an
-Amsterdam winter, `7200` in summer, `-18000` in a New York winter. Fractional
-seconds round down exactly as the one-argument `stamp` does. Zone rules come from
-the operating system's time-zone database where one is installed, with a copy
-bundled into every Doge program as the fallback (so Windows and bare containers
-resolve the same names). Because of that, results before 1970 can differ between
-machines: some operating systems trim older history (merging zones that only
-diverged before 1970), so use zones for current and recent instants, where every
-up-to-date database agrees. An unknown zone name is a catchable `ValueError` that
-names it, a zone that is not a `Str` is a `TypeError`, and a timestamp whose local
-time falls outside the years 0000 to 9999, or that is past 9999-12-30T22:00:00Z
-where the zone rules end, is a `ValueError`. `offset` takes any timestamp the zone
-rules cover, -377705023201 to 253402207200 (-9999-01-02T01:59:59Z to
-9999-12-30T22:00:00Z); any other is a `ValueError` naming that span. `parse` still reads only the UTC shape.
+offset is always numeric (`"UTC"` gives `+00:00`), widening to `+HH:MM:SS` for
+historical offsets that are not a whole minute; `offset` returns it as Int seconds
+(`3600` in an Amsterdam winter). Fractions round down. Zone rules come from the
+OS database, with a bundled copy as the fallback, so instants before 1970 can
+differ between machines that trim old history. An unknown zone is a `ValueError`
+naming it, a non-Str zone a `TypeError`, and a local time outside the years 0000
+to 9999 a `ValueError`; `offset` takes timestamps from -377705023201 to
+253402207200 (where the zone rules end, 9999-12-30T22:00:00Z), any other being a
+`ValueError` naming that span.
 
 ```doge
 so nap
@@ -727,6 +733,8 @@ bark nap.stamp(946684800)            # 2000-01-01T00:00:00Z
 bark nap.parse("2000-01-01T00:00:00Z") == 946684800   # true
 
 bark nap.stamp(1784116800, "Europe/Amsterdam")   # 2026-07-15T14:00:00+02:00
+bark nap.parse("2026-07-15T14:00:00+02:00")      # 1784116800.0
+bark nap.parse("2000-01-01T00:00:00.25Z")        # 946684800.25
 bark nap.offset(1768478400, "Europe/Amsterdam")  # 3600 (winter)
 
 pls
@@ -738,13 +746,17 @@ oh no err!
 ### `roll` — random numbers and sampling
 
 Rolling dice, picking, shuffling, and drawing samples. The generator is seeded
-from the clock on first use, so every run differs; call `seed` to fix the sequence
-and make a run reproducible.
+from the operating system's random source on first use (the clock if there is
+none), so every run differs; call `seed` to fix the sequence and make a run
+reproducible. It is a fast statistical generator (`xoshiro256**`), and its output
+can be predicted from earlier draws: it is **not for secrets**. Use
+[`crypto.token`](#crypto--hashing-hmac-and-secure-randomness) for keys, tokens,
+and passwords.
 
 | Member | Returns | Meaning |
 |---|---|---|
 | `seed(n)` | `none` | seed the generator with an Int, so the following draws repeat next run |
-| `int(low, high)` | `Int` | a uniform Int in the **inclusive** range `[low, high]` |
+| `int(low, high)` | `Int` | a uniform Int in the **inclusive** range `[low, high]`; the bounds may be Ints of any size |
 | `float()` | `Float` | a uniform Float in `0.0 <= x < 1.0` |
 | `choice(list)` | element | one random element of a non-empty List |
 | `shuffle(list)` | `List` | a new List with the same elements in random order |
@@ -760,7 +772,7 @@ range), `choice` of an empty List is a `ValueError`, and `sample` needs
 `0 <= k <= len(list)` or it is a `ValueError` too — never a crash.
 
 Seeding is per **pup**: `seed` fixes only the calling thread's generator, and a pup
-spawned by `pack.zoom` starts from its own clock-seeded stream. A single-threaded
+spawned by `pack.zoom` starts from its own freshly seeded stream. A single-threaded
 script is fully reproducible after `seed`.
 
 ```doge
@@ -782,28 +794,34 @@ oh no err!
 
 ### `chase` — subprocess
 
-Run another program. `chase.run` launches a command, waits for it to finish, and
-gives back a Dict of what happened. Both output streams are always captured (the
-child never writes to your terminal), and failing to launch the program — a missing
-binary, a permission problem — is a catchable `IOError` (`err.type == "IOError"`),
-never a crash.
+`chase.run` runs another program directly (never through a shell, so arguments
+need no quoting), waits for it, and gives back a Dict of what happened. Both output
+streams are captured, and failing to launch it is a catchable `IOError`.
 
 | Member | Returns | Meaning |
 |---|---|---|
-| `run(cmd, args, stdin)` | `Dict` | run `cmd` with the Str `args`, optionally feeding `stdin`, then give back `{"code": Int, "stdout": Str, "stderr": Str}` |
+| `run(cmd, args, stdin)` / `run(cmd, args, stdin, opts)` | `Dict` | run `cmd` with the Str `args`, optionally feeding `stdin`, then give back `{"code": Int, "stdout": Str, "stderr": Str}` |
 
-`cmd` is a Str program name or path; `args` is a `List` of `Str`; `stdin` is a Str
-to feed the program on its standard input, or `none` to feed it nothing. A wrong
-type for any of them — a non-Str `cmd`, an `args` that is not a List of Str, a
-`stdin` that is neither a Str nor `none` — is a catchable `TypeError`, checked
-before anything is launched.
+`cmd` is a Str program name or path, `args` a `List` of `Str`, and `stdin` a Str or
+`Bytes` to feed it, or `none`. A wrong type is a `TypeError` and a NUL in `cmd` or
+an argument a `ValueError`, checked before anything is launched.
 
-The result Dict is always `{"code", "stdout", "stderr"}`: `code` is the program's
-exit status (`0` on success, `-1` when it was terminated by a signal), and `stdout`
-and `stderr` are its captured output as text. Output that is not valid text is an
-`IOError`, as with `fetch.read`. Feeding `stdin` to a program that ignores it (or
-exits early) is fine — it is not an error — and `chase.run` never hangs, however
-much a program reads or writes.
+`opts`, when given, is a Dict with any of these keys (any other is a `ValueError`):
+
+| Key | Meaning |
+|---|---|
+| `"timeout"` | seconds (Int or Float, above 0) the program may run; past it, the program is killed and `run` raises a catchable `IOError` |
+| `"cwd"` | the directory (a Str) to run it in; one that does not exist is an `IOError` |
+| `"env"` | a Dict of variables to set (Str values) or remove (`none`) for the program; the rest of your environment is passed on unchanged |
+| `"bytes"` | `true` to get `stdout` and `stderr` as `Bytes`, exactly as written |
+
+`code` is the exit status (`0` on success; on Unix, minus the signal number when a
+signal killed it, `-9` for `kill -9`). Output that is not UTF-8 text is an
+`IOError` naming the first bad byte unless `"bytes"` is set. A program that ignores
+`stdin` is fine, and one writing a lot never deadlocks against `run`. Without a
+timeout, `run` waits as long as the program runs and its output stays open (a
+background process it started can hold it), so give a `"timeout"` to anything that
+might not finish; it stops the program, not processes it started.
 
 ```doge
 so chase
@@ -816,6 +834,14 @@ bark hello["stdout"]                 # much wow
 such shout = chase.run("cat", [], "such input\n")
 bark shout["stdout"]                 # such input
 
+# Options: extra variables, and a time limit.
+such greeted = chase.run("sh", ["-c", "echo $GREETING"], none, {"env": {"GREETING": "wow"}})
+bark greeted["stdout"]               # wow
+pls
+    chase.run("sleep", ["10"], none, {"timeout": 0.5})
+oh no err!
+    bark err.message                 # chase.run: sleep ran past its timeout of 0.5 seconds, ...
+
 pls
     chase.run("doge-no-such-program", [], none)
 oh no err!
@@ -824,36 +850,50 @@ oh no err!
 
 ### `crypto` — hashing, HMAC, and secure randomness
 
-The security primitives an app needs to authenticate a user: hash a password, sign
-a session cookie, mint an unguessable token, and compare a secret without leaking it
-through timing. Everything speaks `Bytes` — the natural type for a digest or a key —
-and a `Bytes` renders for storage or display with its `.hex()` method. `sha256` and
-`hmac_sha256` accept a `Str` (hashed as its UTF-8 bytes) or `Bytes` interchangeably.
+What an app needs to authenticate users: store a password, sign a cookie, mint an
+unguessable token, and compare secrets without leaking timing. Digests and keys
+are `Bytes` (render one with `.hex()`); every `data`, `key`, and password may be a
+`Str` (its UTF-8 bytes) or `Bytes`. A wrong type is a catchable `TypeError`.
 
 | Member | Returns | Meaning |
 |---|---|---|
 | `sha256(data)` | `Bytes` | the 32-byte SHA-256 digest of a `Str` or `Bytes` |
+| `sha512(data)` | `Bytes` | the 64-byte SHA-512 digest of a `Str` or `Bytes` |
 | `hmac_sha256(key, data)` | `Bytes` | the 32-byte HMAC-SHA-256 of `data` under `key`; each is a `Str` or `Bytes` |
 | `token(n)` | `Bytes` | `n` cryptographically secure random bytes from the operating system, at most 1 MiB (1048576) per call |
 | `same(a, b)` | `Bool` | whether two `Str`/`Bytes` are equal, compared in constant time |
+| `hash_password(password)` | `Str` | a salted, deliberately slow Argon2id hash of a `Str`/`Bytes` password, to store |
+| `verify_password(password, hash)` | `Bool` | whether `password` is the one a stored `hash` was made from |
 
-`token` draws from the operating system's cryptographically secure random source,
-so its bytes are unpredictable and independent of `roll` (which is a fast,
-clock-seeded generator meant for dice and shuffles, **not** for secrets). A length
-`n` that is zero or negative, or above 1 MiB (1048576 bytes), is a catchable
-`ValueError` — a key or nonce is tens of bytes, so for more, draw several tokens and
-join them with `+`. A wrong type for any argument is a catchable `TypeError`.
+`token` draws from the operating system's secure random source, unpredictable and
+independent of `roll` (which is **not** for secrets). A length of zero or less, or
+above 1 MiB (1048576 bytes), is a `ValueError`; for more, join several tokens.
 
-`same` returns a `Bool` like `==`, but its running time does not depend on *where*
-two equal-length secrets first differ, so it does not leak a secret one byte at a
-time to an attacker measuring how long the comparison took. Use it to check a signed
-cookie or an API key; two values of different length are simply unequal.
+Store passwords with `hash_password`, never `sha256`: a fast digest lets whoever
+steals the hashes test billions of guesses a second. `hash_password` is Argon2id
+(RFC 9106, OWASP's first choice) at OWASP's baseline cost, 19 MiB and 2 passes, so
+each guess costs memory and time (a fraction of a second, by design), with a fresh
+16-byte salt per call, so the same password never hashes the same twice. The result
+is a standard PHC string, `$argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>`, that
+other Argon2 libraries read and write too. `verify_password` takes the algorithm,
+cost, and salt back from it, so hashes made at another cost or as Argon2i/Argon2d
+still verify, and compares in constant time. A `hash` that is not such a string is
+a `ValueError`; one asking for more memory than there is, an `Overflow`.
+
+`same` is `==` whose running time does not depend on where two equal-length
+secrets first differ, so timing leaks nothing; use it for signed cookies and API
+keys. Values of different length are simply unequal.
 
 ```doge
 so crypto
 
-# A password hash for storage, and an HMAC that signs a session id.
-bark crypto.sha256("hunter2").hex()
+# Store a password as a slow, salted hash; check a login against it.
+such stored = crypto.hash_password("hunter2")
+bark crypto.verify_password("hunter2", stored)   # true
+bark crypto.verify_password("hunter3", stored)   # false
+
+# A digest, and an HMAC that signs a session id.
+bark crypto.sha256("much data").hex()
 such cookie = crypto.hmac_sha256("server-key", "user=42")
 bark cookie.hex()
 

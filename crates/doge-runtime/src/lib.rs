@@ -51,7 +51,10 @@ pub use pack::{
     Packed, PackedError, PupEntry,
 };
 pub use stdlib::chase::chase_run;
-pub use stdlib::crypto::{crypto_hmac_sha256, crypto_same, crypto_sha256, crypto_token};
+pub use stdlib::crypto::{
+    crypto_hash_password, crypto_hmac_sha256, crypto_same, crypto_sha256, crypto_sha512,
+    crypto_token, crypto_verify_password,
+};
 pub use stdlib::dson::{dson_emit, dson_parse};
 pub use stdlib::env::{env_args, env_get, set_script_args};
 pub use stdlib::fetch::{
@@ -68,10 +71,13 @@ pub use stdlib::hunt::{hunt_find, hunt_find_all, hunt_groups, hunt_replace, hunt
 pub use stdlib::json::{json_emit, json_parse};
 pub use stdlib::nap::{nap_mono, nap_now, nap_offset, nap_parse, nap_rest, nap_stamp};
 pub use stdlib::nerd::{
-    nerd_abs, nerd_ceil, nerd_e, nerd_floor, nerd_max, nerd_min, nerd_pi, nerd_pow, nerd_round,
-    nerd_sqrt,
+    nerd_abs, nerd_acos, nerd_asin, nerd_atan, nerd_atan2, nerd_ceil, nerd_cos, nerd_e, nerd_exp,
+    nerd_floor, nerd_inf, nerd_isinf, nerd_isnan, nerd_log, nerd_max, nerd_min, nerd_nan, nerd_pi,
+    nerd_pow, nerd_round, nerd_sin, nerd_sqrt, nerd_tan,
 };
-pub use stdlib::pack::{pack_bowl, pack_drop, pack_fetch, pack_sniff, pack_zoom, spawn_pup};
+pub use stdlib::pack::{
+    pack_bowl, pack_close, pack_drop, pack_fetch, pack_sniff, pack_zoom, spawn_pup,
+};
 pub use stdlib::roll::{roll_choice, roll_float, roll_int, roll_sample, roll_seed, roll_shuffle};
 pub use stdlib::strings::{
     strings_beeg, strings_contains, strings_index, strings_join, strings_replace, strings_smoll,

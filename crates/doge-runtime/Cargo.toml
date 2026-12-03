@@ -27,6 +27,10 @@ http = ["dep:ureq"]
 # runtime's never-panics, every-failure-catchable guarantee. Hand-rolling one would
 # be far more code and risk.
 regex = "1"
+# The parser half of `regex`, already in the build as its dependency. Its error
+# kinds and spans let `hunt` describe a bad pattern in Doge's own words with the
+# position, instead of the engine's ASCII-art report.
+regex-syntax = "0.8"
 # HTTP(S) client for the `howl` module. TLS cannot be hand-rolled, so `howl.get`/
 # `howl.post` need a real HTTP stack; ureq is blocking/synchronous, matching the
 # runtime's no-async design, and rustls keeps it pure-Rust with bundled roots.
@@ -43,10 +47,17 @@ bigdecimal = "0.4" # Decimal — exact base-10 arithmetic
 # non-cryptographic `roll` PRNG these are not vendored. All are audited, pure-Rust,
 # and the industry standard. `getrandom` in particular cannot be vendored: a secure
 # random source requires OS syscalls that differ across Linux and Windows.
-sha2 = "0.10"     # crypto.sha256 / crypto.hmac_sha256 — SHA-256 digest
+sha2 = "0.10"     # crypto.sha256 / sha512 / hmac_sha256: the SHA-2 digests
 hmac = "0.12"     # crypto.hmac_sha256 — RFC 2104 HMAC over SHA-256
 subtle = "2"      # crypto.same — constant-time byte equality
-getrandom = "0.2" # crypto.token — OS cryptographically secure RNG
+getrandom = "0.2" # crypto.token, password salts, roll seeding: the OS secure RNG
+# crypto.hash_password / verify_password. A fast digest like SHA-256 lets an
+# attacker test billions of guesses a second against a leaked hash; Argon2id
+# (RFC 9106, OWASP's first choice for password storage) is memory-hard, so each
+# guess costs real memory and time. RustCrypto's pure-Rust implementation; with
+# default features off it brings only `blake2` (same `digest` as `sha2`) and
+# `base64ct`, and the PHC string is read and written here.
+argon2 = { version = "0.5", default-features = false }
 # Time zones for `nap.stamp(secs, zone)` / `nap.offset`. The IANA tz rules and DST
 # transitions change several times a year, so a hand-rolled table would be wrong
 # within months. jiff is pure-Rust, by the author of `regex`; `tzdb-zoneinfo` reads

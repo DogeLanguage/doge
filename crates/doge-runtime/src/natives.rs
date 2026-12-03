@@ -93,6 +93,17 @@ natives! {
         nerd_min(a, b);
         nerd_max(a, b);
         nerd_pow(base, exponent);
+        nerd_log(x; base);
+        nerd_exp(x);
+        nerd_sin(x);
+        nerd_cos(x);
+        nerd_tan(x);
+        nerd_asin(x);
+        nerd_acos(x);
+        nerd_atan(x);
+        nerd_atan2(y, x);
+        nerd_isnan(x);
+        nerd_isinf(x);
         strings_beeg(s);
         strings_smoll(s);
         strings_trim(s);
@@ -125,8 +136,8 @@ natives! {
         env_args();
         env_get(name);
         howl_listen(host, port);
-        howl_connect(host, port);
-        howl_accept(listener);
+        howl_connect(host, port; secs);
+        howl_accept(listener; secs);
         howl_port(sock);
         howl_peer(sock);
         howl_send(conn, text);
@@ -152,8 +163,9 @@ natives! {
         pack_fetch(pup);
         pack_bowl();
         pack_drop(bowl, value);
-        pack_sniff(bowl);
-        chase_run(cmd, args, stdin);
+        pack_sniff(bowl; seconds);
+        pack_close(bowl);
+        chase_run(cmd, args, stdin; opts);
         roll_seed(n);
         roll_int(low, high);
         roll_float();
@@ -161,9 +173,12 @@ natives! {
         roll_shuffle(list);
         roll_sample(list, k);
         crypto_sha256(data);
+        crypto_sha512(data);
         crypto_hmac_sha256(key, data);
         crypto_token(n);
         crypto_same(a, b);
+        crypto_hash_password(password);
+        crypto_verify_password(password, hash);
     }
     custom {
         to_str;
@@ -173,6 +188,8 @@ natives! {
     consts {
         nerd_pi;
         nerd_e;
+        nerd_inf;
+        nerd_nan;
     }
 }
 

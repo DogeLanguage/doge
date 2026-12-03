@@ -2,3 +2,12 @@ treat 0
 treat 1
 treat 2
 3
+IOError: this bowl is empty and every writer is gone, so there is nothing left to sniff
+2
+treat 0
+treat 1
+this bowl is closed and empty, so there is nothing left to sniff
+this bowl is closed, so nothing more can be dropped in
+pack.sniff timed out: nothing arrived in the bowl within 0 seconds
+worth the wait
+dropped

@@ -216,6 +216,9 @@ bytes([97, 98]).hex(none, none, none) TypeError: Bytes.hex takes 0 arguments, go
 bytes([97, 98]).b64(none) TypeError: Bytes.b64 takes 0 arguments, got 1
 bytes([97, 98]).b64(none, none) TypeError: Bytes.b64 takes 0 arguments, got 2
 bytes([97, 98]).b64(none, none, none) TypeError: Bytes.b64 takes 0 arguments, got 3
+bytes([97, 98]).b64url(none) TypeError: Bytes.b64url takes 0 arguments, got 1
+bytes([97, 98]).b64url(none, none) TypeError: Bytes.b64url takes 0 arguments, got 2
+bytes([97, 98]).b64url(none, none, none) TypeError: Bytes.b64url takes 0 arguments, got 3
 bytes([97, 98]).decode(none) TypeError: Bytes.decode takes 0 arguments, got 1
 bytes([97, 98]).decode(none, none) TypeError: Bytes.decode takes 0 arguments, got 2
 bytes([97, 98]).decode(none, none, none) TypeError: Bytes.decode takes 0 arguments, got 3
@@ -286,6 +289,9 @@ bytes([]).hex(none, none, none) TypeError: Bytes.hex takes 0 arguments, got 3
 bytes([]).b64(none) TypeError: Bytes.b64 takes 0 arguments, got 1
 bytes([]).b64(none, none) TypeError: Bytes.b64 takes 0 arguments, got 2
 bytes([]).b64(none, none, none) TypeError: Bytes.b64 takes 0 arguments, got 3
+bytes([]).b64url(none) TypeError: Bytes.b64url takes 0 arguments, got 1
+bytes([]).b64url(none, none) TypeError: Bytes.b64url takes 0 arguments, got 2
+bytes([]).b64url(none, none, none) TypeError: Bytes.b64url takes 0 arguments, got 3
 bytes([]).decode(none) TypeError: Bytes.decode takes 0 arguments, got 1
 bytes([]).decode(none, none) TypeError: Bytes.decode takes 0 arguments, got 2
 bytes([]).decode(none, none, none) TypeError: Bytes.decode takes 0 arguments, got 3
@@ -354,6 +360,9 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "abc".from_b64(none) TypeError: Str.from_b64 takes 0 arguments, got 1
 "abc".from_b64(none, none) TypeError: Str.from_b64 takes 0 arguments, got 2
 "abc".from_b64(none, none, none) TypeError: Str.from_b64 takes 0 arguments, got 3
+"abc".from_b64url(none) TypeError: Str.from_b64url takes 0 arguments, got 1
+"abc".from_b64url(none, none) TypeError: Str.from_b64url takes 0 arguments, got 2
+"abc".from_b64url(none, none, none) TypeError: Str.from_b64url takes 0 arguments, got 3
 "abc".from_hex() ValueError: cannot decode this Str as Bytes (not valid hex)
 "abc".from_hex(none) TypeError: Str.from_hex takes 0 arguments, got 1
 "abc".from_hex(none, none) TypeError: Str.from_hex takes 0 arguments, got 2
@@ -361,6 +370,9 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "".from_b64(none) TypeError: Str.from_b64 takes 0 arguments, got 1
 "".from_b64(none, none) TypeError: Str.from_b64 takes 0 arguments, got 2
 "".from_b64(none, none, none) TypeError: Str.from_b64 takes 0 arguments, got 3
+"".from_b64url(none) TypeError: Str.from_b64url takes 0 arguments, got 1
+"".from_b64url(none, none) TypeError: Str.from_b64url takes 0 arguments, got 2
+"".from_b64url(none, none, none) TypeError: Str.from_b64url takes 0 arguments, got 3
 "".from_hex(none) TypeError: Str.from_hex takes 0 arguments, got 1
 "".from_hex(none, none) TypeError: Str.from_hex takes 0 arguments, got 2
 "".from_hex(none, none, none) TypeError: Str.from_hex takes 0 arguments, got 3

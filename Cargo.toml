@@ -30,3 +30,11 @@ unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 unwrap_used = "deny"
+
+# Argon2 is deliberately expensive; unoptimized, one `crypto.hash_password` takes
+# most of a second, which every debug test run and `doge repl` would pay.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

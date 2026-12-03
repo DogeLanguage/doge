@@ -12,12 +12,17 @@ true
 2026-10-25T02:00:00+01:00
 2026-01-15T12:00:00+00:00
 0
+true
+true
+946684800.25
+1899-12-31T23:40:28Z
+cannot read "2000-01-01T00:00:00" as a timestamp, it needs a time zone at the end: Z for UTC, or an offset like +02:00
 ValueError
 nap.stamp: unknown time zone "Europe/Amsterdm", expected an IANA name like "Europe/Amsterdam" or "UTC"
 ValueError
 2024-02-29T12:00:00Z
 cannot read "2023-02-29T12:00:00Z" as a timestamp, that date or time does not exist
-cannot read "2024-1-5T1:2:3" as a timestamp, expected "YYYY-MM-DDTHH:MM:SSZ"
+cannot read "2024-1-5T1:2:3" as a timestamp, expected RFC 3339 like "2024-05-01T12:00:00Z" or "2024-05-01T14:00:00.25+02:00"
 9999-12-31T23:59:59Z
 ValueError: nap.stamp needs a timestamp from -62167219200 to 253402300799 (the years 0000 to 9999, which nap.parse reads back), got 253402300800.0
 ValueError: nap.stamp needs a timestamp whose local time in "America/New_York" falls in the years 0000 to 9999, got -62167219200.0

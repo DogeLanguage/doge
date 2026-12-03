@@ -143,7 +143,7 @@ dependency needs a stated reason (root rule 10) next to it in `Cargo.toml`.
 | Crate | Internal dependencies | Third-party dependencies | Why |
 | --- | --- | --- | --- |
 | `doge-compiler` | none | `num-bigint`, `unicode-width` | integer literals of any size are carried at full width; a caret lines up under emoji and CJK text |
-| `doge-runtime` | none | `regex`, `ureq`, `num-bigint`, `bigdecimal`, `sha2`, `hmac`, `subtle`, `getrandom`, `jiff` | linear-time regex for `hunt`, HTTP(S) for `howl` (the `http` feature, on only for a script importing `howl`), the Int and Decimal types, the `crypto` primitives, IANA time zones for `nap` |
+| `doge-runtime` | none | `regex`, `regex-syntax`, `ureq`, `num-bigint`, `bigdecimal`, `sha2`, `hmac`, `subtle`, `getrandom`, `argon2`, `jiff` | linear-time regex for `hunt` (and its parser, to describe a bad pattern), HTTP(S) for `howl` (the `http` feature, on only for a script importing `howl`), the Int and Decimal types, the `crypto` primitives and password hashing, IANA time zones for `nap` |
 | `doge-interp` | `doge-compiler`, `doge-runtime` | none | |
 | `doge-lsp` | `doge-compiler` | `lsp-server`, `lsp-types`, `serde_json` | the LSP JSON-RPC transport and its types, synchronous and small |
 | `dogelang` | `doge-compiler`, `doge-interp`, `doge-lsp`, `doge-runtime` | `fd-lock` | the build and fetch locks: an OS lock dies with its holder (std's needs Rust 1.89) |
@@ -175,8 +175,9 @@ dependency needs a stated reason (root rule 10) next to it in `Cargo.toml`.
   `Rc`-free mirror that *is* `Send`, plus `pack_value`/`unpack_packed` to deep-copy across. A pup
   (thread) gets its own single-threaded world: `pack.zoom` snapshots the callee, arguments, and globals
   into `Packed`, spawns a thread, and the pup rebuilds fresh `Value`s and runs. `Value::Pup` and
-  `Value::Bowl` are opaque handles like `Value::Socket`; a bowl (channel) carries `Packed` over
-  `std::sync::mpsc` and is shared (not copied) across the boundary, a socket transfers. No locks on the
+  `Value::Bowl` are opaque handles like `Value::Socket`; a bowl (channel) carries `Packed` through
+  a shared queue that counts its holders, so `sniff` knows when no writer is left; it is shared (not
+  copied) across the boundary, a socket transfers. No locks on the
   value hot path, no `unsafe`, and every misuse is a catchable error. Codegen emits a `pup_entry`
   trampoline + `snapshot_env` for the compiled path; `doge-interp` rebuilds a fresh interpreter over
   the same `Arc<Program>` on the pup's thread, so both engines behave identically (the examples parity

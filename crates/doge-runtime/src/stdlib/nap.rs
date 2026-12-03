@@ -149,50 +149,121 @@ fn offset_suffix(offset: i32) -> String {
     }
 }
 
-/// The trailing `Z` is optional. Anything else malformed is a catchable
-/// `ValueError`.
+/// RFC 3339: the offset is required, and a fraction of a second is kept. Anything
+/// malformed is a catchable `ValueError`.
 pub fn nap_parse(text: &Value) -> DogeResult {
     let text = str_arg("nap.parse", text)?;
-    let secs = parse_iso8601(text).map_err(|problem| {
+    let secs = parse_rfc3339(text).map_err(|problem| {
         DogeError::value_error(format!("cannot read \"{text}\" as a timestamp, {problem}"))
     })?;
-    Ok(Value::Float(secs as f64))
+    Ok(Value::Float(secs))
 }
 
-/// `d` marks a digit; every other byte must match exactly.
-const ISO8601_LAYOUT: &[u8] = b"dddd-dd-ddTdd:dd:dd";
+/// `d` marks a digit, `T` either case of the date-time separator; every other
+/// byte must match exactly.
+const DATE_TIME_LAYOUT: &[u8] = b"dddd-dd-ddTdd:dd:dd";
 
-fn parse_iso8601(text: &str) -> Result<i64, &'static str> {
-    let text = text.strip_suffix('Z').unwrap_or(text).as_bytes();
-    let fits = text.len() == ISO8601_LAYOUT.len()
-        && text.iter().zip(ISO8601_LAYOUT).all(|(&c, &want)| {
-            if want == b'd' {
-                c.is_ascii_digit()
-            } else {
-                c == want
-            }
-        });
-    if !fits {
-        return Err("expected \"YYYY-MM-DDTHH:MM:SSZ\"");
+/// The numeric offset after the sign: `HH:MM`, or `HH:MM:SS` as [`nap_stamp`]
+/// writes a historical offset that is not a whole minute.
+const OFFSET_LAYOUTS: [&[u8]; 2] = [b"dd:dd", b"dd:dd:dd"];
+
+const LAYOUT_HINT: &str =
+    "expected RFC 3339 like \"2024-05-01T12:00:00Z\" or \"2024-05-01T14:00:00.25+02:00\"";
+
+fn fits(text: &[u8], layout: &[u8]) -> bool {
+    text.len() == layout.len()
+        && text.iter().zip(layout).all(|(&c, &want)| match want {
+            b'd' => c.is_ascii_digit(),
+            b'T' => c.eq_ignore_ascii_case(&b'T'),
+            _ => c == want,
+        })
+}
+
+/// The decimal number in `text[at..at + width]`, all digits by [`fits`].
+fn number(text: &[u8], at: usize, width: usize) -> i64 {
+    text[at..at + width]
+        .iter()
+        .fold(0i64, |n, &d| n * 10 + i64::from(d - b'0'))
+}
+
+/// Unix seconds for an RFC 3339 `date-time`. `T` and `Z` may be lower case, as
+/// RFC 3339 §5.6 allows.
+fn parse_rfc3339(text: &str) -> Result<f64, String> {
+    let bytes = text.as_bytes();
+    let layout_len = DATE_TIME_LAYOUT.len();
+    if bytes.len() < layout_len || !fits(&bytes[..layout_len], DATE_TIME_LAYOUT) {
+        return Err(LAYOUT_HINT.to_string());
     }
-    let number = |at: usize, width: usize| {
-        text[at..at + width]
-            .iter()
-            .fold(0i64, |n, &d| n * 10 + i64::from(d - b'0'))
-    };
-    let (year, month, day) = (number(0, 4), number(5, 2), number(8, 2));
-    let (hour, minute, second) = (number(11, 2), number(14, 2), number(17, 2));
+    let (year, month, day) = (
+        number(bytes, 0, 4),
+        number(bytes, 5, 2),
+        number(bytes, 8, 2),
+    );
+    let (hour, minute, second) = (
+        number(bytes, 11, 2),
+        number(bytes, 14, 2),
+        number(bytes, 17, 2),
+    );
     if !(1..=12).contains(&month)
         || !(1..=days_in_month(year, month)).contains(&day)
         || hour > 23
         || minute > 59
         || second > 59
     {
-        return Err("that date or time does not exist");
+        return Err("that date or time does not exist".to_string());
     }
 
+    let mut rest = &text[layout_len..];
+    let mut fraction = 0.0;
+    if let Some(after_point) = rest.strip_prefix('.') {
+        let digits = after_point.bytes().take_while(u8::is_ascii_digit).count();
+        if digits == 0 {
+            return Err(
+                "the fraction after the seconds' \".\" needs at least one digit".to_string(),
+            );
+        }
+        fraction = format!("0.{}", &after_point[..digits])
+            .parse::<f64>()
+            .map_err(|_| LAYOUT_HINT.to_string())?;
+        rest = &after_point[digits..];
+    }
+    let offset = utc_offset(rest)?;
+
     let days = days_from_civil(year, month, day);
-    Ok(days * SECS_PER_DAY + hour * 3600 + minute * 60 + second)
+    let local = days * SECS_PER_DAY + hour * 3600 + minute * 60 + second;
+    Ok((local - offset) as f64 + fraction)
+}
+
+/// Seconds east of UTC for the time-offset that must end the text.
+fn utc_offset(rest: &str) -> Result<i64, String> {
+    let bytes = rest.as_bytes();
+    let sign = match bytes.first() {
+        Some(b'Z' | b'z') if bytes.len() == 1 => return Ok(0),
+        Some(b'+') => 1,
+        Some(b'-') => -1,
+        None => {
+            return Err(
+                "it needs a time zone at the end: Z for UTC, or an offset like +02:00".to_string(),
+            )
+        }
+        Some(_) => return Err(LAYOUT_HINT.to_string()),
+    };
+    let numeric = &bytes[1..];
+    if !OFFSET_LAYOUTS.iter().any(|layout| fits(numeric, layout)) {
+        return Err(format!(
+            "the offset \"{rest}\" is not one RFC 3339 knows; write it as +HH:MM, like +02:00"
+        ));
+    }
+    let (hours, minutes) = (number(numeric, 0, 2), number(numeric, 3, 2));
+    let seconds = if numeric.len() > 5 {
+        number(numeric, 6, 2)
+    } else {
+        0
+    };
+    if hours > 23 || minutes > 59 || seconds > 59 {
+        return Err(format!("the offset \"{rest}\" does not exist"));
+    }
+    Ok(sign * (hours * 3600 + minutes * 60 + seconds))
 }
 
 fn days_in_month(year: i64, month: i64) -> i64 {
@@ -484,15 +555,27 @@ mod tests {
     }
 
     #[test]
-    fn parse_says_whether_the_layout_or_the_date_is_wrong() {
+    fn parse_says_whether_the_layout_the_date_or_the_zone_is_wrong() {
         let message = |text: &str| nap_parse(&Value::str(text)).unwrap_err().message;
         assert_eq!(
-            message("2024-1-5T1:2:3"),
-            "cannot read \"2024-1-5T1:2:3\" as a timestamp, expected \"YYYY-MM-DDTHH:MM:SSZ\""
+            message("2024-1-5T1:2:3Z"),
+            "cannot read \"2024-1-5T1:2:3Z\" as a timestamp, expected RFC 3339 like \"2024-05-01T12:00:00Z\" or \"2024-05-01T14:00:00.25+02:00\""
         );
         assert_eq!(
             message("2023-02-29T00:00:00Z"),
             "cannot read \"2023-02-29T00:00:00Z\" as a timestamp, that date or time does not exist"
+        );
+        assert_eq!(
+            message("2000-01-01T00:00:00"),
+            "cannot read \"2000-01-01T00:00:00\" as a timestamp, it needs a time zone at the end: Z for UTC, or an offset like +02:00"
+        );
+        assert_eq!(
+            message("2000-01-01T00:00:00+0200"),
+            "cannot read \"2000-01-01T00:00:00+0200\" as a timestamp, the offset \"+0200\" is not one RFC 3339 knows; write it as +HH:MM, like +02:00"
+        );
+        assert_eq!(
+            message("2000-01-01T00:00:00+24:00"),
+            "cannot read \"2000-01-01T00:00:00+24:00\" as a timestamp, the offset \"+24:00\" does not exist"
         );
     }
 
@@ -522,8 +605,28 @@ mod tests {
     }
 
     #[test]
-    fn parse_tolerates_a_missing_z() {
-        assert_eq!(parse("2000-01-01T00:00:00"), 946_684_800.0);
+    fn parse_reads_offsets_fractions_and_lower_case_separators() {
+        assert_eq!(parse("2000-01-01T02:00:00+02:00"), 946_684_800.0);
+        assert_eq!(parse("1999-12-31T19:00:00-05:00"), 946_684_800.0);
+        assert_eq!(parse("2000-01-01T00:00:00-00:00"), 946_684_800.0);
+        assert_eq!(parse("2000-01-01t00:00:00z"), 946_684_800.0);
+        assert_eq!(parse("2000-01-01T00:00:00.5Z"), 946_684_800.5);
+        assert_eq!(parse("2000-01-01T01:00:00.125+01:00"), 946_684_800.125);
+        assert_eq!(parse("1970-01-01T00:00:00.000000001Z"), 1e-9);
+        assert_eq!(parse("1970-01-01T00:19:32+00:19:32"), 0.0);
+    }
+
+    #[test]
+    fn parse_reads_back_every_zoned_stamp() {
+        for (secs, zone) in [
+            (1_784_116_800, "Europe/Amsterdam"),
+            (1_768_478_400, "America/New_York"),
+            (1_700_000_000, "Asia/Kolkata"),
+            (-2_000_000_000, "Europe/Amsterdam"),
+            (0, "UTC"),
+        ] {
+            assert_eq!(parse(&zoned(secs, zone)), secs as f64, "{zone}");
+        }
     }
 
     #[test]
@@ -535,7 +638,15 @@ mod tests {
             "2000-01-01T24:00:00Z",
             "2000-01-01 00:00:00Z",
             "2000/01/01T00:00:00Z",
-            "2000-01-01T00:00:00+02:00",
+            "2000-01-01T00:00:00",
+            "2000-01-01T00:00:00.Z",
+            "2000-01-01T00:00:00.5",
+            "2000-01-01T00:00:00,5Z",
+            "2000-01-01T00:00:00+2:00",
+            "2000-01-01T00:00:00+02",
+            "2000-01-01T00:00:00+02:60",
+            "2000-01-01T00:00:00+02:00Z",
+            "2000-01-01T00:00:00 +02:00",
             "",
             "2024-1-5T1:2:3",
             "2024-01-05T01:02:3Z",
@@ -554,6 +665,7 @@ mod tests {
             "2024-01-01T00:00:60Z",
             "-001-01-01T00:00:00Z",
             "2024-01-01T00:00:00ZZ",
+            "２０２４-01-01T00:00:00Z",
         ] {
             assert_eq!(
                 nap_parse(&Value::str(bad)).unwrap_err().kind,
