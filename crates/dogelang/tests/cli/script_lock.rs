@@ -25,8 +25,8 @@ fn locked_packages(lock: &str) -> BTreeSet<(String, String, String)> {
         .collect()
 }
 
-/// The shared test cache's entries for [`SCRIPT`].
-fn script_entries() -> Vec<PathBuf> {
+/// The shared test cache's entries whose generated source contains `marker`.
+fn script_entries(marker: &str) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(cache_dir().join("scripts")) else {
         return Vec::new();
     };
@@ -34,7 +34,7 @@ fn script_entries() -> Vec<PathBuf> {
         .map(|entry| entry.expect("readable cache entry").path())
         .filter(|entry| {
             std::fs::read_to_string(entry.join("src").join("main.rs"))
-                .is_ok_and(|stored| stored.contains("much pinned"))
+                .is_ok_and(|stored| stored.contains(marker))
         })
         .collect()
 }
@@ -45,7 +45,7 @@ fn a_built_script_locks_the_workspace_dependency_versions() {
     std::fs::create_dir_all(&dir).expect("create a scratch dir");
     let script = dir.join("pinned.doge");
     std::fs::write(&script, SCRIPT).expect("write the script");
-    for stale in script_entries() {
+    for stale in script_entries("much pinned") {
         std::fs::remove_dir_all(stale).expect("remove an entry an older lock built");
     }
 
@@ -61,7 +61,7 @@ fn a_built_script_locks_the_workspace_dependency_versions() {
         String::from_utf8_lossy(&output.stderr)
     );
 
-    let entries = script_entries();
+    let entries = script_entries("much pinned");
     assert_eq!(entries.len(), 1, "one cache entry holds the script");
     let entry = &entries[0];
     let script_lock =
@@ -105,7 +105,11 @@ fn only_a_script_importing_howl_builds_the_http_client() {
     )
     .expect("write the module");
     let script = dir.join("howling.doge");
-    std::fs::write(&script, "so helper\nbark \"much howl\"\nwow\n").expect("write the script");
+    std::fs::write(&script, "so helper\nbark \"much howl via a helper\"\nwow\n")
+        .expect("write the script");
+    for stale in script_entries("much howl via a helper") {
+        std::fs::remove_dir_all(stale).expect("remove an entry an older build made");
+    }
 
     let output = Command::new(env!("CARGO_BIN_EXE_doge"))
         .arg("bark")
@@ -118,14 +122,9 @@ fn only_a_script_importing_howl_builds_the_http_client() {
         "doge bark failed: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-    let entry = std::fs::read_dir(cache_dir().join("scripts"))
-        .expect("the scripts cache exists after a build")
-        .map(|entry| entry.expect("readable cache entry").path())
-        .find(|entry| {
-            std::fs::read_to_string(entry.join("src").join("main.rs"))
-                .is_ok_and(|stored| stored.contains("much howl"))
-        })
-        .expect("a cache entry holds the script");
+    let entries = script_entries("much howl via a helper");
+    assert_eq!(entries.len(), 1, "one cache entry holds the script");
+    let entry = &entries[0];
     let manifest =
         std::fs::read_to_string(entry.join("Cargo.toml")).expect("the script crate has a manifest");
     assert!(
