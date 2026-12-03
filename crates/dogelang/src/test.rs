@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use doge_compiler::Stmt;
+use doge_compiler::{Program, Stmt};
 
 use crate::{EXIT_FAILURE, EXIT_OK, MISSING_FILE_HEADLINE};
 
@@ -60,39 +60,10 @@ pub(crate) fn run_test(path: &str) -> ExitCode {
 fn run_file(path: &Path, totals: &mut Totals) {
     let display = path.display().to_string();
 
-    let source = match std::fs::read_to_string(path) {
-        Ok(source) => source,
-        Err(err) => {
-            eprintln!("{MISSING_FILE_HEADLINE}\n\n  doge cannot read {display}: {err}");
-            totals.failed += 1;
-            return;
-        }
-    };
-
-    // A test file inside a project sees that project's dependencies, exactly as
-    // `doge bark`/`build`/`check` do.
-    let deps = match crate::deps::locate(Some(&display)) {
-        Ok(located) => located.deps,
-        Err(message) => {
-            eprintln!("{message}");
-            totals.failed += 1;
-            return;
-        }
-    };
-
-    let program = match doge_compiler::load_program_with_deps(&display, &source, deps) {
-        Ok(program) => program,
-        Err(diag) => {
-            eprint!("{}", diag.render());
-            totals.failed += 1;
-            return;
-        }
-    };
-    if let Err(diag) = doge_compiler::check_program(&program) {
-        eprint!("{}", diag.render());
+    let Ok(program) = load_test_file(&display) else {
         totals.failed += 1;
         return;
-    }
+    };
 
     let tests: Vec<String> = program.files[0]
         .script
@@ -143,6 +114,14 @@ fn run_file(path: &Path, totals: &mut Totals) {
             }
         }
     }
+}
+
+fn load_test_file(display: &str) -> Result<Program, ExitCode> {
+    let source = crate::read_source(display)?;
+    // A test file inside a project sees that project's dependencies, exactly as
+    // `doge bark`/`build`/`check` do.
+    let deps = crate::reported(crate::deps::locate(Some(display)))?.deps;
+    crate::checked_program(display, &source, deps)
 }
 
 fn collect_files(path: &str) -> Result<Vec<PathBuf>, ExitCode> {

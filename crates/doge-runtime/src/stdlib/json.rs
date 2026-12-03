@@ -10,7 +10,7 @@ use crate::args::{needs, str_arg};
 use crate::error::{DogeError, DogeResult};
 use crate::ops::{check_decimal_digits, check_int_bits, decimal_digits, decimal_text_bits};
 use crate::ordered_map::OrderedMap;
-use crate::stdlib::serialize::{escape_str, too_deep, unsupported, MAX_DEPTH};
+use crate::stdlib::serialize::{escape_str, too_deep, unsupported, StringScanner, MAX_DEPTH};
 use crate::value::Value;
 
 const NUMBER_WHAT: &str = "json.parse: a number in this JSON";
@@ -138,18 +138,48 @@ struct Parser {
     decimal_numbers: bool,
 }
 
+impl StringScanner for Parser {
+    const MODULE: &'static str = "json";
+
+    fn text(&self) -> &[char] {
+        &self.chars
+    }
+
+    fn offset(&self) -> usize {
+        self.pos
+    }
+
+    fn advance(&mut self) {
+        self.pos += 1;
+    }
+
+    /// A high surrogate pairs with the following `\uXXXX` low surrogate into one
+    /// code point.
+    fn unicode_code_point(&mut self) -> DogeResult<u32> {
+        let hi = self.hex4()?;
+        if (0xd800..=0xdbff).contains(&hi) {
+            if self.peek() != Some('\\') {
+                return Err(self.error("lone surrogate in a \\u escape"));
+            }
+            self.pos += 1;
+            if self.peek() != Some('u') {
+                return Err(self.error("lone surrogate in a \\u escape"));
+            }
+            self.pos += 1;
+            let lo = self.hex4()?;
+            if !(0xdc00..=0xdfff).contains(&lo) {
+                return Err(self.error("invalid low surrogate in a \\u escape"));
+            }
+            Ok(0x10000 + ((hi - 0xd800) << 10) + (lo - 0xdc00))
+        } else if (0xdc00..=0xdfff).contains(&hi) {
+            Err(self.error("lone surrogate in a \\u escape"))
+        } else {
+            Ok(hi)
+        }
+    }
+}
+
 impl Parser {
-    fn error(&self, what: &str) -> DogeError {
-        DogeError::value_error(format!(
-            "json.parse: much invalid. {what} at offset {}",
-            self.pos
-        ))
-    }
-
-    fn peek(&self) -> Option<char> {
-        self.chars.get(self.pos).copied()
-    }
-
     fn skip_ws(&mut self) {
         while matches!(self.peek(), Some(' ' | '\t' | '\n' | '\r')) {
             self.pos += 1;
@@ -237,83 +267,6 @@ impl Parser {
                 }
                 _ => return Err(self.error("expected ',' or ']'")),
             }
-        }
-    }
-
-    fn string(&mut self) -> DogeResult<String> {
-        self.pos += 1; // consume opening '"'
-        let mut s = String::new();
-        loop {
-            match self.peek() {
-                None => return Err(self.error("unterminated string")),
-                Some('"') => {
-                    self.pos += 1;
-                    return Ok(s);
-                }
-                Some('\\') => {
-                    self.pos += 1;
-                    self.escape(&mut s)?;
-                }
-                Some(c) if (c as u32) < 0x20 => {
-                    return Err(self.error("control character in a string"))
-                }
-                Some(c) => {
-                    s.push(c);
-                    self.pos += 1;
-                }
-            }
-        }
-    }
-
-    fn escape(&mut self, s: &mut String) -> DogeResult<()> {
-        match self.peek() {
-            Some('"') => s.push('"'),
-            Some('\\') => s.push('\\'),
-            Some('/') => s.push('/'),
-            Some('b') => s.push('\u{08}'),
-            Some('f') => s.push('\u{0c}'),
-            Some('n') => s.push('\n'),
-            Some('r') => s.push('\r'),
-            Some('t') => s.push('\t'),
-            Some('u') => {
-                self.pos += 1;
-                return self.unicode_escape(s);
-            }
-            _ => return Err(self.error("invalid escape")),
-        }
-        self.pos += 1;
-        Ok(())
-    }
-
-    /// The leading `\u` is already consumed. A high surrogate pairs with the
-    /// following `\uXXXX` low surrogate into one code point.
-    fn unicode_escape(&mut self, s: &mut String) -> DogeResult<()> {
-        let hi = self.hex4()?;
-        let cp = if (0xd800..=0xdbff).contains(&hi) {
-            if self.peek() != Some('\\') {
-                return Err(self.error("lone surrogate in a \\u escape"));
-            }
-            self.pos += 1;
-            if self.peek() != Some('u') {
-                return Err(self.error("lone surrogate in a \\u escape"));
-            }
-            self.pos += 1;
-            let lo = self.hex4()?;
-            if !(0xdc00..=0xdfff).contains(&lo) {
-                return Err(self.error("invalid low surrogate in a \\u escape"));
-            }
-            0x10000 + ((hi - 0xd800) << 10) + (lo - 0xdc00)
-        } else if (0xdc00..=0xdfff).contains(&hi) {
-            return Err(self.error("lone surrogate in a \\u escape"));
-        } else {
-            hi
-        };
-        match char::from_u32(cp) {
-            Some(c) => {
-                s.push(c);
-                Ok(())
-            }
-            None => Err(self.error("invalid code point in a \\u escape")),
         }
     }
 

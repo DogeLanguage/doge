@@ -26,6 +26,27 @@ impl Drop for TempDir {
     }
 }
 
+fn load(entry: &str) -> Result<Program, Diagnostic> {
+    let source = std::fs::read_to_string(entry).unwrap();
+    load_program(entry, &source)
+}
+
+fn loaded(entry: &str) -> Program {
+    load(entry).unwrap_or_else(|e| panic!("{entry} should load: {}", e.render()))
+}
+
+fn rejected(entry: &str) -> Diagnostic {
+    match load(entry) {
+        Err(e) => e,
+        Ok(_) => panic!("{entry} should fail to load"),
+    }
+}
+
+fn assert_import_cycle(err: &Diagnostic) {
+    assert_eq!(err.headline, "very loop. much import.");
+    assert!(err.message.contains("import cycle"));
+}
+
 #[test]
 fn loads_transitive_modules_deps_first() {
     let dir = TempDir::new("transitive");
@@ -38,12 +59,7 @@ fn loads_transitive_modules_deps_first() {
         "so helpers\nsuch quad much n:\n    return helpers.double(helpers.double(n))\nwow\nwow\n",
     );
     let entry = dir.write("app.doge", "so utils\nbark utils.quad(1)\nwow\n");
-    let source = std::fs::read_to_string(&entry).unwrap();
-
-    let program = match load_program(&entry, &source) {
-        Ok(program) => program,
-        Err(e) => panic!("should load: {}", e.render()),
-    };
+    let program = loaded(&entry);
     assert_eq!(program.files.len(), 3, "entry + two modules");
     assert!(program.files[0].is_entry);
     assert_eq!(program.files[0].file_id, 0);
@@ -69,12 +85,7 @@ fn a_shared_module_loads_once() {
         "so shared\nsuch fb:\n    return shared.K\nwow\nwow\n",
     );
     let entry = dir.write("app.doge", "so a\nso b\nbark a.fa()\nwow\n");
-    let source = std::fs::read_to_string(&entry).unwrap();
-
-    let program = match load_program(&entry, &source) {
-        Ok(program) => program,
-        Err(e) => panic!("should load: {}", e.render()),
-    };
+    let program = loaded(&entry);
     // entry + a + b + shared, with shared loaded a single time.
     assert_eq!(program.files.len(), 4);
 }
@@ -85,26 +96,14 @@ fn a_cycle_is_reported() {
     dir.write("a.doge", "so b\nsuch fa:\n    return 1\nwow\nwow\n");
     dir.write("b.doge", "so a\nsuch fb:\n    return 1\nwow\nwow\n");
     let entry = dir.write("app.doge", "so a\nbark a.fa()\nwow\n");
-    let source = std::fs::read_to_string(&entry).unwrap();
-
-    let err = match load_program(&entry, &source) {
-        Err(e) => e,
-        Ok(_) => panic!("a cycle should fail"),
-    };
-    assert_eq!(err.headline, "very loop. much import.");
-    assert!(err.message.contains("import cycle"));
+    assert_import_cycle(&rejected(&entry));
 }
 
 #[test]
 fn a_missing_user_module_is_unknown() {
     let dir = TempDir::new("missing");
     let entry = dir.write("app.doge", "so nope\nbark nope.x(1)\nwow\n");
-    let source = std::fs::read_to_string(&entry).unwrap();
-
-    let err = match load_program(&entry, &source) {
-        Err(e) => e,
-        Ok(_) => panic!("missing module should fail"),
-    };
+    let err = rejected(&entry);
     assert_eq!(err.headline, "very import. much unknown.");
     assert_eq!(err.message, "doge has no module named nope");
 }
@@ -120,12 +119,7 @@ fn a_path_import_loads_a_module_from_a_subdirectory() {
         "app.doge",
         "so \"lib/shibe_math.doge\"\nbark shibe_math.square(4)\nwow\n",
     );
-    let source = std::fs::read_to_string(&entry).unwrap();
-
-    let program = match load_program(&entry, &source) {
-        Ok(program) => program,
-        Err(e) => panic!("should load: {}", e.render()),
-    };
+    let program = loaded(&entry);
     assert_eq!(program.files.len(), 2, "entry + one subdir module");
     assert_eq!(program.files[1].name, "shibe_math");
 }
@@ -139,12 +133,7 @@ fn a_path_import_can_climb_with_dotdot() {
         "so \"../shared.doge\"\nbark shared.id(7)\nwow\n",
     );
     let entry = dir.0.join("app/main.doge").to_string_lossy().into_owned();
-    let source = std::fs::read_to_string(&entry).unwrap();
-
-    let program = match load_program(&entry, &source) {
-        Ok(program) => program,
-        Err(e) => panic!("should load: {}", e.render()),
-    };
+    let program = loaded(&entry);
     assert_eq!(program.files.len(), 2);
     assert_eq!(program.files[1].name, "shared");
 }
@@ -162,12 +151,7 @@ fn the_same_file_via_two_routes_loads_once() {
         "so \"./lib/util.doge\"\nsuch fb:\n    return util.K\nwow\nwow\n",
     );
     let entry = dir.write("app.doge", "so a\nso b\nbark a.fa()\nwow\n");
-    let source = std::fs::read_to_string(&entry).unwrap();
-
-    let program = match load_program(&entry, &source) {
-        Ok(program) => program,
-        Err(e) => panic!("should load: {}", e.render()),
-    };
+    let program = loaded(&entry);
     // entry + a + b + util, with util (reached as "lib/util.doge" and
     // "./lib/util.doge") loaded a single time.
     assert_eq!(program.files.len(), 4);
@@ -182,14 +166,10 @@ fn two_different_files_may_share_a_stem() {
         "app.doge",
         "so \"one/util.doge\"\nso \"two/util.doge\"\nbark 1\nwow\n",
     );
-    let source = std::fs::read_to_string(&entry).unwrap();
 
     // The two modules share the stem `util`; they are distinct files, so both
     // load. (A duplicate binding name in one file is a separate check.)
-    let program = match load_program(&entry, &source) {
-        Ok(program) => program,
-        Err(e) => panic!("should load: {}", e.render()),
-    };
+    let program = loaded(&entry);
     assert_eq!(program.files.len(), 3, "entry + two distinct util modules");
 }
 
@@ -205,26 +185,14 @@ fn a_cycle_through_a_path_import_is_reported() {
         "so \"a.doge\"\nsuch fb:\n    return 1\nwow\nwow\n",
     );
     let entry = dir.write("app.doge", "so \"lib/a.doge\"\nbark a.fa()\nwow\n");
-    let source = std::fs::read_to_string(&entry).unwrap();
-
-    let err = match load_program(&entry, &source) {
-        Err(e) => e,
-        Ok(_) => panic!("a cycle should fail"),
-    };
-    assert_eq!(err.headline, "very loop. much import.");
-    assert!(err.message.contains("import cycle"));
+    assert_import_cycle(&rejected(&entry));
 }
 
 #[test]
 fn a_missing_path_module_names_the_path() {
     let dir = TempDir::new("path-missing");
     let entry = dir.write("app.doge", "so \"lib/nope.doge\"\nbark 1\nwow\n");
-    let source = std::fs::read_to_string(&entry).unwrap();
-
-    let err = match load_program(&entry, &source) {
-        Err(e) => e,
-        Ok(_) => panic!("missing path should fail"),
-    };
+    let err = rejected(&entry);
     assert_eq!(err.headline, "very import. much unknown.");
     assert!(err.message.contains("lib/nope.doge"));
 }
@@ -233,12 +201,7 @@ fn a_missing_path_module_names_the_path() {
 fn importing_the_entry_script_is_rejected() {
     let dir = TempDir::new("path-self");
     let entry = dir.write("app.doge", "so \"app.doge\"\nbark 1\nwow\n");
-    let source = std::fs::read_to_string(&entry).unwrap();
-
-    let err = match load_program(&entry, &source) {
-        Err(e) => e,
-        Ok(_) => panic!("importing the entry should fail"),
-    };
+    let err = rejected(&entry);
     assert_eq!(err.headline, "very import. much self.");
 }
 
@@ -247,12 +210,7 @@ fn a_path_import_stem_may_not_shadow_a_stdlib_module() {
     let dir = TempDir::new("path-shadow");
     dir.write("lib/nerd.doge", "so K = 1\nwow\n");
     let entry = dir.write("app.doge", "so \"lib/nerd.doge\"\nbark 1\nwow\n");
-    let source = std::fs::read_to_string(&entry).unwrap();
-
-    let err = match load_program(&entry, &source) {
-        Err(e) => e,
-        Ok(_) => panic!("shadowing a stdlib module should fail"),
-    };
+    let err = rejected(&entry);
     assert_eq!(err.headline, "very shadow. much confuse.");
 }
 

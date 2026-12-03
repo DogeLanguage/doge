@@ -17,6 +17,8 @@ Subcommands, caching, install hints. No language semantics here.
   the generated Rust and the generated `Cargo.toml` (`BuildInputs`). Nothing to bump by hand when
   codegen changes.
 - `src/fnv.rs`: FNV-1a, shared by `cache.rs`, `deps.rs`, and the crate-root `build.rs` (via `#[path]`).
+- `src/runtime_hash.rs`: the `DOGE_RUNTIME_HASH` digest (each file's relative path and contents,
+  length-framed) for the crate-root `build.rs`; compiled into the binary only for its tests.
 - `src/build.rs`: cargo build glue; writes the embedded `Cargo.lock` into every generated crate.
 - `src/rust_version.rs`: before a build, refuses a `rustc` older than the workspace
   `rust-version` (`CARGO_PKG_RUST_VERSION`) with a setup error, never a bug report.

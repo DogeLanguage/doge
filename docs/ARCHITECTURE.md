@@ -344,5 +344,7 @@ name the fix.
   carry, facts another doc owns, and history.
 - Allowlists and counters only shrink. Raising a cap, a limit, or a ratchet ceiling needs the owner's
   approval.
+- Duplicated code fails the `dup` stage (`.jscpd/rust.json`, threshold 0): copies drift apart as one
+  gets fixed and the other does not, so extract a shared helper instead of raising the limit.
 - Add only the line that says where a new piece lives and why; behaviour belongs in code, tests, and
   the spec docs.

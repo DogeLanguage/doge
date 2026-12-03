@@ -44,6 +44,25 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo test -p doge-guards --locked
 
+  dup:
+    name: duplication (jscpd)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npx --yes jscpd@4.3.0 --config .jscpd/rust.json
+
+  doc:
+    name: rustdoc
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked --document-private-items
+
   test:
     name: test (${{ matrix.os }})
     strategy:
@@ -104,7 +123,7 @@ jobs:
     name: CI
     runs-on: ubuntu-latest
     if: always()
-    needs: [fmt, clippy, guards, test, package, actionlint, msrv, vscode]
+    needs: [fmt, clippy, guards, dup, doc, test, package, actionlint, msrv, vscode]
     steps:
       - name: Verify all jobs passed
         if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')

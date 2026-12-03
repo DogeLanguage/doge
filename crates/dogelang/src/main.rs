@@ -4,16 +4,18 @@ mod deps;
 mod fnv;
 mod new;
 mod repl;
+#[cfg(test)]
+mod runtime_hash;
 mod rust_version;
 #[cfg(test)]
 mod script_lock;
 mod test;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use deps::Located;
-use doge_compiler::DependencyMap;
+use doge_compiler::{DependencyMap, Diagnostic, Program};
 
 const EXIT_OK: u8 = 0;
 const EXIT_FAILURE: u8 = 1;
@@ -46,8 +48,8 @@ fn main() -> ExitCode {
             .unwrap_or_else(|code| code);
     }
     let args: Vec<String> = std::env::args().skip(1).collect();
-    match args.as_slice() {
-        [cmd, name] if cmd == "new" => new::run(name),
+    let outcome = match args.as_slice() {
+        [cmd, name] if cmd == "new" => Ok(new::run(name)),
         [cmd, path, rest @ ..] if cmd == "bark" => run_bark(Some(path), rest),
         [cmd] if cmd == "bark" => run_bark(None, &[]),
         [cmd, path] if cmd == "build" => run_build(Some(path)),
@@ -58,83 +60,40 @@ fn main() -> ExitCode {
         [cmd, flag, path] if cmd == "fmt" && flag == "--check" => run_fmt(path, true),
         [cmd, path] if cmd == "test" => {
             let path = path.to_string();
-            on_big_stack(move || test::run_test(&path)).unwrap_or_else(|code| code)
+            on_big_stack(move || test::run_test(&path))
         }
-        [cmd] if cmd == "lsp" => run_lsp(),
+        [cmd] if cmd == "lsp" => Ok(run_lsp()),
         // LSP clients append `--stdio` when they spawn a server over stdio; the VS
         // Code extension's client always does.
-        [cmd, flag] if cmd == "lsp" && flag == "--stdio" => run_lsp(),
-        [cmd] if cmd == "repl" => on_big_stack(repl::run).unwrap_or_else(|code| code),
-        [] => on_big_stack(repl::run).unwrap_or_else(|code| code),
+        [cmd, flag] if cmd == "lsp" && flag == "--stdio" => Ok(run_lsp()),
+        [cmd] if cmd == "repl" => on_big_stack(repl::run),
+        [] => on_big_stack(repl::run),
         _ => {
             eprintln!("{USAGE}");
-            ExitCode::from(EXIT_USAGE)
-        }
-    }
-}
-
-fn run_bark(path: Option<&str>, args: &[String]) -> ExitCode {
-    let located = match deps::locate(path) {
-        Ok(located) => located,
-        Err(message) => {
-            eprintln!("{message}");
-            return ExitCode::from(EXIT_FAILURE);
+            Ok(ExitCode::from(EXIT_USAGE))
         }
     };
+    outcome.unwrap_or_else(|code| code)
+}
+
+fn run_bark(path: Option<&str>, args: &[String]) -> Result<ExitCode, ExitCode> {
+    let located = reported(deps::locate(path))?;
     if std::env::var_os(INTERP_ENV).is_some() {
         let args = args.to_vec();
-        return on_big_stack(move || run_interpreted(located, args)).unwrap_or_else(|code| code);
+        return on_big_stack(move || run_interpreted(located, args));
     }
-    let generated = match compile_program(&located.entry, located.deps) {
-        Ok(generated) => generated,
-        Err(code) => return code,
-    };
-    let binary = match build::ensure_binary(&generated) {
-        Ok(binary) => binary,
-        Err(message) => {
-            eprintln!("{message}");
-            return ExitCode::from(EXIT_FAILURE);
-        }
-    };
-    match build::spawn(&binary, args) {
-        Ok(code) => ExitCode::from(code as u8),
-        Err(message) => {
-            eprintln!("{message}");
-            ExitCode::from(EXIT_FAILURE)
-        }
-    }
+    let binary = build_binary(located)?;
+    let code = reported(build::spawn(&binary, args))?;
+    Ok(ExitCode::from(code as u8))
 }
 
-fn run_build(path: Option<&str>) -> ExitCode {
-    let located = match deps::locate(path) {
-        Ok(located) => located,
-        Err(message) => {
-            eprintln!("{message}");
-            return ExitCode::from(EXIT_FAILURE);
-        }
-    };
+fn run_build(path: Option<&str>) -> Result<ExitCode, ExitCode> {
+    let located = reported(deps::locate(path))?;
     let stem = binary_stem(&located);
-    let generated = match compile_program(&located.entry, located.deps) {
-        Ok(generated) => generated,
-        Err(code) => return code,
-    };
-    let binary = match build::ensure_binary(&generated) {
-        Ok(binary) => binary,
-        Err(message) => {
-            eprintln!("{message}");
-            return ExitCode::from(EXIT_FAILURE);
-        }
-    };
-    match build::copy_to_cwd(&binary, &stem) {
-        Ok(()) => {
-            println!("such binary: ./{stem}");
-            ExitCode::from(EXIT_OK)
-        }
-        Err(message) => {
-            eprintln!("{message}");
-            ExitCode::from(EXIT_FAILURE)
-        }
-    }
+    let binary = build_binary(located)?;
+    reported(build::copy_to_cwd(&binary, &stem))?;
+    println!("such binary: ./{stem}");
+    Ok(ExitCode::from(EXIT_OK))
 }
 
 fn binary_stem(located: &Located) -> String {
@@ -149,69 +108,36 @@ fn binary_stem(located: &Located) -> String {
         .to_string()
 }
 
-fn run_check(path: Option<&str>) -> ExitCode {
-    let located = match deps::locate(path) {
-        Ok(located) => located,
-        Err(message) => {
-            eprintln!("{message}");
-            return ExitCode::from(EXIT_FAILURE);
-        }
-    };
-    let entry = located.entry.to_string_lossy().into_owned();
-    let source = match read_source(&entry) {
-        Ok(source) => source,
-        Err(code) => return code,
-    };
-
-    let program = match doge_compiler::load_program_with_deps(&entry, &source, located.deps) {
-        Ok(program) => program,
-        Err(diag) => {
-            eprint!("{}", diag.render());
-            return ExitCode::from(EXIT_FAILURE);
-        }
-    };
-
-    if let Err(diag) = doge_compiler::check_program(&program) {
-        eprint!("{}", diag.render());
-        return ExitCode::from(EXIT_FAILURE);
-    }
-
+fn run_check(path: Option<&str>) -> Result<ExitCode, ExitCode> {
+    let located = reported(deps::locate(path))?;
+    let program = load_checked(&located.entry, located.deps)?;
     print!("{}", doge_compiler::dump(&program.files[0].script));
-    ExitCode::from(EXIT_OK)
+    Ok(ExitCode::from(EXIT_OK))
 }
 
-fn run_fmt(path: &str, check: bool) -> ExitCode {
-    let source = match read_source(path) {
-        Ok(source) => source,
-        Err(code) => return code,
-    };
-    let formatted = match doge_compiler::format(path, &source) {
-        Ok(formatted) => formatted,
-        Err(diag) => {
-            eprint!("{}", diag.render());
-            return ExitCode::from(EXIT_FAILURE);
-        }
-    };
+fn run_fmt(path: &str, check: bool) -> Result<ExitCode, ExitCode> {
+    let source = read_source(path)?;
+    let formatted = rendered(doge_compiler::format(path, &source))?;
 
     if check {
         if formatted == source {
-            return ExitCode::from(EXIT_OK);
+            return Ok(ExitCode::from(EXIT_OK));
         }
         eprintln!("{UNFORMATTED_HEADLINE}\n\n  {path} needs formatting: run doge fmt {path}");
-        return ExitCode::from(EXIT_FAILURE);
+        return Ok(ExitCode::from(EXIT_FAILURE));
     }
 
     if formatted == source {
-        return ExitCode::from(EXIT_OK);
+        return Ok(ExitCode::from(EXIT_OK));
     }
     match std::fs::write(path, &formatted) {
         Ok(()) => {
             println!("such format: {path}");
-            ExitCode::from(EXIT_OK)
+            Ok(ExitCode::from(EXIT_OK))
         }
         Err(err) => {
             eprintln!("very disk. much sad.\n\n  doge could not write {path}: {err}");
-            ExitCode::from(EXIT_FAILURE)
+            Ok(ExitCode::from(EXIT_FAILURE))
         }
     }
 }
@@ -229,22 +155,10 @@ fn run_lsp() -> ExitCode {
 fn run_interpreted(located: Located, args: Vec<String>) -> ExitCode {
     // So `env.args()` sees the same list the compiled program's `main` would.
     doge_runtime::set_script_args(args);
-    let entry = located.entry.to_string_lossy().into_owned();
-    let source = match read_source(&entry) {
-        Ok(source) => source,
+    let program = match load_checked(&located.entry, located.deps) {
+        Ok(program) => program,
         Err(code) => return code,
     };
-    let program = match doge_compiler::load_program_with_deps(&entry, &source, located.deps) {
-        Ok(program) => program,
-        Err(diag) => {
-            eprint!("{}", diag.render());
-            return ExitCode::from(EXIT_FAILURE);
-        }
-    };
-    if let Err(diag) = doge_compiler::check_program(&program) {
-        eprint!("{}", diag.render());
-        return ExitCode::from(EXIT_FAILURE);
-    }
     let program = std::sync::Arc::new(program);
     let mut interp = doge_interp::Interp::new();
     let result = interp.run(program.clone());
@@ -255,22 +169,38 @@ fn run_interpreted(located: Located, args: Vec<String>) -> ExitCode {
     doge_runtime::finish_run(result, &file.path, &lines, line)
 }
 
-/// Prints any diagnostic itself; the `Err` is the exit code.
-fn compile_program(entry: &Path, deps: DependencyMap) -> Result<String, ExitCode> {
+fn build_binary(located: Located) -> Result<PathBuf, ExitCode> {
+    let program = load_checked(&located.entry, located.deps)?;
+    reported(build::ensure_binary(&doge_compiler::generate_program(
+        &program,
+    )))
+}
+
+fn load_checked(entry: &Path, deps: DependencyMap) -> Result<Program, ExitCode> {
     let entry = entry.to_string_lossy().into_owned();
     let source = read_source(&entry)?;
-    let program = match doge_compiler::load_program_with_deps(&entry, &source, deps) {
-        Ok(program) => program,
-        Err(diag) => {
-            eprint!("{}", diag.render());
-            return Err(ExitCode::from(EXIT_FAILURE));
-        }
-    };
-    if let Err(diag) = doge_compiler::check_program(&program) {
+    checked_program(&entry, &source, deps)
+}
+
+/// Prints any diagnostic itself; the `Err` is the exit code.
+fn checked_program(entry: &str, source: &str, deps: DependencyMap) -> Result<Program, ExitCode> {
+    let program = rendered(doge_compiler::load_program_with_deps(entry, source, deps))?;
+    rendered(doge_compiler::check_program(&program))?;
+    Ok(program)
+}
+
+fn rendered<T>(result: Result<T, Diagnostic>) -> Result<T, ExitCode> {
+    result.map_err(|diag| {
         eprint!("{}", diag.render());
-        return Err(ExitCode::from(EXIT_FAILURE));
-    }
-    Ok(doge_compiler::generate_program(&program))
+        ExitCode::from(EXIT_FAILURE)
+    })
+}
+
+fn reported<T>(result: Result<T, String>) -> Result<T, ExitCode> {
+    result.map_err(|message| {
+        eprintln!("{message}");
+        ExitCode::from(EXIT_FAILURE)
+    })
 }
 
 /// One Doge call nests several Rust frames in the interpreter, so a deep but

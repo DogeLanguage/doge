@@ -15,6 +15,11 @@ const PACKAGE_JOB: &str = "package";
 const PACKAGE_DRY_RUN: &str = "scripts/package-dry-run.sh";
 const TOOLCHAIN_ACTION: &str = "dtolnay/rust-toolchain@";
 const TOOLCHAIN_ENV: &str = "RUSTUP_TOOLCHAIN";
+const JSCPD_CONFIG: &str = ".jscpd/rust.json";
+const JSCPD_COMMAND: &str = "npx --yes jscpd@4.3.0 --config .jscpd/rust.json";
+/// The duplication limits in `.jscpd/rust.json`. Each only goes down: a lower threshold, or a
+/// smaller clone it counts, is stricter. Raising one needs the owner's approval.
+const JSCPD_LIMITS: &[(&str, f64)] = &[("threshold", 0.0), ("minLines", 10.0), ("minTokens", 60.0)];
 
 fn workspace_manifest() -> String {
     read_rel("Cargo.toml").expect("read the workspace Cargo.toml")
@@ -263,6 +268,60 @@ fn ci_aggregate_job_needs_every_other_job() {
         "{CI} `{AGGREGATE_JOB}` is the single required check, so its `needs:` must list every \
          other job — a job missing there can fail without blocking a merge"
     );
+}
+
+/// The number after `"key":` in a flat JSON object.
+fn json_number(json: &str, key: &str) -> Option<f64> {
+    let after_key = json.split(&format!("\"{key}\"")).nth(1)?;
+    let value = after_key.trim_start().strip_prefix(':')?;
+    let end = value.find([',', '}', '\n']).unwrap_or(value.len());
+    value[..end].trim().parse().ok()
+}
+
+#[test]
+fn duplication_limits_only_go_down() {
+    let config =
+        read_rel(JSCPD_CONFIG).unwrap_or_else(|error| panic!("read {JSCPD_CONFIG}: {error}"));
+    let mut problems = Vec::new();
+    for &(key, pinned) in JSCPD_LIMITS {
+        match json_number(&config, key) {
+            None => problems.push(format!("{key} is missing; set it to {pinned}")),
+            Some(value) if value > pinned => problems.push(format!(
+                "{key} rose from {pinned} to {value}; extract a shared helper for the new clone \
+                 instead, raising a limit needs the owner's approval"
+            )),
+            Some(value) if value < pinned => problems.push(format!(
+                "{key} fell from {pinned} to {value}; lower JSCPD_LIMITS in {HOME} to match"
+            )),
+            Some(_) => {}
+        }
+    }
+    assert!(
+        problems.is_empty(),
+        "{JSCPD_CONFIG} and JSCPD_LIMITS in {HOME} must agree, and both only go down:\n  {}",
+        problems.join("\n  ")
+    );
+}
+
+#[test]
+fn ci_runs_the_duplication_check() {
+    let runs = workflow_jobs(CI)
+        .iter()
+        .flat_map(|job| job.steps.iter().filter_map(|step| step.run.clone()))
+        .any(|run| run.lines().any(|line| line.trim() == JSCPD_COMMAND));
+    assert!(
+        runs,
+        "{CI} must run `{JSCPD_COMMAND}` in a job listed in the `{AGGREGATE_JOB}` needs, so a new \
+         clone of 10+ lines fails the build"
+    );
+}
+
+#[test]
+fn json_number_reads_a_flat_key() {
+    let json = "{\n  \"minLines\": 10,\n  \"threshold\": 0.5\n}";
+    assert_eq!(json_number(json, "minLines"), Some(10.0));
+    assert_eq!(json_number(json, "threshold"), Some(0.5));
+    assert_eq!(json_number(json, "minTokens"), None);
 }
 
 /// One command per line, quotes dropped, a `cargo +toolchain` selector removed, spaces collapsed.

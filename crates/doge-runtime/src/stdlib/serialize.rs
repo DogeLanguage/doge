@@ -1,7 +1,7 @@
 //! Only logic genuinely identical in `json` and `dson` lives here; anything the
 //! formats do differently stays in the codec modules.
 
-use crate::error::DogeError;
+use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
 
 /// Parsing `[[[[...` or emitting a value that refers to itself would otherwise
@@ -37,4 +37,79 @@ pub(crate) fn escape_str(s: &str, out: &mut String, unicode: impl Fn(&mut String
         }
     }
     out.push('"');
+}
+
+/// The quoted-string grammar both parsers share. The formats differ only in what
+/// follows `\u`, which each implements as [`StringScanner::unicode_code_point`].
+pub(crate) trait StringScanner {
+    /// The codec name errors start with: `json.parse: much invalid. ...`.
+    const MODULE: &'static str;
+    fn text(&self) -> &[char];
+    fn offset(&self) -> usize;
+    fn advance(&mut self);
+    /// The leading `\u` is already consumed.
+    fn unicode_code_point(&mut self) -> DogeResult<u32>;
+
+    fn peek(&self) -> Option<char> {
+        self.text().get(self.offset()).copied()
+    }
+
+    fn error(&self, what: &str) -> DogeError {
+        DogeError::value_error(format!(
+            "{}.parse: much invalid. {what} at offset {}",
+            Self::MODULE,
+            self.offset()
+        ))
+    }
+
+    /// Starts on the opening `"`.
+    fn string(&mut self) -> DogeResult<String> {
+        self.advance();
+        let mut s = String::new();
+        loop {
+            match self.peek() {
+                None => return Err(self.error("unterminated string")),
+                Some('"') => {
+                    self.advance();
+                    return Ok(s);
+                }
+                Some('\\') => {
+                    self.advance();
+                    self.escape(&mut s)?;
+                }
+                Some(c) if (c as u32) < 0x20 => {
+                    return Err(self.error("control character in a string"))
+                }
+                Some(c) => {
+                    s.push(c);
+                    self.advance();
+                }
+            }
+        }
+    }
+
+    fn escape(&mut self, s: &mut String) -> DogeResult<()> {
+        let short = match self.peek() {
+            Some('"') => '"',
+            Some('\\') => '\\',
+            Some('/') => '/',
+            Some('b') => '\u{08}',
+            Some('f') => '\u{0c}',
+            Some('n') => '\n',
+            Some('r') => '\r',
+            Some('t') => '\t',
+            Some('u') => {
+                self.advance();
+                let cp = self.unicode_code_point()?;
+                let c = char::from_u32(cp)
+                    .ok_or_else(|| self.error("invalid code point in a \\u escape"))?;
+                s.push(c);
+                return Ok(());
+            }
+            _ => return Err(self.error("invalid escape")),
+        };
+        s.push(short);
+        self.advance();
+        Ok(())
+    }
 }

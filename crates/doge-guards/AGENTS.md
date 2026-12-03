@@ -16,7 +16,8 @@ manifests, workflows — and fail with the exact fix. No language behaviour here
 - `tests/architecture.rs`: file sizes, comment blocks, crate dependency matrix, check/codegen
   isolation, panic messages, codegen diagnostics and emitted control flow, dependency reasons.
 - `tests/workspace.rs`: version/MSRV invariants, release publish set and order, the CI package
-  job running `scripts/package-dry-run.sh`, the CI aggregate job, CI ↔ `scripts/verify.sh` parity.
+  job running `scripts/package-dry-run.sh`, the CI aggregate job, CI ↔ `scripts/verify.sh` parity,
+  the jscpd limits only going down.
 - `tests/docs_contract.rs`: docs and editor files against the code: stdlib modules, builtins,
   methods, keywords, CLI subcommands, value types, error kinds, dependencies, arity wording.
 - `tests/docs_hygiene.rs`: crate layouts, paths and links, lists outside their owner doc, history

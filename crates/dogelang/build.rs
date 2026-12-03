@@ -6,37 +6,28 @@
 
 #[path = "src/fnv.rs"]
 mod fnv;
+#[path = "src/runtime_hash.rs"]
+mod runtime_hash;
 #[path = "src/script_lock.rs"]
 mod script_lock;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 fn main() {
     let manifest = std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR");
     embed_script_lock(Path::new(&manifest));
 
     let runtime = Path::new(&manifest).join("../doge-runtime");
-    let mut files = Vec::new();
     if runtime.is_dir() {
-        let src = runtime.join("src");
-        let cargo_toml = runtime.join("Cargo.toml");
-        println!("cargo:rerun-if-changed={}", src.display());
-        println!("cargo:rerun-if-changed={}", cargo_toml.display());
-        collect_source_files(&src, &mut files);
-        files.push(cargo_toml);
-    }
-    // Sort so the digest is independent of directory-read order.
-    files.sort();
-
-    let mut bytes = Vec::new();
-    for file in &files {
-        if let Ok(content) = std::fs::read(file) {
-            bytes.extend_from_slice(&content);
-        }
+        println!("cargo:rerun-if-changed={}", runtime.join("src").display());
+        println!(
+            "cargo:rerun-if-changed={}",
+            runtime.join("Cargo.toml").display()
+        );
     }
     println!(
         "cargo:rustc-env=DOGE_RUNTIME_HASH={}",
-        fnv::fnv1a_hex(&bytes)
+        runtime_hash::runtime_digest(&runtime)
     );
 }
 
@@ -49,27 +40,5 @@ fn embed_script_lock(manifest_dir: &Path) {
     let embedded = Path::new(&out_dir).join("script.Cargo.lock");
     if let Err(error) = std::fs::copy(&lock, &embedded) {
         panic!("copy {} to {}: {error}", lock.display(), embedded.display());
-    }
-}
-
-/// Skips `tests.rs` files and `tests/` directories: tests never reach a script
-/// binary.
-fn collect_source_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path
-            .file_name()
-            .is_some_and(|name| name == "tests" || name == "tests.rs")
-        {
-            continue;
-        }
-        if path.is_dir() {
-            collect_source_files(&path, out);
-        } else if path.extension().is_some_and(|ext| ext == "rs") {
-            out.push(path);
-        }
     }
 }

@@ -4,6 +4,7 @@ use std::rc::Rc;
 use bigdecimal::{BigDecimal, FromPrimitive, ToPrimitive};
 use num_bigint::BigInt;
 
+use super::index::{collection, Collection};
 use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
 
@@ -153,14 +154,14 @@ pub fn not_in(needle: Value, container: Value) -> DogeResult {
 }
 
 fn contains(needle: &Value, container: &Value) -> DogeResult<bool> {
-    let found = match container {
-        Value::List(items) => slice_contains(&items.borrow(), needle),
+    let found = match collection(container) {
+        Some(Collection::List(items)) => slice_contains(&items.borrow(), needle),
         // A non-Str cannot be a Dict key, so it is absent rather than an error.
-        Value::Dict(entries) => match needle {
+        Some(Collection::Dict(entries)) => match needle {
             Value::Str(k) => entries.borrow().contains_key(k.as_ref()),
             _ => false,
         },
-        Value::Str(haystack) => match needle {
+        Some(Collection::Str(haystack)) => match needle {
             Value::Str(sub) => haystack.contains(sub.as_ref()),
             _ => {
                 return Err(DogeError::type_error(format!(
@@ -169,7 +170,7 @@ fn contains(needle: &Value, container: &Value) -> DogeResult<bool> {
                 )));
             }
         },
-        Value::Bytes(haystack) => match needle {
+        Some(Collection::Bytes(haystack)) => match needle {
             Value::Int(n) => n.to_u8().is_some_and(|b| haystack.contains(&b)),
             Value::Bytes(sub) => {
                 sub.is_empty() || haystack.windows(sub.len()).any(|w| w == &sub[..])
@@ -181,19 +182,7 @@ fn contains(needle: &Value, container: &Value) -> DogeResult<bool> {
                 )));
             }
         },
-        Value::Int(_)
-        | Value::Float(_)
-        | Value::Decimal(_)
-        | Value::Bool(_)
-        | Value::None
-        | Value::Object(_)
-        | Value::Function(_)
-        | Value::Class(_)
-        | Value::BoundMethod(_)
-        | Value::Error(_)
-        | Value::Socket(_)
-        | Value::Pup(_)
-        | Value::Bowl(_) => {
+        None => {
             return Err(DogeError::type_error(format!(
                 "in wants a List, Dict, Str, or Bytes on the right, not {}",
                 container.describe()
