@@ -311,6 +311,16 @@ impl Value {
     }
 }
 
+/// `[1, <itself>]`, for tests of values that contain themselves.
+#[cfg(test)]
+pub(crate) fn self_containing_list() -> Value {
+    let xs = Value::list(vec![Value::int(1)]);
+    if let Value::List(items) = &xs {
+        items.borrow_mut().push(xs.clone());
+    }
+    xs
+}
+
 /// The type and the display form: it never recurses, so a value that contains
 /// itself debug-prints too.
 impl fmt::Debug for Value {

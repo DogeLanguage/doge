@@ -448,17 +448,9 @@ mod tests {
         assert_eq!(err.message, "cannot compare a Float and a Str");
     }
 
-    fn self_containing_list() -> Value {
-        let xs = Value::list(vec![Value::int(1)]);
-        if let Value::List(items) = &xs {
-            items.borrow_mut().push(xs.clone());
-        }
-        xs
-    }
-
     #[test]
     fn comparing_a_value_that_contains_itself_is_a_recursion_limit() {
-        let xs = self_containing_list();
+        let xs = crate::value::self_containing_list();
         let err = eq(&xs, &xs).unwrap_err();
         assert_eq!(err.kind, ErrorKind::RecursionLimit);
         assert_eq!(
@@ -471,7 +463,7 @@ mod tests {
             ErrorKind::RecursionLimit
         );
         assert!(matches!(in_(&Value::int(1), &xs), Ok(Value::Bool(true))));
-        let other = self_containing_list();
+        let other = crate::value::self_containing_list();
         assert_eq!(ne(&xs, &other).unwrap_err().kind, ErrorKind::RecursionLimit);
         let d = Value::dict(crate::ordered_map::OrderedMap::new());
         if let Value::Dict(entries) = &d {

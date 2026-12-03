@@ -327,17 +327,9 @@ mod tests {
         );
     }
 
-    fn self_containing_list() -> Value {
-        let xs = Value::list(vec![Value::int(1)]);
-        if let Value::List(items) = &xs {
-            items.borrow_mut().push(xs.clone());
-        }
-        xs
-    }
-
     #[test]
     fn a_container_that_contains_itself_prints_a_marker_there() {
-        let xs = self_containing_list();
+        let xs = crate::value::self_containing_list();
         assert_eq!(xs.to_string(), "[1, [...]]");
         assert_eq!(
             Value::list(vec![xs.clone(), xs]).to_string(),
