@@ -163,7 +163,8 @@ natives! {
         pack_fetch(pup);
         pack_bowl();
         pack_drop(bowl, value);
-        pack_sniff(bowl);
+        pack_sniff(bowl; seconds);
+        pack_close(bowl);
         chase_run(cmd, args, stdin; opts);
         roll_seed(n);
         roll_int(low, high);

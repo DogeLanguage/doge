@@ -1,5 +1,6 @@
 # such channel. much bowl. very treat.
 so pack
+so nap
 
 # A pup that drops a fixed run of treats into the shared bowl, then reports how
 # many it sent. A bowl is not copied when it crosses to a pup — both sides share
@@ -8,6 +9,13 @@ such feeder much bowl, count:
     for i in range(count):
         pack.drop(bowl, "treat " + str(i))
     return count
+wow
+
+# A pup that rests a moment before dropping one treat.
+such nap_then_drop much bowl:
+    nap.rest(0.2)
+    pack.drop(bowl, "worth the wait")
+    return "dropped"
 wow
 
 such bowl = pack.bowl()
@@ -19,4 +27,38 @@ for i in range(3):
     bark pack.sniff(bowl)
 
 bark pack.fetch(pup)
+
+# The feeder is done and its handle on the bowl is gone, so an empty bowl no
+# one can drop into raises a catchable IOError instead of waiting forever.
+pls
+    pack.sniff(bowl)
+oh no err!
+    bark err.type + ": " + err.message
+
+# close says no more is coming: what is already in the bowl can still be
+# sniffed, then sniff raises, and a drop after close is an IOError too.
+such done = pack.bowl()
+such closer = pack.zoom(feeder, [done, 2])
+bark pack.fetch(closer)
+pack.close(done)
+bark pack.sniff(done)
+bark pack.sniff(done)
+pls
+    pack.sniff(done)
+oh no err!
+    bark err.message
+pls
+    pack.drop(done, "late treat")
+oh no err!
+    bark err.message
+
+# sniff can wait at most some seconds; 0 only looks.
+such slow = pack.bowl()
+such sleeper = pack.zoom(nap_then_drop, [slow])
+pls
+    pack.sniff(slow, 0)
+oh no err!
+    bark err.message
+bark pack.sniff(slow, 5)
+bark pack.fetch(sleeper)
 wow

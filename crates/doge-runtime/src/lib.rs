@@ -64,7 +64,9 @@ pub use stdlib::nerd::{
     nerd_floor, nerd_inf, nerd_isinf, nerd_isnan, nerd_log, nerd_max, nerd_min, nerd_nan, nerd_pi,
     nerd_pow, nerd_round, nerd_sin, nerd_sqrt, nerd_tan,
 };
-pub use stdlib::pack::{pack_bowl, pack_drop, pack_fetch, pack_sniff, pack_zoom, spawn_pup};
+pub use stdlib::pack::{
+    pack_bowl, pack_close, pack_drop, pack_fetch, pack_sniff, pack_zoom, spawn_pup,
+};
 pub use stdlib::roll::{roll_choice, roll_float, roll_int, roll_sample, roll_seed, roll_shuffle};
 pub use stdlib::strings::{
     strings_beeg, strings_contains, strings_index, strings_join, strings_replace, strings_smoll,

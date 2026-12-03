@@ -1327,8 +1327,8 @@ pack.drop(bytes([255]), none) TypeError: pack.drop needs a Bowl, got a Bytes
 pack.drop([1], none) TypeError: pack.drop needs a Bowl, got a List
 pack.drop({a: 1}, none) TypeError: pack.drop needs a Bowl, got a Dict
 pack.drop(Shibe(), none) TypeError: pack.drop needs a Bowl, got an Object
-pack.sniff() TypeError: pack.sniff takes 1 argument, got 0
-pack.sniff(none, none) TypeError: pack.sniff takes 1 argument, got 2
+pack.sniff() TypeError: pack.sniff takes 1 or 2 arguments, got 0
+pack.sniff(none, none, none) TypeError: pack.sniff takes 1 or 2 arguments, got 3
 pack.sniff(none) TypeError: pack.sniff needs a Bowl, got a None
 pack.sniff(true) TypeError: pack.sniff needs a Bowl, got a Bool
 pack.sniff(3) TypeError: pack.sniff needs a Bowl, got an Int
@@ -1343,6 +1343,22 @@ pack.sniff(wag) TypeError: pack.sniff needs a Bowl, got a Function
 pack.sniff(Shibe) TypeError: pack.sniff needs a Bowl, got a Class
 pack.sniff(Shibe().wag) TypeError: pack.sniff needs a Bowl, got a Method
 pack.sniff(err) TypeError: pack.sniff needs a Bowl, got an Error
+pack.close() TypeError: pack.close takes 1 argument, got 0
+pack.close(none, none) TypeError: pack.close takes 1 argument, got 2
+pack.close(none) TypeError: pack.close needs a Bowl, got a None
+pack.close(true) TypeError: pack.close needs a Bowl, got a Bool
+pack.close(3) TypeError: pack.close needs a Bowl, got an Int
+pack.close(2.5) TypeError: pack.close needs a Bowl, got a Float
+pack.close(dec("1.5")) TypeError: pack.close needs a Bowl, got a Decimal
+pack.close("x") TypeError: pack.close needs a Bowl, got a Str
+pack.close(bytes([255])) TypeError: pack.close needs a Bowl, got a Bytes
+pack.close([1]) TypeError: pack.close needs a Bowl, got a List
+pack.close({a: 1}) TypeError: pack.close needs a Bowl, got a Dict
+pack.close(Shibe()) TypeError: pack.close needs a Bowl, got an Object
+pack.close(wag) TypeError: pack.close needs a Bowl, got a Function
+pack.close(Shibe) TypeError: pack.close needs a Bowl, got a Class
+pack.close(Shibe().wag) TypeError: pack.close needs a Bowl, got a Method
+pack.close(err) TypeError: pack.close needs a Bowl, got an Error
 chase.run(none, none) TypeError: chase.run takes 3 or 4 arguments, got 2
 chase.run(none, none, none, none, none) TypeError: chase.run takes 3 or 4 arguments, got 5
 chase.run(none, none, none) TypeError: chase.run needs a Str, got a None

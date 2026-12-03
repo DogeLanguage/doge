@@ -221,7 +221,7 @@ catchable `TypeError`, like any other unserializable value.
 | `json` | `parse`, `emit` — JSON to and from Doge values |
 | `dson` | `parse`, `emit` — DSON (Doge Serialized Object Notation) to and from Doge values |
 | `nap` | `now`, `mono`, `rest`, `stamp`, `offset`, `parse` — clocks, sleep, UTC timestamps, and local time in IANA zones |
-| `pack` | `zoom`, `fetch`, `bowl`, `drop`, `sniff` — threads (pups) and channels (bowls) |
+| `pack` | `zoom`, `fetch`, `bowl`, `drop`, `sniff`, `close` — threads (pups) and channels (bowls) |
 | `chase` | `run` — run an external program and capture its output |
 | `roll` | `seed`, `int`, `float`, `choice`, `shuffle`, `sample` — random numbers and sampling |
 | `crypto` | `sha256`, `sha512`, `hmac_sha256`, `token`, `same`, `hash_password`, `verify_password` — hashing, HMAC, secure random bytes, constant-time compare, and password storage |
@@ -576,7 +576,8 @@ handle type, an un-sendable value — is a catchable error, never a crash.
 | `fetch(pup)` | the result | block until the pup finishes and return what `f` returned, or re-raise the error it hit |
 | `bowl()` | `Bowl` | open a fresh, empty channel |
 | `drop(bowl, value)` | `none` | send `value` into a bowl |
-| `sniff(bowl)` | the value | block until a value arrives in the bowl, then return it |
+| `sniff(bowl[, seconds])` | the value | block until a value arrives in the bowl (at most `seconds` when given; `0` only looks), then return it |
+| `close(bowl)` | `none` | mark the bowl done: no more drops, and `sniff` raises once it is empty |
 
 **Each pup is its own world.** Doge values are reference-counted and
 single-threaded, so a pup never shares mutable state with the thread that spawned
@@ -606,10 +607,18 @@ it with the pup's own type, message, and source location, so `pls`/`oh no` on th
 `fetch` catches it exactly as if the call had run locally.
 
 The script exits when its top-level statements finish; it does **not** wait for
-pups still running, so `fetch` whatever results you need before the end. A program
-where every thread is blocked in `sniff` with nothing left to drop is a deadlock of
-your own making — a bowl whose every writer is gone raises a catchable `IOError`
-from `sniff` rather than blocking forever.
+pups still running, so `fetch` whatever results you need before the end.
+
+`sniff` never waits for a value that cannot come. Every pup holding the bowl
+(through an argument, a capture, or the globals snapshot) counts as a possible
+writer until it finishes; once the bowl is empty and every holder but the
+sniffers is gone, `sniff` raises a catchable `IOError` (`this bowl is empty and
+every writer is gone`), and so do sniffers left waiting only on each other. A pup
+still running but never dropping is a holder too, so say "no more" outright with
+`close`: drops after it are an `IOError`, values already in the bowl can still be
+sniffed, and then `sniff` raises. `close` is idempotent. `sniff(bowl, seconds)`
+gives up after `seconds` (a non-negative Int or Float; `0` takes a value only if
+one is there) with a catchable `IOError`.
 
 ```doge
 so pack

@@ -111,7 +111,8 @@ Raw TCP reads block forever unless `set_timeout` is set; then a read with no dat
 
 ### `pack` — threads (pups) and channels (bowls)
 `zoom(f, args)`→Pup (runs `f(args…)` on a new thread) · `fetch(pup)`→result (blocks; re-raises the pup's error) ·
-`bowl()`→Bowl · `drop(bowl, value)` · `sniff(bowl)`→value (blocks, FIFO).
+`bowl()`→Bowl · `drop(bowl, value)` · `sniff(bowl[, secs])`→value (blocks, FIFO) · `close(bowl)`.
+`sniff` raises `IOError` on timeout, or when empty and closed or no writer is left.
 Each pup gets a deep copy of args/captures/top-level snapshot — no shared mutable state; a bowl is shared.
 `fetch` a pup only once. The script does not wait for un-fetched pups at exit.
 

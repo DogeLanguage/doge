@@ -9,7 +9,6 @@
 //! arrives closed in [`PackMode::Snapshot`] positions; a pup cannot cross at all.
 
 use std::rc::Rc;
-use std::sync::{mpsc, Arc, Mutex};
 
 use bigdecimal::BigDecimal;
 use num_bigint::BigInt;
@@ -72,28 +71,7 @@ pub enum Packed {
     Bowl(BowlHandle),
 }
 
-/// Cloning a handle is how both sides of a pup boundary reach one channel.
-#[derive(Clone, Debug)]
-pub struct BowlHandle {
-    pub(crate) sender: mpsc::Sender<Packed>,
-    pub(crate) receiver: Arc<Mutex<mpsc::Receiver<Packed>>>,
-}
-
-impl BowlHandle {
-    pub fn new() -> BowlHandle {
-        let (sender, receiver) = mpsc::channel();
-        BowlHandle {
-            sender,
-            receiver: Arc::new(Mutex::new(receiver)),
-        }
-    }
-}
-
-impl Default for BowlHandle {
-    fn default() -> Self {
-        BowlHandle::new()
-    }
-}
+pub use crate::stdlib::pack::BowlHandle;
 
 /// A [`DogeError`] without `Rc`, so it can travel back from a pup. It keeps the
 /// raise site, so `oh no` on the fetching side sees the original file/line.
