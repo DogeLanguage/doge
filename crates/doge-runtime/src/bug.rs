@@ -23,11 +23,32 @@ pub fn report_panics_as_bugs() {
     }));
 }
 
+/// The doge version and the platform it was built for (CPU, OS, and C library), so a report
+/// pins down the build that crashed.
+fn build() -> String {
+    let libc = if cfg!(target_env = "gnu") {
+        "-gnu"
+    } else if cfg!(target_env = "musl") {
+        "-musl"
+    } else if cfg!(target_env = "msvc") {
+        "-msvc"
+    } else {
+        ""
+    };
+    format!(
+        "doge {} ({}-{}{libc})",
+        env!("CARGO_PKG_VERSION"),
+        std::env::consts::ARCH,
+        std::env::consts::OS
+    )
+}
+
 pub fn bug_report(log: &str) -> String {
     let mut report = format!(
         "very bug. much sorry.\n\n  \
          doge crashed. this is a doge bug, not your script.\n  \
-         pls report it at {ISSUES_URL} with this log:\n\n"
+         pls report it at {ISSUES_URL} with this log:\n\n    {}\n",
+        build()
     );
     for line in log.lines() {
         report.push_str("    ");
@@ -42,15 +63,30 @@ mod tests {
     use super::*;
 
     #[test]
-    fn report_has_headline_blame_url_and_log() {
+    fn report_has_headline_blame_url_build_and_log() {
         let report = bug_report("index out of bounds at src/lib.rs:7");
         assert_eq!(
             report,
-            "very bug. much sorry.\n\n  \
-             doge crashed. this is a doge bug, not your script.\n  \
-             pls report it at https://github.com/DogeLanguage/doge/issues with this log:\n\n    \
-             index out of bounds at src/lib.rs:7\n"
+            format!(
+                "very bug. much sorry.\n\n  \
+                 doge crashed. this is a doge bug, not your script.\n  \
+                 pls report it at https://github.com/DogeLanguage/doge/issues with this log:\n\n    \
+                 {}\n    \
+                 index out of bounds at src/lib.rs:7\n",
+                build()
+            )
         );
+    }
+
+    #[test]
+    fn build_names_the_version_cpu_and_os() {
+        let platform = format!("{}-{}", std::env::consts::ARCH, std::env::consts::OS);
+        let build = build();
+        assert!(
+            build.starts_with(&format!("doge {} ({platform}", env!("CARGO_PKG_VERSION"))),
+            "{build}"
+        );
+        assert!(build.ends_with(')'), "{build}");
     }
 
     #[test]
