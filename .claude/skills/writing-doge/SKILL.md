@@ -158,7 +158,8 @@ Doge transpiles to Rust and caches the binary, so first run pays a compile cost,
 - `doge bark script.doge [args…]`: compile (cached) and run; `args…` reach the script via `env.args()`.
 - `doge build script.doge`: compile the native binary to `./<name>` (`-o <path>`, `--target <triple>`).
 - `doge fmt script.doge`: format in place to canonical style (four-space indent); `--check` for CI.
-- `doge repl` (or bare `doge`): interactive session on the interpreter, no build.
+- `doge repl` (or bare `doge`): interpreter session, no build. A blank line runs a block;
+  `:load f.doge`, `:reload` (modules), `:reset`, `:help`, `:quit`.
 - `doge new <name>`: scaffold a project (`doge.toml`, `main.doge`, `.gitignore`); inside one, `bark`,
   `build`, and `check` need no path, and `--locked` (before the path) refuses to change `doge.lock`.
 - `doge update [alias]`: re-resolve git dependencies and rewrite `doge.lock`.

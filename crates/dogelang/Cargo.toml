@@ -37,6 +37,13 @@ doge-runtime.workspace = true
 # holder dies, so a crashed build never strands the next one; std's `File::lock`
 # needs Rust 1.89, above the 1.86 MSRV.
 fd-lock = "4"
+# The REPL's line editor: editing, history, completion, and bracketed paste on
+# every platform's terminal. A line editor is a large, terminal-specific job and
+# rustyline is the maintained Rust standard for it; only file history is enabled.
+rustyline = { version = "19", default-features = false, features = ["with-file-history"] }
+# Ctrl-C during a REPL evaluation stops the snippet instead of the session. A
+# signal (Windows: console control) handler needs `unsafe`, which doge forbids.
+ctrlc = "3"
 
 [dev-dependencies]
 # Turns each example, parity case, and doc check into its own named test case

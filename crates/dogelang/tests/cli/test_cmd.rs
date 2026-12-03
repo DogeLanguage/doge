@@ -170,3 +170,49 @@ fn test_with_no_test_functions_reports_an_empty_suite() {
         "should be a doge-flavored empty-suite message, got:\n{stderr}"
     );
 }
+
+/// Ctrl-C stops `doge test` silently, the way it stops a compiled script: the
+/// shell sees an interrupted process (exit status 130).
+#[cfg(unix)]
+#[test]
+fn an_interrupt_stops_the_test_run_silently() {
+    use std::io::BufRead;
+    use std::os::unix::process::ExitStatusExt;
+    use std::process::Stdio;
+
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("test-interrupt");
+    std::fs::create_dir_all(&dir).expect("create the scratch dir");
+    let file = dir.join("test_waits.doge");
+    std::fs::write(
+        &file,
+        "such test_waits:\n    while true:\n        such x = 1\nwow\nwow\n",
+    )
+    .expect("write the test file");
+    let mut child = doge()
+        .arg("test")
+        .arg(&file)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("the doge binary should start");
+    let mut stdout = std::io::BufReader::new(child.stdout.take().expect("piped stdout"));
+    let mut line = String::new();
+    while !line.starts_with("such test:") {
+        line.clear();
+        stdout.read_line(&mut line).expect("read the test's output");
+    }
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let sent = std::process::Command::new("kill")
+        .arg("-INT")
+        .arg(child.id().to_string())
+        .status()
+        .expect("kill should run");
+    assert!(sent.success());
+    let output = child.wait_with_output().expect("doge test should stop");
+    assert_eq!(
+        output.status.signal(),
+        Some(2),
+        "stopped by SIGINT, 130 to a shell"
+    );
+    assert_eq!(String::from_utf8_lossy(&output.stderr), "");
+}

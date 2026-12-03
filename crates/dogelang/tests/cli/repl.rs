@@ -1,16 +1,15 @@
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Output, Stdio};
+
 use crate::common::doge;
 
-fn repl_session(input: &str) -> String {
-    repl_output(input).0
-}
-
-/// `(stdout, stderr)` of a `doge repl` fed `input`.
-fn repl_output(input: &str) -> (String, String) {
-    use std::io::Write;
-    use std::process::Stdio;
-
+/// A `doge repl` fed `input` on a pipe, in `dir`.
+fn repl_in(dir: &Path, input: &str) -> Output {
     let mut child = doge()
         .arg("repl")
+        .current_dir(dir)
+        .env("DOGE_HISTORY", "")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -22,100 +21,175 @@ fn repl_output(input: &str) -> (String, String) {
         .expect("piped stdin")
         .write_all(input.as_bytes())
         .expect("write the session");
-    let output = child.wait_with_output().expect("the repl should finish");
+    child.wait_with_output().expect("the repl should finish")
+}
+
+/// `(stdout, stderr, exit code)` of a `doge repl` fed `input`.
+fn repl(input: &str) -> (String, String, Option<i32>) {
+    let output = repl_in(Path::new(env!("CARGO_TARGET_TMPDIR")), input);
     (
         String::from_utf8(output.stdout).expect("utf-8 stdout"),
         String::from_utf8(output.stderr).expect("utf-8 stderr"),
+        output.status.code(),
     )
 }
 
-#[test]
-fn repl_runs_a_session_and_persists_bindings() {
-    let stdout = repl_session("such x = 20\nbark x + 1\nsuch x = 100\nx * 2\nwow\n");
-    assert!(
-        stdout.contains("21"),
-        "bark should print 21, got:\n{stdout}"
-    );
-    assert!(
-        stdout.contains("200"),
-        "the trailing expression should echo 200 after redefinition, got:\n{stdout}"
-    );
+fn scratch(name: &str) -> PathBuf {
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join("repl")
+        .join(name);
+    std::fs::create_dir_all(&dir).expect("create the scratch dir");
+    dir
 }
 
 #[test]
-fn repl_recovers_after_an_error() {
-    let stdout = repl_session("bark nope\nbark 7\nwow\n");
-    assert!(
-        stdout.contains("7"),
-        "the session should continue after an error, got:\n{stdout}"
-    );
+fn piped_input_runs_quietly_and_echoes_values() {
+    let (stdout, stderr, code) = repl("such x = 20\nbark x + 1\nsuch x = 100\nx * 2\n\"a\\\"b\"\n");
+    assert_eq!(stdout, "21\n200\n\"a\\\"b\"\n");
+    assert_eq!(stderr, "");
+    assert_eq!(code, Some(0));
 }
 
 #[test]
-fn repl_reports_a_runtime_error_like_an_uncaught_one() {
-    let (_, stderr) = repl_output("bark 1\nbark 1 // 0\nwow\n");
-    assert!(
-        stderr.contains(
-            "very error. much broken.\n\n  <repl>:1\n    bark 1 // 0\n  cannot // by zero\n"
-        ),
-        "a runtime error should use the uncaught report from docs/ERRORS.md, got:\n{stderr}"
+fn piped_input_exits_non_zero_after_any_error_and_keeps_going() {
+    let (stdout, _, code) = repl("bark nope\nbark 7\n");
+    assert_eq!(stdout, "7\n");
+    assert_eq!(code, Some(1));
+}
+
+#[test]
+fn a_construct_pending_at_the_end_of_input_still_runs() {
+    let (stdout, _, code) = repl("such f:\n    return 1\nwow\nbark f()\nbark 2\n");
+    assert_eq!(stdout, "1\n2\n");
+    assert_eq!(code, Some(0));
+}
+
+#[test]
+fn a_blank_line_inside_a_function_does_not_cut_it_short() {
+    let (stdout, stderr, _) = repl("such f:\n    such x = 1\n\n    return x\nwow\n\nbark f()\n");
+    assert_eq!(stdout, "1\n", "{stderr}");
+}
+
+#[test]
+fn wow_alone_ends_the_session() {
+    let (stdout, _, code) = repl("bark 1\nwow\nbark 2\n");
+    assert_eq!(stdout, "1\n");
+    assert_eq!(code, Some(0));
+}
+
+#[test]
+fn gib_reads_the_next_line_of_input() {
+    let (stdout, stderr, code) = repl("such name = gib()\nkabosu\nbark \"hi \" + name\n");
+    assert_eq!(stdout, "hi kabosu\n", "{stderr}");
+    assert_eq!(code, Some(0));
+}
+
+#[test]
+fn a_runtime_error_shows_the_line_of_the_snippet_it_happened_in() {
+    let (_, stderr, _) = repl("such f:\n    bark 1\n    return 1 // 0\nwow\n\nbark 2\nf()\n");
+    assert_eq!(
+        stderr,
+        "very error. much broken.\n\n  <repl-1>:3\n        return 1 // 0\n  cannot // by zero\n"
     );
 }
 
 #[test]
 fn repl_rejects_a_float_literal_past_the_float_range() {
-    let (_, stderr) = repl_output(&format!("bark {}.0\nbark 7\nwow\n", "9".repeat(400)));
+    let (_, stderr, _) = repl(&format!("bark {}.0\nbark 7\n", "9".repeat(400)));
     assert!(
-        stderr.starts_with("very float. much big. (error E0111)\n\n  <repl>:1:6\n"),
+        stderr.starts_with("very float. much big. (error E0111)\n\n  <repl-1>:1:6\n"),
         "a Float literal past the Float range should be a diagnostic, got:\n{stderr}"
     );
-    assert!(
-        stderr.contains("^ this Float is past the largest Float (about 1.8e308)"),
-        "got:\n{stderr}"
-    );
 }
 
 #[test]
-fn repl_names_the_import_line_and_how_to_run_a_user_module() {
-    let (_, stderr) = repl_output("if true:\n    bark 1 // 0\n\nso mylib\nwow\n");
-    assert!(
-        stderr.contains(
-            "  <repl>:1\n    so mylib\n  the repl can import only stdlib modules, not mylib: run the \
-             file with doge bark <script>.doge to use it\n"
-        ),
-        "a user-module import should point at its own line, got:\n{stderr}"
+fn shadowing_a_parent_class_keeps_the_session_working() {
+    let (stdout, stderr, code) = repl(
+        "many Dog:\n    such speak:\n        return \"woof\"\n    wow\nwow\n\n\
+         many Shibe much Dog:\n    such sit:\n        return 1\n    wow\nwow\n\n\
+         such Dog = 5\nShibe().speak()\nbark Dog\n",
     );
-}
-
-#[test]
-fn repl_says_how_to_run_pack_zoom() {
-    let (_, stderr) = repl_output("so pack\npack.zoom(len, [[1]])\nwow\n");
-    assert!(
-        stderr.contains(
-            "pack.zoom cannot start a pup in the repl: run the file with doge bark <script>.doge \
-             to use it"
-        ),
-        "pack.zoom in the repl should name the fix, got:\n{stderr}"
-    );
+    assert_eq!(stdout, "\"woof\"\n5\n", "{stderr}");
+    assert_eq!(code, Some(0));
 }
 
 #[test]
 fn repl_rejects_a_keyword_argument_on_a_method_before_running_it() {
-    // A build rejects `xs.append(x = 1)`; the REPL's check does too, so the append
-    // never runs and the list keeps one item.
-    let stdout = repl_session("such xs = [1]\nxs.append(x = 2)\nbark len(xs)\nwow\n");
+    let (stdout, _, _) = repl("such xs = [1]\nxs.append(x = 2)\nbark len(xs)\n");
+    assert_eq!(stdout, "1\n", "the rejected append must not run");
+}
+
+#[test]
+fn pack_zoom_runs_in_the_repl() {
+    let (stdout, stderr, _) = repl(
+        "so pack\nsuch base = 10\nsuch add much n:\n    return n + base\nwow\n\n\
+         pack.fetch(pack.zoom(add, [5]))\n",
+    );
+    assert_eq!(stdout, "15\n", "{stderr}");
+}
+
+const HELPER: &str = "so ITEMS = []\n\nsuch count:\n    return len(ITEMS)\nwow\n\nsuch boom much x:\n    return x // 0\nwow\nwow\n";
+
+#[test]
+fn a_user_module_imports_once_and_reloads_on_request() {
+    let dir = scratch("modules");
+    std::fs::write(dir.join("helper.doge"), HELPER).expect("write the module");
+    let output = repl_in(
+        &dir,
+        "so helper\nhelper.ITEMS.append(1)\nso helper\nhelper.count()\n\
+         so pack\npack.fetch(pack.zoom(helper.count, []))\n:reload\nhelper.count()\n\
+         helper.count(1)\nhelper.boom(1)\n",
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(stdout, "1\n1\n0\n", "{stderr}");
     assert!(
-        stdout.contains('1') && !stdout.contains('2'),
-        "the rejected append must not run, got:\n{stdout}"
+        stderr.contains("helper.count takes 0 arguments, got 1"),
+        "a module call is checked like a build's, got:\n{stderr}"
+    );
+    assert!(
+        stderr.ends_with("  helper.doge:8\n        return x // 0\n  cannot // by zero\n"),
+        "an error in a module shows the module's line, got:\n{stderr}"
     );
 }
 
 #[test]
-fn a_bare_doge_starts_the_repl() {
-    use std::io::Write;
-    use std::process::Stdio;
+fn load_runs_a_script_into_the_session() {
+    let dir = scratch("load");
+    std::fs::create_dir_all(dir.join("lib")).expect("create lib");
+    std::fs::write(dir.join("lib").join("helper.doge"), HELPER).expect("write the module");
+    std::fs::write(
+        dir.join("lib").join("main.doge"),
+        "so helper\nsuch total = helper.count() + 2\nbark \"loaded\"\nwow\n",
+    )
+    .expect("write the script");
+    let output = repl_in(&dir, ":load lib/main.doge\ntotal\n:load\n:load nope.doge\n");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(stdout, "loaded\n2\n", "{stderr}");
+    assert!(stderr.contains(":load needs the script to run"), "{stderr}");
+    assert!(stderr.contains("doge cannot read nope.doge"), "{stderr}");
+    assert_eq!(output.status.code(), Some(1));
+}
 
+#[test]
+fn commands_and_words_that_mean_leave_or_help() {
+    let (stdout, stderr, _) =
+        repl("exit\nhelp\nsuch quit = 3\nquit\n:help\n:reset\nquit\n:what\n:quit\nbark 9\n");
+    assert!(stdout.starts_with(
+        "such leave: type :quit or wow, or press ctrl-d\nsuch help: type :help\n3\nsuch commands:\n"
+    ));
+    assert!(
+        stdout.ends_with("such leave: type :quit or wow, or press ctrl-d\n"),
+        ":reset forgets quit, and :quit leaves before bark 9, got:\n{stdout}"
+    );
+    assert!(stderr.contains("the repl has no command :what"), "{stderr}");
+}
+
+#[test]
+fn a_bare_doge_starts_the_repl() {
     let mut child = doge()
+        .env("DOGE_HISTORY", "")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -132,4 +206,51 @@ fn a_bare_doge_starts_the_repl() {
         stdout.contains("42"),
         "a bare `doge` should start the repl, got:\n{stdout}"
     );
+}
+
+/// On a terminal (util-linux `script` provides one): Ctrl-C stops a running
+/// snippet without ending the session, and `pls` cannot catch it.
+#[cfg(target_os = "linux")]
+#[test]
+fn ctrl_c_stops_a_snippet_and_the_session_goes_on() {
+    use std::time::Duration;
+
+    let command = format!("{} repl", env!("CARGO_BIN_EXE_doge"));
+    let Ok(mut child) = std::process::Command::new("script")
+        .args(["-qec", &command, "/dev/null"])
+        .env("DOGE_HISTORY", "")
+        .env("TERM", "dumb")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+    else {
+        eprintln!("skipped: script(1) from util-linux is not installed");
+        return;
+    };
+    let mut stdin = child.stdin.take().expect("piped stdin");
+    let mut send = |text: &str, wait: u64| {
+        stdin
+            .write_all(text.as_bytes())
+            .expect("write to the terminal");
+        stdin.flush().expect("flush");
+        std::thread::sleep(Duration::from_millis(wait));
+    };
+    send("", 500);
+    send(
+        "pls\r    while true:\r        such x = 1\roh no e!\r    bark \"caught\"\r\r",
+        1000,
+    );
+    send("\u{3}", 500);
+    send("bark 42\r", 500);
+    send("\u{4}", 500);
+    drop(stdin);
+    let output = child.wait_with_output().expect("script should finish");
+    let shown = String::from_utf8_lossy(&output.stdout);
+    assert!(shown.contains("very interrupt. much stop."), "{shown}");
+    assert!(
+        !shown.contains("caught\r\n"),
+        "pls must not catch ctrl-c:\n{shown}"
+    );
+    assert!(shown.contains("42"), "the session goes on:\n{shown}");
 }

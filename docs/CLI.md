@@ -71,30 +71,74 @@ sharing) is in [PACKAGING.md](PACKAGING.md).
 ## REPL
 
 `doge repl`, or running `doge` with no arguments, starts an interactive session.
-Unlike `bark`/`build`, it never invokes `rustc`: each line is parsed, checked, and
+Unlike `bark`/`build`, it never invokes `rustc`: each entry is parsed, checked, and
 evaluated by the tree-walking interpreter ([ARCHITECTURE.md](ARCHITECTURE.md)), so
 results appear instantly. The interpreter runs the same `doge-runtime` a compiled
-program does, so behaviour is identical — every `examples/*.doge` produces the same
+program does, so behaviour is identical: every `examples/*.doge` produces the same
 output through both engines (an enforced test).
 
-- **Prompts.** `doge> ` for a new statement, `...   ` while a construct is still
-  open. A bare expression is echoed: `1 + 2` prints `3`; a statement like `bark x`
-  or `such x = …` prints only what it would in a script.
-- **Multi-line input.** A construct that is not finished on one line — a `such …:`
-  function or `many …:` object (closed by `wow`), or an `if`/`for`/`while`/`pls`
-  block — keeps reading until a **blank line** runs it, Python-style.
-- **Session state.** Bindings persist across lines; a later line may use or redefine
-  an earlier one (`such` variables, functions, and objects can be redefined, but a
-  `so` constant still cannot be reassigned). `so nerd`/`so strings` make the stdlib
-  available. Importing your own `.doge` modules (by name or string path) is not
-  supported in the REPL; run the file with `doge bark` to use them.
-- **Checked like a build.** A line is checked against everything the session
-  defined so far, so a call to an earlier function, object, or module gets the
-  same arity and keyword-argument errors a build reports.
+- **Prompts and echo.** `doge> ` for a new entry, `...   ` while a construct is
+  still open. A bare expression shows its value in literal form: `1 + 2` shows `3`,
+  `"a" + "b"` shows `"ab"` (quoted and escaped, so it reads back as the same Str);
+  a `none` result shows nothing. A statement like `bark x` or `such x = …` prints
+  only what it would in a script.
+- **Multi-line input.** A construct that is not finished on one line keeps reading.
+  A `such …:` function or `many …:` object is open until its `wow`, and a blank line
+  inside it is kept. Once a construct typed over several lines is complete (an
+  `if`/`for`/`while`/`pls` block, or a closed function), a **blank line** runs it.
+- **Pasting.** Pasted text arrives as one block and runs as one snippet once it is
+  complete, blank lines and all, so a function may call one defined later in the
+  paste. A script's closing `wow` ends the pasted snippet and the session goes on.
+  A syntax error inside a construct is reported once the construct ends.
+- **Line editing.** Arrow keys, Emacs-style editing keys, and `Ctrl-R` history
+  search. **Tab** completes keywords, builtins, stdlib members, the session's names,
+  and the members of an imported module; at the start of a line it indents. A
+  finished entry goes into the history as a whole, so recalling it brings back every
+  line of a construct.
+- **History.** The last 1000 entries are kept across sessions in
+  `$XDG_STATE_HOME/doge/repl_history` (else `~/.local/state/doge/repl_history`) on
+  Linux and other Unix, `~/Library/Application Support/doge/repl_history` on macOS,
+  and `%LOCALAPPDATA%\doge\repl_history` on Windows. `DOGE_HISTORY` names another
+  file; set to the empty string, no history is kept.
+- **Session state.** Bindings persist across entries; a later entry may use or
+  redefine an earlier one (`such` variables, functions, and objects can be redefined,
+  but a `so` constant still cannot be reassigned). An object keeps the parent it was
+  defined with, even after that parent's name is reused. `so nerd` makes a stdlib
+  module available, and `so helper` imports `helper.doge` from the current directory
+  (or a project dependency, or `so "lib/x.doge"` by path), as a script there would. A
+  module loads once per session; importing it again reuses it, and `:reload` loads
+  it fresh. `pack.zoom` works as in a script.
+- **Checked like a build.** An entry is checked against everything the session
+  defined so far, so a call to an earlier function, object, or module gets the same
+  arity and keyword-argument errors a build reports.
 - **Errors don't end the session.** A syntax, check, or runtime error is reported in
-  the usual doge-flavored form ([ERRORS.md](ERRORS.md)) and the prompt returns with
-  state intact.
-- **Leaving.** Type `wow` on its own line, or press Ctrl-D (EOF).
+  the usual doge-flavored form ([ERRORS.md](ERRORS.md)) and the prompt returns. Each
+  entry is a file of its own, `<repl-1>`, `<repl-2>`, …, so an error inside a
+  function entered earlier shows that function's line. A failed entry keeps what ran
+  before the error and the functions and objects it defines; a variable it would
+  have declared later is not left behind.
+- **Ctrl-C** while a snippet runs stops it (`very interrupt. much stop.`) and the
+  prompt returns; `pls`/`oh no` cannot catch it. At the prompt, Ctrl-C clears the
+  line. `gib()` reads with the same line editor, and Ctrl-C there stops the snippet
+  too.
+- **Commands.**
+
+  | Command | Does |
+  |---|---|
+  | `:help` | list the commands |
+  | `:load <file>` | run a script in the session, as one snippet, with the modules it imports (resolved from the script's directory and project) |
+  | `:reload` | import the session's user modules again, fresh from disk; values made from the old ones keep their old code |
+  | `:reset` | forget everything and start a fresh session |
+  | `:quit` | leave |
+
+  Typing `exit`, `quit`, or `help` alone (when the session has no name of its own
+  by that word) prints which command to use instead.
+- **Leaving.** Type `wow` on its own line, `:quit`, or press Ctrl-D on an empty line.
+  The session exits with status 0.
+- **Input that is not a terminal** (a pipe or a file, `doge repl < session.doge`) is
+  evaluated the same way, line by line, without the banner or prompts: values still
+  echo on stdout and errors go to stderr. A construct still open at the end of the
+  input runs then. The exit status is 1 if any entry failed, else 0.
 
 ## Formatting
 

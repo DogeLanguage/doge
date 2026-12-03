@@ -7,7 +7,9 @@ Subcommands, caching, install hints. No language semantics here.
 
 - `main.rs`: argument dispatch for every subcommand ([list](../../docs/CLI.md#commands)); `lsp` calls
   `doge-lsp`, and the `DOGE_INTERP` env runs a file through `doge-interp`.
-- `new.rs`: `doge new`. `test.rs`: `doge test` on the interpreter. `repl.rs`: the interactive loop.
+- `new.rs`: `doge new`. `test.rs`: `doge test` on the interpreter. `repl/`: `doge repl`: `mod`
+  (terminal or quiet piped mode), `input` (lines into entries), `session` (entries and `:` commands),
+  `editor` (rustyline helper: completion, history file).
 - `deps.rs`: finds the project above a script and applies the `doge.lock` policy (`--locked`,
   `doge update`); `lockfile.rs` reads and writes `doge.lock`; `git.rs` runs git (mirror, checkout).
 - `build.rs`: the cargo build and `spawn`/`install_binary`; `script_crate.rs`: the generated
