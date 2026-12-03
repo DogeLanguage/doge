@@ -4,8 +4,7 @@ use num_bigint::BigInt;
 use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
 
-/// Resolve a possibly-negative index against a length, or raise a catchable
-/// out-of-bounds error. Negative indices count from the end (`-1` is the last).
+/// Negative indices count from the end (`-1` is the last).
 fn normalize_index(i: i64, len: usize) -> DogeResult<usize> {
     let len_i = len as i64;
     let idx = if i < 0 { i + len_i } else { i };
@@ -18,9 +17,8 @@ fn normalize_index(i: i64, len: usize) -> DogeResult<usize> {
     }
 }
 
-/// Resolve an arbitrary-precision index. Any value too large to fit a machine
-/// index is, by definition, out of bounds for a real container — a catchable
-/// error, so an over-large `Int` index never panics.
+/// An Int too large for a machine index is out of bounds for any real container,
+/// so it is the same catchable error, never a panic.
 fn normalize_bigindex(i: &BigInt, len: usize) -> DogeResult<usize> {
     match i.to_i64() {
         Some(v) => normalize_index(v, len),
@@ -30,8 +28,7 @@ fn normalize_bigindex(i: &BigInt, len: usize) -> DogeResult<usize> {
     }
 }
 
-/// `container[index]`. List by Int, Dict by Str key, Str by character index
-/// (never byte index — `"héllo"[1] == "é"`).
+/// A Str indexes by character, never by byte: `"héllo"[1] == "é"`.
 pub fn index_get(container: &Value, index: &Value) -> DogeResult {
     match (container, index) {
         (Value::List(items), Value::Int(i)) => {
@@ -87,8 +84,7 @@ pub fn index_get(container: &Value, index: &Value) -> DogeResult {
     }
 }
 
-/// `container[index] = value`. List and Dict are mutable in place; Str is
-/// immutable, so assigning into one is a catchable type error.
+/// Str is immutable, so assigning into one is a catchable `TypeError`.
 pub fn index_set(container: &Value, index: &Value, value: Value) -> DogeResult<()> {
     match (container, index) {
         (Value::List(items), Value::Int(i)) => {
@@ -138,8 +134,7 @@ pub fn index_set(container: &Value, index: &Value, value: Value) -> DogeResult<(
     }
 }
 
-/// A slice bound (`start`/`end`) as an optional `i64`: the omitted parts of a
-/// slice arrive as `Value::None`, an explicit bound must be an Int.
+/// An omitted slice bound arrives as `Value::None`.
 fn slice_bound(what: &str, v: &Value) -> DogeResult<Option<i64>> {
     match v {
         Value::None => Ok(None),
@@ -152,9 +147,6 @@ fn slice_bound(what: &str, v: &Value) -> DogeResult<Option<i64>> {
     }
 }
 
-/// A slice bound as an `i64`, saturating an out-of-range `Int` toward the end it
-/// points at (a huge positive value clamps to the length, a huge negative to the
-/// start).
 fn bigint_to_bound(n: &BigInt) -> i64 {
     n.to_i64()
         .unwrap_or(if n.sign() == num_bigint::Sign::Minus {
@@ -164,9 +156,8 @@ fn bigint_to_bound(n: &BigInt) -> i64 {
         })
 }
 
-/// The slice step: `None` defaults to `1`, an explicit `0` is a catchable value
-/// error, and a non-Int is a type error. A step past the machine range saturates
-/// (it selects at most one element either way).
+/// A step past the machine range saturates: it selects at most one element
+/// either way.
 fn slice_step(v: &Value) -> DogeResult<i64> {
     match v {
         Value::None => Ok(1),
@@ -179,9 +170,8 @@ fn slice_step(v: &Value) -> DogeResult<i64> {
     }
 }
 
-/// Resolve a slice's `start`, `end`, and `step` against a length into the exact
-/// list of indices it selects, clamping out-of-range bounds (Python semantics):
-/// negative bounds count from the end, and a negative step walks backward.
+/// Out-of-range bounds clamp, negative bounds count from the end, and a negative
+/// step walks backward.
 fn slice_indices(start: Option<i64>, end: Option<i64>, step: i64, len: usize) -> Vec<usize> {
     let len = len as i64;
     let (lower, upper) = if step < 0 { (-1, len - 1) } else { (0, len) };
@@ -226,9 +216,8 @@ fn slice_indices(start: Option<i64>, end: Option<i64>, step: i64, len: usize) ->
     indices
 }
 
-/// `container[start:end:step]`. A List yields a new List and a Str a new Str
-/// (character-based); every other value is a catchable type error. Bounds clamp
-/// rather than erroring, matching Python.
+/// Slices a List, Str (by character), or Bytes into a new value of the same
+/// type. Bounds clamp rather than erroring.
 pub fn slice_get(container: &Value, start: &Value, end: &Value, step: &Value) -> DogeResult {
     let step = slice_step(step)?;
     let start = slice_bound("start", start)?;
@@ -278,10 +267,8 @@ pub fn slice_get(container: &Value, start: &Value, end: &Value, step: &Value) ->
     }
 }
 
-/// The sequence a `for` loop walks: a List's elements, a Str's characters, or a
-/// Dict's keys in insertion order, captured as an owned snapshot taken when the
-/// loop starts. Mutating the original value inside the loop body does not change
-/// what the loop visits. Any other value is a catchable type error.
+/// A snapshot taken when the loop starts, so mutating the value inside the body
+/// does not change what the loop visits. A Dict yields its keys.
 pub fn iter_value(v: &Value) -> DogeResult<Vec<Value>> {
     match v {
         Value::List(items) => Ok(items.borrow().clone()),
@@ -312,13 +299,9 @@ pub fn iter_value(v: &Value) -> DogeResult<Vec<Value>> {
     }
 }
 
-/// Unpack `v` into the values a multiple-assignment binds: the same sequence a
-/// `for` loop walks (a List's elements, a Str's characters, or a Dict's keys),
-/// split to `fixed` leading targets plus, when `rest` is set, a trailing
-/// collector that gathers every surplus value into a List. The returned Vec has
-/// exactly `fixed` elements without a collector, or `fixed + 1` with one (its
-/// last element being the collector List). A non-iterable value or a length that
-/// cannot fill the targets is a catchable error, so `pls`/`oh no` can handle it.
+/// Walks `v` like a `for` loop. Returns exactly `fixed` values, plus one more when
+/// `rest` is set: the List of every surplus value. A length that cannot fill the
+/// targets is a catchable error.
 pub fn unpack_value(v: &Value, fixed: usize, rest: bool) -> DogeResult<Vec<Value>> {
     let mut values = iter_value(v)
         .map_err(|_| DogeError::type_error(format!("cannot unpack {}", v.describe())))?;

@@ -2,24 +2,20 @@ use crate::args::str_arg;
 use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
 
-/// `strings.beeg(s)` — every letter uppercased.
 pub fn strings_beeg(s: &Value) -> DogeResult {
     Ok(Value::str(str_arg("strings.beeg", s)?.to_uppercase()))
 }
 
-/// `strings.smoll(s)` — every letter lowercased.
 pub fn strings_smoll(s: &Value) -> DogeResult {
     Ok(Value::str(str_arg("strings.smoll", s)?.to_lowercase()))
 }
 
-/// `strings.trim(s)` — leading and trailing whitespace removed.
 pub fn strings_trim(s: &Value) -> DogeResult {
     Ok(Value::str(str_arg("strings.trim", s)?.trim()))
 }
 
-/// `strings.split(s, sep)` — a List of the pieces of `s` between each `sep`.
-/// Empty pieces are kept (`"a,,b"` splits into three); splitting on an empty
-/// separator is a catchable ValueError.
+/// Empty pieces are kept (`"a,,b"` splits into three). An empty separator is a
+/// catchable `ValueError`.
 pub fn strings_split(s: &Value, sep: &Value) -> DogeResult {
     let s = str_arg("strings.split", s)?;
     let sep = str_arg("strings.split", sep)?;
@@ -29,8 +25,6 @@ pub fn strings_split(s: &Value, sep: &Value) -> DogeResult {
     Ok(Value::list(s.split(sep).map(Value::str).collect()))
 }
 
-/// `strings.join(parts, sep)` — the Strs in `parts` joined with `sep`. Every
-/// element of `parts` must be a Str.
 pub fn strings_join(parts: &Value, sep: &Value) -> DogeResult {
     let items = match parts {
         Value::List(items) => items.borrow(),
@@ -47,16 +41,13 @@ pub fn strings_join(parts: &Value, sep: &Value) -> DogeResult {
     Ok(Value::str(pieces.join(sep)))
 }
 
-/// `strings.contains(s, needle)` — whether `needle` occurs anywhere in `s`.
 pub fn strings_contains(s: &Value, needle: &Value) -> DogeResult {
     let s = str_arg("strings.contains", s)?;
     let needle = str_arg("strings.contains", needle)?;
     Ok(Value::Bool(s.contains(needle)))
 }
 
-/// `strings.index(s, sub)` — the character offset of the first `sub` in `s`, or
-/// -1 when absent. Char-based like every `Str` operation: `str::find` returns a
-/// byte position, so it is converted to a character count.
+/// A character offset, or -1 when absent.
 pub fn strings_index(s: &Value, sub: &Value) -> DogeResult {
     let s = str_arg("strings.index", s)?;
     let sub = str_arg("strings.index", sub)?;
@@ -67,8 +58,7 @@ pub fn strings_index(s: &Value, sub: &Value) -> DogeResult {
     Ok(Value::int(offset))
 }
 
-/// `strings.replace(s, from, to)` — every occurrence of `from` in `s` swapped
-/// for `to`. Replacing an empty `from` is a catchable ValueError.
+/// An empty `from` is a catchable `ValueError`.
 pub fn strings_replace(s: &Value, from: &Value, to: &Value) -> DogeResult {
     let s = str_arg("strings.replace", s)?;
     let from = str_arg("strings.replace", from)?;
@@ -149,7 +139,6 @@ mod tests {
         };
         assert_eq!(at("kabosu", "bos"), 2);
         assert_eq!(at("kabosu", "zzz"), -1);
-        // Char-based, not byte-based: the accented char is two bytes but one char.
         assert_eq!(at("héllo", "llo"), 2);
     }
 

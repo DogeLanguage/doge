@@ -1,10 +1,5 @@
-//! `pack` — the concurrency stdlib module. `zoom` spawns a function onto its own
-//! OS thread (a *pup*), `fetch` waits for its result, and a *bowl* (`bowl`/`drop`/
-//! `sniff`) is a channel pups pass values over. Each pup is its own single-threaded
-//! world: arguments, captures, and globals are deep-copied in, results copied back
-//! (see [`crate::pack`]), so no two threads share a mutable cell — no locks, no
-//! `unsafe`. Every misuse — a non-callable `zoom`, a double `fetch`, a wrong handle
-//! type — is a catchable error rather than a panic.
+//! The user-facing members; the copy-at-the-boundary model lives in
+//! [`crate::pack`].
 
 use std::sync::mpsc::RecvError;
 
@@ -13,11 +8,9 @@ use crate::error::{DogeError, DogeResult, BIG_STACK_BYTES};
 use crate::pack::{pack_value, unpack_packed, BowlHandle, PackMode, Packed, PackedError, PupEntry};
 use crate::value::{BowlData, PupState, Value};
 
-/// Spawn a job onto a fresh pup thread and hand back the pup value. The job
-/// produces the packed result (or error) the pup's `fetch` will return. Shared by
-/// both engines: the compiler passes a generated trampoline, the interpreter a
-/// closure that runs a fresh interpreter. A thread the OS refuses to start is a
-/// catchable IOError.
+/// Shared by both engines: the compiler passes a generated trampoline, the
+/// interpreter a closure that runs a fresh interpreter. A thread the OS refuses
+/// to start is a catchable `IOError`.
 pub fn spawn_pup<F>(job: F) -> DogeResult
 where
     F: FnOnce() -> Result<Packed, PackedError> + Send + 'static,
@@ -29,11 +22,8 @@ where
         .map_err(|err| DogeError::io_error(format!("cannot start a pup: {err}")))
 }
 
-/// `pack.zoom(f, args)` — spawn `f` onto a new pup, called with the List `args`.
-/// The callee's captures and the caller's top-level variables are snapshotted in;
-/// each argument is transferred in. `f` must be callable and `args` must be a List,
-/// or it is a catchable type error. `entry` is the generated trampoline that
-/// rebuilds a world inside the pup and runs the call.
+/// The callee's captures and the caller's globals are snapshotted in; each
+/// argument is transferred in.
 pub fn pack_zoom(entry: PupEntry, globals: Packed, f: &Value, args: &Value) -> DogeResult {
     if !matches!(
         f,
@@ -54,10 +44,8 @@ pub fn pack_zoom(entry: PupEntry, globals: Packed, f: &Value, args: &Value) -> D
     spawn_pup(move || entry(globals, packed_f, packed_args))
 }
 
-/// `pack.fetch(pup)` — wait for a pup to finish and return its function's result,
-/// or re-raise (catchably) the error the pup hit, with the pup's own file/line
-/// preserved. Fetching a pup twice, or a value that is not a pup, is a catchable
-/// error.
+/// Re-raises the error the pup hit with its own file/line. A second fetch of the
+/// same pup is a catchable error.
 pub fn pack_fetch(pup: &Value) -> DogeResult {
     let pup = match pup {
         Value::Pup(pup) => pup,
@@ -74,22 +62,18 @@ pub fn pack_fetch(pup: &Value) -> DogeResult {
     match handle.join() {
         Ok(Ok(value)) => Ok(unpack_packed(value)),
         Ok(Err(err)) => Err(err.into_error()),
-        // The pup's thread unwound. Generated code and the interpreter are
-        // panic-free by construction, so this is a Doge compiler bug surfaced as a
-        // catchable error rather than a leaked Rust panic.
+        // Generated code and the interpreter are panic-free by construction, so an
+        // unwound pup thread is a compiler bug, surfaced without leaking Rust.
         Err(_) => Err(DogeError::io_error("a pup crashed unexpectedly")),
     }
 }
 
-/// `pack.bowl()` — open a fresh, empty bowl (channel).
 pub fn pack_bowl() -> DogeResult {
     Ok(Value::bowl(BowlHandle::new()))
 }
 
-/// `pack.drop(bowl, value)` — send `value` into a bowl (transferring it, so a
-/// socket moves along). Returns `none`. A non-bowl handle is a catchable type
-/// error; a bowl whose every reader is gone is a catchable IOError rather than a
-/// silent loss.
+/// Transfers `value`, so a socket moves along. A bowl whose every reader is gone
+/// is a catchable `IOError` rather than a silent loss.
 pub fn pack_drop(bowl: &Value, value: &Value) -> DogeResult {
     let bowl = bowl_arg("drop", bowl)?;
     let packed = pack_value(value, PackMode::Transfer)?;
@@ -100,10 +84,8 @@ pub fn pack_drop(bowl: &Value, value: &Value) -> DogeResult {
         .map_err(|_| DogeError::io_error("this bowl has no readers left"))
 }
 
-/// `pack.sniff(bowl)` — block until a value arrives in the bowl, then return it.
-/// A bowl that is empty and can never receive another value again (every writer is
-/// gone) is a catchable IOError rather than a forever-block. A non-bowl handle is a
-/// catchable type error.
+/// An empty bowl whose every writer is gone is a catchable `IOError` rather than
+/// a forever-block.
 pub fn pack_sniff(bowl: &Value) -> DogeResult {
     let bowl = bowl_arg("sniff", bowl)?;
     let receiver = bowl
@@ -119,7 +101,6 @@ pub fn pack_sniff(bowl: &Value) -> DogeResult {
     }
 }
 
-/// A bowl argument as its shared data, or a catchable type error naming the member.
 fn bowl_arg<'a>(fname: &str, value: &'a Value) -> DogeResult<&'a BowlData> {
     match value {
         Value::Bowl(bowl) => Ok(bowl),
@@ -133,8 +114,7 @@ mod tests {
     use crate::error::ErrorKind;
     use crate::pack::finish_pup;
 
-    /// A stand-in trampoline: zoom's argument checks fire before it is ever
-    /// invoked, so it only needs the [`PupEntry`] shape.
+    /// zoom's argument checks fire before the trampoline is ever invoked.
     fn stub_entry(_globals: Packed, _f: Packed, _args: Vec<Packed>) -> Result<Packed, PackedError> {
         finish_pup(Ok(Value::None))
     }
@@ -182,9 +162,7 @@ mod tests {
     #[test]
     fn a_bowl_carries_a_value_between_threads() {
         let bowl = pack_bowl().unwrap();
-        // Only the channel handle (which is Send) crosses to the pup, exactly as a
-        // real dropped/zoomed bowl does; the pup rebuilds its bowl value from it,
-        // drops a value in, and the main thread sniffs it out of the same channel.
+        // Only the Send channel handle crosses, as with a real zoomed bowl.
         let handle = match &bowl {
             Value::Bowl(bowl) => bowl.handle.clone(),
             _ => unreachable!(),
@@ -211,7 +189,6 @@ mod tests {
             .kind,
             ErrorKind::TypeError
         );
-        // A callable but a non-List argument bundle.
         let f = Value::function(0, "worker", vec![]);
         assert_eq!(
             pack_zoom(stub_entry, Packed::None, &f, &Value::int(3))
@@ -224,7 +201,6 @@ mod tests {
     #[test]
     fn sending_a_pup_across_a_boundary_is_rejected() {
         let inner = spawn_pup(|| finish_pup(Ok(Value::None))).unwrap();
-        // Dropping a pup into a bowl tries to pack it — a catchable type error.
         let bowl = pack_bowl().unwrap();
         assert_eq!(
             pack_drop(&bowl, &inner).unwrap_err().kind,

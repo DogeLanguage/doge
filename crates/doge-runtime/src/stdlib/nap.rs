@@ -1,11 +1,5 @@
-//! `nap` — time and clocks. A wall clock (`now`) and a monotonic clock (`mono`),
-//! both reported as Float seconds; a guarded sleep (`rest`); whole-second UTC
-//! date formatting/parsing (`stamp`/`parse`) in ISO-8601; and local time in a named
-//! IANA zone (`stamp` with a zone, `offset`). The calendar conversion is the
-//! public-domain `days_from_civil`/`civil_from_days` integer algorithm; only the
-//! zone rules come from `jiff`'s tz database. Every fallible member returns a
-//! catchable `DogeError` — a bad sleep duration, a malformed timestamp, or an
-//! unknown zone never panics.
+//! The UTC calendar conversion is hand-written integer math; only the zone rules
+//! come from `jiff`'s tz database.
 
 use std::sync::OnceLock;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -16,17 +10,14 @@ use crate::args::{number_arg, seconds_arg, str_arg};
 use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
 
-/// Seconds in a day, the pivot between a date and a wall-clock time-of-day.
 const SECS_PER_DAY: i64 = 86_400;
 
-/// The origin the monotonic clock measures from, captured on first use. Shared
-/// process-wide (like `env`'s argument slot) so every `nap.mono()` — on any
-/// thread — reports seconds since the same instant.
+/// Captured on first use and shared process-wide, so `nap.mono()` on every
+/// thread measures from the same instant.
 static MONO_ORIGIN: OnceLock<Instant> = OnceLock::new();
 
-/// `nap.now()` — seconds since the Unix epoch (UTC), with sub-second precision.
 /// Never fails: a system clock set before the epoch reads back as a negative
-/// number rather than an error.
+/// number.
 pub fn nap_now() -> DogeResult {
     let secs = match SystemTime::now().duration_since(UNIX_EPOCH) {
         Ok(elapsed) => elapsed.as_secs_f64(),
@@ -35,26 +26,22 @@ pub fn nap_now() -> DogeResult {
     Ok(Value::Float(secs))
 }
 
-/// `nap.mono()` — seconds from a fixed process origin, for measuring elapsed time.
-/// Only differences between two readings are meaningful; the origin itself is
-/// arbitrary. Monotonic, so it never jumps when the wall clock is adjusted.
 pub fn nap_mono() -> DogeResult {
     let origin = MONO_ORIGIN.get_or_init(Instant::now);
     Ok(Value::Float(origin.elapsed().as_secs_f64()))
 }
 
-/// `nap.rest(seconds)` — block for `seconds` (Int or Float). A negative,
-/// non-finite, or absurdly large duration is a catchable `ValueError`.
+/// A negative, non-finite, or absurdly large duration is a catchable
+/// `ValueError`.
 pub fn nap_rest(seconds: &Value) -> DogeResult {
     std::thread::sleep(seconds_arg("nap.rest", seconds)?);
     Ok(Value::None)
 }
 
-/// `nap.stamp(secs)` — the ISO-8601 UTC string `"YYYY-MM-DDTHH:MM:SSZ"` for a unix
-/// timestamp (Int or Float seconds, truncated to a whole second toward negative
-/// infinity). `nap.stamp(secs, zone)` is the local time in the IANA zone `zone`
-/// with its numeric offset, `"YYYY-MM-DDTHH:MM:SS+HH:MM"`. A timestamp outside the
-/// representable range or an unknown zone is a catchable `ValueError`.
+/// `secs` is floored to a whole second. Without `zone` the result is
+/// `"YYYY-MM-DDTHH:MM:SSZ"`; with one it is local time plus its offset,
+/// `"YYYY-MM-DDTHH:MM:SS+HH:MM"`. An out-of-range timestamp or unknown zone is a
+/// catchable `ValueError`.
 pub fn nap_stamp(secs: &Value, zone: &Value) -> DogeResult {
     let secs = whole_seconds("stamp", secs)?;
     if matches!(zone, Value::None) {
@@ -68,15 +55,13 @@ pub fn nap_stamp(secs: &Value, zone: &Value) -> DogeResult {
     )))
 }
 
-/// `nap.offset(secs, zone)` — the Int seconds east of UTC in effect in the IANA
-/// zone `zone` at unix timestamp `secs`, so DST shows up as a different value.
 pub fn nap_offset(secs: &Value, zone: &Value) -> DogeResult {
     let secs = whole_seconds("offset", secs)?;
     Ok(Value::int(zone_offset("offset", secs, zone)?))
 }
 
-/// A timestamp argument as whole unix seconds, floored toward negative infinity.
-/// Non-numbers are a type error; non-finite or out-of-`i64` values a `ValueError`.
+/// Floored toward negative infinity. A non-finite or out-of-`i64` value is a
+/// `ValueError`.
 fn whole_seconds(fname: &str, v: &Value) -> DogeResult<i64> {
     let secs = number_arg(format_args!("nap.{fname}"), v)?;
     if !secs.is_finite() || secs < i64::MIN as f64 || secs >= i64::MAX as f64 {
@@ -89,9 +74,8 @@ fn out_of_range() -> DogeError {
     DogeError::value_error("that timestamp is outside the representable range")
 }
 
-/// The UTC offset in seconds of the IANA zone named by `zone` at `secs`. A non-Str
-/// zone is a type error; an unknown name, or an instant beyond the tz database's
-/// calendar range, is a `ValueError`.
+/// An unknown zone, or an instant beyond the tz database's calendar range, is a
+/// `ValueError`.
 fn zone_offset(fname: &str, secs: i64, zone: &Value) -> DogeResult<i32> {
     let name = str_arg(format_args!("nap.{fname}"), zone)?;
     let tz = jiff::tz::db().get(name).map_err(|_| {
@@ -103,7 +87,6 @@ fn zone_offset(fname: &str, secs: i64, zone: &Value) -> DogeResult<i32> {
     Ok(tz.to_offset(instant).seconds())
 }
 
-/// `"YYYY-MM-DDTHH:MM:SS"` for whole unix seconds, read as UTC.
 fn civil_time(secs: i64) -> String {
     let days = secs.div_euclid(SECS_PER_DAY);
     let time_of_day = secs.rem_euclid(SECS_PER_DAY);
@@ -114,9 +97,8 @@ fn civil_time(secs: i64) -> String {
     format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}")
 }
 
-/// An ISO-8601 offset `"+HH:MM"`, widened to `"+HH:MM:SS"` for the historical
-/// local-mean-time offsets that are not a whole minute, so the local time it
-/// follows always reads back to the exact instant.
+/// Widened to `"+HH:MM:SS"` for historical local-mean-time offsets that are not
+/// a whole minute, so the local time always reads back to the exact instant.
 fn offset_suffix(offset: i32) -> String {
     let sign = if offset < 0 { '-' } else { '+' };
     let abs = offset.unsigned_abs();
@@ -128,9 +110,8 @@ fn offset_suffix(offset: i32) -> String {
     }
 }
 
-/// `nap.parse(text)` — unix seconds (as a Float) for an ISO-8601 UTC timestamp
-/// `"YYYY-MM-DDTHH:MM:SSZ"`. The trailing `Z` is optional. Anything that is not a
-/// well-formed, in-range UTC timestamp is a catchable `ValueError` with a hint.
+/// The trailing `Z` is optional. Anything else malformed is a catchable
+/// `ValueError`.
 pub fn nap_parse(text: &Value) -> DogeResult {
     let text = str_arg("nap.parse", text)?;
     let secs = parse_iso8601(text).ok_or_else(|| {
@@ -141,9 +122,6 @@ pub fn nap_parse(text: &Value) -> DogeResult {
     Ok(Value::Float(secs as f64))
 }
 
-/// Parse an ISO-8601 UTC timestamp to whole unix seconds, or `None` when the shape
-/// or any field is invalid. Strict on layout (fixed widths, `-`/`:` separators, a
-/// `T` between date and time) but tolerant of a missing trailing `Z`.
 fn parse_iso8601(text: &str) -> Option<i64> {
     let text = text.strip_suffix('Z').unwrap_or(text);
     let (date, time) = text.split_once('T')?;
@@ -177,8 +155,8 @@ fn parse_iso8601(text: &str) -> Option<i64> {
     Some(days * SECS_PER_DAY + hour * 3600 + minute * 60 + second)
 }
 
-/// A non-negative fixed-width numeric field (all ASCII digits), or `None`. Rejects
-/// signs and whitespace, so `" 3"`, `"+3"`, and `"-3"` never slip through.
+/// All ASCII digits: rejects signs and whitespace, so `" 3"`, `"+3"`, and `"-3"`
+/// never slip through.
 fn field(s: &str) -> Option<i64> {
     if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
         return None;
@@ -186,8 +164,6 @@ fn field(s: &str) -> Option<i64> {
     s.parse().ok()
 }
 
-/// The year field, which may carry a leading `-` for years before 1 BCE-ish. Any
-/// other sign or stray character is rejected.
 fn signed_field(s: &str) -> Option<i64> {
     match s.strip_prefix('-') {
         Some(rest) => field(rest).map(|n| -n),

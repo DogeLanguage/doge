@@ -3,13 +3,10 @@ use crate::codec;
 use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
 
-/// Every method name [`bytes_method`] dispatches, for the bound-method gate
-/// (`has_builtin_method`). Kept in step with the `match` below by a unit test.
+/// Kept in step with the `match` below by a unit test.
 pub(super) const BYTES_METHODS: &[&str] = &["hex", "b64", "decode", "find", "split", "contains"];
 
-/// Dispatch a method call on a Bytes value. `hex`/`b64` render the bytes as a
-/// lowercase hex or standard-base64 Str; `decode` turns them back into text, a
-/// catchable `ValueError` when they are not valid UTF-8.
+/// `decode` of invalid UTF-8 is a catchable `ValueError`.
 pub(super) fn bytes_method(recv: &Value, name: &str, args: Vec<Value>) -> DogeResult {
     let Value::Bytes(bytes) = recv else {
         unreachable!("compiler bug: bytes_method called on a non-Bytes")
@@ -36,7 +33,7 @@ pub(super) fn bytes_method(recv: &Value, name: &str, args: Vec<Value>) -> DogeRe
                 )),
             }
         }
-        // An empty needle is present at `start`, matching `bytes in bytes`.
+        // An empty needle is present at `start`, matching `in`.
         "find" => {
             let ([needle], start) = take_opt("Bytes", name, args)?;
             let Value::Bytes(needle) = &needle else {
@@ -57,7 +54,6 @@ pub(super) fn bytes_method(recv: &Value, name: &str, args: Vec<Value>) -> DogeRe
                 .unwrap_or(-1);
             Ok(Value::int(offset))
         }
-        // Empty pieces are kept; an empty separator is a catchable ValueError.
         "split" => {
             let [sep] = take("Bytes", name, args)?;
             let Value::Bytes(sep) = &sep else {
@@ -81,7 +77,7 @@ pub(super) fn bytes_method(recv: &Value, name: &str, args: Vec<Value>) -> DogeRe
             pieces.push(Value::bytes(&bytes[start..]));
             Ok(Value::list(pieces))
         }
-        // An empty needle is present, matching `bytes in bytes`.
+        // An empty needle is present, matching `in`.
         "contains" => {
             let [needle] = take("Bytes", name, args)?;
             let Value::Bytes(needle) = &needle else {
@@ -166,12 +162,10 @@ mod tests {
             as_int(bytes_method(&body, "find", vec![needle.clone()]).unwrap()),
             0
         );
-        // The second "--X--" starts at byte 13; searching from 1 skips the first.
         assert_eq!(
             as_int(bytes_method(&body, "find", vec![needle.clone(), Value::int(1)]).unwrap()),
             13
         );
-        // A start past the last match, and an absent needle, both yield -1.
         assert_eq!(
             as_int(bytes_method(&body, "find", vec![needle, Value::int(14)]).unwrap()),
             -1
@@ -243,7 +237,6 @@ mod tests {
             bytes_method(&body, "contains", vec![Value::bytes("zzz".as_bytes())]).unwrap(),
             Value::Bool(false)
         ));
-        // An empty needle is always present, matching `bytes in bytes`.
         assert!(matches!(
             bytes_method(&body, "contains", vec![Value::bytes([])]).unwrap(),
             Value::Bool(true)

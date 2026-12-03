@@ -4,7 +4,6 @@ use bigdecimal::ToPrimitive;
 use std::thread;
 use std::time::Duration;
 
-/// A listener bound to an OS-assigned loopback port, plus that port.
 fn loopback() -> (Value, u16) {
     let listener = howl_listen(&Value::str("127.0.0.1"), &Value::int(0)).unwrap();
     let port = match howl_port(&listener).unwrap() {
@@ -50,19 +49,16 @@ fn tcp_round_trip_and_close() {
         "wow"
     );
 
-    // After the server closes, the client reads end-of-input.
     howl_close(&server).unwrap();
     assert!(matches!(
         howl_recv_line(&client, &Value::None).unwrap(),
         Value::None
     ));
 
-    // Every op on a closed socket is a catchable IOError.
     assert_eq!(
         howl_send(&server, &Value::str("x")).unwrap_err().kind,
         ErrorKind::IOError
     );
-    // close is idempotent.
     howl_close(&server).unwrap();
 }
 
@@ -122,8 +118,6 @@ fn bytes_round_trip_preserves_non_text_data() {
     let client = howl_connect(&Value::str("127.0.0.1"), &Value::int(port as i64)).unwrap();
     let server = howl_accept(&listener).unwrap();
 
-    // Bytes that are not valid UTF-8 (0xff, 0x00) survive send/recv untouched,
-    // where recv would raise an IOError.
     let payload = vec![0xffu8, 0x00, 0x50, 0x44, 0x46];
     howl_send_bytes(&client, &Value::bytes(&payload)).unwrap();
     assert_eq!(recv_bytes(&server, 16).as_deref(), Some(&payload[..]));
@@ -304,7 +298,6 @@ fn recv_line_rejects_a_bad_cap() {
 fn recv_bytes_and_send_bytes_reject_bad_args() {
     let (listener, port) = loopback();
     let client = howl_connect(&Value::str("127.0.0.1"), &Value::int(port as i64)).unwrap();
-    // send_bytes on a listener is a TypeError; a non-Bytes payload too.
     assert_eq!(
         howl_send_bytes(&listener, &Value::bytes(b"x"))
             .unwrap_err()
@@ -315,7 +308,6 @@ fn recv_bytes_and_send_bytes_reject_bad_args() {
         howl_send_bytes(&client, &Value::str("x")).unwrap_err().kind,
         ErrorKind::TypeError
     );
-    // A non-positive recv_bytes size is a ValueError.
     assert_eq!(
         howl_recv_bytes(&client, &Value::int(0)).unwrap_err().kind,
         ErrorKind::ValueError
@@ -326,13 +318,11 @@ fn recv_bytes_and_send_bytes_reject_bad_args() {
 fn wrong_socket_role_and_types_are_catchable() {
     let (listener, port) = loopback();
     let client = howl_connect(&Value::str("127.0.0.1"), &Value::int(port as i64)).unwrap();
-    // accept on a connection, send on a listener: both TypeErrors.
     assert_eq!(howl_accept(&client).unwrap_err().kind, ErrorKind::TypeError);
     assert_eq!(
         howl_send(&listener, &Value::str("x")).unwrap_err().kind,
         ErrorKind::TypeError
     );
-    // Non-Str host, non-Socket receiver, zero recv size.
     assert_eq!(
         howl_connect(&Value::int(1), &Value::int(port as i64))
             .unwrap_err()
@@ -357,7 +347,6 @@ fn wrong_socket_role_and_types_are_catchable() {
     );
 }
 
-/// A connected client/server pair with a tiny read timeout on the server.
 fn timed_pair() -> (Value, Value, Value) {
     let (listener, port) = loopback();
     let client = howl_connect(&Value::str("127.0.0.1"), &Value::int(port as i64)).unwrap();
@@ -508,8 +497,7 @@ fn connection_refused_is_a_catchable_io_error() {
 
 #[test]
 fn http_get_returns_status_and_body() {
-    // A one-shot HTTP/1.1 server on loopback, so the test never touches the
-    // network. It replies 404 to prove a non-2xx status is a normal result.
+    // A loopback server, so the test never touches the network.
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let handle = thread::spawn(move || {
@@ -549,9 +537,8 @@ fn http_get_on_a_dead_port_is_a_catchable_io_error() {
     assert_eq!(err.kind, ErrorKind::IOError);
 }
 
-/// A one-shot HTTP/1.1 loopback server that captures the whole request (headers
-/// plus any `Content-Length` body) and replies `200 OK` with a JSON content
-/// type. Returns the listener's port and a handle yielding the raw request text.
+/// Captures the whole request, including any `Content-Length` body, and replies
+/// `200 OK` with a JSON content type.
 fn capture_server() -> (u16, thread::JoinHandle<String>) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -593,7 +580,6 @@ fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack.windows(needle.len()).position(|w| w == needle)
 }
 
-/// A Dict `Value` from string keys and values, for building `request` options.
 fn dict_of(pairs: &[(&str, Value)]) -> Value {
     let mut entries = OrderedMap::new();
     for (key, value) in pairs {
@@ -658,7 +644,6 @@ fn http_request_sends_a_bytes_body_raw() {
 fn http_request_without_options_is_a_bare_request() {
     let (port, handle) = capture_server();
     let url = Value::str(format!("http://127.0.0.1:{port}/"));
-    // An omitted `opts` reaches the runtime as `none`.
     let result = howl_request(&Value::str("GET"), &url, &Value::None).unwrap();
     let request = handle.join().unwrap();
     assert!(request.starts_with("GET / HTTP/1.1\r\n"));

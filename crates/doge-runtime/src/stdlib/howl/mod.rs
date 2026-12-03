@@ -1,10 +1,6 @@
-//! `howl` — the networking stdlib module. Raw TCP (`listen`/`accept`/`connect`/
-//! `peer`/`send`/`recv`/`recv_line`/`set_timeout`/`close`) plus a minimal HTTP(S)
-//! client (`get`/`post`/`request`). Every network failure — a refused connection, a
-//! broken pipe, a TLS or timeout error, an operation on a closed socket — is a
-//! catchable IOError rather than a panic, and every socket carries text as one
-//! `Str` type: `recv` never splits a multi-byte character, and genuinely invalid
-//! bytes are an IOError, never a Rust panic.
+//! Every network failure (refused connection, broken pipe, TLS or timeout error,
+//! operation on a closed socket) is a catchable `IOError`. Text reads never split
+//! a multi-byte character, and invalid UTF-8 is an `IOError`.
 
 use std::io::{self, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -19,15 +15,12 @@ mod http;
 
 pub use http::{howl_get, howl_post, howl_request};
 
-/// The chunk size `recv_line` reads with while scanning for a newline.
 const LINE_CHUNK: usize = 1024;
 
-/// The most bytes one `recv`/`recv_bytes` read asks the OS for. `max_bytes` is
-/// only an upper bound, so a huge one must never become a huge buffer.
+/// `max_bytes` is only an upper bound, so a huge one must never become a huge
+/// buffer.
 const READ_CHUNK: usize = 64 * 1024;
 
-/// A Socket argument as its shared handle, or a catchable type error. Every raw
-/// TCP member takes a socket as its first argument.
 fn socket_arg<'a>(fname: &str, v: &'a Value) -> DogeResult<&'a Rc<SocketData>> {
     match v {
         Value::Socket(s) => Ok(s),
@@ -35,8 +28,7 @@ fn socket_arg<'a>(fname: &str, v: &'a Value) -> DogeResult<&'a Rc<SocketData>> {
     }
 }
 
-/// Run `f` on an open connection. A listener is a catchable TypeError naming
-/// `howl.{fname}`; a closed socket is an IOError.
+/// A listener is a catchable `TypeError`; a closed socket is an `IOError`.
 fn with_conn(
     sock: &SocketData,
     fname: &str,
@@ -51,8 +43,7 @@ fn with_conn(
     }
 }
 
-/// A host/port pair from a Str host and an Int port, or a catchable error. A port
-/// outside `0..=65535` is a `ValueError`.
+/// A port outside `0..=65535` is a `ValueError`.
 fn host_port<'a>(fname: &str, host: &'a Value, port: &Value) -> DogeResult<(&'a str, u16)> {
     let host = str_arg(format_args!("howl.{fname}"), host)?;
     let port = int_arg(format_args!("howl.{fname}"), port)?;
@@ -62,9 +53,7 @@ fn host_port<'a>(fname: &str, host: &'a Value, port: &Value) -> DogeResult<(&'a 
     Ok((host, port))
 }
 
-/// `howl.listen(host, port)` — bind a TCP listener on `host:port` (port `0` lets
-/// the OS choose a free one, readable back with `howl.port`). A bind failure is a
-/// catchable IOError.
+/// Port `0` lets the OS choose a free one, readable back with `howl.port`.
 pub fn howl_listen(host: &Value, port: &Value) -> DogeResult {
     let (host, port) = host_port("listen", host, port)?;
     match TcpListener::bind((host, port)) {
@@ -75,8 +64,6 @@ pub fn howl_listen(host: &Value, port: &Value) -> DogeResult {
     }
 }
 
-/// `howl.connect(host, port)` — open a TCP connection to `host:port`. A refused
-/// connection or unknown host is a catchable IOError.
 pub fn howl_connect(host: &Value, port: &Value) -> DogeResult {
     let (host, port) = host_port("connect", host, port)?;
     match TcpStream::connect((host, port)) {
@@ -90,9 +77,8 @@ pub fn howl_connect(host: &Value, port: &Value) -> DogeResult {
     }
 }
 
-/// `howl.accept(listener)` — block until a client connects, then return the new
-/// connection. A non-listener socket is a catchable TypeError; a closed one is an
-/// IOError.
+/// Blocks until a client connects. A connection socket is a catchable
+/// `TypeError`.
 pub fn howl_accept(listener: &Value) -> DogeResult {
     let sock = socket_arg("accept", listener)?;
     let state = sock.state.borrow();
@@ -111,8 +97,6 @@ pub fn howl_accept(listener: &Value) -> DogeResult {
     }
 }
 
-/// `howl.port(sock)` — the local port a listener or connection is bound to. A
-/// closed socket is a catchable IOError.
 pub fn howl_port(sock: &Value) -> DogeResult {
     let sock = socket_arg("port", sock)?;
     let state = sock.state.borrow();
@@ -127,8 +111,6 @@ pub fn howl_port(sock: &Value) -> DogeResult {
     }
 }
 
-/// `howl.peer(sock)` — the remote host and port of a connection. A listener is a
-/// catchable TypeError; a closed socket is a catchable IOError.
 pub fn howl_peer(sock: &Value) -> DogeResult {
     let sock = socket_arg("peer", sock)?;
     with_conn(sock, "peer", |stream, _| match stream.peer_addr() {
@@ -144,18 +126,12 @@ pub fn howl_peer(sock: &Value) -> DogeResult {
     })
 }
 
-/// `howl.send(conn, text)` — write `text` as UTF-8 to a connection. Returns
-/// `none`. A broken pipe or a non-connection socket is a catchable error.
 pub fn howl_send(conn: &Value, text: &Value) -> DogeResult {
     let sock = socket_arg("send", conn)?;
     let text = str_arg("howl.send", text)?;
     with_conn(sock, "send", |stream, _| send_all(stream, text.as_bytes()))
 }
 
-/// `howl.send_bytes(conn, bytes)` — write raw `bytes` to a connection, unchanged.
-/// Returns `none`. The binary counterpart of [`howl_send`]: use it to send
-/// arbitrary data (image, PDF, a framed HTTP body) that is not text. A broken pipe
-/// or a non-connection socket is a catchable error.
 pub fn howl_send_bytes(conn: &Value, bytes: &Value) -> DogeResult {
     let sock = socket_arg("send_bytes", conn)?;
     let bytes = bytes_arg("howl.send_bytes", bytes)?;
@@ -169,18 +145,14 @@ fn send_all(stream: &mut TcpStream, bytes: &[u8]) -> DogeResult {
     }
 }
 
-/// `howl.recv(conn, max_bytes)` — read up to `max_bytes` bytes from a connection
-/// and return them as text, or `none` at end of input. Never splits a multi-byte
-/// character: an incomplete trailing sequence is held for the next read, and a
-/// call always yields at least one whole character (or `none`), even when that
-/// character is longer than `max_bytes`. Bytes an earlier `recv_line` buffered
-/// count toward the same cap. `max_bytes` must be a positive Int. Genuinely
-/// invalid bytes are a catchable IOError.
+/// Returns `none` at end of input. An incomplete trailing UTF-8 sequence is held
+/// for the next read, and a call always yields at least one whole character, even
+/// when that character is longer than `max_bytes`. Bytes an earlier `recv_line`
+/// buffered count toward the same cap.
 pub fn howl_recv(conn: &Value, max_bytes: &Value) -> DogeResult {
     let sock = socket_arg("recv", conn)?;
     let max = byte_count("howl.recv", max_bytes)?;
-    // Read until at least one whole character is buffered, or EOF. Only a
-    // partial multi-byte sequence at the tail keeps the loop going, so it
+    // Only a partial multi-byte sequence at the tail keeps the loop going, so it
     // runs at most a few times (a character is 4 bytes at most).
     with_conn(sock, "recv", |stream, buf| loop {
         let valid_len = match std::str::from_utf8(buf) {
@@ -230,13 +202,8 @@ fn text_cut(text: &[u8], max: usize) -> usize {
         .unwrap_or(text.len())
 }
 
-/// `howl.recv_bytes(conn, max_bytes)` — read up to `max_bytes` raw bytes from a
-/// connection and return them as `Bytes`, or `none` at end of input. The binary
-/// counterpart of [`howl_recv`]: no UTF-8 reassembly, so bytes are returned exactly
-/// as they arrive and non-text data is never an error — the way to read a binary or
-/// byte-framed body. `max_bytes` must be a positive Int. Bytes buffered by an
-/// earlier `recv`/`recv_line` are returned first so a mixed-use socket loses
-/// nothing. A broken connection is a catchable IOError.
+/// Returns `none` at end of input. Bytes buffered by an earlier
+/// `recv`/`recv_line` are returned first, so a mixed-use socket loses nothing.
 pub fn howl_recv_bytes(conn: &Value, max_bytes: &Value) -> DogeResult {
     let sock = socket_arg("recv_bytes", conn)?;
     let max = byte_count("howl.recv_bytes", max_bytes)?;
@@ -255,13 +222,11 @@ pub fn howl_recv_bytes(conn: &Value, max_bytes: &Value) -> DogeResult {
     })
 }
 
-/// `howl.recv_line(conn)` / `howl.recv_line(conn, max_bytes)` — read one line from
-/// a connection, without the trailing newline (a `\r\n` is trimmed too), or `none`
-/// at end of input. Invalid bytes are a catchable IOError. `max_bytes` (a positive
-/// Int; omitted or `none` means no cap) bounds the line's content, terminator
-/// excluded: a longer line is a catchable IOError raised as soon as the cap is
-/// passed, so at most the cap plus one read chunk is ever buffered. The over-long
-/// line's bytes read so far are discarded, leaving the connection mid-line.
+/// Strips a trailing `\n` or `\r\n`; returns `none` at end of input. `max_bytes`
+/// (`none` means no cap) bounds the line's content, terminator excluded. A longer
+/// line is an `IOError` raised as soon as the cap is passed, so at most the cap
+/// plus one read chunk is ever buffered; the bytes read so far are discarded,
+/// leaving the connection mid-line.
 pub fn howl_recv_line(conn: &Value, max_bytes: &Value) -> DogeResult {
     let sock = socket_arg("recv_line", conn)?;
     let cap = match max_bytes {
@@ -309,17 +274,13 @@ pub fn howl_recv_line(conn: &Value, max_bytes: &Value) -> DogeResult {
     })
 }
 
-/// The error a line longer than `recv_line`'s `max_bytes` raises.
 fn line_too_long(cap: usize) -> DogeError {
     DogeError::io_error(format!("howl.recv_line: line exceeded {cap} bytes"))
 }
 
-/// `howl.set_timeout(conn, secs)` — bound how long each later read on a connection
-/// may wait for data. Once set, a `recv`/`recv_bytes`/`recv_line` that sees no
-/// data for `secs` (a positive Int or Float) is a catchable IOError; any data
-/// arriving restarts the wait, so the bound is per read, not per call. `none`
-/// clears it back to blocking forever. Returns `none`. A zero, negative,
-/// non-finite, or out-of-range `secs` is a ValueError; a listener is a TypeError.
+/// The bound is per read, not per call: any data arriving restarts the wait.
+/// `none` clears it. A zero, negative, non-finite, or out-of-range `secs` is a
+/// `ValueError`.
 pub fn howl_set_timeout(conn: &Value, secs: &Value) -> DogeResult {
     let sock = socket_arg("set_timeout", conn)?;
     let timeout = match secs {
@@ -344,19 +305,16 @@ pub fn howl_set_timeout(conn: &Value, secs: &Value) -> DogeResult {
     })
 }
 
-/// `howl.close(sock)` — close a listener or connection now. Idempotent: closing an
-/// already-closed socket is fine. Returns `none`. Any later operation on it is a
-/// catchable IOError.
+/// Idempotent: closing an already-closed socket is fine.
 pub fn howl_close(sock: &Value) -> DogeResult {
     let sock = socket_arg("close", sock)?;
     *sock.state.borrow_mut() = SocketState::Closed;
     Ok(Value::None)
 }
 
-/// A failed read on a connection as a catchable IOError. An expired
-/// `set_timeout` surfaces as `WouldBlock` on Unix and `TimedOut` on Windows; both
-/// become the timeout error, but only when a timeout is actually set, so a
-/// kernel-level `TimedOut` on a blocking socket keeps its own message.
+/// An expired `set_timeout` surfaces as `WouldBlock` on Unix and `TimedOut` on
+/// Windows. Both become the timeout error only when a timeout is actually set, so
+/// a kernel-level `TimedOut` on a blocking socket keeps its own message.
 fn read_error(fname: &str, stream: &TcpStream, err: io::Error) -> DogeError {
     let timeout = stream.read_timeout().ok().flatten();
     match (err.kind(), timeout) {
@@ -371,13 +329,10 @@ fn read_error(fname: &str, stream: &TcpStream, err: io::Error) -> DogeError {
     }
 }
 
-/// The error every operation on a closed socket raises.
 fn closed() -> DogeError {
     DogeError::io_error("socket is closed")
 }
 
-/// A received line's bytes as a Str value, or a catchable IOError when they are
-/// not valid text.
 fn line_to_value(bytes: Vec<u8>) -> DogeResult {
     String::from_utf8(bytes)
         .map(Value::str)

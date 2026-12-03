@@ -1,5 +1,3 @@
-//! The HTTP(S) client half of `howl`: `get`, `post`, and `request`.
-
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
@@ -9,25 +7,24 @@ use crate::error::{DogeError, DogeResult};
 use crate::ordered_map::OrderedMap;
 use crate::value::Value;
 
-/// How long an HTTP(S) request may run before it is a catchable IOError, so a
-/// script can never hang forever on a stalled server. Raw TCP reads block forever
-/// unless a script opts in with `howl.set_timeout`.
+/// Bounds every HTTP request so a script never hangs forever on a stalled server.
+/// Raw TCP reads, by contrast, block until a script opts in with
+/// `howl.set_timeout`.
 const HTTP_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// The HTTP methods `howl.request` accepts (case-insensitive). Anything else is a
-/// catchable ValueError, so a typo never reaches the transport as a strange verb.
+/// Matched case-insensitively. Any other method is a catchable `ValueError`, so a
+/// typo never reaches the transport as a strange verb.
 const HTTP_METHODS: &[&str] = &["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
 
-/// `howl.get(url)` — HTTP(S) GET. Returns a Dict `{"status": Int, "body": Str}`.
-/// A non-2xx response is returned like any other (its status and body); only a
-/// transport, TLS, or timeout failure is a catchable IOError.
+/// Returns `{"status": Int, "body": Str}`. A non-2xx response is a normal result;
+/// only a transport, TLS, or timeout failure is a catchable `IOError`.
 pub fn howl_get(url: &Value) -> DogeResult {
     let url = str_arg("howl.get", url)?;
     request_result(url, agent().get(url).call())
 }
 
-/// `howl.post(url, body)` — HTTP(S) POST of `body` as `text/plain; charset=utf-8`.
-/// Same return shape and error rule as [`howl_get`].
+/// Sends `body` as `text/plain; charset=utf-8`. Same return shape and error rule
+/// as [`howl_get`].
 pub fn howl_post(url: &Value, body: &Value) -> DogeResult {
     let url = str_arg("howl.post", url)?;
     let body = str_arg("howl.post", body)?;
@@ -40,11 +37,10 @@ pub fn howl_post(url: &Value, body: &Value) -> DogeResult {
     )
 }
 
-/// `howl.request(method, url, opts)` — the general HTTP(S) client. `method` is one
-/// of [`HTTP_METHODS`] (case-insensitive). `opts` is a Dict (or `none` for no
-/// options) with optional keys `"headers"` (a Dict of Str→Str) and `"body"` (a Str,
-/// sent UTF-8, or Bytes, sent raw); any other key is a ValueError. Same return
-/// shape and transport-error rule as [`howl_get`], with response headers included.
+/// `opts` is a Dict or `none`, with optional keys `"headers"` (Dict of Str to Str)
+/// and `"body"` (Str sent as UTF-8, or Bytes sent raw); any other key is a
+/// `ValueError`. Same return shape and error rule as [`howl_get`], plus the
+/// response headers.
 pub fn howl_request(method: &Value, url: &Value, opts: &Value) -> DogeResult {
     let method = str_arg("howl.request", method)?.to_ascii_uppercase();
     if !HTTP_METHODS.contains(&method.as_str()) {
@@ -93,8 +89,6 @@ pub fn howl_request(method: &Value, url: &Value, opts: &Value) -> DogeResult {
     request_result(url, sent)
 }
 
-/// The `opts` argument as a borrowable Dict, or `None` when options are omitted
-/// (`none`). Any other type is a catchable TypeError.
 fn opts_dict(opts: &Value) -> DogeResult<Option<Rc<RefCell<OrderedMap>>>> {
     match opts {
         Value::None => Ok(None),
@@ -103,7 +97,6 @@ fn opts_dict(opts: &Value) -> DogeResult<Option<Rc<RefCell<OrderedMap>>>> {
     }
 }
 
-/// The `"headers"` option as a borrowable Dict, or a catchable TypeError.
 fn headers_dict(value: &Value) -> DogeResult<&Rc<RefCell<OrderedMap>>> {
     match value {
         Value::Dict(entries) => Ok(entries),
@@ -111,14 +104,12 @@ fn headers_dict(value: &Value) -> DogeResult<&Rc<RefCell<OrderedMap>>> {
     }
 }
 
-/// The shared HTTP agent: rustls TLS with a fixed request timeout.
 fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new().timeout(HTTP_TIMEOUT).build()
 }
 
-/// Turn a ureq call result into the `{"status", "body"}` Dict. A non-2xx status
-/// (`Error::Status`) is a normal result, not an error; every other ureq error is a
-/// catchable IOError worded without any Rust type names leaking through.
+/// A non-2xx status (`Error::Status`) is a normal result; every other ureq error
+/// is an `IOError` worded without any Rust type names leaking through.
 fn request_result(url: &str, result: Result<ureq::Response, ureq::Error>) -> DogeResult {
     match result {
         Ok(response) => response_dict(response),
@@ -130,9 +121,8 @@ fn request_result(url: &str, result: Result<ureq::Response, ureq::Error>) -> Dog
     }
 }
 
-/// Build the response Dict `{"status", "body", "headers"}`, reading the body as
-/// text. Header names are lowercased so a script reads them case-insensitively. A
-/// body that is not valid text is a catchable IOError.
+/// Header names are lowercased so a script reads them case-insensitively. A body
+/// that is not valid text is an `IOError`.
 fn response_dict(response: ureq::Response) -> DogeResult {
     let status = response.status() as i64;
     let mut headers = OrderedMap::new();

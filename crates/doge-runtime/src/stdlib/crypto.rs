@@ -1,10 +1,6 @@
-//! `crypto` — the security-primitives stdlib module. A deliberately tiny,
-//! hard-to-misuse surface: `sha256` and `hmac_sha256` hash a `Str` or `Bytes` to a
-//! 32-byte `Bytes` digest, `token` draws cryptographically secure random `Bytes`
-//! from the OS CSPRNG (independent of the clock-seeded `roll` PRNG), and `same`
-//! compares two `Str`/`Bytes` in constant time so secrets never leak via timing.
-//! Wrong types are a catchable TypeError and a `token` length that is not
-//! positive or exceeds 1 MiB a catchable ValueError — never a panic.
+//! A deliberately tiny, hard-to-misuse surface. `token` draws from the OS CSPRNG,
+//! independent of the clock-seeded `roll` PRNG; `same` compares in constant time
+//! so secrets never leak via timing.
 
 use hmac::{Hmac, Mac};
 use sha2::{Digest, Sha256};
@@ -15,13 +11,10 @@ use crate::error::{DogeError, DogeResult};
 use crate::ops::try_vec_with_capacity;
 use crate::value::Value;
 
-/// The most bytes one `crypto.token` call draws. A token is a key or a nonce, so
-/// anything near this is already far past any real need; the cap keeps a typo'd
-/// length from asking the OS for gigabytes of randomness.
+/// A token is a key or a nonce, so this is far past any real need; the cap keeps
+/// a typo'd length from asking the OS for gigabytes of randomness.
 const MAX_TOKEN_BYTES: i64 = 1 << 20;
 
-/// A `Str` (its UTF-8 bytes) or `Bytes` argument as `&[u8]`, or a catchable type
-/// error naming the member. Hashing treats text and raw bytes uniformly.
 fn str_or_bytes<'a>(fname: &str, v: &'a Value) -> DogeResult<&'a [u8]> {
     match v {
         Value::Str(s) => Ok(s.as_bytes()),

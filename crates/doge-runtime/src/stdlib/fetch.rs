@@ -1,8 +1,5 @@
-//! `fetch` — the file-I/O stdlib module. Every operation takes a Str path; the
-//! text operations read and write a Str (so non-text bytes are a catchable
-//! IOError), while `read_bytes`/`write_bytes` carry raw Bytes for binary files.
-//! Every OS failure — a missing file, a permission problem — is a catchable
-//! IOError rather than a panic.
+//! Every OS failure is a catchable `IOError`, and so is reading non-text bytes
+//! through a Str operation.
 
 use std::fs;
 use std::io::Write;
@@ -12,8 +9,6 @@ use crate::args::{bytes_arg, str_arg};
 use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
 
-/// `fetch.read(path)` — the file's whole contents as a Str. A missing file or one
-/// whose bytes are not valid text is a catchable IOError.
 pub fn fetch_read(path: &Value) -> DogeResult {
     let path = str_arg("fetch.read", path)?;
     match fs::read_to_string(path) {
@@ -22,8 +17,6 @@ pub fn fetch_read(path: &Value) -> DogeResult {
     }
 }
 
-/// `fetch.write(path, text)` — replace the file's contents with `text`, creating
-/// it if needed. Returns `none`.
 pub fn fetch_write(path: &Value, text: &Value) -> DogeResult {
     let path = str_arg("fetch.write", path)?;
     let text = str_arg("fetch.write", text)?;
@@ -33,8 +26,6 @@ pub fn fetch_write(path: &Value, text: &Value) -> DogeResult {
     }
 }
 
-/// `fetch.append(path, text)` — add `text` to the end of the file, creating it if
-/// needed. Returns `none`.
 pub fn fetch_append(path: &Value, text: &Value) -> DogeResult {
     let path = str_arg("fetch.append", path)?;
     let text = str_arg("fetch.append", text)?;
@@ -51,8 +42,6 @@ pub fn fetch_append(path: &Value, text: &Value) -> DogeResult {
     }
 }
 
-/// `fetch.read_bytes(path)` — the file's whole contents as raw Bytes, for binary
-/// files that are not valid text. A missing file is a catchable IOError.
 pub fn fetch_read_bytes(path: &Value) -> DogeResult {
     let path = str_arg("fetch.read_bytes", path)?;
     match fs::read(path) {
@@ -61,8 +50,6 @@ pub fn fetch_read_bytes(path: &Value) -> DogeResult {
     }
 }
 
-/// `fetch.write_bytes(path, bytes)` — replace the file's contents with the raw
-/// `bytes`, creating it if needed. Returns `none`.
 pub fn fetch_write_bytes(path: &Value, data: &Value) -> DogeResult {
     let path = str_arg("fetch.write_bytes", path)?;
     let data = bytes_arg("fetch.write_bytes", data)?;
@@ -72,14 +59,11 @@ pub fn fetch_write_bytes(path: &Value, data: &Value) -> DogeResult {
     }
 }
 
-/// `fetch.exists(path)` — whether a file or directory exists at `path`.
 pub fn fetch_exists(path: &Value) -> DogeResult {
     let path = str_arg("fetch.exists", path)?;
     Ok(Value::Bool(fs::metadata(path).is_ok()))
 }
 
-/// `fetch.delete(path)` — remove the file at `path`. A missing file is a catchable
-/// IOError. Returns `none`.
 pub fn fetch_delete(path: &Value) -> DogeResult {
     let path = str_arg("fetch.delete", path)?;
     match fs::remove_file(path) {
@@ -88,9 +72,7 @@ pub fn fetch_delete(path: &Value) -> DogeResult {
     }
 }
 
-/// `fetch.list(path)` — the names of the entries in directory `path`, sorted so the
-/// order is stable across runs. A missing path or one that is not a directory is a
-/// catchable IOError.
+/// Sorted, so the order is stable across runs.
 pub fn fetch_list(path: &Value) -> DogeResult {
     let path = str_arg("fetch.list", path)?;
     let entries = fs::read_dir(path)
@@ -105,9 +87,7 @@ pub fn fetch_list(path: &Value) -> DogeResult {
     Ok(Value::list(names.into_iter().map(Value::str).collect()))
 }
 
-/// `fetch.make_dir(path)` — create the directory at `path`, along with any missing
-/// parent directories. Doing this when the directory already exists is not an
-/// error. Returns `none`.
+/// Creates missing parents too; an existing directory is not an error.
 pub fn fetch_make_dir(path: &Value) -> DogeResult {
     let path = str_arg("fetch.make_dir", path)?;
     match fs::create_dir_all(path) {
@@ -118,8 +98,7 @@ pub fn fetch_make_dir(path: &Value) -> DogeResult {
     }
 }
 
-/// `fetch.remove_dir(path)` — remove the directory at `path` and everything inside
-/// it. A missing path is a catchable IOError. Returns `none`.
+/// Recursive.
 pub fn fetch_remove_dir(path: &Value) -> DogeResult {
     let path = str_arg("fetch.remove_dir", path)?;
     match fs::remove_dir_all(path) {
@@ -130,9 +109,7 @@ pub fn fetch_remove_dir(path: &Value) -> DogeResult {
     }
 }
 
-/// `fetch.rename(from, to)` — move or rename the file or directory `from` to `to`,
-/// replacing `to` if it already exists. A missing `from` is a catchable IOError.
-/// Returns `none`.
+/// Replaces `to` if it already exists.
 pub fn fetch_rename(from: &Value, to: &Value) -> DogeResult {
     let from = str_arg("fetch.rename", from)?;
     let to = str_arg("fetch.rename", to)?;
@@ -144,8 +121,6 @@ pub fn fetch_rename(from: &Value, to: &Value) -> DogeResult {
     }
 }
 
-/// `fetch.copy(from, to)` — copy the contents of file `from` to `to`, creating or
-/// replacing `to`. A missing `from` is a catchable IOError. Returns `none`.
 pub fn fetch_copy(from: &Value, to: &Value) -> DogeResult {
     let from = str_arg("fetch.copy", from)?;
     let to = str_arg("fetch.copy", to)?;
@@ -157,10 +132,8 @@ pub fn fetch_copy(from: &Value, to: &Value) -> DogeResult {
     }
 }
 
-/// `fetch.stat(path)` — metadata about `path` as a Dict with `size` (Int bytes),
-/// `modified` (Float unix seconds, negative for a pre-epoch time), and `is_dir`
-/// (Bool). A missing path, or a platform that cannot report the modified time, is a
-/// catchable IOError.
+/// `modified` is Float unix seconds, negative for a pre-epoch time. A platform
+/// that cannot report the modified time is an `IOError`.
 pub fn fetch_stat(path: &Value) -> DogeResult {
     let path = str_arg("fetch.stat", path)?;
     let meta = fs::metadata(path)
@@ -179,9 +152,7 @@ pub fn fetch_stat(path: &Value) -> DogeResult {
     ])
 }
 
-/// `fetch.join(a, b)` — join two path segments with `/`, Doge's one canonical
-/// separator on every platform. If `b` is absolute (starts with `/`) it replaces
-/// `a` entirely; an empty `a` yields `b` unchanged.
+/// Always `/`, on every platform. An absolute `b` replaces `a` entirely.
 pub fn fetch_join(a: &Value, b: &Value) -> DogeResult {
     let a = str_arg("fetch.join", a)?;
     let b = str_arg("fetch.join", b)?;
@@ -195,17 +166,15 @@ pub fn fetch_join(a: &Value, b: &Value) -> DogeResult {
     Ok(Value::str(joined))
 }
 
-/// `fetch.basename(path)` — the final `/`-separated component of `path`
-/// (`"a/b/c.txt"` → `"c.txt"`), or `""` when the path ends in `/` (e.g. `"/"`).
+/// `""` when the path ends in `/`.
 pub fn fetch_basename(path: &Value) -> DogeResult {
     let path = str_arg("fetch.basename", path)?;
     let name = path.rsplit('/').next().unwrap_or_default();
     Ok(Value::str(name))
 }
 
-/// `fetch.ext(path)` — the extension of the final component including the leading
-/// dot (`"c.txt"` → `".txt"`), or `""` when there is none. A leading dot on the
-/// component itself (`".gitignore"`) is not an extension.
+/// Includes the dot (`".txt"`). A leading dot on the component itself
+/// (`".gitignore"`) is not an extension.
 pub fn fetch_ext(path: &Value) -> DogeResult {
     let path = str_arg("fetch.ext", path)?;
     let name = path.rsplit('/').next().unwrap_or_default();
@@ -223,8 +192,7 @@ mod tests {
     use crate::error::ErrorKind;
     use std::path::PathBuf;
 
-    /// A unique scratch path under the OS temp dir, salted with the process id and
-    /// a caller-supplied tag so parallel tests never collide.
+    /// Salted with the process id and `tag` so parallel tests never collide.
     fn scratch(tag: &str) -> PathBuf {
         std::env::temp_dir().join(format!("doge_fetch_{}_{tag}", std::process::id()))
     }
@@ -281,7 +249,6 @@ mod tests {
         );
     }
 
-    /// A unique scratch *directory* under the OS temp dir, salted like `scratch`.
     fn scratch_dir(tag: &str) -> PathBuf {
         std::env::temp_dir().join(format!("doge_fetch_dir_{}_{tag}", std::process::id()))
     }
@@ -298,7 +265,6 @@ mod tests {
         let dir = scratch_dir("tree");
         let nested = dir.join("sub");
         let d = Value::str(nested.to_string_lossy());
-        // create_dir_all makes the parent too, and is idempotent.
         fetch_make_dir(&d).unwrap();
         fetch_make_dir(&d).unwrap();
 
@@ -359,8 +325,7 @@ mod tests {
 
     #[test]
     fn path_helpers_are_pure_string_ops() {
-        // Always `/`, never the platform separator — the result must be identical
-        // on Windows, where std::path::Path would otherwise emit a backslash.
+        // Must hold on Windows too, where std::path::Path would emit a backslash.
         let join = |a, b| str_of(fetch_join(&Value::str(a), &Value::str(b)).unwrap());
         assert_eq!(join("src", "main.doge"), "src/main.doge");
         assert_eq!(join("src/", "main.doge"), "src/main.doge");

@@ -7,8 +7,6 @@ use crate::value::Value;
 
 const SHIFT_HINT: &str = "use a smaller shift count";
 
-/// The two Int operands of a bitwise binary operator, or a catchable type error
-/// naming both values — bitwise operators are Int-only.
 fn int_pair<'a>(sym: &str, a: &'a Value, b: &'a Value) -> DogeResult<(&'a BigInt, &'a BigInt)> {
     match (a, b) {
         (Value::Int(x), Value::Int(y)) => Ok((x, y)),
@@ -20,7 +18,6 @@ fn int_pair<'a>(sym: &str, a: &'a Value, b: &'a Value) -> DogeResult<(&'a BigInt
     }
 }
 
-/// Reject a negative shift count, which has no meaning.
 fn check_shift_count(y: &BigInt) -> DogeResult<()> {
     if y.is_negative() {
         return Err(DogeError::value_error(format!(
@@ -30,27 +27,23 @@ fn check_shift_count(y: &BigInt) -> DogeResult<()> {
     Ok(())
 }
 
-/// `&` — bitwise AND.
 pub fn bitand(a: Value, b: Value) -> DogeResult {
     let (x, y) = int_pair("&", &a, &b)?;
     Ok(Value::int(x & y))
 }
 
-/// `|` — bitwise OR.
 pub fn bitor(a: Value, b: Value) -> DogeResult {
     let (x, y) = int_pair("|", &a, &b)?;
     Ok(Value::int(x | y))
 }
 
-/// `^` — bitwise XOR.
 pub fn bitxor(a: Value, b: Value) -> DogeResult {
     let (x, y) = int_pair("^", &a, &b)?;
     Ok(Value::int(x ^ y))
 }
 
-/// `<<` — left shift. `Int` is arbitrary precision, so this never drops
-/// significant bits; a negative shift count is a catchable ValueError, and a
-/// result past the size limit for one number a catchable Overflow.
+/// Never drops significant bits. A negative count is a catchable `ValueError`;
+/// a result past the size limit an `Overflow`.
 pub fn shl(a: Value, b: Value) -> DogeResult {
     let (x, y) = int_pair("<<", &a, &b)?;
     check_shift_count(y)?;
@@ -62,9 +55,8 @@ pub fn shl(a: Value, b: Value) -> DogeResult {
     Ok(Value::int(x << n))
 }
 
-/// `>>` — arithmetic (sign-preserving) right shift. A count larger than the value
-/// has bits saturates to the sign fill: `0` for a non-negative value, `-1` for a
-/// negative one.
+/// Arithmetic: a count larger than the value's bits saturates to the sign fill,
+/// `0` or `-1`.
 pub fn shr(a: Value, b: Value) -> DogeResult {
     let (x, y) = int_pair(">>", &a, &b)?;
     check_shift_count(y)?;
@@ -80,7 +72,6 @@ pub fn shr(a: Value, b: Value) -> DogeResult {
     }
 }
 
-/// `~` — bitwise NOT (Int-only).
 pub fn bitnot(a: Value) -> DogeResult {
     match &a {
         Value::Int(n) => Ok(Value::int(!n)),
@@ -123,16 +114,13 @@ mod tests {
     fn shifts() {
         assert!(values_equal(&shl(int(1), int(4)).unwrap(), &int(16)));
         assert!(values_equal(&shr(int(16), int(4)).unwrap(), &int(1)));
-        // Arithmetic right shift keeps the sign.
         assert!(values_equal(&shr(int(-8), int(1)).unwrap(), &int(-4)));
-        // A huge right-shift saturates to the sign fill.
         assert!(values_equal(&shr(int(-8), int(200)).unwrap(), &int(-1)));
         assert!(values_equal(&shr(int(8), int(200)).unwrap(), &int(0)));
     }
 
     #[test]
     fn left_shift_grows_instead_of_overflowing() {
-        // `1 << 64` used to overflow i64; with arbitrary precision it is 2^64.
         let two_pow_64: BigInt = BigInt::from(1) << 64u32;
         assert!(values_equal(
             &shl(int(1), int(64)).unwrap(),

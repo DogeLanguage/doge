@@ -1,18 +1,12 @@
-//! The `Send`-able boundary representation a value takes when it crosses a pup
-//! (thread) boundary. The runtime is single-threaded by design (`Rc`/`RefCell`),
-//! so a `Value` cannot itself move to another thread. [`pack_value`] deep-copies a
-//! value into an owned [`Packed`] tree with no `Rc`, which *is* `Send`; the other
-//! side rebuilds a fresh `Value` with [`unpack_packed`]. Copying at the boundary
-//! is the whole memory model: each pup is its own single-threaded world, so no two
-//! threads ever share a mutable cell and no locks or `unsafe` are needed.
+//! A `Value` is `Rc`-based and cannot move to another thread, so [`pack_value`]
+//! deep-copies it into a `Send` [`Packed`] tree and the other side rebuilds it
+//! with [`unpack_packed`]. Copying at the boundary is the whole memory model: each
+//! pup is its own single-threaded world, so no two threads share a mutable cell
+//! and no locks or `unsafe` are needed.
 //!
-//! Two values behave specially because sharing, not copying, is the point:
-//! - A **bowl** (channel) is not copied — both sides get a [`BowlHandle`] to the
-//!   same channel, so a value dropped on one side can be sniffed on the other.
-//! - A **socket** moves in [`PackMode::Transfer`] positions (the sender's handle
-//!   becomes closed) and arrives closed in [`PackMode::Snapshot`] positions.
-//!
-//! A **pup** cannot cross a boundary at all — packing one is a catchable error.
+//! Exceptions: a bowl is shared, not copied (both sides get a [`BowlHandle`] to
+//! the same channel); a socket moves in [`PackMode::Transfer`] positions and
+//! arrives closed in [`PackMode::Snapshot`] positions; a pup cannot cross at all.
 
 use std::rc::Rc;
 use std::sync::{mpsc, Arc, Mutex};
@@ -24,26 +18,21 @@ use crate::error::{DogeError, DogeResult, ErrorKind, ErrorLocation};
 use crate::ordered_map::OrderedMap;
 use crate::value::{ObjectData, SocketData, SocketState, Value};
 
-/// How deep a value may nest before packing stops with a catchable error — the
-/// guard that turns a self-referential value into an error instead of an unbounded
-/// recursion. Deliberately far below the call recursion limit: packing may run on
-/// the ordinary main-thread stack (whoever calls `pack.zoom`), not the large pup
-/// stack, and real data never nests anywhere near this deep.
+/// Turns a self-referential value into a catchable error instead of unbounded
+/// recursion. Far below the call recursion limit because packing may run on the
+/// ordinary main-thread stack (whoever calls `pack.zoom`), not the large pup stack.
 const PACK_DEPTH_LIMIT: usize = 500;
 
-/// How a socket is treated when its containing value is packed.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum PackMode {
-    /// An explicitly sent position (a `zoom` argument, a `drop` payload): a socket
-    /// *moves* — the original handle is replaced with a closed one.
+    /// A `zoom` argument or `drop` payload: a socket moves, and the original
+    /// handle is replaced with a closed one.
     Transfer,
-    /// An ambient position (the globals snapshot, a closure's captures): a socket
-    /// is *not* taken from the sender; the pup receives a closed copy instead.
+    /// The globals snapshot or a closure's captures: the sender keeps its socket
+    /// and the pup receives a closed one.
     Snapshot,
 }
 
-/// An owned, `Send` mirror of a [`Value`], holding no `Rc` so it can move to
-/// another thread. Built by [`pack_value`], consumed by [`unpack_packed`].
 #[derive(Debug)]
 pub enum Packed {
     Int(BigInt),
@@ -83,10 +72,7 @@ pub enum Packed {
     Bowl(BowlHandle),
 }
 
-/// The clonable half of a bowl: a sender plus a shared receiver over the same
-/// channel. Cloning a handle is how both sides of a pup boundary reach one
-/// channel — a bowl is deliberately shared, not copied. The channel carries
-/// [`Packed`] values, since every message crosses a thread boundary.
+/// Cloning a handle is how both sides of a pup boundary reach one channel.
 #[derive(Clone, Debug)]
 pub struct BowlHandle {
     pub(crate) sender: mpsc::Sender<Packed>,
@@ -94,7 +80,6 @@ pub struct BowlHandle {
 }
 
 impl BowlHandle {
-    /// A fresh, empty channel.
     pub fn new() -> BowlHandle {
         let (sender, receiver) = mpsc::channel();
         BowlHandle {
@@ -110,9 +95,8 @@ impl Default for BowlHandle {
     }
 }
 
-/// A [`DogeError`] flattened for the trip back from a pup to its fetcher: no `Rc`,
-/// so it is `Send`. Rebuilt into a real error (with its original raise site
-/// preserved, so `oh no` sees the same file/line) by [`PackedError::into_error`].
+/// A [`DogeError`] without `Rc`, so it can travel back from a pup. It keeps the
+/// raise site, so `oh no` on the fetching side sees the original file/line.
 #[derive(Debug)]
 pub struct PackedError {
     kind: ErrorKind,
@@ -121,7 +105,6 @@ pub struct PackedError {
 }
 
 impl PackedError {
-    /// Flatten an error the pup raised so it can travel back to the fetcher.
     pub fn from_error(err: DogeError) -> PackedError {
         PackedError {
             kind: err.kind,
@@ -130,8 +113,6 @@ impl PackedError {
         }
     }
 
-    /// Rebuild the error on the fetching side, so `pack.fetch` re-raises exactly
-    /// what the pup raised.
     pub fn into_error(self) -> DogeError {
         DogeError {
             kind: self.kind,
@@ -144,24 +125,19 @@ impl PackedError {
     }
 }
 
-/// The signature of the generated trampoline a pup runs: build a fresh world from
-/// the globals snapshot, unpack the callee and its arguments, run the call, and
-/// pack the result (or the error) for the trip home. A plain `fn` pointer, so it
-/// is `Send` and can be handed to a spawned thread.
+/// The generated trampoline a pup runs: (globals snapshot, callee, arguments).
+/// A plain `fn` pointer, so it is `Send`.
 pub type PupEntry = fn(Packed, Packed, Vec<Packed>) -> Result<Packed, PackedError>;
 
-/// Deep-copy a value into its `Send` boundary form. A `Pup` cannot cross (a
-/// catchable type error), and a structure nested past [`PACK_DEPTH_LIMIT`] — which
-/// a self-referential value hits — is a catchable value error rather than an
-/// unbounded copy. `mode` decides only how a socket is treated.
+/// A `Pup` is a catchable `TypeError`; a structure nested too deep (as a
+/// self-referential value is) is a catchable `ValueError`. `mode` only affects
+/// sockets.
 pub fn pack_value(value: &Value, mode: PackMode) -> DogeResult<Packed> {
     pack_at(value, mode, 0)
 }
 
-/// Snapshot a value for an ambient position (the globals a pup inherits), never
-/// failing: a value that cannot be packed — a `Pup`, or one nested too deep —
-/// simply arrives as `none` in the pup rather than blocking the spawn, since the
-/// pup likely never touches that binding.
+/// Never fails: a global that cannot be packed arrives as `none` in the pup
+/// rather than blocking the spawn, since the pup likely never touches it.
 pub fn pack_snapshot(value: &Value) -> Packed {
     pack_value(value, PackMode::Snapshot).unwrap_or(Packed::None)
 }
@@ -241,8 +217,6 @@ fn pack_at(value: &Value, mode: PackMode, depth: usize) -> DogeResult<Packed> {
     })
 }
 
-/// A socket's state for the pup: taken (leaving a closed handle behind) when it is
-/// explicitly transferred, or a fresh closed handle when it is merely snapshotted.
 fn pack_socket(socket: &Rc<SocketData>, mode: PackMode) -> SocketState {
     match mode {
         PackMode::Transfer => socket.state.replace(SocketState::Closed),
@@ -250,9 +224,7 @@ fn pack_socket(socket: &Rc<SocketData>, mode: PackMode) -> SocketState {
     }
 }
 
-/// Rebuild a fresh [`Value`] from its boundary form on the receiving thread, with
-/// brand-new `Rc`s and cells — no sharing survives the trip, which is exactly the
-/// copy semantics a pup boundary promises.
+/// Builds brand-new `Rc`s and cells: no sharing survives the trip (bowls aside).
 pub fn unpack_packed(packed: Packed) -> Value {
     match packed {
         Packed::Int(n) => Value::Int(n),
@@ -311,9 +283,8 @@ pub fn unpack_packed(packed: Packed) -> Value {
     }
 }
 
-/// Unpack a globals snapshot into the values a pup's fresh `Env` fields take, in
-/// the order they were packed. Anything that is not a list snapshot yields no
-/// values, so the fields fall back to `none`.
+/// In packing order. Anything but a list snapshot yields no values, so the
+/// pup's globals fall back to `none`.
 pub fn unpack_globals(globals: Packed) -> Vec<Value> {
     match globals {
         Packed::List(items) => items.into_iter().map(unpack_packed).collect(),
@@ -321,10 +292,8 @@ pub fn unpack_globals(globals: Packed) -> Vec<Value> {
     }
 }
 
-/// Pack a call's outcome for the trip back from a pup to its fetcher: the return
-/// value is *transferred* (the pup is finishing, so a socket in the result moves
-/// home), and a raised error is flattened. A return value that cannot be packed
-/// becomes the fetched error.
+/// The return value is transferred: the pup is finishing, so a socket in it
+/// moves home. A return value that cannot be packed becomes the fetched error.
 pub fn finish_pup(result: DogeResult<Value>) -> Result<Packed, PackedError> {
     match result {
         Ok(value) => pack_value(&value, PackMode::Transfer).map_err(PackedError::from_error),
@@ -360,7 +329,6 @@ mod tests {
     fn a_copy_shares_nothing_with_the_original() {
         let inner = Value::list(vec![Value::int(1)]);
         let copy = round_trip(&inner);
-        // Mutating the copy must not touch the original — the trip severed sharing.
         if let Value::List(items) = &copy {
             items.borrow_mut().push(Value::int(2));
         }
@@ -372,23 +340,19 @@ mod tests {
 
     #[test]
     fn a_pup_cannot_be_packed() {
-        // A bowl stands in for any un-sendable handle here; a real Pup needs a
-        // spawned thread, but the type-error path is what matters.
         let err = pack_value(&fake_pup(), PackMode::Transfer).unwrap_err();
         assert_eq!(err.kind, ErrorKind::TypeError);
     }
 
     fn fake_pup() -> Value {
-        // A pup whose thread has already finished, built without spawning.
         let handle = std::thread::spawn(|| Ok(Packed::None));
         Value::pup(handle)
     }
 
     #[test]
     fn a_deeply_nested_value_is_a_catchable_error_not_a_hang() {
-        // A list that contains itself: packing must stop with an error, not recurse
-        // forever. Run on a generous stack so the depth guard — not a stack
-        // overflow — is what stops it, exactly as it would in a real program.
+        // A generous stack, so the depth guard and not a stack overflow is what
+        // stops the self-containing list.
         let handle = std::thread::Builder::new()
             .stack_size(64 * 1024 * 1024)
             .spawn(|| {
@@ -407,7 +371,6 @@ mod tests {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("binds a loopback port");
         let socket = Value::socket(SocketState::Listener(listener));
 
-        // A snapshot leaves the original socket untouched (still a live listener).
         let _ = pack_value(&socket, PackMode::Snapshot).unwrap();
         let Value::Socket(handle) = &socket else {
             unreachable!()
@@ -417,7 +380,6 @@ mod tests {
             "snapshot leaves the original open"
         );
 
-        // A transfer takes the live handle, leaving the original closed.
         let _ = pack_value(&socket, PackMode::Transfer).unwrap();
         assert!(
             matches!(&*handle.state.borrow(), SocketState::Closed),

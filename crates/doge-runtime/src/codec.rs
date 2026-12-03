@@ -1,12 +1,9 @@
-//! Hand-written base64 (RFC 4648, standard alphabet, `=` padding) and hex codecs
-//! shared by `Bytes` and `Str` methods, keeping the dependency set minimal.
-//!
-//! Encoders are infallible; decoders return `Err(())` on any malformed input so the
-//! calling method can raise a catchable `ValueError` (never a panic).
+//! Hand-written to keep the dependency set minimal. Base64 is RFC 4648 with the
+//! standard alphabet and `=` padding. Decoders return `Err(())` on malformed input
+//! so the calling method can raise a catchable `ValueError`.
 
 const B64_ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
-/// Standard base64 with `=` padding.
 pub(crate) fn b64_encode(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
@@ -30,8 +27,6 @@ pub(crate) fn b64_encode(bytes: &[u8]) -> String {
     out
 }
 
-/// Decode standard, padded base64. Rejects a bad length, a stray character,
-/// misplaced padding, or padding before the final quartet.
 pub(crate) fn b64_decode(s: &str) -> Result<Vec<u8>, ()> {
     let bytes = s.as_bytes();
     if bytes.is_empty() {
@@ -66,7 +61,7 @@ pub(crate) fn b64_decode(s: &str) -> Result<Vec<u8>, ()> {
     Ok(out)
 }
 
-/// Decode lowercase or uppercase hex. Rejects an odd length or a non-hex digit.
+/// Accepts either case.
 pub(crate) fn hex_decode(s: &str) -> Result<Vec<u8>, ()> {
     let bytes = s.as_bytes();
     if bytes.len() % 2 != 0 {

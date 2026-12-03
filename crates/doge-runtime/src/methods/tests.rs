@@ -47,7 +47,6 @@ fn insert_places_and_bounds_check() {
     let xs = list(vec![Value::int(1), Value::int(3)]);
     call(&xs, "insert", vec![Value::int(1), Value::int(2)]).unwrap();
     call(&xs, "insert", vec![Value::int(0), Value::int(0)]).unwrap();
-    // insert at len appends; negative counts from the end.
     call(&xs, "insert", vec![Value::int(4), Value::int(4)]).unwrap();
     call(&xs, "insert", vec![Value::int(-1), Value::int(9)]).unwrap();
     if let Value::List(items) = &xs {
@@ -204,9 +203,8 @@ fn arity_unknown_method_and_non_collection() {
 
 #[test]
 fn has_builtin_method_agrees_with_the_dispatch_tables() {
-    // Every name the gate reports must actually dispatch — a real method fails on
-    // arity or type, never with "has no method". This keeps `LIST_METHODS` /
-    // `DICT_METHODS` in step with the `match` arms binding relies on.
+    // A real method called with no arguments fails on arity or type, never with
+    // "has no method".
     let xs = list(vec![]);
     for name in list::LIST_METHODS {
         assert!(has_builtin_method(&xs, name));
@@ -235,7 +233,6 @@ fn has_builtin_method_agrees_with_the_dispatch_tables() {
             assert_ne!(e.message, format!("a Bytes has no method {name}"));
         }
     }
-    // A name in neither table does not bind and is not a method.
     assert!(!has_builtin_method(&xs, "nope"));
     assert!(!has_builtin_method(&Value::int(1), "append"));
 }

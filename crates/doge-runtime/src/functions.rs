@@ -5,21 +5,16 @@ use crate::methods::builtin_method;
 use crate::objects::no_such_method;
 use crate::value::{Cell, FunctionData, Value};
 
-/// Read a captured cell, cloning the value out so the borrow ends here.
 pub fn cell_get(cell: &Cell) -> Value {
     cell.borrow().clone()
 }
 
-/// Write a captured cell. Every writer shares the same cell, so the update is
-/// visible to every closure that captured it.
 pub fn cell_set(cell: &Cell, value: Value) {
     *cell.borrow_mut() = value;
 }
 
-/// Resolve a callee to the function it names. A class value calls the same way —
-/// its `fn_id` is a constructor arm — so both unwrap to their shared
-/// [`FunctionData`]. Calling anything else is a catchable `TypeError`, worded
-/// from the caller's point of view.
+/// A class unwraps like a function (its `fn_id` is a constructor arm). Calling
+/// anything else is a catchable `TypeError`.
 pub fn callee_function(value: &Value) -> DogeResult<Rc<FunctionData>> {
     match value {
         Value::Function(f) | Value::Class(f) => Ok(Rc::clone(f)),
@@ -30,11 +25,8 @@ pub fn callee_function(value: &Value) -> DogeResult<Rc<FunctionData>> {
     }
 }
 
-/// The "takes … arguments, got N" phrase shared by the function- and
-/// method-arity errors: `2 arguments` when exact, `1 or 2 arguments` when one is
-/// optional, `1 to 3 arguments` for a wider range, and `at least 1 argument` for a
-/// variadic header (`max` is `None`). The compiler's `arity_phrase` reads the same
-/// (guard `arity_wording_parity`).
+/// Must read the same as the compiler's `arity_phrase` (guard
+/// `arity_wording_parity`).
 pub(crate) fn arity_phrase(subject: &str, min: usize, max: Option<usize>, got: usize) -> String {
     let noun = |count: usize| if count == 1 { "argument" } else { "arguments" };
     let accepts = match max {
@@ -46,19 +38,14 @@ pub(crate) fn arity_phrase(subject: &str, min: usize, max: Option<usize>, got: u
     format!("{subject} takes {accepts}, got {got}")
 }
 
-/// The error an indirect call raises when the argument count is wrong, worded
-/// like the compiler's user-function arity message. `max` is `None` when the
-/// function is variadic.
+/// `max` is `None` when the function is variadic.
 pub fn function_arity_error(name: &str, min: usize, max: Option<usize>, got: usize) -> DogeError {
     DogeError::type_error(arity_phrase(name, min, max, got))
 }
 
-/// Bind a compiled call through a value (a function value, method, or class) to
-/// its header: `required` parameters, then one optional parameter per entry of `defaults`,
-/// then a variadic when `variadic`. A count out of range is the arity error; an
-/// optional parameter no argument reached gets its default, evaluated only then
-/// and fresh each call; surplus arguments become the variadic's List. Returns one
-/// value per binding slot.
+/// Binds `required` parameters, then one optional per `defaults` entry, then a
+/// variadic List when `variadic`. A default is evaluated only when its parameter
+/// gets no argument, and fresh each call.
 pub fn bind_positional<const N: usize>(
     label: &str,
     mut args: Vec<Value>,
@@ -83,21 +70,17 @@ pub fn bind_positional<const N: usize>(
         .expect("compiler bug: a dispatcher arm destructures a different slot count"))
 }
 
-/// A compiled method: binds `args` to the method's header, then calls it on the receiver.
 pub type MethodArm<E> = fn(Value, Vec<Value>, &mut E) -> DogeResult;
 
-/// A compiled callable a function value can name: binds `args`, then calls it.
 pub type FunctionArm<E> = fn(&FunctionData, Vec<Value>, &mut E) -> DogeResult;
 
-/// The call tables of a compiled program, generic over its `Env`. `classes` is indexed by class
-/// id and lists every method an instance responds to, inherited ones included, sorted by name;
-/// `functions` holds one arm per `fn_id` the program turns into a value, sorted by id.
+/// `classes` is indexed by class id and lists every method an instance responds to,
+/// inherited ones included, sorted by name; `functions` is sorted by `fn_id`.
 pub struct Dispatch<E: 'static> {
     pub classes: &'static [&'static [Method<E>]],
     pub functions: &'static [(u32, FunctionArm<E>)],
 }
 
-/// One entry of a class's method table.
 pub struct Method<E: 'static> {
     key: u64,
     name: &'static str,
@@ -114,7 +97,6 @@ impl<E> Method<E> {
     }
 }
 
-/// How many leading name bytes a [`name_key`] holds.
 const KEY_BYTES: usize = 8;
 
 /// A class with at most this many methods is scanned in order: on a table this short that beats
@@ -157,13 +139,12 @@ impl<E> Dispatch<E> {
             .map(|m| m.arm)
     }
 
-    /// Whether an instance of `class_id` responds to `name`: the bound-method read gate.
     pub fn has_method(&self, class_id: u32, name: &str) -> bool {
         self.method(class_id, name).is_some()
     }
 
-    /// Call `recv.name(args)`. An object runs its class's method; any other receiver goes to
-    /// [`builtin_method`], which calls a function argument back through [`Dispatch::call_value`].
+    /// A non-object receiver goes to [`builtin_method`], which calls a function
+    /// argument back through [`Dispatch::call_value`].
     pub fn call_method(
         &self,
         recv: Value,
@@ -193,8 +174,6 @@ impl<E> Dispatch<E> {
         builtin_method(&recv, name, args, &mut |f, a| self.call_value(f, a, env))
     }
 
-    /// Call a value: a bound method dispatches like a direct method call, and a function or
-    /// class runs the arm for its `fn_id`.
     pub fn call_value(&self, callee: Value, args: Vec<Value>, env: &mut E) -> DogeResult {
         if let Value::BoundMethod(m) = &callee {
             return self.call_method(m.receiver.clone(), &m.method, args, env);
@@ -218,7 +197,6 @@ mod tests {
         assert!(crate::values_equal(&cell_get(&cell), &Value::int(1)));
         let shared = Rc::clone(&cell);
         cell_set(&cell, Value::int(2));
-        // The write is visible through the shared handle.
         assert!(crate::values_equal(&cell_get(&shared), &Value::int(2)));
     }
 

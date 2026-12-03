@@ -30,9 +30,8 @@ fn repetition_overflow(count: &BigInt) -> DogeError {
     ))
 }
 
-/// An empty `Vec` with room for `len` items, or a catchable Overflow with the
-/// message `too_large()` when the allocator cannot provide it: a user-sized
-/// allocation must never abort the process.
+/// A user-sized allocation must never abort the process, so allocator failure
+/// is a catchable `Overflow`.
 pub(crate) fn try_vec_with_capacity<T>(
     len: usize,
     too_large: impl FnOnce() -> String,
@@ -56,9 +55,8 @@ fn repetition_shape(unit_len: usize, count: &BigInt) -> DogeResult<(usize, usize
     Ok((copies, total_len))
 }
 
-/// A `Float`/`Decimal` arithmetic mix. Decimal is exact and Float is not, so
-/// silently joining them would corrupt the exact value — the fix is to convert
-/// one side explicitly.
+/// Silently joining an exact Decimal with an inexact Float would corrupt the
+/// exact value, so the user must convert one side explicitly.
 fn mix_float_decimal(sym: &str, a: &Value, b: &Value) -> DogeError {
     DogeError::type_error(format!(
         "cannot {sym} {} and {}: Decimal is exact and Float is not, so convert one with dec() or float()",
@@ -67,9 +65,8 @@ fn mix_float_decimal(sym: &str, a: &Value, b: &Value) -> DogeError {
     ))
 }
 
-/// Shared resolver for `+`/`-`/`*` once the type-specific arms (Int/Int, Str, …)
-/// have been ruled out: exact `Decimal` math when a Decimal is involved (a
-/// Float/Decimal mix is rejected), otherwise `Float` promotion.
+/// For `+`/`-`/`*` once the type-specific arms are ruled out: exact Decimal math
+/// when a Decimal is involved, otherwise Float promotion.
 fn numeric_binop(
     sym: &str,
     a: &Value,
@@ -92,8 +89,8 @@ fn numeric_binop(
     }
 }
 
-/// Floor division on arbitrary-precision integers: truncate toward zero, then
-/// nudge down one when the remainder is non-zero and the signs differ (Python).
+/// Truncates toward zero, then nudges down one when the remainder is non-zero
+/// and the signs differ.
 fn bigint_floordiv(x: &BigInt, y: &BigInt) -> BigInt {
     let q = x / y;
     let r = x % y;
@@ -119,23 +116,21 @@ fn decimal_product(what: &str, x: &BigDecimal, y: &BigDecimal) -> DogeResult<Big
     Ok(x * y)
 }
 
-/// `x / y` for a non-zero `y`. The quotient keeps a bounded number of significant
-/// digits, so it is cheap to compute and is checked afterwards: dividing by a tiny
-/// Decimal can still push its written form past the limit.
+/// The quotient keeps a bounded number of significant digits, so it is cheap to
+/// compute and is size-checked afterwards: dividing by a tiny Decimal can still
+/// push its written form past the limit.
 fn decimal_quotient(what: &str, x: &BigDecimal, y: &BigDecimal) -> DogeResult<BigDecimal> {
     let quotient = x / y;
     check_decimal_digits(decimal_digits(&quotient), what, SMALLER_HINT)?;
     Ok(quotient)
 }
 
-/// `floor(x / y)` as an exact integer-valued `Decimal`.
 fn decimal_floordiv(what: &str, x: &BigDecimal, y: &BigDecimal) -> DogeResult<BigDecimal> {
     Ok(decimal_quotient(what, x, y)?.with_scale_round(0, RoundingMode::Floor))
 }
 
-/// `base ** exp` for a non-negative `exp`, refused before computing when the
-/// result would pass the size limit. A base of 0 or ±1 is answered directly, so
-/// any exponent works there.
+/// Refused before computing when the result would pass the size limit. A base
+/// of 0 or ±1 is answered directly, so any exponent works there.
 fn int_pow(base: &BigInt, exp: &BigInt) -> DogeResult<BigInt> {
     if base.is_zero() {
         return Ok(BigInt::from(u8::from(exp.is_zero())));
@@ -151,9 +146,8 @@ fn int_pow(base: &BigInt, exp: &BigInt) -> DogeResult<BigInt> {
     Ok(Pow::pow(base, e))
 }
 
-/// `base ** exp` for a non-negative `exp`: the unscaled integer raised to `exp`
-/// with the scale multiplied by `exp`, the same value repeated multiplication
-/// gives, in logarithmic rather than linear time.
+/// Raises the unscaled integer and multiplies the scale, the same value repeated
+/// multiplication gives but in logarithmic time.
 fn decimal_pow(base: &BigDecimal, exp: &BigInt) -> DogeResult<BigDecimal> {
     if base.is_one_quickcheck() == Some(true) {
         return Ok(BigDecimal::from(1));
@@ -175,8 +169,6 @@ fn decimal_pow(base: &BigDecimal, exp: &BigInt) -> DogeResult<BigDecimal> {
     Ok(BigDecimal::new(digits, scale))
 }
 
-/// `+` — Int+Int (arbitrary precision), Float/Decimal promotion, Str/Bytes/List
-/// concatenation, Error-as-message concatenation.
 pub fn add(a: Value, b: Value) -> DogeResult {
     match (&a, &b) {
         (Value::Int(x), Value::Int(y)) => {
@@ -190,9 +182,8 @@ pub fn add(a: Value, b: Value) -> DogeResult {
             joined.extend_from_slice(y);
             Ok(Value::bytes(joined))
         }
-        // An Error concatenates with a Str as its message, so `"caught: " + err`
-        // reads the same as barking the error. Every other `Str + x` stays a type
-        // error — an Error is special only because its payload is text.
+        // An Error is the one non-Str that joins a Str, because its payload is
+        // text: `"caught: " + err` reads the same as barking the error.
         (Value::Str(x), Value::Error(e)) => Ok(Value::str(format!("{x}{}", e.message))),
         (Value::Error(e), Value::Str(y)) => Ok(Value::str(format!("{}{y}", e.message))),
         (Value::List(x), Value::List(y)) => {
@@ -210,7 +201,6 @@ pub fn add(a: Value, b: Value) -> DogeResult {
     }
 }
 
-/// `-` — Int-Int (arbitrary precision) or Float/Decimal promotion.
 pub fn sub(a: Value, b: Value) -> DogeResult {
     if let (Value::Int(x), Value::Int(y)) = (&a, &b) {
         check_int_bits(sum_bits(x, y), "the result of -", SMALLER_HINT)?;
@@ -225,8 +215,7 @@ pub fn sub(a: Value, b: Value) -> DogeResult {
     )
 }
 
-/// `*` — numeric multiplication, or Str/List repetition by an Int in either
-/// operand order.
+/// Str/List repetition accepts the Int on either side.
 pub fn mul(a: Value, b: Value) -> DogeResult {
     match (&a, &b) {
         (Value::Int(x), Value::Int(y)) => {
@@ -267,8 +256,7 @@ pub fn mul(a: Value, b: Value) -> DogeResult {
     )
 }
 
-/// `/` — always a Float for integers (`5 / 2 == 2.5`); exact for decimals
-/// (`Decimal / Decimal` → `Decimal`). A Float/Decimal mix is a type error.
+/// Always a Float for integers (`5 / 2 == 2.5`); exact for Decimals.
 pub fn div(a: Value, b: Value) -> DogeResult {
     if is_decimal(&a) || is_decimal(&b) {
         if is_float(&a) || is_float(&b) {
@@ -287,8 +275,8 @@ pub fn div(a: Value, b: Value) -> DogeResult {
     }
 }
 
-/// `//` — floor division. Int//Int yields an Int, Decimal//Decimal an exact
-/// integer-valued Decimal, any Float operand a floored Float.
+/// Int//Int is an Int, Decimal//Decimal an integer-valued Decimal, and any Float
+/// operand gives a floored Float.
 pub fn floordiv(a: Value, b: Value) -> DogeResult {
     match (&a, &b) {
         (Value::Int(x), Value::Int(y)) => {
@@ -317,8 +305,7 @@ pub fn floordiv(a: Value, b: Value) -> DogeResult {
     }
 }
 
-/// `%` — modulo whose result takes the sign of the divisor (Python-style), so
-/// that `a == (a // b) * b + (a % b)` holds.
+/// The result takes the sign of the divisor, so `a == (a // b) * b + (a % b)`.
 pub fn rem(a: Value, b: Value) -> DogeResult {
     match (&a, &b) {
         (Value::Int(x), Value::Int(y)) => {
@@ -363,18 +350,15 @@ pub fn rem(a: Value, b: Value) -> DogeResult {
     }
 }
 
-/// `**` — exponentiation. Int raised to a non-negative Int stays an Int
-/// (arbitrary precision); a Decimal raised to a non-negative Int stays an exact
-/// Decimal; a negative exponent or any Float operand promotes to Float. `0 **
-/// <negative>` is a catchable division by zero, and a result past the size limit
-/// for one number is a catchable overflow.
+/// An Int or Decimal base with a non-negative Int exponent stays exact; a
+/// negative exponent or any Float operand gives a Float. `0 ** <negative>` is a
+/// catchable `DivisionByZero`.
 pub fn pow(a: Value, b: Value) -> DogeResult {
     match (&a, &b) {
         (Value::Int(base), Value::Int(exp)) if !exp.is_negative() => {
             int_pow(base, exp).map(Value::int)
         }
-        // A non-negative exponent is handled above, so the only Int base left with
-        // an Int exponent here has a negative exponent: `0 ** <negative>` diverges.
+        // Only negative Int exponents reach here, so a zero base diverges.
         (Value::Int(base), Value::Int(_)) if base.is_zero() => Err(div_by_zero("**")),
         (Value::Decimal(base), Value::Int(exp)) if !exp.is_negative() => {
             decimal_pow(base, exp).map(Value::decimal)
@@ -392,7 +376,6 @@ pub fn pow(a: Value, b: Value) -> DogeResult {
     }
 }
 
-/// Unary `-`.
 pub fn neg(a: Value) -> DogeResult {
     match &a {
         Value::Int(n) => Ok(Value::int(-n)),
@@ -405,7 +388,6 @@ pub fn neg(a: Value) -> DogeResult {
     }
 }
 
-/// `not` — always succeeds, using Python truthiness.
 pub fn not_(a: Value) -> DogeResult {
     Ok(Value::Bool(!a.truthy()))
 }
