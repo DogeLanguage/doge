@@ -742,7 +742,7 @@ Doge has no concurrency keywords or shared mutable state — parallelism is the
 [`pack`](STDLIB.md#pack--threads-and-channels) stdlib module. `pack.zoom(f, args)`
 runs `f` on its own thread (a **Pup**) and hands back a handle; `pack.fetch(pup)`
 waits for its result or re-raises the error it hit; a **Bowl** (`pack.bowl`/`drop`/
-`sniff`) is a channel pups pass values over. Each pup is its own single-threaded
+`sniff`/`close`) is a channel pups pass values over. Each pup is its own single-threaded
 world: its arguments, captures, and a snapshot of the top-level variables are
 deep-copied in and its result copied back, so pups never race over shared memory. A
 socket sent explicitly to a pup transfers to it; a bowl is shared. Full semantics

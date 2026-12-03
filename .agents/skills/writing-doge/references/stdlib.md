@@ -59,7 +59,7 @@ first-class and mutates `xs` when called.
 
 `from_b64()` / `from_b64url()` / `from_hex()` → Bytes, decoding the Str (the inverse of Bytes
 `b64()` / `b64url()` / `hex()`; `from_b64url` takes it with or without padding); malformed or
-non-canonical input is a catchable `ValueError`. These are the only Str methods — every other
+non-canonical input is a catchable `ValueError`. These are the only Str methods; every other
 string transform lives in the `strings` module.
 
 ## Modules (import with `so <name>`)

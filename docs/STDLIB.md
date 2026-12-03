@@ -221,10 +221,10 @@ catchable `TypeError`, like any other unserializable value.
 | `json` | `parse`, `emit` — JSON to and from Doge values |
 | `dson` | `parse`, `emit` — DSON (Doge Serialized Object Notation) to and from Doge values |
 | `nap` | `now`, `mono`, `rest`, `stamp`, `offset`, `parse` — clocks, sleep, UTC timestamps, and local time in IANA zones |
-| `pack` | `zoom`, `fetch`, `bowl`, `drop`, `sniff`, `close` — threads (pups) and channels (bowls) |
+| `pack` | `zoom`, `fetch`, `bowl`, `drop`, `sniff`, `close`: threads (pups) and channels (bowls) |
 | `chase` | `run` — run an external program and capture its output |
 | `roll` | `seed`, `int`, `float`, `choice`, `shuffle`, `sample` — random numbers and sampling |
-| `crypto` | `sha256`, `sha512`, `hmac_sha256`, `token`, `same`, `hash_password`, `verify_password` — hashing, HMAC, secure random bytes, constant-time compare, and password storage |
+| `crypto` | `sha256`, `sha512`, `hmac_sha256`, `token`, `same`, `hash_password`, `verify_password`: hashing, HMAC, secure random bytes, constant-time compare, and password storage |
 
 A member is either a function, like `nerd.sqrt(16)` or `strings.beeg("wow")`, or a
 constant (`nerd.pi`). Arity and unknown-member errors are caught at compile time

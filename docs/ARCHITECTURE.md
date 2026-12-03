@@ -172,8 +172,9 @@ dependency needs a stated reason (root rule 10) next to it in `Cargo.toml`.
   `Rc`-free mirror that *is* `Send`, plus `pack_value`/`unpack_packed` to deep-copy across. A pup
   (thread) gets its own single-threaded world: `pack.zoom` snapshots the callee, arguments, and globals
   into `Packed`, spawns a thread, and the pup rebuilds fresh `Value`s and runs. `Value::Pup` and
-  `Value::Bowl` are opaque handles like `Value::Socket`; a bowl (channel) carries `Packed` over
-  `std::sync::mpsc` and is shared (not copied) across the boundary, a socket transfers. No locks on the
+  `Value::Bowl` are opaque handles like `Value::Socket`; a bowl (channel) carries `Packed` through
+  a shared queue that counts its holders, so `sniff` knows when no writer is left; it is shared (not
+  copied) across the boundary, a socket transfers. No locks on the
   value hot path, no `unsafe`, and every misuse is a catchable error. Codegen emits a `pup_entry`
   trampoline + `snapshot_env` for the compiled path; `doge-interp` rebuilds a fresh interpreter over
   the same `Arc<Program>` on the pup's thread, so both engines behave identically (the examples parity
