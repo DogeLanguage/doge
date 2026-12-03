@@ -1,263 +1,58 @@
 use super::*;
 
-/// The item or field an augmented assignment writes back to, carrying the
-/// already-emitted receiver (and index) expressions.
-enum AugTarget<'a> {
-    Index { recv: &'a str, idx: &'a str },
-    Attr { recv: &'a str, field: &'a str },
-}
-
 impl Codegen {
+    /// Emit one statement at indentation `level`, after the line marker an
+    /// uncaught error reports.
     pub(super) fn stmt(&self, stmt: &Stmt, level: usize, emit: &mut Emit, out: &mut String) {
-        let pad = "    ".repeat(level);
-        out.push_str(&format!("{pad}env.cur_line = {};\n", stmt.span().line));
-        if self.multifile {
-            out.push_str(&format!("{pad}env.cur_file = {};\n", emit.file_id));
-        }
+        self.line_marker(stmt.span().line, level, emit, out);
         match stmt {
             Stmt::ConstDecl { name, expr, .. } => {
-                let value = self.expr(expr, emit);
-                out.push_str(&format!("{pad}{}\n", self.emit_bind(emit, name, &value)));
+                self.decl(Names::one(name), expr, level, emit, out)
             }
             Stmt::Decl {
                 names, rest, expr, ..
-            } => {
-                if names.len() == 1 && rest.is_none() {
-                    let value = self.expr(expr, emit);
-                    out.push_str(&format!(
-                        "{pad}{}\n",
-                        self.emit_bind(emit, &names[0], &value)
-                    ));
-                } else {
-                    let src = self.expr(expr, emit);
-                    let n = self.emit_unpack(emit, level, &src, names.len(), rest.is_some(), out);
-                    for (i, name) in names.iter().enumerate() {
-                        let value = format!("vals{n}[{i}].clone()");
-                        out.push_str(&format!("{pad}{}\n", self.emit_bind(emit, name, &value)));
-                    }
-                    if let Some(rest) = rest {
-                        let value = format!("vals{n}[{}].clone()", names.len());
-                        out.push_str(&format!("{pad}{}\n", self.emit_bind(emit, rest, &value)));
-                    }
-                }
-            }
+            } => self.decl(Names::new(names, rest), expr, level, emit, out),
             Stmt::Assign {
                 targets,
                 rest,
                 expr,
                 op,
                 ..
-            } => {
-                // A destructuring assignment unpacks one right-hand value across
-                // several targets; a plain or augmented assignment is single-target
-                // (the parser guarantees an augmented op carries one target and no
-                // collector).
-                if op.is_none() && (targets.len() > 1 || rest.is_some()) {
-                    let src = self.expr(expr, emit);
-                    let n = self.emit_unpack(emit, level, &src, targets.len(), rest.is_some(), out);
-                    for (i, target) in targets.iter().enumerate() {
-                        let value = format!("vals{n}[{i}].clone()");
-                        self.emit_store(emit, level, target, &value, out);
-                    }
-                    if let Some(rest) = rest {
-                        let value = format!("vals{n}[{}].clone()", targets.len());
-                        self.emit_store(emit, level, rest, &value, out);
-                    }
-                } else {
-                    let target = &targets[0];
-                    let rhs = self.expr(expr, emit);
-                    match op {
-                        None => self.emit_store(emit, level, target, &rhs, out),
-                        Some(op) => self.emit_aug_assign(emit, level, target, *op, &rhs, out),
-                    }
-                }
-            }
-            Stmt::Bark { expr, .. } => {
-                out.push_str(&format!("{pad}let _ = bark(&{});\n", self.expr(expr, emit)));
-            }
+            } => match op {
+                None => self.assign(targets, rest.as_ref(), expr, level, emit, out),
+                Some(op) => self.aug_assign(&targets[0], *op, expr, level, emit, out),
+            },
+            Stmt::Bark { expr, .. } => self.bark(expr, level, emit, out),
             Stmt::If {
                 branches,
                 else_body,
                 ..
-            } => {
-                for (i, (cond, body)) in branches.iter().enumerate() {
-                    let head = if i == 0 { "if" } else { "} else if" };
-                    out.push_str(&format!(
-                        "{pad}{head} ({}).truthy() {{\n",
-                        self.expr(cond, emit)
-                    ));
-                    for s in body {
-                        self.stmt(s, level + 1, emit, out);
-                    }
-                }
-                if let Some(body) = else_body {
-                    out.push_str(&format!("{pad}}} else {{\n"));
-                    for s in body {
-                        self.stmt(s, level + 1, emit, out);
-                    }
-                }
-                out.push_str(&format!("{pad}}}\n"));
-            }
+            } => self.if_chain(branches, else_body.as_deref(), level, emit, out),
             Stmt::For {
                 vars,
                 rest,
                 iter,
                 body,
                 ..
-            } => {
-                let iter_expr = self.expr(iter, emit);
-                let iter_call = self.fail(emit, format!("iter_value(&{iter_expr})"));
-                let label = emit.counter;
-                emit.counter += 1;
-                out.push_str(&format!("{pad}'l{label}: for item in {iter_call} {{\n"));
-                emit.loop_stack.push(label);
-                let inner = "    ".repeat(level + 1);
-                if vars.len() == 1 && rest.is_none() {
-                    out.push_str(&format!(
-                        "{inner}{}\n",
-                        self.emit_bind(emit, &vars[0], "item")
-                    ));
-                } else {
-                    let n =
-                        self.emit_unpack(emit, level + 1, "item", vars.len(), rest.is_some(), out);
-                    for (i, var) in vars.iter().enumerate() {
-                        let value = format!("vals{n}[{i}].clone()");
-                        out.push_str(&format!("{inner}{}\n", self.emit_bind(emit, var, &value)));
-                    }
-                    if let Some(rest) = rest {
-                        let value = format!("vals{n}[{}].clone()", vars.len());
-                        out.push_str(&format!("{inner}{}\n", self.emit_bind(emit, rest, &value)));
-                    }
-                }
-                for s in body {
-                    self.stmt(s, level + 1, emit, out);
-                }
-                emit.loop_stack.pop();
-                out.push_str(&format!("{pad}}}\n"));
-            }
+            } => self.for_loop(Names::new(vars, rest), iter, body, level, emit, out),
             Stmt::While { cond, body, span } => {
-                let label = emit.counter;
-                emit.counter += 1;
-                out.push_str(&format!("{pad}'l{label}: loop {{\n"));
-                emit.loop_stack.push(label);
-                let inner = "    ".repeat(level + 1);
-                out.push_str(&format!("{inner}env.cur_line = {};\n", span.line));
-                if self.multifile {
-                    out.push_str(&format!("{inner}env.cur_file = {};\n", emit.file_id));
-                }
-                out.push_str(&format!(
-                    "{inner}if !({}).truthy() {{ break 'l{label} }}\n",
-                    self.expr(cond, emit)
-                ));
-                for s in body {
-                    self.stmt(s, level + 1, emit, out);
-                }
-                emit.loop_stack.pop();
-                out.push_str(&format!("{pad}}}\n"));
+                self.while_loop(cond, body, span.line, level, emit, out)
             }
             Stmt::Try {
                 body,
                 err_name,
                 handler,
                 ..
-            } => {
-                let label = emit.counter;
-                emit.counter += 1;
-                let inner = "    ".repeat(level + 1);
-                out.push_str(&format!(
-                    "{pad}let attempt{label}: DogeResult<()> = 'p{label}: {{\n"
-                ));
-                emit.try_stack.push(label);
-                for s in body {
-                    self.stmt(s, level + 1, emit, out);
-                }
-                emit.try_stack.pop();
-                out.push_str(&format!("{inner}Ok(())\n"));
-                out.push_str(&format!("{pad}}};\n"));
-                out.push_str(&format!("{pad}if let Err(e) = attempt{label} {{\n"));
-                let file_expr = if self.multifile {
-                    "FILES[env.cur_file as usize].0".to_string()
-                } else {
-                    format!("\"{}\"", escape_str(&self.files[0].path))
-                };
-                let error_value = format!("error_value(&e, {file_expr}, env.cur_line)");
-                out.push_str(&format!(
-                    "{inner}{}\n",
-                    self.emit_bind(emit, err_name, &error_value)
-                ));
-                for s in handler {
-                    self.stmt(s, level + 1, emit, out);
-                }
-                out.push_str(&format!("{pad}}}\n"));
-            }
-            Stmt::Return { expr, .. } => {
-                let value = match expr {
-                    Some(expr) => self.expr(expr, emit),
-                    None => "Value::None".to_string(),
-                };
-                out.push_str(&format!("{pad}return Ok({value});\n"));
-            }
-            Stmt::Bonk { expr, .. } => {
-                let value = self.expr(expr, emit);
-                match emit.try_stack.last() {
-                    Some(label) => out.push_str(&format!(
-                        "{pad}break 'p{label} Err(bonk_error(&{value}));\n"
-                    )),
-                    None => out.push_str(&format!("{pad}return Err(bonk_error(&{value}));\n")),
-                }
-            }
+            } => self.try_block(body, err_name, handler, level, emit, out),
+            Stmt::Return { expr, .. } => self.return_stmt(expr.as_ref(), level, emit, out),
+            Stmt::Bonk { expr, .. } => self.bonk(expr, level, emit, out),
             Stmt::Amaze { cond, message, .. } => {
-                let cond = self.expr(cond, emit);
-                // The message lives inside the failure branch, so it is built only
-                // when the assertion fails (matching Python's lazy assert message).
-                let message = match message {
-                    Some(message) => format!("Some(&{})", self.expr(message, emit)),
-                    None => "None".to_string(),
-                };
-                let raise = match emit.try_stack.last() {
-                    Some(label) => format!("break 'p{label} Err(assert_error({message}))"),
-                    None => format!("return Err(assert_error({message}))"),
-                };
-                out.push_str(&format!("{pad}if !({cond}).truthy() {{ {raise}; }}\n"));
+                self.amaze(cond, message.as_ref(), level, emit, out)
             }
-            Stmt::Bork { .. } => {
-                let label = emit
-                    .loop_stack
-                    .last()
-                    .expect("compiler bug: bork outside a loop reached codegen");
-                out.push_str(&format!("{pad}break 'l{label};\n"));
-            }
-            Stmt::Continue { .. } => {
-                let label = emit
-                    .loop_stack
-                    .last()
-                    .expect("compiler bug: continue outside a loop reached codegen");
-                out.push_str(&format!("{pad}continue 'l{label};\n"));
-            }
-            Stmt::ExprStmt { expr } => {
-                out.push_str(&format!("{pad}let _ = {};\n", self.expr(expr, emit)));
-            }
-            Stmt::FuncDef { name, span, .. } => {
-                let info = self.fn_info(emit, *span);
-                let id = emit
-                    .analysis
-                    .fn_info
-                    .get(&(emit.file_id, *span))
-                    .and_then(|i| i.fn_id)
-                    .expect("compiler bug: nested function without an id");
-                emit.materialized.borrow_mut().insert(id);
-                let caps: Vec<String> = info
-                    .captures
-                    .iter()
-                    .map(|c| format!("{NAME_PREFIX}{c}.clone()"))
-                    .collect();
-                let value = format!(
-                    "Value::function({id}u32, \"{}\", vec![{}])",
-                    escape_str(name),
-                    caps.join(", ")
-                );
-                out.push_str(&format!("{pad}{}\n", self.emit_bind(emit, name, &value)));
-            }
+            Stmt::Bork { .. } => self.loop_jump("break", level, emit, out),
+            Stmt::Continue { .. } => self.loop_jump("continue", level, emit, out),
+            Stmt::ExprStmt { expr } => self.expr_stmt(expr, level, emit, out),
+            Stmt::FuncDef { name, span, .. } => self.nested_function(name, *span, level, emit, out),
             Stmt::Import { .. } => {
                 unreachable!("compiler bug: the checker rejects an import below the top level")
             }
@@ -267,165 +62,235 @@ impl Codegen {
         }
     }
 
-    /// Store an already-computed value into a plain (non-augmented) assignment
-    /// target — a name, an item `xs[0]`, or a field `x.name`. Shared by
-    /// single-target assignment and each target of a destructuring assignment.
-    fn emit_store(
-        &self,
-        emit: &mut Emit,
-        level: usize,
-        target: &Expr,
-        value: &str,
-        out: &mut String,
-    ) {
+    /// Record the line (and, across files, the file) an uncaught error reports.
+    fn line_marker(&self, line: u32, level: usize, emit: &Emit, out: &mut String) {
         let pad = "    ".repeat(level);
-        match target {
-            Expr::Ident { name, .. } => {
-                out.push_str(&format!("{pad}{}\n", self.emit_bind(emit, name, value)));
-            }
-            Expr::Index { obj, index, .. } => {
-                let recv = self.expr(obj, emit);
-                let idx = self.expr(index, emit);
-                let call = format!("index_set(&{recv}, &{idx}, {value})");
-                out.push_str(&format!("{pad}{};\n", self.fail(emit, call)));
-            }
-            Expr::Attr { obj, name, .. } => {
-                let recv = self.expr(obj, emit);
-                let field = escape_str(name);
-                let call = format!("attr_set(&{recv}, \"{field}\", {value})");
-                out.push_str(&format!("{pad}{};\n", self.fail(emit, call)));
-            }
-            _ => unreachable!("compiler bug: parser guarantees a valid assign target"),
+        out.push_str(&format!("{pad}env.cur_line = {line};\n"));
+        if self.multifile {
+            out.push_str(&format!("{pad}env.cur_file = {};\n", emit.file_id));
         }
     }
 
-    /// `target op= rhs` for a single target: an augmented assignment reads the
-    /// current value, combines it with `rhs`, and stores the result back.
-    fn emit_aug_assign(
-        &self,
-        emit: &mut Emit,
-        level: usize,
-        target: &Expr,
-        op: BinOp,
-        rhs: &str,
-        out: &mut String,
-    ) {
-        let pad = "    ".repeat(level);
-        match target {
-            Expr::Ident { name, .. } => {
-                let cur = self.resolve_read(emit, name);
-                let value = self.fail(emit, format!("{}({cur}, {rhs})", binop_call(op)));
-                out.push_str(&format!("{pad}{}\n", self.emit_bind(emit, name, &value)));
-            }
-            Expr::Index { obj, index, .. } => {
-                let recv = self.expr(obj, emit);
-                let idx = self.expr(index, emit);
-                let aug = AugTarget::Index {
-                    recv: &recv,
-                    idx: &idx,
-                };
-                self.emit_aug(emit, level, aug, op, rhs, out);
-            }
-            Expr::Attr { obj, name, .. } => {
-                let recv = self.expr(obj, emit);
-                let field = escape_str(name);
-                let aug = AugTarget::Attr {
-                    recv: &recv,
-                    field: &field,
-                };
-                self.emit_aug(emit, level, aug, op, rhs, out);
-            }
-            _ => unreachable!("compiler bug: parser guarantees a valid assign target"),
+    /// Emit `body` one level deeper than `level`.
+    fn block(&self, body: &[Stmt], level: usize, emit: &mut Emit, out: &mut String) {
+        for stmt in body {
+            self.stmt(stmt, level + 1, emit, out);
         }
     }
 
-    /// Emit the prologue of a destructuring bind: snapshot the right-hand value
-    /// into `src{n}`, then split it into `vals{n}` — a `Vec<Value>` of `fixed`
-    /// elements, plus a trailing collector List when `rest` is set. `unpack_value`
-    /// is fallible (a non-iterable value or a length mismatch), so the failure is
-    /// routed through `fail` for `pls`/`oh no` to catch. Returns the counter `n`
-    /// the caller reads each `vals{n}[i]` from.
-    fn emit_unpack(
-        &self,
-        emit: &mut Emit,
-        level: usize,
-        src: &str,
-        fixed: usize,
-        rest: bool,
-        out: &mut String,
-    ) -> u32 {
-        let pad = "    ".repeat(level);
-        let n = emit.counter;
-        emit.counter += 1;
-        out.push_str(&format!("{pad}let src{n} = {src};\n"));
-        let call = format!("unpack_value(&src{n}, {fixed}, {rest})");
-        let vals = self.fail(emit, call);
-        out.push_str(&format!("{pad}let vals{n} = {vals};\n"));
-        n
+    /// `such`/`so`: bind the value to each declared name.
+    fn decl(&self, names: Names, expr: &Expr, level: usize, emit: &mut Emit, out: &mut String) {
+        let value = self.expr(expr, emit);
+        self.bind_names(names, &value, level, emit, out);
     }
 
-    /// `target op= rhs` for an item or field target: bind the receiver (and index)
-    /// to temporaries so each is evaluated once, then read the current value,
-    /// combine it with `rhs`, and store the result back.
-    fn emit_aug(
+    fn bark(&self, expr: &Expr, level: usize, emit: &Emit, out: &mut String) {
+        let pad = "    ".repeat(level);
+        out.push_str(&format!("{pad}let _ = bark(&{});\n", self.expr(expr, emit)));
+    }
+
+    fn expr_stmt(&self, expr: &Expr, level: usize, emit: &Emit, out: &mut String) {
+        let pad = "    ".repeat(level);
+        out.push_str(&format!("{pad}let _ = {};\n", self.expr(expr, emit)));
+    }
+
+    fn if_chain(
         &self,
-        emit: &mut Emit,
+        branches: &[(Expr, Vec<Stmt>)],
+        else_body: Option<&[Stmt]>,
         level: usize,
-        target: AugTarget,
-        op: BinOp,
-        rhs: &str,
+        emit: &mut Emit,
+        out: &mut String,
+    ) {
+        let pad = "    ".repeat(level);
+        for (i, (cond, body)) in branches.iter().enumerate() {
+            let head = if i == 0 { "if" } else { "} else if" };
+            let cond = self.expr(cond, emit);
+            out.push_str(&format!("{pad}{head} ({cond}).truthy() {{\n"));
+            self.block(body, level, emit, out);
+        }
+        if let Some(body) = else_body {
+            out.push_str(&format!("{pad}}} else {{\n"));
+            self.block(body, level, emit, out);
+        }
+        out.push_str(&format!("{pad}}}\n"));
+    }
+
+    fn for_loop(
+        &self,
+        vars: Names,
+        iter: &Expr,
+        body: &[Stmt],
+        level: usize,
+        emit: &mut Emit,
+        out: &mut String,
+    ) {
+        let pad = "    ".repeat(level);
+        let iter_expr = self.expr(iter, emit);
+        let iter_call = self.fail(emit, format!("iter_value(&{iter_expr})"));
+        let label = self.next_label(emit);
+        out.push_str(&format!("{pad}'l{label}: for item in {iter_call} {{\n"));
+        emit.loop_stack.push(label);
+        self.bind_names(vars, "item", level + 1, emit, out);
+        self.block(body, level, emit, out);
+        emit.loop_stack.pop();
+        out.push_str(&format!("{pad}}}\n"));
+    }
+
+    /// A labeled `loop` that re-marks the `while` line before testing the
+    /// condition, so an error in the condition reports the `while`.
+    fn while_loop(
+        &self,
+        cond: &Expr,
+        body: &[Stmt],
+        line: u32,
+        level: usize,
+        emit: &mut Emit,
+        out: &mut String,
+    ) {
+        let pad = "    ".repeat(level);
+        let label = self.next_label(emit);
+        out.push_str(&format!("{pad}'l{label}: loop {{\n"));
+        emit.loop_stack.push(label);
+        self.line_marker(line, level + 1, emit, out);
+        let inner = "    ".repeat(level + 1);
+        out.push_str(&format!(
+            "{inner}if !({}).truthy() {{ break 'l{label} }}\n",
+            self.expr(cond, emit)
+        ));
+        self.block(body, level, emit, out);
+        emit.loop_stack.pop();
+        out.push_str(&format!("{pad}}}\n"));
+    }
+
+    /// `pls`/`oh no`: the body is a labeled block a failure breaks out of with
+    /// its error, which the handler binds as an `Error` value.
+    fn try_block(
+        &self,
+        body: &[Stmt],
+        err_name: &str,
+        handler: &[Stmt],
+        level: usize,
+        emit: &mut Emit,
         out: &mut String,
     ) {
         let pad = "    ".repeat(level);
         let inner = "    ".repeat(level + 1);
-        let n = emit.counter;
-        emit.counter += 1;
-        out.push_str(&format!("{pad}{{\n"));
-        let (get, set) = match target {
-            AugTarget::Index { recv, idx } => {
-                out.push_str(&format!("{inner}let recv{n} = {recv};\n"));
-                out.push_str(&format!("{inner}let idx{n} = {idx};\n"));
-                (
-                    format!("index_get(&recv{n}, &idx{n})"),
-                    format!("index_set(&recv{n}, &idx{n}, new{n})"),
-                )
-            }
-            AugTarget::Attr { recv, field } => {
-                out.push_str(&format!("{inner}let recv{n} = {recv};\n"));
-                (
-                    format!("attr_get(&recv{n}, \"{field}\")"),
-                    format!("attr_set(&recv{n}, \"{field}\", new{n})"),
-                )
-            }
+        let label = self.next_label(emit);
+        out.push_str(&format!(
+            "{pad}let attempt{label}: DogeResult<()> = 'p{label}: {{\n"
+        ));
+        emit.try_stack.push(label);
+        self.block(body, level, emit, out);
+        emit.try_stack.pop();
+        out.push_str(&format!("{inner}Ok(())\n"));
+        out.push_str(&format!("{pad}}};\n"));
+        out.push_str(&format!("{pad}if let Err(e) = attempt{label} {{\n"));
+        let file_expr = if self.multifile {
+            "FILES[env.cur_file as usize].0".to_string()
+        } else {
+            format!("\"{}\"", escape_str(&self.files[0].path))
         };
-        let get = self.fail(emit, get);
-        let combine = self.fail(emit, format!("{}(cur{n}, {rhs})", binop_call(op)));
-        let set = self.fail(emit, set);
-        out.push_str(&format!("{inner}let cur{n} = {get};\n"));
-        out.push_str(&format!("{inner}let new{n} = {combine};\n"));
-        out.push_str(&format!("{inner}{set};\n"));
+        let error_value = format!("error_value(&e, {file_expr}, env.cur_line)");
+        out.push_str(&format!(
+            "{inner}{}\n",
+            self.emit_bind(emit, err_name, &error_value)
+        ));
+        self.block(handler, level, emit, out);
         out.push_str(&format!("{pad}}}\n"));
     }
 
-    /// A binding statement `name = value` (or the equivalent cell/env write). A
-    /// `Cell` local is written through `cell_set`; a plain local or an `Env` field
-    /// is a direct assignment.
-    pub(super) fn emit_bind(&self, emit: &Emit, name: &str, value: &str) -> String {
-        match emit.locals.get(name) {
-            Some(Local::Cell) => format!("cell_set(&{NAME_PREFIX}{name}, {value});"),
-            Some(Local::Plain) => format!("{NAME_PREFIX}{name} = {value};"),
-            None => format!("env.{} = {value};", field_name(emit.file_id, name)),
-        }
+    fn return_stmt(&self, expr: Option<&Expr>, level: usize, emit: &Emit, out: &mut String) {
+        let pad = "    ".repeat(level);
+        let value = match expr {
+            Some(expr) => self.expr(expr, emit),
+            None => "Value::None".to_string(),
+        };
+        out.push_str(&format!("{pad}return Ok({value});\n"));
     }
 
-    /// The Rust expression that reads a name currently in scope: a plain local
-    /// clones, a `Cell` local reads through `cell_get`, and anything else is an
-    /// `Env` field.
-    pub(super) fn resolve_read(&self, emit: &Emit, name: &str) -> String {
-        match emit.locals.get(name) {
-            Some(Local::Cell) => format!("cell_get(&{NAME_PREFIX}{name})"),
-            Some(Local::Plain) => format!("{NAME_PREFIX}{name}.clone()"),
-            None => format!("env.{}.clone()", field_name(emit.file_id, name)),
+    fn bonk(&self, expr: &Expr, level: usize, emit: &Emit, out: &mut String) {
+        let pad = "    ".repeat(level);
+        let error = format!("bonk_error(&{})", self.expr(expr, emit));
+        out.push_str(&format!("{pad}{};\n", self.raise(emit, &error)));
+    }
+
+    /// `amaze`: the message is built inside the failure branch, so only a
+    /// failing assertion evaluates it.
+    fn amaze(
+        &self,
+        cond: &Expr,
+        message: Option<&Expr>,
+        level: usize,
+        emit: &Emit,
+        out: &mut String,
+    ) {
+        let pad = "    ".repeat(level);
+        let cond = self.expr(cond, emit);
+        let message = match message {
+            Some(message) => format!("Some(&{})", self.expr(message, emit)),
+            None => "None".to_string(),
+        };
+        let raise = self.raise(emit, &format!("assert_error({message})"));
+        out.push_str(&format!("{pad}if !({cond}).truthy() {{ {raise}; }}\n"));
+    }
+
+    /// `bork` (`break`) or `continue`, aimed at the innermost loop's label.
+    fn loop_jump(&self, jump: &str, level: usize, emit: &Emit, out: &mut String) {
+        let pad = "    ".repeat(level);
+        let label = emit
+            .loop_stack
+            .last()
+            .expect("compiler bug: the checker rejects bork or continue outside a loop");
+        out.push_str(&format!("{pad}{jump} 'l{label};\n"));
+    }
+
+    /// A nested `such name:` binds its name to a function value carrying the
+    /// cells it captured.
+    fn nested_function(
+        &self,
+        name: &str,
+        span: Span,
+        level: usize,
+        emit: &mut Emit,
+        out: &mut String,
+    ) {
+        let pad = "    ".repeat(level);
+        let info = self.fn_info(emit, span);
+        let id = emit
+            .analysis
+            .fn_info
+            .get(&(emit.file_id, span))
+            .and_then(|i| i.fn_id)
+            .expect("compiler bug: nested function without an id");
+        emit.materialized.borrow_mut().insert(id);
+        let caps: Vec<String> = info
+            .captures
+            .iter()
+            .map(|c| format!("{NAME_PREFIX}{c}.clone()"))
+            .collect();
+        let value = format!(
+            "Value::function({id}u32, \"{}\", vec![{}])",
+            escape_str(name),
+            caps.join(", ")
+        );
+        out.push_str(&format!("{pad}{}\n", self.emit_bind(emit, name, &value)));
+    }
+
+    /// The next number from the per-file counter that names labels and
+    /// temporaries.
+    pub(super) fn next_label(&self, emit: &mut Emit) -> u32 {
+        let label = emit.counter;
+        emit.counter += 1;
+        label
+    }
+
+    /// Leave with the `DogeError` expression `error`: a break to the innermost
+    /// `pls` label inside a try body, a `return` otherwise.
+    fn raise(&self, emit: &Emit, error: &str) -> String {
+        match emit.try_stack.last() {
+            Some(label) => format!("break 'p{label} Err({error})"),
+            None => format!("return Err({error})"),
         }
     }
 

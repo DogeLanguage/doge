@@ -185,36 +185,30 @@ fn mb_0_speak(mut v_self: Value, env: &mut Env) -> DogeResult<Value> {
     Ok(Value::None)
 }
 
+static DISPATCH: Dispatch<Env> = Dispatch {
+    classes: &[
+        &[Method::new("init", ma_0_init), Method::new("speak", ma_0_speak)],
+    ],
+    functions: &[],
+};
+
 fn call_method(recv: Value, name: &str, args: Vec<Value>, env: &mut Env) -> DogeResult<Value> {
-    if !matches!(recv, Value::Object(_)) { return builtin_method(&recv, name, args, &mut |f, a| call_value(f, a, &mut *env)); }
-    match (object_class_id(&recv)?, name) {
-        (0u32, "init") => {
-            let [b0, b1] = bind_positional("Shibe.init", args, 2usize, &[], false)?;
-            mf_0_init(recv, b0, b1, env)
-        }
-        (0u32, "speak") => {
-            let [] = bind_positional("Shibe.speak", args, 0usize, &[], false)?;
-            mf_0_speak(recv, env)
-        }
-        _ => Err(no_such_method(&recv, name)),
-    }
+    DISPATCH.call_method(recv, name, args, env)
 }
 
-fn call_function(f: &FunctionData, mut args: Vec<Value>, env: &mut Env) -> DogeResult<Value> {
-    match f.fn_id {
-        _ => Err(DogeError::type_error("very confuse. much function.")),
-    }
+fn class_has_method(class_id: u32, name: &str) -> bool {
+    DISPATCH.has_method(class_id, name)
 }
 
-fn call_value(callee: Value, args: Vec<Value>, env: &mut Env) -> DogeResult<Value> {
-    if let Value::BoundMethod(m) = &callee {
-        return call_method(m.receiver.clone(), &m.method, args, env);
-    }
-    let f = callee_function(&callee)?;
-    call_function(&*f, args, env)
+fn ma_0_init(recv: Value, args: Vec<Value>, env: &mut Env) -> DogeResult<Value> {
+    let [b0, b1] = bind_positional("Shibe.init", args, 2usize, &[], false)?;
+    mf_0_init(recv, b0, b1, env)
 }
 
-fn class_has_method(class_id: u32, name: &str) -> bool { matches!((class_id, name), (0u32, "init") | (0u32, "speak")) }
+fn ma_0_speak(recv: Value, args: Vec<Value>, env: &mut Env) -> DogeResult<Value> {
+    let [] = bind_positional("Shibe.speak", args, 0usize, &[], false)?;
+    mf_0_speak(recv, env)
+}
 "#;
     assert_eq!(out, expected);
 }

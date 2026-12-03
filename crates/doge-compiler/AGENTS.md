@@ -25,8 +25,8 @@ value *means* belongs in `doge-runtime`, not here.
   through a caller-supplied closure, so this crate never touches the network or the cache).
 - `stdlib.rs`: the module table `MODULES`, one `member!` line per member. `builtins.rs`: the
   `BuiltinFn` table `BUILTINS`. Both are the single source for check, codegen, and the interpreter.
-- `codegen/`: `mod` + `program` + `names` + `analysis` + `callable` + `stmt` + `expr` + `calls` +
-  `dispatch`. Rust codegen.
+- `codegen/`: `mod` + `program` + `names` + `analysis` + `callable` + `stmt` + `assign` + `expr` +
+  `calls` + `dispatch`. Rust codegen.
 - `fmt/`: `mod`, the token-stream formatter behind `doge fmt`.
 - `complete.rs`: LSP completion, reusing the keyword, builtin, and module tables plus
   AST scope facts.

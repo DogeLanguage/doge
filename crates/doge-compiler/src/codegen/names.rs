@@ -20,6 +20,15 @@ pub(super) const CTOR_PREFIX: &str = "n_";
 pub(super) const METHOD_PREFIX: &str = "mf_";
 /// Prefix on a method's body (`mb_0_speak`).
 pub(super) const METHOD_BODY_PREFIX: &str = "mb_";
+/// Prefix on a method's dispatch arm (`ma_0_speak`): binds a runtime argument list.
+pub(super) const METHOD_ARM_PREFIX: &str = "ma_";
+/// Prefix on a function value's dispatch arm (`fa_3`), keyed by its `fn_id`.
+pub(super) const FUNCTION_ARM_PREFIX: &str = "fa_";
+
+/// The dispatch arm of `method` as defined by class `class_id`.
+pub(super) fn method_arm(class_id: u32, method: &str) -> String {
+    format!("{METHOD_ARM_PREFIX}{class_id}_{method}")
+}
 
 /// The name-mangling that keeps every file's top-level names in one flat Rust
 /// namespace. The entry (file 0) keeps the original unsuffixed scheme, so

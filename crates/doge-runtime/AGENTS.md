@@ -11,8 +11,8 @@ in codegen. Generated Rust is thin glue over this crate (root rule 5).
   + `size` (the 32 MiB per-number limit every Int/Decimal result is checked against before it is
   computed).
 - `builtins.rs`: the runtime side of every builtin, plus `bark` and string interpolation.
-- `functions.rs`: closure cells, callee resolution, `bind_positional` (binds a call through a value),
-  and the indirect-call arity error.
+- `functions.rs`: closure cells, callee resolution, `bind_positional`, the indirect-call arity
+  error, and `Dispatch`, which routes compiled method calls and calls through a value.
 - `objects.rs`: object fields, bound-method binding, and method-call errors.
 - `args.rs`: the one way to read arguments: `needs` (the `{label} needs {expected}, got {value}` type
   error), typed readers (`str_arg`, `bytes_arg`, `int_arg`, `index_arg`, `number_arg`, `seconds_arg`,

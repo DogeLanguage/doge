@@ -1,7 +1,7 @@
 //! Built-in method dispatch for collection values — the counterpart of
 //! [`crate::objects`] for `many` instances. A method call on a non-`Object`
-//! receiver (`xs.append(1)`, `d.keys()`) routes here; the generated `call_method`
-//! dispatcher handles `Object` receivers itself and forwards everything else.
+//! receiver (`xs.append(1)`, `d.keys()`) routes here; [`crate::Dispatch`] runs
+//! `Object` receivers' methods itself and forwards everything else.
 //!
 //! Behaviour lives here, not in codegen (generated Rust is thin glue): each
 //! method mutates or reads the value's shared cell and returns a `Value`, and
@@ -39,7 +39,7 @@ pub fn builtin_method(
         Value::Dict(_) => dict_method(recv, name, args),
         Value::Bytes(_) => bytes_method(recv, name, args),
         Value::Str(_) => str_method(recv, name, args),
-        // The dispatcher routes objects to its own class match, never here; this
+        // Both engines route objects to their own class methods, never here; this
         // defensive branch names the class rather than claiming "no methods".
         Value::Object(_) => Err(crate::objects::no_such_method(recv, name)),
         // No other value has methods at all. Listed by variant rather than a

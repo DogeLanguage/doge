@@ -23,18 +23,14 @@ const CHECK_DIR: &str = "crates/doge-compiler/src/check/";
 const OVERSIZED: &[(&str, usize)] = &[];
 
 /// Files with plain `//` blocks over `MAX_COMMENT_BLOCK_LINES`, with how many each has.
-const LONG_COMMENTS: &[(&str, usize)] = &[
-    ("crates/doge-compiler/src/codegen/calls.rs", 1),
-    ("crates/doge-compiler/src/codegen/stmt.rs", 1),
-    ("crates/dogelang/src/build.rs", 1),
-];
+const LONG_COMMENTS: &[(&str, usize)] = &[("crates/dogelang/src/build.rs", 1)];
 
 /// Panicking calls outside tests whose message is not a `compiler bug:`, as `path:message`.
 const PANIC_ALLOWLIST: &[&str] = &[];
 
 const CODEGEN_USER_DIAGNOSTICS: usize = 0;
 
-const CODEGEN_EMITTED_CONTROL_FLOW: usize = 4;
+const CODEGEN_EMITTED_CONTROL_FLOW: usize = 0;
 
 /// Which internal crates each crate may depend on (normal and build dependencies).
 const DEPENDENCY_MATRIX: &[(&str, &[&str])] = &[

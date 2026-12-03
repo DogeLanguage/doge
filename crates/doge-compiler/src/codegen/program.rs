@@ -3,7 +3,7 @@ use super::*;
 impl Codegen {
     /// The driver that assembles the whole Rust source: gather per-file analysis,
     /// then emit each section (run body, functions, objects, closures, source
-    /// tables, `Env`/`main`, dispatchers) and concatenate them in a fixed order.
+    /// tables, `Env`/`main`, dispatch) and concatenate them in a fixed order.
     pub(super) fn program(&self, program: &Program) -> String {
         let index = ProgramIndex::build(program);
         let analysis = analyze_program(program);
@@ -15,7 +15,7 @@ impl Codegen {
             current_class: None,
             analysis: &analysis,
             uses_method_call: Cell::new(false),
-            uses_call_function: Cell::new(false),
+            uses_call_value: Cell::new(false),
             uses_attr_read: Cell::new(false),
             uses_pup_entry: Cell::new(false),
             materialized: RefCell::new(HashSet::new()),
@@ -32,22 +32,13 @@ impl Codegen {
         self.emit_objects(program, &mut emit, &mut funcs_src);
         self.emit_closures(&analysis, &mut emit, &mut funcs_src);
 
-        // Dispatcher arms emit parameter defaults, which are self-contained
+        // Dispatch arms emit parameter defaults, which are self-contained
         // literals: clear any leftover try/loop context so a fallible default
         // (a dict literal) propagates with `?` rather than a stray break label.
         self.enter_file(&mut emit, 0);
         emit.try_stack.clear();
         emit.loop_stack.clear();
-        // `call_value` and `call_method` reference each other (a bound method, a
-        // `List.sort` key), so whenever either is needed both are emitted.
-        let needs_dispatcher = emit.uses_method_call.get()
-            || emit.uses_call_function.get()
-            || !index.classes.is_empty();
-        emit.uses_call_function.set(needs_dispatcher);
-        let dispatcher = self.dispatcher(needs_dispatcher, &emit);
-        let fn_dispatcher = self.function_dispatcher(&emit);
-        let call_value = self.call_value_fn(&emit);
-        let class_has_method = self.class_has_method_fn(&emit);
+        let dispatch = self.dispatch(&emit);
         let pup_support = self.emit_pup_support(&env_fields, &emit);
 
         let mut out = String::new();
@@ -63,10 +54,7 @@ impl Codegen {
         out.push_str("}\n");
 
         out.push_str(&funcs_src);
-        out.push_str(&dispatcher);
-        out.push_str(&fn_dispatcher);
-        out.push_str(&call_value);
-        out.push_str(&class_has_method);
+        out.push_str(&dispatch);
         out.push_str(&pup_support);
         out
     }
@@ -75,7 +63,7 @@ impl Codegen {
     /// `snapshot_env` packs every top-level binding (a `pack.zoom` argument's
     /// counterpart to the compiled `Env`) into a `Packed` snapshot, and `pup_entry`
     /// rebuilds a fresh `Env` from it on the pup's thread, unpacks the callee and
-    /// its arguments, runs the call through `call_value`, and packs the result home.
+    /// its arguments, runs the call through `DISPATCH`, and packs the result home.
     /// The two share one `env_fields` list, so their field order can never drift.
     fn emit_pup_support(&self, env_fields: &[String], emit: &Emit) -> String {
         if !emit.uses_pup_entry.get() {
@@ -109,7 +97,7 @@ impl Codegen {
         out.push_str("    };\n");
         out.push_str("    let callee = unpack_packed(f);\n");
         out.push_str("    let args: Vec<Value> = args.into_iter().map(unpack_packed).collect();\n");
-        out.push_str("    finish_pup(call_value(callee, args, &mut env))\n");
+        out.push_str("    finish_pup(DISPATCH.call_value(callee, args, &mut env))\n");
         out.push_str("}\n");
         out
     }

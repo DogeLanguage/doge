@@ -1,168 +1,111 @@
 use super::*;
 
 impl Codegen {
-    /// Emit the single `call_method` dispatcher: one arm per (class, method),
-    /// each binding its arguments at runtime before calling the method wrapper.
-    /// A non-`Object` receiver (a List or Dict method, or a method on any other
-    /// value) is forwarded to the runtime's `builtin_method`, with `call_value` as
-    /// its way to call a function argument.
-    /// Emitted only when the script defines an object or calls a method somewhere.
-    pub(super) fn dispatcher(&self, uses_method_call: bool, emit: &Emit) -> String {
-        let index = emit.index;
-        if index.classes.is_empty() && !uses_method_call {
+    /// The program's call tables: a `static DISPATCH` the runtime's `Dispatch`
+    /// routes every method call and every call through a value with, one arm
+    /// function per table entry, and the `call_method`, `call_value`, and
+    /// `class_has_method` entry points the program references (`pup_entry` reads
+    /// `DISPATCH` itself).
+    pub(super) fn dispatch(&self, emit: &Emit) -> String {
+        let uses_method_call = emit.uses_method_call.get();
+        let uses_call_value = emit.uses_call_value.get();
+        let uses_attr_read = emit.uses_attr_read.get();
+        let uses_pup_entry = emit.uses_pup_entry.get();
+        if !(uses_method_call || uses_call_value || uses_attr_read || uses_pup_entry) {
             return String::new();
         }
+        let method_arms = self.method_arms(emit);
+        let mut ids: Vec<u32> = emit.materialized.borrow().iter().copied().collect();
+        ids.sort_unstable();
+        let function_arms: String = ids
+            .iter()
+            .map(|&id| self.function_arm(id, &emit.analysis.registry[id as usize], emit))
+            .collect();
+
+        let mut out = dispatch_table(&ids, emit.index);
+        if uses_method_call {
+            out.push_str(
+                "\nfn call_method(recv: Value, name: &str, args: Vec<Value>, env: &mut Env) -> DogeResult<Value> {\n",
+            );
+            out.push_str("    DISPATCH.call_method(recv, name, args, env)\n}\n");
+        }
+        if uses_call_value {
+            out.push_str(
+                "\nfn call_value(callee: Value, args: Vec<Value>, env: &mut Env) -> DogeResult<Value> {\n",
+            );
+            out.push_str("    DISPATCH.call_value(callee, args, env)\n}\n");
+        }
+        if uses_attr_read {
+            out.push_str("\nfn class_has_method(class_id: u32, name: &str) -> bool {\n");
+            out.push_str("    DISPATCH.has_method(class_id, name)\n}\n");
+        }
+        out.push_str(&method_arms);
+        out.push_str(&function_arms);
+        out
+    }
+
+    /// One arm per method a class defines, shared by every class that inherits
+    /// it: bind the arguments, then call the method's wrapper on the receiver.
+    fn method_arms(&self, emit: &Emit) -> String {
         let mut out = String::new();
-        out.push_str(
-            "\nfn call_method(recv: Value, name: &str, args: Vec<Value>, env: &mut Env) -> DogeResult<Value> {\n",
-        );
-        out.push_str(
-            "    if !matches!(recv, Value::Object(_)) { return builtin_method(&recv, name, args, &mut |f, a| call_value(f, a, &mut *env)); }\n",
-        );
-        out.push_str("    match (object_class_id(&recv)?, name) {\n");
-        for class in &index.classes {
-            // Every method callable on this class — its own and every one inherited
-            // — each dispatching to the ancestor `def` that actually defines it.
-            for (method, def, params) in index.effective_methods(class) {
+        for class in &emit.index.classes {
+            for (method, params) in &class.methods {
                 out.push_str(&format!(
-                    "        ({}u32, \"{}\") => {{\n",
-                    class.id,
-                    escape_str(method)
+                    "\nfn {}(recv: Value, args: Vec<Value>, env: &mut Env) -> DogeResult<Value> {{\n",
+                    method_arm(class.id, method)
                 ));
-                let label = format!("{}.{method}", def.name);
+                let label = format!("{}.{method}", class.name);
                 let (bind, bound) = self.bind_positional(&label, params, emit);
                 out.push_str(&bind);
                 let mut call_args = vec!["recv".to_string()];
                 call_args.extend(bound);
                 call_args.push("env".to_string());
                 out.push_str(&format!(
-                    "            {METHOD_PREFIX}{}_{method}({})\n",
-                    def.id,
+                    "    {METHOD_PREFIX}{}_{method}({})\n}}\n",
+                    class.id,
                     call_args.join(", ")
                 ));
-                out.push_str("        }\n");
             }
         }
-        out.push_str("        _ => Err(no_such_method(&recv, name)),\n");
-        out.push_str("    }\n");
-        out.push_str("}\n");
         out
     }
 
-    /// The `call_function` dispatcher: one arm per materialized `fn_id`, each
-    /// checking arity before calling the target: a user function's
-    /// recursion-guarded wrapper, or, through the runtime's `call_native`, a
-    /// builtin/module function. Emitted only when the script calls something
-    /// through a value.
-    pub(super) fn function_dispatcher(&self, emit: &Emit) -> String {
-        if !emit.uses_call_function.get() {
-            return String::new();
-        }
-        let mut ids: Vec<u32> = emit.materialized.borrow().iter().copied().collect();
-        ids.sort_unstable();
-
-        let mut out = String::new();
-        out.push_str(
-            "\nfn call_function(f: &FunctionData, mut args: Vec<Value>, env: &mut Env) -> DogeResult<Value> {\n",
+    /// The arm for `fn_id` `id`: bind the arguments, then call a user function's
+    /// wrapper, a closure's wrapper with its captured cells first, or a
+    /// constructor; a builtin or module function goes through `call_native`.
+    fn function_arm(&self, id: u32, arm: &ArmSpec, emit: &Emit) -> String {
+        let mut out = format!(
+            "\nfn {FUNCTION_ARM_PREFIX}{id}(f: &FunctionData, args: Vec<Value>, env: &mut Env) -> DogeResult<Value> {{\n"
         );
-        out.push_str("    match f.fn_id {\n");
-        for id in ids {
-            let arm = &emit.analysis.registry[id as usize];
-            out.push_str(&self.function_arm(id, arm, emit));
-        }
-        // Unreachable for any value the runtime built, since `callee_function`
-        // rejects non-functions before dispatch — but keep it non-panicking.
-        out.push_str(
-            "        _ => Err(DogeError::type_error(\"very confuse. much function.\")),\n",
-        );
-        out.push_str("    }\n");
-        out.push_str("}\n");
-        out
-    }
-
-    /// The `call_value` shim every indirect call goes through: a bound method
-    /// routes back through `call_method` (so it dispatches exactly like a direct
-    /// `a.speak(...)`), and any other value unwraps to its `FunctionData` and goes
-    /// through `call_function`. Emitted whenever the program calls a value.
-    pub(super) fn call_value_fn(&self, emit: &Emit) -> String {
-        if !emit.uses_call_function.get() {
-            return String::new();
-        }
-        let mut out = String::new();
-        out.push_str(
-            "\nfn call_value(callee: Value, args: Vec<Value>, env: &mut Env) -> DogeResult<Value> {\n",
-        );
-        out.push_str("    if let Value::BoundMethod(m) = &callee {\n");
-        out.push_str("        return call_method(m.receiver.clone(), &m.method, args, env);\n");
-        out.push_str("    }\n");
-        // `&*` derefs the `Rc<FunctionData>` explicitly: relying on deref coercion
-        // through the `?` here trips rustc's expected-type propagation.
-        out.push_str("    let f = callee_function(&callee)?;\n");
-        out.push_str("    call_function(&*f, args, env)\n");
-        out.push_str("}\n");
-        out
-    }
-
-    /// The `class_has_method` gate a bound-method read consults: whether an
-    /// instance of `class_id` responds to `name` (its own methods or an inherited
-    /// one). One `(id, name)` pair per entry in every class's effective method set,
-    /// matching the `call_method` dispatcher's arms. Emitted whenever the program
-    /// reads a bare `obj.name` as a value; `false` when the program has no classes.
-    pub(super) fn class_has_method_fn(&self, emit: &Emit) -> String {
-        if !emit.uses_attr_read.get() {
-            return String::new();
-        }
-        let mut pairs = Vec::new();
-        let index = emit.index;
-        for class in &index.classes {
-            for (method, _, _) in index.effective_methods(class) {
-                pairs.push(format!("({}u32, \"{}\")", class.id, escape_str(method)));
-            }
-        }
-        let body = if pairs.is_empty() {
-            "false".to_string()
-        } else {
-            format!("matches!((class_id, name), {})", pairs.join(" | "))
-        };
-        format!("\nfn class_has_method(class_id: u32, name: &str) -> bool {{ {body} }}\n")
-    }
-
-    /// One arm of the `call_function` dispatcher for a given `fn_id`.
-    pub(super) fn function_arm(&self, id: u32, arm: &ArmSpec, emit: &Emit) -> String {
-        let mut out = String::new();
-        out.push_str(&format!("        {id}u32 => {{\n"));
-        match arm {
+        let (target, captures, label, params) = match arm {
             ArmSpec::TopFunc {
                 file_id,
                 name,
                 params,
-            } => {
-                let (bind, mut call_args) = self.bind_positional(name, params, emit);
-                out.push_str(&bind);
-                call_args.push("&mut *env".into());
-                out.push_str(&format!(
-                    "            {}({})\n",
-                    func_wrapper(*file_id, name),
-                    call_args.join(", ")
-                ));
-            }
+            } => (func_wrapper(*file_id, name), 0, name.as_str(), params),
             ArmSpec::Closure {
                 name,
                 id,
                 params,
                 captures,
-            } => {
-                let (bind, bound) = self.bind_positional(name, params, emit);
-                out.push_str(&bind);
-                let mut call_args: Vec<String> = (0..*captures)
-                    .map(|i| format!("f.captures[{i}].clone()"))
-                    .collect();
-                call_args.extend(bound);
-                call_args.push("&mut *env".into());
-                out.push_str(&format!(
-                    "            {CLOSURE_PREFIX}{id}({})\n",
-                    call_args.join(", ")
-                ));
+            } => (
+                format!("{CLOSURE_PREFIX}{id}"),
+                *captures,
+                name.as_str(),
+                params,
+            ),
+            ArmSpec::Ctor { file_id, name } => {
+                let class = emit
+                    .index
+                    .class_in(*file_id, name)
+                    .expect("compiler bug: ctor arm for an unknown class");
+                let params = emit.index.init_params(class);
+                (
+                    format!("{CTOR_PREFIX}{}", class.id),
+                    0,
+                    name.as_str(),
+                    params,
+                )
             }
             ArmSpec::Native {
                 name,
@@ -176,34 +119,27 @@ impl Codegen {
                     format!("natives::{runtime_fn}")
                 };
                 out.push_str(&format!(
-                    "            call_native(\"{}\", {min}, {max}, &args, {target})\n",
+                    "    call_native(\"{}\", {min}, {max}, &args, {target})\n}}\n",
                     escape_str(name)
                 ));
+                return out;
             }
-            ArmSpec::Ctor { file_id, name } => {
-                let class = emit
-                    .index
-                    .class_in(*file_id, name)
-                    .expect("compiler bug: ctor arm for an unknown class");
-                let params = emit.index.init_params(class);
-                let (bind, mut call_args) = self.bind_positional(name, params, emit);
-                out.push_str(&bind);
-                call_args.push("&mut *env".into());
-                out.push_str(&format!(
-                    "            {CTOR_PREFIX}{}({})\n",
-                    class.id,
-                    call_args.join(", ")
-                ));
-            }
-        }
-        out.push_str("        }\n");
+        };
+        let (bind, bound) = self.bind_positional(label, params, emit);
+        out.push_str(&bind);
+        let mut call_args: Vec<String> = (0..captures)
+            .map(|i| format!("f.captures[{i}].clone()"))
+            .collect();
+        call_args.extend(bound);
+        call_args.push("env".to_string());
+        out.push_str(&format!("    {target}({})\n}}\n", call_args.join(", ")));
         out
     }
 
-    /// The statement that opens a user-function, method, or constructor arm: one
-    /// `bind_positional` call that checks the count, fills each unfilled
-    /// optional parameter from its default, and packs the variadic, then
-    /// destructures one value per binding slot. Returns it with the bound names.
+    /// The statement that opens an arm: one `bind_positional` call that checks
+    /// the count, fills each unfilled optional parameter from its default, and
+    /// packs the variadic, then destructures one value per binding slot. Returns
+    /// it with the bound names.
     fn bind_positional(&self, label: &str, params: &Params, emit: &Emit) -> (String, Vec<String>) {
         let bound: Vec<String> = (0..params.binding_names().len())
             .map(|i| format!("b{i}"))
@@ -215,7 +151,7 @@ impl Codegen {
             .map(|default| format!("|| Ok({})", self.expr(default, emit)))
             .collect();
         let bind = format!(
-            "            let [{}] = bind_positional(\"{}\", args, {}usize, &[{}], {})?;\n",
+            "    let [{}] = bind_positional(\"{}\", args, {}usize, &[{}], {})?;\n",
             bound.join(", "),
             escape_str(label),
             params.required(),
@@ -224,4 +160,50 @@ impl Codegen {
         );
         (bind, bound)
     }
+}
+
+/// `static DISPATCH`: per class id, every method an instance responds to, sorted
+/// by name (an inherited one points at the ancestor's arm), then the function
+/// arms by id.
+fn dispatch_table(ids: &[u32], index: &ProgramIndex) -> String {
+    let classes: Vec<String> = index
+        .classes
+        .iter()
+        .map(|class| {
+            let mut methods = index.effective_methods(class);
+            methods.sort_unstable_by_key(|(method, _, _)| *method);
+            let entries: Vec<String> = methods
+                .into_iter()
+                .map(|(method, def, _)| {
+                    format!(
+                        "Method::new(\"{}\", {})",
+                        escape_str(method),
+                        method_arm(def.id, method)
+                    )
+                })
+                .collect();
+            format!("&[{}]", entries.join(", "))
+        })
+        .collect();
+    let functions: Vec<String> = ids
+        .iter()
+        .map(|id| format!("({id}u32, {FUNCTION_ARM_PREFIX}{id})"))
+        .collect();
+    format!(
+        "\nstatic DISPATCH: Dispatch<Env> = Dispatch {{\n    classes: {},\n    functions: {},\n}};\n",
+        slice_literal(&classes),
+        slice_literal(&functions)
+    )
+}
+
+/// A `&[…]` literal with one item per line, or `&[]` when there are none.
+fn slice_literal(items: &[String]) -> String {
+    if items.is_empty() {
+        return "&[]".to_string();
+    }
+    let rows: String = items
+        .iter()
+        .map(|item| format!("        {item},\n"))
+        .collect();
+    format!("&[\n{rows}    ]")
 }

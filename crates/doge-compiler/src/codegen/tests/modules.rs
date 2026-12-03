@@ -111,14 +111,10 @@ fn module_objects_get_global_class_ids() {
         out.contains("Value::object(1u32, \"Shibe\")"),
         "module Shibe tags instances with class id 1:\n{out}"
     );
-    // The dispatcher carries an arm for each class's own method.
+    // The dispatch table lists each class's own method under its class id.
     assert!(
-        out.contains("(0u32, \"woof\")"),
-        "class 0 dispatches woof:\n{out}"
-    );
-    assert!(
-        out.contains("(1u32, \"bork_it\")"),
-        "class 1 dispatches bork_it:\n{out}"
+        out.contains("        &[Method::new(\"woof\", ma_0_woof)],\n        &[Method::new(\"bork_it\", ma_1_bork_it)],\n"),
+        "classes 0 and 1 dispatch woof and bork_it:\n{out}"
     );
 }
 
@@ -148,10 +144,10 @@ fn pack_zoom_emits_the_pup_trampoline() {
         out.contains("pack_snapshot(&env.v_p)"),
         "snapshot_env packs each global:\n{out}"
     );
-    // The pup runs the call through the same call_value shim any indirect call uses.
+    // The pup runs the call through the dispatch table any indirect call uses.
     assert!(
-        out.contains("finish_pup(call_value("),
-        "the pup runs its call through call_value:\n{out}"
+        out.contains("finish_pup(DISPATCH.call_value("),
+        "the pup runs its call through DISPATCH:\n{out}"
     );
 }
 

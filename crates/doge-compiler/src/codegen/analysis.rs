@@ -52,7 +52,7 @@ pub(super) struct FnInfoView {
     pub(super) cell_names: HashSet<String>,
 }
 
-/// One arm of the generated `call_function` dispatcher, indexed by `fn_id`.
+/// One function arm of the generated dispatch table, indexed by `fn_id`.
 pub(super) enum ArmSpec {
     /// A top-level function: call its recursion-guarded wrapper (mangled by the
     /// defining file's id). `params` drives the arm's range arity check and its

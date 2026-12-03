@@ -1,6 +1,8 @@
 use std::rc::Rc;
 
 use crate::error::{DogeError, DogeResult};
+use crate::methods::builtin_method;
+use crate::objects::no_such_method;
 use crate::value::{Cell, FunctionData, Value};
 
 /// Read a captured cell, cloning the value out so the borrow ends here.
@@ -79,6 +81,130 @@ pub fn bind_positional<const N: usize>(
     }
     Ok(<[Value; N]>::try_from(args)
         .expect("compiler bug: a dispatcher arm destructures a different slot count"))
+}
+
+/// A compiled method: binds `args` to the method's header, then calls it on the receiver.
+pub type MethodArm<E> = fn(Value, Vec<Value>, &mut E) -> DogeResult;
+
+/// A compiled callable a function value can name: binds `args`, then calls it.
+pub type FunctionArm<E> = fn(&FunctionData, Vec<Value>, &mut E) -> DogeResult;
+
+/// The call tables of a compiled program, generic over its `Env`. `classes` is indexed by class
+/// id and lists every method an instance responds to, inherited ones included, sorted by name;
+/// `functions` holds one arm per `fn_id` the program turns into a value, sorted by id.
+pub struct Dispatch<E: 'static> {
+    pub classes: &'static [&'static [Method<E>]],
+    pub functions: &'static [(u32, FunctionArm<E>)],
+}
+
+/// One entry of a class's method table.
+pub struct Method<E: 'static> {
+    key: u64,
+    name: &'static str,
+    arm: MethodArm<E>,
+}
+
+impl<E> Method<E> {
+    pub const fn new(name: &'static str, arm: MethodArm<E>) -> Self {
+        Method {
+            key: name_key(name),
+            name,
+            arm,
+        }
+    }
+}
+
+/// How many leading name bytes a [`name_key`] holds.
+const KEY_BYTES: usize = 8;
+
+/// A class with at most this many methods is scanned in order: on a table this short that beats
+/// a binary search, whose branches the CPU cannot predict.
+const LINEAR_SCAN_MAX: usize = 12;
+
+/// A name's first [`KEY_BYTES`] bytes, big-endian and zero-padded: names sorted by `str` order
+/// have non-decreasing keys, and two names of the same length up to `KEY_BYTES` are equal
+/// exactly when their keys are. A lookup compares integers and reads only a longer name.
+const fn name_key(name: &str) -> u64 {
+    let bytes = name.as_bytes();
+    let mut key = 0;
+    let mut i = 0;
+    while i < KEY_BYTES {
+        key <<= 8;
+        if i < bytes.len() {
+            key |= bytes[i] as u64;
+        }
+        i += 1;
+    }
+    key
+}
+
+impl<E> Dispatch<E> {
+    fn method(&self, class_id: u32, name: &str) -> Option<MethodArm<E>> {
+        let methods = self.classes.get(class_id as usize)?;
+        let key = name_key(name);
+        let start = if methods.len() > LINEAR_SCAN_MAX {
+            methods.partition_point(|m| m.key < key)
+        } else {
+            0
+        };
+        methods[start..]
+            .iter()
+            .find(|m| {
+                m.key == key
+                    && m.name.len() == name.len()
+                    && (name.len() <= KEY_BYTES || m.name == name)
+            })
+            .map(|m| m.arm)
+    }
+
+    /// Whether an instance of `class_id` responds to `name`: the bound-method read gate.
+    pub fn has_method(&self, class_id: u32, name: &str) -> bool {
+        self.method(class_id, name).is_some()
+    }
+
+    /// Call `recv.name(args)`. An object runs its class's method; any other receiver goes to
+    /// [`builtin_method`], which calls a function argument back through [`Dispatch::call_value`].
+    pub fn call_method(
+        &self,
+        recv: Value,
+        name: &str,
+        args: Vec<Value>,
+        env: &mut E,
+    ) -> DogeResult {
+        let class_id = match &recv {
+            Value::Object(o) => o.borrow().class_id,
+            _ => return self.call_builtin_method(recv, name, args, env),
+        };
+        match self.method(class_id, name) {
+            Some(arm) => arm(recv, args, env),
+            None => Err(no_such_method(&recv, name)),
+        }
+    }
+
+    // Out of line so the object path above stays small enough to inline.
+    #[inline(never)]
+    fn call_builtin_method(
+        &self,
+        recv: Value,
+        name: &str,
+        args: Vec<Value>,
+        env: &mut E,
+    ) -> DogeResult {
+        builtin_method(&recv, name, args, &mut |f, a| self.call_value(f, a, env))
+    }
+
+    /// Call a value: a bound method dispatches like a direct method call, and a function or
+    /// class runs the arm for its `fn_id`.
+    pub fn call_value(&self, callee: Value, args: Vec<Value>, env: &mut E) -> DogeResult {
+        if let Value::BoundMethod(m) = &callee {
+            return self.call_method(m.receiver.clone(), &m.method, args, env);
+        }
+        let f = callee_function(&callee)?;
+        match self.functions.binary_search_by_key(&f.fn_id, |(id, _)| *id) {
+            Ok(at) => (self.functions[at].1)(&f, args, env),
+            Err(_) => Err(DogeError::type_error("very confuse. much function.")),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -184,5 +310,158 @@ mod tests {
             function_arity_error("party", 1, None, 0).message,
             "party takes at least 1 argument, got 0"
         );
+    }
+
+    type Calls = Vec<String>;
+
+    fn speak(recv: Value, args: Vec<Value>, calls: &mut Calls) -> DogeResult {
+        calls.push(format!("speak {recv} {}", args.len()));
+        Ok(Value::str("bork"))
+    }
+
+    fn greeting_twice(recv: Value, _: Vec<Value>, calls: &mut Calls) -> DogeResult {
+        calls.push(format!("greeting_twice {recv}"));
+        Ok(Value::None)
+    }
+
+    fn greeting_once(recv: Value, _: Vec<Value>, calls: &mut Calls) -> DogeResult {
+        calls.push(format!("greeting_once {recv}"));
+        Ok(Value::None)
+    }
+
+    fn adder(f: &FunctionData, args: Vec<Value>, calls: &mut Calls) -> DogeResult {
+        calls.push(format!("{} {}", f.name, args.len()));
+        Ok(Value::int(3))
+    }
+
+    static TABLES: Dispatch<Calls> = Dispatch {
+        classes: &[
+            &[
+                Method::new("greeting_once", greeting_once),
+                Method::new("greeting_twice", greeting_twice),
+                Method::new("speak", speak),
+            ],
+            &[],
+        ],
+        functions: &[(2, adder), (7, adder)],
+    };
+
+    #[test]
+    fn dispatch_finds_methods_by_name_including_long_shared_prefixes() {
+        assert!(TABLES.has_method(0, "speak"));
+        assert!(TABLES.has_method(0, "greeting_once"));
+        assert!(!TABLES.has_method(0, "speaks"));
+        assert!(!TABLES.has_method(0, "greeting"));
+        assert!(!TABLES.has_method(1, "speak"));
+        assert!(!TABLES.has_method(9, "speak"));
+        let mut calls = Calls::new();
+        let shibe = Value::object(0, "Shibe");
+        TABLES
+            .call_method(shibe.clone(), "greeting_once", vec![], &mut calls)
+            .unwrap();
+        TABLES
+            .call_method(shibe, "speak", vec![Value::int(1)], &mut calls)
+            .unwrap();
+        assert_eq!(calls, ["greeting_once <Shibe>", "speak <Shibe> 1"]);
+    }
+
+    #[test]
+    fn dispatch_reports_a_missing_method_and_routes_other_receivers() {
+        let mut calls = Calls::new();
+        let err = TABLES
+            .call_method(Value::object(1, "Cat"), "speak", vec![], &mut calls)
+            .unwrap_err();
+        assert_eq!(err.message, "a Cat has no method speak");
+        let err = TABLES
+            .call_method(Value::int(1), "speak", vec![], &mut calls)
+            .unwrap_err();
+        assert_eq!(err.message, "an Int has no methods");
+        let xs = Value::list(vec![Value::int(1)]);
+        TABLES
+            .call_method(xs.clone(), "append", vec![Value::int(2)], &mut calls)
+            .unwrap();
+        assert_eq!(xs.to_string(), "[1, 2]");
+        assert!(calls.is_empty());
+    }
+
+    #[test]
+    fn dispatch_calls_values_by_fn_id_and_bound_methods_by_name() {
+        let mut calls = Calls::new();
+        let f = Value::function(7, "add", vec![]);
+        let got = TABLES
+            .call_value(f, vec![Value::int(1)], &mut calls)
+            .unwrap();
+        assert!(crate::values_equal(&got, &Value::int(3)));
+        let bound = Value::bound_method(Value::object(0, "Shibe"), "speak");
+        TABLES.call_value(bound, vec![], &mut calls).unwrap();
+        assert_eq!(calls, ["add 1", "speak <Shibe> 0"]);
+        let unknown = Value::function(3, "ghost", vec![]);
+        let err = TABLES.call_value(unknown, vec![], &mut calls).unwrap_err();
+        assert_eq!(err.message, "very confuse. much function.");
+        let err = TABLES
+            .call_value(Value::int(1), vec![], &mut calls)
+            .unwrap_err();
+        assert_eq!(err.message, "cannot call an Int: it is not a function");
+    }
+
+    static WIDE: Dispatch<Calls> = Dispatch {
+        classes: &[&[
+            Method::new("a", speak),
+            Method::new("b", speak),
+            Method::new("c", speak),
+            Method::new("d", speak),
+            Method::new("e", speak),
+            Method::new("f", speak),
+            Method::new("g", speak),
+            Method::new("greeting_once", greeting_once),
+            Method::new("greeting_twice", greeting_twice),
+            Method::new("h", speak),
+            Method::new("i", speak),
+            Method::new("j", speak),
+            Method::new("k", speak),
+            Method::new("speak", speak),
+        ]],
+        functions: &[],
+    };
+
+    #[test]
+    fn a_wide_table_finds_every_method_and_nothing_else() {
+        for name in [
+            "a",
+            "g",
+            "h",
+            "k",
+            "speak",
+            "greeting_once",
+            "greeting_twice",
+        ] {
+            assert!(WIDE.has_method(0, name), "{name}");
+        }
+        for name in ["", "aa", "greeting", "greeting_thrice", "z"] {
+            assert!(!WIDE.has_method(0, name), "{name}");
+        }
+        let mut calls = Calls::new();
+        let shibe = Value::object(0, "Shibe");
+        WIDE.call_method(shibe, "greeting_twice", vec![], &mut calls)
+            .unwrap();
+        assert_eq!(calls, ["greeting_twice <Shibe>"]);
+    }
+
+    #[test]
+    fn name_keys_follow_name_order() {
+        let mut names = [
+            "a",
+            "ab",
+            "abcdefgh",
+            "abcdefghi",
+            "abcdefgi",
+            "b",
+            "init",
+            "speak",
+        ];
+        names.sort_unstable();
+        let keys: Vec<u64> = names.iter().map(|name| name_key(name)).collect();
+        assert!(keys.windows(2).all(|pair| pair[0] <= pair[1]));
+        assert_eq!(name_key("abcdefgh"), name_key("abcdefghi"));
     }
 }

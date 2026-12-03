@@ -20,7 +20,10 @@ pub use error::{
     assert_error, bonk_error, enter_call, error_field, error_value, exit_call, finish_run,
     uncaught_report, DogeError, DogeResult, ErrorKind, BIG_STACK_BYTES,
 };
-pub use functions::{bind_positional, callee_function, cell_get, cell_set, function_arity_error};
+pub use functions::{
+    bind_positional, callee_function, cell_get, cell_set, function_arity_error, Dispatch,
+    FunctionArm, Method, MethodArm,
+};
 pub use methods::{builtin_method, has_builtin_method, METHOD_TABLES};
 pub use natives::{call_native, NativeFn};
 pub use objects::{
