@@ -115,8 +115,9 @@ internal layout.
 Runs what CI runs, in order: fmt → clippy (`-D warnings`) → guards (`cargo test -p doge-guards`) →
 dup (pinned jscpd from `tools/jscpd` over `crates/*/src`, limits in `.jscpd/rust.json`) → doc
 (`cargo doc`, `-D warnings`, private items) → test (`cargo test --workspace`, incl. the
-`examples/*.doge` suite) → deps (`cargo deny check`, policy in `deny.toml`) → release
-(`scripts/package-dry-run.sh` + actionlint + zizmor) → msrv (`cargo test --workspace` on the
+`examples/*.doge` suite) → optimized (`scripts/test-release.sh`, the suites on a `--release` doge)
+→ fuzz (`scripts/fuzz.sh 30`, nightly from `fuzz/rust-toolchain.toml`) → deps (`cargo deny check`,
+policy in `deny.toml`) → release (`scripts/package-dry-run.sh` + actionlint + zizmor) → msrv (`cargo test --workspace` on the
 `rust-version` toolchain, script builds included) → vscode (`node --test`). Rust is the exact
 release `rust-toolchain.toml` pins. Use `--fast` (fmt, clippy, guards) while iterating, `--skip a,b`
 to drop stages; `--help` lists them. Run it in full before any push; any failure is a failing build:

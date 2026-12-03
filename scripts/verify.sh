@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-STAGES="fmt clippy guards dup doc test deps release msrv vscode"
+STAGES="fmt clippy guards dup doc test optimized fuzz deps release msrv vscode"
 FAST_STAGES="fmt clippy guards"
 
 usage() {
@@ -18,6 +18,10 @@ Runs every check CI runs, in order, and stops at the first failure:
   doc     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
           --document-private-items
   test    cargo test --workspace --locked
+  optimized scripts/test-release.sh (the engine suites against a --release build of
+          doge, as users run it: debug assertions off, optimised stack frames)
+  fuzz    scripts/fuzz.sh 30 (every fuzz target for 30 s on the nightly
+          fuzz/rust-toolchain.toml pins; skipped without that nightly or cargo-fuzz)
   deps    cargo deny --locked check (advisories, licenses, bans, sources per deny.toml;
           skipped without cargo-deny)
   release scripts/package-dry-run.sh (crates.io publish rehearsal, nothing uploaded)
@@ -139,12 +143,30 @@ dependency_check() {
   run deps cargo deny --locked check
 }
 
+toolchain_channel() {
+  awk -F'"' '/^\[toolchain\]/{in_section=1; next} /^\[/{in_section=0} in_section && /^channel[ =]/{print $2; exit}' "$1"
+}
+
+installed_toolchain() {
+  rustup toolchain list 2>/dev/null | grep -q "^$1[-. ]"
+}
+
 toolchain_check() {
   command -v rustup >/dev/null || return 0
   local channel
-  channel=$(awk -F'"' '/^\[toolchain\]/{in_section=1; next} /^\[/{in_section=0} in_section && /^channel[ =]/{print $2; exit}' rust-toolchain.toml)
-  rustup toolchain list 2>/dev/null | grep -q "^$channel[-. ]" ||
+  channel=$(toolchain_channel rust-toolchain.toml)
+  installed_toolchain "$channel" ||
     die "Rust $channel (rust-toolchain.toml) is not installed; install it with \`rustup toolchain install\`"
+}
+
+fuzz_check() {
+  local nightly
+  nightly=$(toolchain_channel fuzz/rust-toolchain.toml)
+  if ! installed_toolchain "$nightly" || ! cargo "+$nightly" fuzz --version >/dev/null 2>&1; then
+    warnings+="fuzz: skipped, needs Rust $nightly and cargo-fuzz (see scripts/fuzz.sh --help; CI runs it)"$'\n'
+    return
+  fi
+  run fuzz scripts/fuzz.sh 30
 }
 
 vscode_tests() {
@@ -161,6 +183,8 @@ wanted guards && run guards cargo test -p doge-guards --locked
 wanted dup && duplication_check
 wanted doc && run doc env RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked --document-private-items
 wanted test && run test cargo test --workspace --locked
+wanted optimized && run optimized scripts/test-release.sh
+wanted fuzz && fuzz_check
 wanted deps && dependency_check
 wanted release && release_checks
 wanted msrv && msrv_check
