@@ -16,15 +16,14 @@ manifests, workflows) and fail with the exact fix. No language behaviour here; n
 - `tests/architecture.rs`: file sizes, comment blocks, crate dependency matrix, check/codegen
   isolation, panic messages, em dashes in messages, codegen diagnostics and emitted control
   flow, dependency reasons.
-- `tests/workspace.rs`: version/MSRV invariants, release publish set and order, the CI package
-  job running `scripts/package-dry-run.sh`, the CI aggregate job, CI ↔ `scripts/verify.sh` parity,
-  the jscpd limits only going down.
+- `tests/workspace.rs`: version/MSRV invariants, release publish set and order, the CI package job,
+  the CI aggregate job, CI ↔ `scripts/verify.sh` parity, jscpd limits only going down.
 - `tests/docs_contract.rs`: docs and editor files against the code: stdlib modules, builtins,
   methods, keywords, CLI subcommands, value types, error kinds, dependencies, arity wording.
 - `tests/docs_hygiene.rs`: crate layouts, paths and links, lists outside their owner doc, history
   phrasing (docs and Rust comments), examples that run as tests, the docs index copy, bug-report URLs.
-- `tests/natives.rs`: the runtime `natives` registry against `BUILTINS`/`MODULES`: every function
-  and constant resolves, every wrapper takes exactly its table's arity range.
+- `tests/natives.rs`: the runtime `natives` registry against `BUILTINS`/`MODULES` (names, consts,
+  arity ranges).
 - `tests/messages.rs`: runtime error messages over a sample grid against `snapshots/messages/`;
   bless with `DOGE_BLESS=1 cargo test -p doge-guards --test messages`. Linux only, in a temp dir.
 - `tests/agents_contract.rs`: skill mirrors, tool adapters, doc size caps, prose line length, a
