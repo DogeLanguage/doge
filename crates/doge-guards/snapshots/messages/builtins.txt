@@ -27,7 +27,7 @@ int(Shibe().wag) TypeError: cannot turn a Method into an Int
 int(err) TypeError: cannot turn an Error into an Int
 int(pack.bowl()) TypeError: cannot turn a Bowl into an Int
 int(nan) ValueError: cannot turn NaN into an Int
-int(inf) ValueError: cannot turn inf into an Int
+int(inf) Overflow: cannot turn inf into an Int: an Int is always finite
 int("") ValueError: cannot turn "" into an Int
 int("1e999") ValueError: cannot turn "1e999" into an Int
 int("UTC") ValueError: cannot turn "UTC" into an Int

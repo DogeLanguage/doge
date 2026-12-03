@@ -31,4 +31,8 @@ false
 [-inf, 1.5, 2, inf, NaN]
 NaN
 NaN
+ValueError: cannot turn NaN into an Int
+Overflow: cannot turn -inf into an Int: an Int is always finite
+ValueError: nerd.round cannot turn NaN into an Int
+Overflow: nerd.floor cannot turn inf into an Int: an Int is always finite
 DivisionByZero: cannot / by zero

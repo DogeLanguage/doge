@@ -243,8 +243,10 @@ a Float is `0.0`. `bark` prints them as `inf`, `-inf`, and `NaN`, and `float()` 
 nothing, not even itself (`nan == nan` is `false`, `nan in [nan]` is `false`), and it
 has no order, so `<`, `<=`, `>`, `>=` with a NaN on either side are `false`. Sorting
 puts every NaN after all the other numbers, and `nerd.min`/`nerd.max` of a NaN are NaN.
-Infinity compares and sorts like any other number. Float `/`,
-`//`, and `%` by zero are a catchable `DivisionByZero`, never infinity.
+Infinity compares and sorts like any other number. No Int is NaN or infinite, so `int()`,
+`nerd.floor`, `nerd.ceil`, and `nerd.round` of a NaN are a catchable `ValueError` and of an
+infinity a catchable `Overflow`. Float `/`, `//`, and `%` by zero are a catchable
+`DivisionByZero`, never infinity.
 
 **Size limit.** One Int or Decimal holds at most 32 MiB: 2^28 bits for an Int, about
 80 million digits for a Decimal. A Decimal counts every digit it takes to write it out

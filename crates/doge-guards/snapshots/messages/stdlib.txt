@@ -43,7 +43,8 @@ nerd.floor(Shibe) TypeError: nerd.floor needs a number, got a Class
 nerd.floor(Shibe().wag) TypeError: nerd.floor needs a number, got a Method
 nerd.floor(err) TypeError: nerd.floor needs a number, got an Error
 nerd.floor(pack.bowl()) TypeError: nerd.floor needs a number, got a Bowl
-nerd.floor(nan) Overflow: the result is outside the Int range
+nerd.floor(nan) ValueError: nerd.floor cannot turn NaN into an Int
+nerd.floor(inf) Overflow: nerd.floor cannot turn inf into an Int: an Int is always finite
 nerd.ceil() TypeError: nerd.ceil takes 1 argument, got 0
 nerd.ceil(none, none) TypeError: nerd.ceil takes 1 argument, got 2
 nerd.ceil(none) TypeError: nerd.ceil needs a number, got a None
@@ -58,7 +59,8 @@ nerd.ceil(Shibe) TypeError: nerd.ceil needs a number, got a Class
 nerd.ceil(Shibe().wag) TypeError: nerd.ceil needs a number, got a Method
 nerd.ceil(err) TypeError: nerd.ceil needs a number, got an Error
 nerd.ceil(pack.bowl()) TypeError: nerd.ceil needs a number, got a Bowl
-nerd.ceil(nan) Overflow: the result is outside the Int range
+nerd.ceil(nan) ValueError: nerd.ceil cannot turn NaN into an Int
+nerd.ceil(inf) Overflow: nerd.ceil cannot turn inf into an Int: an Int is always finite
 nerd.round() TypeError: nerd.round takes 1 argument, got 0
 nerd.round(none, none) TypeError: nerd.round takes 1 argument, got 2
 nerd.round(none) TypeError: nerd.round needs a number, got a None
@@ -73,7 +75,8 @@ nerd.round(Shibe) TypeError: nerd.round needs a number, got a Class
 nerd.round(Shibe().wag) TypeError: nerd.round needs a number, got a Method
 nerd.round(err) TypeError: nerd.round needs a number, got an Error
 nerd.round(pack.bowl()) TypeError: nerd.round needs a number, got a Bowl
-nerd.round(nan) Overflow: the result is outside the Int range
+nerd.round(nan) ValueError: nerd.round cannot turn NaN into an Int
+nerd.round(inf) Overflow: nerd.round cannot turn inf into an Int: an Int is always finite
 nerd.min(none) TypeError: nerd.min takes 2 arguments, got 1
 nerd.min(none, none, none) TypeError: nerd.min takes 2 arguments, got 3
 nerd.min(none, none) TypeError: nerd.min needs a number, got a None

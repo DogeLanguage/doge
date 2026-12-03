@@ -81,6 +81,25 @@ bark xs
 bark nerd.min(nan, 1)
 bark nerd.max(1, nan)
 
+# A nan has no Int and an infinity is past every Int, for int() and the
+# nerd rounding helpers alike.
+pls
+    bark int(nan)
+oh no err!
+    bark err.type + ": " + err.message
+pls
+    bark int(-inf)
+oh no err!
+    bark err.type + ": " + err.message
+pls
+    bark nerd.round(nan)
+oh no err!
+    bark err.type + ": " + err.message
+pls
+    bark nerd.floor(inf)
+oh no err!
+    bark err.type + ": " + err.message
+
 # Float division by zero is an error, not inf.
 pls
     bark 1.0 / 0.0

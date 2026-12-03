@@ -1,9 +1,9 @@
 use std::io::Write;
 
-use bigdecimal::{BigDecimal, FromPrimitive, RoundingMode, ToPrimitive};
+use bigdecimal::{BigDecimal, RoundingMode, ToPrimitive};
 use num_bigint::BigInt;
 
-use crate::args::{finite_float, needs};
+use crate::args::{finite_float, float_to_int, needs};
 use crate::display::brief_int;
 use crate::error::{DogeError, DogeResult};
 use crate::ops::{
@@ -70,14 +70,13 @@ pub fn interp(parts: &[Value]) -> Value {
     Value::str(out)
 }
 
-/// Floats and Decimals truncate toward zero. A non-numeric Str is a catchable
-/// `ValueError`; other non-numbers are a `TypeError`.
+/// Floats and Decimals truncate toward zero. A non-numeric Str or a NaN is a
+/// catchable `ValueError`, an infinity an `Overflow`; other non-numbers are a
+/// `TypeError`.
 pub fn to_int(v: &Value) -> DogeResult {
     match v {
         Value::Int(n) => Ok(Value::Int(n.clone())),
-        Value::Float(f) => BigInt::from_f64(f.trunc())
-            .map(Value::Int)
-            .ok_or_else(|| DogeError::value_error(format!("cannot turn {f} into an Int"))),
+        Value::Float(f) => float_to_int(None, *f).map(Value::Int),
         Value::Decimal(d) => {
             let (digits, _) = d
                 .with_scale_round(0, RoundingMode::Down)
@@ -355,6 +354,23 @@ mod tests {
             to_float(&Value::str("woof")).unwrap_err().kind,
             ErrorKind::ValueError
         );
+    }
+
+    #[test]
+    fn int_of_nan_is_a_value_error_and_of_infinity_an_overflow() {
+        let err = to_int(&Value::Float(f64::NAN)).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::ValueError);
+        assert_eq!(err.message, "cannot turn NaN into an Int");
+        let err = to_int(&Value::Float(f64::NEG_INFINITY)).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Overflow);
+        assert_eq!(
+            err.message,
+            "cannot turn -inf into an Int: an Int is always finite"
+        );
+        assert!(values_equal(
+            &to_int(&Value::Float(-(2f64.powi(70)))).unwrap(),
+            &Value::Int(-BigInt::from(2).pow(70))
+        ));
     }
 
     #[test]

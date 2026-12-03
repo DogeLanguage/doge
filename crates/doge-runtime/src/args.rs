@@ -4,7 +4,8 @@
 use std::fmt::Display;
 use std::time::Duration;
 
-use bigdecimal::ToPrimitive;
+use bigdecimal::{FromPrimitive, ToPrimitive};
+use num_bigint::BigInt;
 
 use crate::display::brief_int;
 use crate::error::{DogeError, DogeResult};
@@ -68,6 +69,24 @@ pub(crate) fn finite_float(
         DogeError::overflow(format!(
             "{label} needs a number a Float can hold, but {}",
             past_largest_float(format_args!("this {}", v.type_name()))
+        ))
+    })
+}
+
+/// `f` truncated toward zero. NaN has no Int, a catchable `ValueError`; an
+/// infinity is past every Int, an `Overflow`. A library member names itself in
+/// the message (`nerd.floor cannot turn NaN into an Int`), `int()` does not.
+pub(crate) fn float_to_int(label: Option<&dyn Display>, f: f64) -> DogeResult<BigInt> {
+    if let Some(n) = BigInt::from_f64(f.trunc()) {
+        return Ok(n);
+    }
+    let who = label.map(|l| format!("{l} ")).unwrap_or_default();
+    Err(if f.is_nan() {
+        DogeError::value_error(format!("{who}cannot turn NaN into an Int"))
+    } else {
+        DogeError::overflow(format!(
+            "{who}cannot turn {} into an Int: an Int is always finite",
+            Value::Float(f)
         ))
     })
 }
