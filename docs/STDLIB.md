@@ -88,7 +88,7 @@ where; an error raised inside `key` propagates unchanged. The list is sorted fro
 a snapshot taken before the first `key` call, so if `key` changes the list, those
 changes are replaced by the sorted elements.
 
-```doge
+```doge fragment
 such by_date_then_amount much p:
     return [p["date"], p["amount"]]
 wow
@@ -474,6 +474,7 @@ custom headers, and a typed body:
 
 ```doge
 so howl
+so json
 
 # A tiny echo server and its client in one script — on loopback, connect() lands
 # in the backlog immediately, so one script can drive both ends.

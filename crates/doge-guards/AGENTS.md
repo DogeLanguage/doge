@@ -1,7 +1,7 @@
 # doge-guards
 
-**Keeping the repo's rules mechanically honest.** Guard tests that read the repo as text (sources,
-manifests, workflows) and fail with the exact fix. No language behaviour here; never published.
+**Keeping the repo's rules mechanically honest.** Guard tests that read the repo as text and fail
+with the exact fix. No language behaviour here; never published.
 
 ## Layout
 
@@ -12,7 +12,7 @@ manifests, workflows) and fail with the exact fix. No language behaviour here; n
 - `src/md.rs`: just enough Markdown: sections, table rows, backticked tokens, links, anchors.
 - `src/toml_lite.rs` / `src/yaml_lite.rs`: just enough `Cargo.toml` and GitHub-workflow parsing.
 - `src/ratchet.rs`: allowlists and counters that only shrink.
-- `src/contract.rs`: list comparison and failure reporting shared by the contract tests.
+- `src/contract.rs`: list comparison and failure reporting for the contract tests.
 - `tests/architecture.rs`: file sizes, comment blocks, crate dependency matrix, check/codegen
   isolation, panic messages, em dashes in messages, codegen diagnostics and emitted control
   flow, dependency reasons.
@@ -24,8 +24,10 @@ manifests, workflows) and fail with the exact fix. No language behaviour here; n
   phrasing (docs and Rust comments), examples that run as tests, the docs index copy, bug-report URLs.
 - `tests/natives.rs`: the runtime `natives` registry against `BUILTINS`/`MODULES` (names, consts,
   arity ranges).
-- `tests/messages.rs`: runtime error messages over a sample grid against `snapshots/messages/`;
-  bless with `DOGE_BLESS=1 cargo test -p doge-guards --test messages`. Linux only, in a temp dir.
+- `tests/messages.rs`: runtime error messages over a sample grid against `snapshots/messages/`
+  (`DOGE_BLESS=1` re-blesses). Linux only, in a temp dir.
+- `tests/doc_examples.rs`: every ```doge block in the docs and skills parses and checks; a
+  partial one on purpose is fenced ```doge fragment.
 - `tests/agents_contract.rs`: skill mirrors, tool adapters, doc size caps, prose line length, a
   crate-map row and `AGENTS.md` per crate.
 
