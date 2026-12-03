@@ -81,7 +81,7 @@ Dynamic value types (all runtime-checked):
 
 | Type | Literal examples |
 |---|---|
-| Int | `42`, `-7` (arbitrary precision: an Int never wraps, it just grows, up to 32 MiB per number) |
+| Int | `42`, `-7`, `0xff`, `0o755`, `0b1010`, `1_000_000` (arbitrary precision: an Int never wraps, it just grows, up to 32 MiB per number) |
 | Float | `3.14`, `2.5e-3`, `1e300` (an IEEE 754 double; see §3, numeric semantics) |
 | Decimal | exact base-10 from `dec("19.99")` — no literal; for money and any exact fractional maths (see §3 and [STDLIB.md](STDLIB.md)) |
 | Str | `"much wow"` (double quotes, escapes below, `{expr}` interpolation) |
@@ -248,10 +248,18 @@ Infinity compares and sorts like any other number. No Int is NaN or infinite, so
 infinity a catchable `Overflow`. Float `/`, `//`, and `%` by zero are a catchable
 `DivisionByZero`, never infinity.
 
+**Int literals.** An Int literal is decimal digits (`42`), or hex, octal, or binary digits
+after `0x`, `0o`, or `0b` (`0xff`, `0o755`, `0b1010`; prefix and hex digits in either case).
+In any number literal a single `_` may separate two digits, or follow a base prefix, to group
+them: `1_000_000`, `0x_dead_beef`, `0.000_1`, `1e1_0`. A number glued to letters (`9lives`),
+a stray `_` (`1_`, `1__0`), or a digit outside its base (`0b12`) is a compile error; a keyword
+right after a number still reads as that keyword (`1if`). `doge fmt` keeps every literal as
+written.
+
 **Float literals and printing.** A Float literal is digits with a fraction (`3.14`), an
 exponent (`1e300`, `2.5e-3`, `1E5`, `6.02e+23`), or both. A literal with an exponent is
-always a Float, so `1e5` is `100000.0`. A literal past the largest Float (`1e400`) is a
-compile error; one too small for a Float (`1e-400`) is `0.0`, as in Float math. A Float
+always a Float, so `1e5` is `100000.0`, and an `e` with no digits after it (`1e`) is a
+compile error. A literal past the largest Float (`1e400`) is a compile error; one too small for a Float (`1e-400`) is `0.0`, as in Float math. A Float
 prints as the shortest digits that read back as the same Float: in plain notation, a whole
 number keeping its `.0`, when its decimal exponent is from -4 to 15 (`0.0001`, `3.0`,
 `1000000000000000.0`), and in scientific notation otherwise (`1e-5`, `1e16`,

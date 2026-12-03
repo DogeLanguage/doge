@@ -110,3 +110,12 @@ fn interpolation_survives_line_shifts() {
     let out = fmt("bark 1\n\n\n\nbark \"hi {name}, {1 + 2}\"\nwow\n");
     assert_eq!(out, "bark 1\n\nbark \"hi {name}, {1 + 2}\"\nwow\n");
 }
+
+#[test]
+fn number_literals_keep_their_spelling() {
+    let out = fmt("bark 0XFF+0o17\nbark 1_000_000*0b1010\nbark [2.5E-3 , 1e1_0]\nwow\n");
+    assert_eq!(
+        out,
+        "bark 0XFF + 0o17\nbark 1_000_000 * 0b1010\nbark [2.5E-3, 1e1_0]\nwow\n"
+    );
+}

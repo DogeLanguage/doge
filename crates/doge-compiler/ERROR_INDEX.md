@@ -964,7 +964,7 @@ bark "age: " + 5
 wow
 ```
 
-Fix: convert first (`"age: " + str(5)`), or check the value's type with `type(x)`.
+Fix: convert first: `"age: " + str(5)`.
 
 ### DivisionByZero
 
@@ -987,7 +987,7 @@ bark int(1e308 * 10)
 wow
 ```
 
-Fix: keep values within range, or check `nerd` helpers and Float values before converting.
+Fix: keep values in range, and check a Float is finite before turning it into an Int.
 
 ### IndexOutOfBounds
 
@@ -1011,7 +1011,7 @@ bark ages["cheems"]
 wow
 ```
 
-Fix: check with `key in dict` first, or use `dict.get(key, default)`.
+Fix: check with `key in ages` (or `ages.has(key)`) first.
 
 ### ValueError
 

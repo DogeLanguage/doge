@@ -79,7 +79,10 @@ test('roll.int is claimed by the module pattern, not the builtin pattern', () =>
 
 test('numbers match whole, exponent included', () => {
   const re = pattern('numbers');
-  for (const literal of ['7', '3.14', '1e300', '2.5e-3', '1E5', '6.02e+23']) {
+  for (const literal of [
+    '7', '3.14', '1e300', '2.5e-3', '1E5', '6.02e+23',
+    '0xff', '0XDead_Beef', '0o755', '0b1010', '0x_ff', '1_000_000', '0.000_1', '1e1_0',
+  ]) {
     re.lastIndex = 0;
     const m = re.exec(`bark ${literal}`);
     assert.ok(m, `should match ${literal}`);
