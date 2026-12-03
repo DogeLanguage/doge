@@ -1,9 +1,11 @@
 //! How `doge`'s own output looks: colour (the global `--color`, else
-//! [`doge_compiler::use_color`]) and whether symbols such as `✓` print as
+//! [`doge_runtime::use_color`]) and whether symbols such as `✓` print as
 //! Unicode or ASCII.
 
 use std::io::{IsTerminal, Write};
 use std::sync::atomic::{AtomicU8, Ordering};
+
+use doge_runtime::{CLICOLOR_FORCE, NO_COLOR};
 
 const RED: &str = "\x1b[1;31m";
 const GREEN: &str = "\x1b[1;32m";
@@ -12,8 +14,6 @@ const BOLD: &str = "\x1b[1m";
 const RESET: &str = "\x1b[0m";
 const FIX_PREFIX: &str = "such fix:";
 const LOCALE_VARS: [&str; 3] = ["LC_ALL", "LC_CTYPE", "LANG"];
-const NO_COLOR: &str = "NO_COLOR";
-const CLICOLOR_FORCE: &str = "CLICOLOR_FORCE";
 
 const AUTO: u8 = 0;
 const ALWAYS: u8 = 1;
@@ -52,12 +52,12 @@ pub fn color(stream: Stream) -> bool {
     match CHOICE.load(Ordering::Relaxed) {
         ALWAYS => true,
         NEVER => false,
-        _ => doge_compiler::use_color(stream.is_terminal()),
+        _ => doge_runtime::use_color(stream.is_terminal()),
     }
 }
 
 /// Hands `--color always|never` to a script's own process, whose uncaught-error
-/// report decides by `NO_COLOR` and `CLICOLOR_FORCE` alone.
+/// report follows [`doge_runtime::use_color`] alone.
 pub fn pass_color(command: &mut std::process::Command) {
     match CHOICE.load(Ordering::Relaxed) {
         ALWAYS => {

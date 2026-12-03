@@ -138,6 +138,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - `doge fmt` replaces a file through a temporary file and a rename, keeping its permissions.
 - `doge check --format json` also prints problems in `doge.toml`, `doge.lock`, and dependencies
   as JSON.
+- Colour also stays off when `CLICOLOR=0` or `TERM=dumb` is set (a `CLICOLOR_FORCE` other than
+  `0` still forces it, and `--color always|never` still wins), in `doge` and in built binaries
+  alike.
 
 ### Fixed
 

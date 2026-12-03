@@ -33,8 +33,11 @@ The `doge` binary and its build cache. Internals of the compile pipeline it driv
   (`doge fmt -- -odd.doge`); right after `bark`'s script it is dropped, so
   `doge bark script.doge -- --flag` hands the script `--flag`. Giving an option twice is an error.
 - **Colour.** `--color auto|always|never` is accepted by `doge` and every command. `auto` (the
-  default) colours a stream that is a terminal; a non-empty `NO_COLOR` turns colour off, and a
-  `CLICOLOR_FORCE` other than `0` turns it on. `always` and `never` win over both variables.
+  default) colours a stream that is a terminal, with the environment deciding first, in this
+  order: a non-empty `NO_COLOR` turns colour off ([no-color.org](https://no-color.org)); a
+  `CLICOLOR_FORCE` other than `0` turns it on, even in a pipe; `CLICOLOR=0` or `TERM=dumb` turns it
+  off ([bixense.com/clicolors](https://bixense.com/clicolors/)). `always` and `never` win over every
+  variable.
   Diagnostics, runtime error reports, usage errors, `doge test`, `doge fmt --diff`, and help are
   coloured.
 - **Symbols.** `doge test` marks results with `✓`/`✗` when stdout is a terminal that shows
@@ -64,9 +67,8 @@ error makes the command exit 1. A warning never does (`doge check --deny-warning
 changes stdout: `doge check`, `bark`, `build`, `test`, and the REPL all print it and go on. Colour
 marks the headline, underlines, and hint as `--color` decides ([Arguments and options](#arguments-and-options)).
 An uncaught runtime error is coloured the same way, whether `doge bark` (either engine),
-`doge test`, or the REPL prints it. A built binary run on its own has no `--color`: a non-empty
-`NO_COLOR` turns its colour off, else a `CLICOLOR_FORCE` other than `0` turns it on, else it
-colours a terminal.
+`doge test`, or the REPL prints it. A built binary run on its own has no `--color` and follows
+the same environment rule as `auto` ([Arguments and options](#arguments-and-options)).
 
 `doge check --format json` (or `--format=json`) writes every diagnostic to stdout as one JSON line
 each, with no limit, and nothing for a clean script:

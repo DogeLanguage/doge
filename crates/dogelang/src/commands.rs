@@ -80,7 +80,7 @@ pub const COLOR: Flag = Flag {
     ..valued(
         "--color",
         "when",
-        "when to colour output (default auto: on a terminal, unless NO_COLOR is set)",
+        "when to colour output (default auto: on a terminal, unless NO_COLOR, CLICOLOR=0 or TERM=dumb)",
     )
 };
 pub const LOCKED: Flag = switch("--locked", "fail instead of changing doge.lock (for CI)");

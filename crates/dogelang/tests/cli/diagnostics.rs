@@ -119,6 +119,21 @@ fn diagnostics_are_coloured_only_when_asked_and_never_with_no_color() {
         &[("CLICOLOR_FORCE", "1"), ("NO_COLOR", "1")],
     );
     assert!(!escape(&both), "NO_COLOR wins");
+    let dumb = run(
+        &["check"],
+        &bad,
+        &[("CLICOLOR_FORCE", "1"), ("CLICOLOR", "0"), ("TERM", "dumb")],
+    );
+    assert!(
+        escape(&dumb),
+        "CLICOLOR_FORCE wins over CLICOLOR=0 and TERM=dumb"
+    );
+    let always = run(
+        &["--color", "always", "check"],
+        &bad,
+        &[("CLICOLOR", "0"), ("TERM", "dumb")],
+    );
+    assert!(escape(&always), "--color always wins over the environment");
 }
 
 #[test]

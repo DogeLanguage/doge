@@ -11,6 +11,7 @@ mod args;
 mod bug;
 mod builtins;
 mod codec;
+mod color;
 mod display;
 mod entry;
 mod error;
@@ -31,6 +32,7 @@ pub use builtins::{
     bark, gib, interp, len, range, set_line_reader, to_bytes, to_decimal, to_float, to_int, to_str,
     LineReader,
 };
+pub use color::{use_color, CLICOLOR_FORCE, NO_COLOR};
 pub use display::Repr;
 pub use entry::{on_big_stack, run_main, script_args};
 pub use error::{
@@ -58,9 +60,7 @@ pub use pack::{
     finish_pup, pack_snapshot, pack_value, unpack_globals, unpack_packed, BowlHandle, PackMode,
     Packed, PackedError, PupEntry,
 };
-pub use report::{
-    finish_run, finish_run_with_color, uncaught_report, use_color, SourceMap, SourceTable,
-};
+pub use report::{finish_run, finish_run_with_color, uncaught_report, SourceMap, SourceTable};
 pub use stdlib::chase::chase_run;
 pub use stdlib::crypto::{
     crypto_hash_password, crypto_hmac_sha256, crypto_same, crypto_sha256, crypto_sha512,

@@ -177,6 +177,33 @@ fn messages_have_no_em_dashes() {
     );
 }
 
+/// The home of the one colour rule, and the variables only it may read.
+const COLOUR_RULE_HOME: &str = "crates/doge-runtime/src/color.rs";
+const COLOUR_VARIABLES: [&str; 4] = ["NO_COLOR", "CLICOLOR", "CLICOLOR_FORCE", "TERM"];
+
+#[test]
+fn one_colour_rule() {
+    let mut offenders = Vec::new();
+    for source in sources() {
+        if !source.rel.contains("/src/") || source.rel == COLOUR_RULE_HOME {
+            continue;
+        }
+        for (line, literal) in prod_string_literals(&source.text) {
+            if COLOUR_VARIABLES.contains(&literal.trim_matches('"')) {
+                offenders.push(format!("{}:{line} {literal}", source.rel));
+            }
+        }
+    }
+    assert!(
+        offenders.is_empty(),
+        "Production code names a colour variable outside {COLOUR_RULE_HOME}. Whether a stream \
+         is coloured has one rule, doge_runtime::use_color; call it (or use its NO_COLOR and \
+         CLICOLOR_FORCE constants to hand a choice to a child process) instead of a second \
+         copy:\n  {}",
+        offenders.join("\n  ")
+    );
+}
+
 fn codegen_sources() -> Vec<Source> {
     sources()
         .into_iter()

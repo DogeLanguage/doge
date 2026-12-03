@@ -561,9 +561,9 @@ fn carets(line: &str, col: u32, end_col: u32) -> (String, String) {
 }
 
 /// An uncaught runtime error is drawn like a compile diagnostic: the caret lines
-/// up the same way under tabs, emoji, and CJK text, and colour follows the same
-/// `NO_COLOR`/`CLICOLOR_FORCE` rule. The runtime cannot depend on the compiler,
-/// so each crate has its own copy, and this keeps them equal.
+/// up the same way under tabs, emoji, and CJK text. The runtime cannot depend on
+/// the compiler, so each crate measures the underline itself, and this keeps them
+/// equal. (Colour has one rule, `doge_runtime::use_color`: guard `one_colour_rule`.)
 #[test]
 fn runtime_report_matches_diagnostics() {
     for (line, col, end_col) in [
@@ -575,22 +575,5 @@ fn runtime_report_matches_diagnostics() {
     ] {
         let (diagnostic, report) = carets(line, col, end_col);
         assert_eq!(report, diagnostic, "caret under {line:?} from column {col}");
-    }
-    for no_color in [None, Some(""), Some("1")] {
-        for force in [None, Some(""), Some("0"), Some("1")] {
-            for (name, value) in [("NO_COLOR", no_color), ("CLICOLOR_FORCE", force)] {
-                match value {
-                    Some(value) => std::env::set_var(name, value),
-                    None => std::env::remove_var(name),
-                }
-            }
-            for terminal in [false, true] {
-                assert_eq!(
-                    doge_runtime::use_color(terminal),
-                    doge_compiler::use_color(terminal),
-                    "NO_COLOR={no_color:?} CLICOLOR_FORCE={force:?} terminal={terminal}"
-                );
-            }
-        }
     }
 }
