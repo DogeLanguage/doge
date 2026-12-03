@@ -1,0 +1,1080 @@
+# Doge error index
+
+Every compile diagnostic has a stable code, shown after its headline (`(error E0301)`), and every
+runtime error has a kind, the value of `err.type`. `doge explain <code or kind>` prints the entry
+for it from this file, which is built into `doge`. How the messages read is in
+[docs/ERRORS.md](../../docs/ERRORS.md); the codes are registered in
+`crates/doge-compiler/src/diagnostics/codes.rs`.
+
+Codes are grouped by what they are about: `E01xx` the characters of a script, `E02xx` its
+structure, `E03xx` names, `E04xx` functions and calls, `E05xx` objects, `E06xx` imports and
+modules, `E07xx` projects, `E09xx` doge's own bugs. A code is never reused.
+
+## Compile diagnostics
+
+### E0101: unknown character
+
+Headline: `very error. much confuse.`
+
+A character outside a string or comment that means nothing in Doge, such as `@` or `$`.
+
+```doge
+bark 1 @ 2
+wow
+```
+
+Fix: remove the character, or put the text in a string: `bark "1 @ 2"`.
+
+### E0102: tab indentation
+
+Headline: `very tab. much confuse.`
+
+A line is indented with a tab. Doge measures blocks in spaces, and a tab has no fixed width.
+
+```doge
+if true:
+	bark 1
+wow
+```
+
+Fix: indent with spaces (four per level is the convention `doge fmt` keeps).
+
+### E0103: indentation mismatch
+
+Headline: `very indent. much confuse.`
+
+A line steps back out to an indentation that no enclosing block uses.
+
+```doge
+if true:
+        bark 1
+    bark 2
+wow
+```
+
+Fix: line the statement up with the block it belongs to, or with an outer block.
+
+### E0104: unclosed bracket
+
+Headline: `very open. much bracket.`
+
+A `(`, `[`, or `{` is never closed. A bracket lets a statement run over several lines, so the
+error points at the opener when the script ends.
+
+```doge
+such xs = [1, 2
+bark xs
+wow
+```
+
+Fix: add the matching `)`, `]`, or `}`.
+
+### E0105: unterminated string
+
+Headline: `very string. much unfinished.`
+
+A string has no closing `"` on its line. A string never spans lines.
+
+```doge
+bark "hello
+wow
+```
+
+Fix: close it on the same line; write `\n` for a line break inside it.
+
+### E0106: unknown escape
+
+Headline: `very escape. much confuse.`
+
+A backslash in a string is followed by a character that is no escape.
+
+```doge
+bark "a\qb"
+wow
+```
+
+Fix: use a known escape (`\n \t \r \0 \" \\ \{ \} \xNN \u{…}`), or write `\\` for a backslash.
+
+### E0107: bad hex escape
+
+Headline: `very hex. much confuse.`
+
+A `\x` escape is not two hex digits naming an ASCII character (`00` to `7f`).
+
+```doge
+bark "\xzz"
+wow
+```
+
+Fix: write two hex digits, like `\x0d`; for higher code points use `\u{…}`.
+
+### E0108: bad unicode escape
+
+Headline: `very unicode. much confuse.`
+
+A `\u{…}` escape does not hold 1 to 6 hex digits naming a real character.
+
+```doge
+bark "\u{110000}"
+wow
+```
+
+Fix: name a valid code point, like `\u{1f436}`.
+
+### E0109: empty interpolation hole
+
+Headline: `very empty. much hole.`
+
+A `{}` in a string holds no expression.
+
+```doge
+bark "empty {}"
+wow
+```
+
+Fix: put an expression inside, or write `\{` for a literal brace.
+
+### E0110: unclosed interpolation hole
+
+Headline: `very hole. much open.`
+
+A `{` in a string starts an interpolation that never closes on its line.
+
+```doge
+bark "oops {1 + 2"
+wow
+```
+
+Fix: add the closing `}`, or write `\{` for a literal brace.
+
+### E0111: Float literal too big
+
+Headline: `very float. much big.`
+
+A Float literal is past the largest Float (about 1.8e308).
+
+```doge
+bark 1.5e400
+wow
+```
+
+Fix: for an exact value write a Decimal, `dec("1.5e400")`; a whole number without a fraction is an
+Int, which has no such limit.
+
+### E0112: malformed number
+
+Headline: `very number. much confuse.`
+
+A number literal runs into letters or misplaced underscores, or a `0x`/`0o`/`0b` literal has a digit
+its base does not allow. Names cannot start with a digit.
+
+```doge
+such 9lives = 9
+wow
+```
+
+Fix: start a name with a letter or `_` (`lives9`), put a space between a number and a name, keep
+each `_` between two digits (`1_000`), and use only the digits of the base (`0xff`, `0o755`,
+`0b1010`).
+
+### E0113: exponent without digits
+
+Headline: `very exponent. much empty.`
+
+A number ends in `e`, `e+`, or `e-` with no exponent digits after it.
+
+```doge
+bark 1e
+wow
+```
+
+Fix: write the exponent's digits, like `1e5` or `2.5e-3`.
+
+### E0201: unexpected token
+
+Headline: `very error. much confuse.`
+
+Doge read something other than what the grammar allows at that point; the message names both.
+
+```doge
+bark )
+wow
+```
+
+Fix: write what the message says doge expected there.
+
+### E0202: missing wow
+
+Headline: `very incomplete. such missing wow.`
+
+A function, object, or the script itself ended without its closing `wow`.
+
+```doge
+such age = 7
+bark age
+```
+
+Fix: close every `such name:` function, every `many Name:` object, and the script with `wow`.
+
+### E0203: code after wow
+
+Headline: `very extra. much after wow.`
+
+Statements follow the `wow` that ends the script. Doge stops reading there.
+
+```doge
+bark 1
+wow
+bark 2
+```
+
+Fix: move the statements above the final `wow`, or remove them.
+
+### E0204: a Python habit
+
+Headline: `very python. much habit.`
+
+`def` or `class` where Doge has its own keywords.
+
+```doge
+def greet():
+    return 1
+wow
+```
+
+Fix: define a function with `such greet much name:` and an object with `many Name:`.
+
+### E0205: chained comparison
+
+Headline: `very chain. much compare.`
+
+Two comparisons are chained, as in `1 < x < 10`. Doge does not chain them.
+
+```doge
+such x = 5
+bark 1 < x < 10
+wow
+```
+
+Fix: join the two comparisons with `and`: `1 < x and x < 10`.
+
+### E0206: ternary without else
+
+Headline: `very half. much ternary.`
+
+An `a if cond` expression has no `else` branch.
+
+```doge
+such x = 1 if true
+wow
+```
+
+Fix: add the else value: `1 if true else 2`.
+
+### E0207: missing block
+
+Headline: `very flat. much empty.`
+
+A line ending in `:` (or a `pls`) is not followed by an indented block.
+
+```doge
+if true:
+bark 1
+wow
+```
+
+Fix: indent the body under the line that opens it.
+
+### E0208: not an assignment target
+
+Headline: `very target. much confuse.`
+
+The left side of `=` is not something that can be assigned, such as a slice or a call.
+
+```doge
+such xs = [1, 2, 3]
+xs[0:2] = 9
+wow
+```
+
+Fix: assign to a name, an item (`xs[0]`), or a field (`dog.name`).
+
+### E0209: augmented assignment to several targets
+
+Headline: `very many. much augment.`
+
+An operator assignment such as `+=` has more than one target.
+
+```doge
+such a = 1
+such b = 2
+a, b += 1
+wow
+```
+
+Fix: update each target on its own line.
+
+### E0210: extra values
+
+Headline: `very many. much value.`
+
+A single-name declaration or assignment is given a comma-separated list of values.
+
+```doge
+such z = 1, 2
+wow
+```
+
+Fix: give the left side one name per value (`such y, z = 1, 2`), or wrap the values in a list.
+
+### E0211: destructuring without values
+
+Headline: `very unpack. much incomplete.`
+
+A target list such as `such a, b` has no `=` and values.
+
+```doge
+such a, b
+wow
+```
+
+Fix: give it values: `such a, b = [1, 2]`.
+
+### E0212: nested too deeply
+
+Headline: `very deep. much nest.`
+
+Brackets, blocks, and operator chains such as `- - x` nest more than 200 levels deep.
+
+```doge
+bark ((((((((((((((((((((1))))))))))))))))))))
+wow
+```
+
+(The example shows the shape; the error starts past 200 levels.)
+
+Fix: give an inner part its own name with `such`, or move it into a function.
+
+### E0301: unknown name
+
+Headline: `very unknown. much name.`
+
+A name is read that is not declared at that point: not a variable, function, object, import, or
+builtin.
+
+```doge
+bark nmae
+wow
+```
+
+Fix: declare it first (`such nmae = …`), or fix the spelling.
+
+### E0302: name defined twice
+
+Headline: `very twice. much name.`
+
+A function, object, import, method, or parameter reuses a name already defined in the same scope,
+or a top-level definition takes a builtin's name. The diagnostic marks where it was first defined.
+
+```doge
+such greet:
+    return 1
+wow
+
+such greet:
+    return 2
+wow
+wow
+```
+
+Fix: rename one of them.
+
+### E0303: assignment before declaration
+
+Headline: `very undeclared. much assign.`
+
+A plain assignment targets a name that was never declared. Declaring is `such`; `x = …` only
+reassigns.
+
+```doge
+x = 1
+wow
+```
+
+Fix: declare it with `such x = 1`.
+
+### E0304: constant reassigned
+
+Headline: `very const. much fixed.`
+
+A name declared with `so NAME = …` is assigned again.
+
+```doge
+so LIMIT = 3
+LIMIT = 4
+wow
+```
+
+Fix: declare it with `such` if it changes, or use another name.
+
+### E0305: function reassigned
+
+Headline: `very function. much fixed.`
+
+A function's name is the target of an assignment.
+
+```doge
+such greet:
+    return 1
+wow
+greet = 2
+wow
+```
+
+Fix: pick a different variable name.
+
+### E0306: object reassigned
+
+Headline: `very object. much fixed.`
+
+An object definition's name is the target of an assignment.
+
+```doge
+many Shibe:
+    such speak:
+        return 1
+    wow
+wow
+Shibe = 2
+wow
+```
+
+Fix: pick a different variable name.
+
+### E0307: module reassigned
+
+Headline: `very module. much fixed.`
+
+A module, or one of its members, is the target of an assignment. Modules are read-only.
+
+```doge
+so nerd
+nerd.pi = 3
+wow
+```
+
+Fix: keep the value in a variable of your own: `such pi = 3`.
+
+### E0308: return outside a function
+
+Headline: `very return. much lost.`
+
+`return` appears at the top level or in an object body, outside any function.
+
+```doge
+return 1
+wow
+```
+
+Fix: move it into a `such name:` function, or drop it.
+
+### E0309: bork outside a loop
+
+Headline: `very bork. much nowhere.`
+
+`bork` (break) appears where no `for` or `while` loop encloses it in the same function.
+
+```doge
+bork
+wow
+```
+
+Fix: use `bork` inside a loop; to leave a function early, use `return`.
+
+### E0310: continue outside a loop
+
+Headline: `very continue. much nowhere.`
+
+`continue` appears where no loop encloses it in the same function.
+
+```doge
+continue
+wow
+```
+
+Fix: use `continue` inside a `for` or `while` loop.
+
+### E0401: wrong number of arguments
+
+Headline: `very args. much wrong.`
+
+A call passes more or fewer arguments than the function, method, constructor, or builtin accepts.
+The message states what it accepts and the hint shows its parameters.
+
+```doge
+bark len(1, 2, 3)
+wow
+```
+
+Fix: pass the arguments the hint lists.
+
+### E0402: required parameter after a default
+
+Headline: `very order. much default.`
+
+A parameter without a default follows one with a default.
+
+```doge
+such f much a = 1, b:
+    return a
+wow
+wow
+```
+
+Fix: move the defaulted parameters to the end: `such f much b, a = 1:`.
+
+### E0403: many is not last
+
+Headline: `very rest. much greedy.`
+
+A `many rest` parameter or collector target is followed by another one.
+
+```doge
+such xs = [1, 2, 3]
+such a, many rest, c = xs
+wow
+```
+
+Fix: put `many rest` last.
+
+### E0404: default is not a literal
+
+Headline: `very default. much dynamic.`
+
+A parameter default is an expression rather than a literal.
+
+```doge
+such f much a = 1 + 2:
+    return a
+wow
+wow
+```
+
+Fix: use a literal (`0`, `"hi"`, `true`, `none`, `[ ]`, `{ }`), and compute anything else in the
+body.
+
+### E0405: positional after keyword argument
+
+Headline: `very order. much muddle.`
+
+A positional argument follows a keyword argument.
+
+```doge
+such f much a, b:
+    return a
+wow
+bark f(a = 1, 2)
+wow
+```
+
+Fix: put positional arguments first: `f(2, a = 1)` names each one once.
+
+### E0406: repeated keyword argument
+
+Headline: `very keyword. much repeat.`
+
+A keyword argument is given twice, or names a parameter already filled by position.
+
+```doge
+such greet much name:
+    return name
+wow
+bark greet("kabosu", name = "cheems")
+wow
+```
+
+Fix: pass each argument once.
+
+### E0407: unknown keyword argument
+
+Headline: `very keyword. much unknown.`
+
+A keyword argument names no parameter of the callee, or names its `many` parameter, which cannot be
+filled by keyword.
+
+```doge
+such greet much name:
+    return name
+wow
+bark greet(nmae = "kabosu")
+wow
+```
+
+Fix: use a parameter name from the hint, or pass the value by position.
+
+### E0408: keyword argument to an unknown callee
+
+Headline: `very keyword. much dynamic.`
+
+A keyword argument is passed where doge cannot know the callee at compile time: a method, a builtin,
+a function held in a variable, or `super`.
+
+```doge
+such xs = [1]
+xs.append(x = 2)
+wow
+```
+
+Fix: pass the arguments by position.
+
+### E0501: unknown parent
+
+Headline: `very parent. much unknown.`
+
+An object inherits from a name that is not an object defined in the same file.
+
+```doge
+many Pup much Dog:
+    such speak:
+        return 1
+    wow
+wow
+wow
+```
+
+Fix: define the parent in this file, or fix its name.
+
+### E0502: inheritance cycle
+
+Headline: `very loop. much family.`
+
+Objects inherit from each other in a loop, so one would be its own ancestor.
+
+```doge
+many A much B:
+    such go:
+        return 1
+    wow
+wow
+many B much A:
+    such go:
+        return 2
+    wow
+wow
+wow
+```
+
+Fix: remove one of the `much` parents to break the loop.
+
+### E0503: super outside a method
+
+Headline: `very super. much lost.`
+
+`super.method(…)` is used outside a method: in a plain function, a nested function, or at the top
+level.
+
+```doge
+such go:
+    return super.go()
+wow
+wow
+```
+
+Fix: call `super` only inside a method of an object with a parent.
+
+### E0504: super without a parent
+
+Headline: `very super. much orphan.`
+
+`super` is used in a method of an object that declares no parent.
+
+```doge
+many A:
+    such go:
+        return super.go()
+    wow
+wow
+wow
+```
+
+Fix: give the object a parent (`many A much Base:`), or call the method directly.
+
+### E0505: unknown super method
+
+Headline: `very super. much unknown.`
+
+`super.method(…)` names a method no ancestor defines.
+
+```doge
+many A:
+    such go:
+        return 1
+    wow
+wow
+many B much A:
+    such go:
+        return super.run()
+    wow
+wow
+wow
+```
+
+Fix: check the method name against the parent's methods.
+
+### E0506: super as a value
+
+Headline: `very super. much confuse.`
+
+`super` is written without a `.method(…)` call. It exists only to call a parent method.
+
+```doge
+many A:
+    such go:
+        return super
+    wow
+wow
+wow
+```
+
+Fix: call a parent method: `super.go()`.
+
+### E0507: statement in an object body
+
+Headline: `very object. much confuse.`
+
+An object body holds something other than methods.
+
+```doge
+many A:
+    bark 1
+wow
+wow
+```
+
+Fix: move it into a method (such as `init`), or out of the object.
+
+### E0508: nested object
+
+Headline: `very nested. much object.`
+
+A `many` definition appears inside a function or block. Objects live at the top level.
+
+```doge
+such make:
+    many A:
+        such go:
+            return 1
+        wow
+    wow
+    return 1
+wow
+wow
+```
+
+Fix: move the object definition to the top level.
+
+### E0601: unknown module
+
+Headline: `very import. much unknown.`
+
+`so name` names neither a built-in module, a declared dependency, nor a `name.doge` beside the
+importing file; or a path import points at no file.
+
+```doge
+so nope
+wow
+```
+
+Fix: create `nope.doge` next to the script, fix the name, or import a built-in module.
+
+### E0602: import of the main script
+
+Headline: `very import. much self.`
+
+An import points back at the script being run. It runs statements, so it is no module.
+
+```doge
+so "main.doge"
+wow
+```
+
+Fix: move the shared definitions into their own file and import that from both.
+
+### E0603: unreadable module
+
+Headline: `very import. much unreadable.`
+
+The module file exists but could not be read, for example for lack of permission.
+
+Fix: check the file the hint names and its permissions.
+
+### E0604: file shadows a built-in module
+
+Headline: `very shadow. much confuse.`
+
+A user file has the name of a built-in module (`nerd.doge`), so an import of that name could never
+reach it.
+
+```doge
+so "lib/nerd.doge"
+wow
+```
+
+Fix: rename the file.
+
+### E0605: ambiguous import
+
+Headline: `very ambiguous. much confuse.`
+
+A name is both a dependency declared in `doge.toml` and a `name.doge` file beside the importer.
+
+Fix: rename the file or the dependency alias.
+
+### E0606: import cycle
+
+Headline: `very loop. much import.`
+
+Modules import each other in a loop; the message spells out the chain.
+
+Fix: move what both need into a third module, or drop one of the imports.
+
+### E0607: statement in a module
+
+Headline: `very loose. much module.`
+
+An imported file holds a statement that would run on import. A module only defines functions,
+objects, constants, and imports.
+
+Fix: wrap the statement in a function, or move it to the main script.
+
+### E0608: nested import
+
+Headline: `very nested. much import.`
+
+`so name` appears inside a function or block. Imports live at the top of the script.
+
+```doge
+such go:
+    so nerd
+    return 1
+wow
+wow
+```
+
+Fix: move the import to the top level.
+
+### E0609: bad import path
+
+Headline: `very path. much confuse.`
+
+A string import path is absolute, uses `\`, does not end in `.doge`, or its file name is no plain
+name to bind.
+
+```doge
+so "/abs/utils.doge"
+wow
+```
+
+Fix: write a relative path with `/` separators to a `.doge` file with a plain name:
+`so "lib/utils.doge"`.
+
+### E0610: interpolated import path
+
+Headline: `very import. much confuse.`
+
+An import path contains a `{…}` hole. Imports are resolved before the script runs.
+
+```doge
+such x = "utils"
+so "{x}.doge"
+wow
+```
+
+Fix: write the path out: `so "utils.doge"`.
+
+### E0611: unknown module member
+
+Headline: `very module. much unknown.`
+
+A module has no member of that name; the hint lists the members it has.
+
+```doge
+so nerd
+bark nerd.cube(2)
+wow
+```
+
+Fix: use a member the hint lists.
+
+### E0612: module misused
+
+Headline: `very module. much confuse.`
+
+A module is used as a value or called, or a module constant is called like a function.
+
+```doge
+so nerd
+bark nerd.pi()
+wow
+```
+
+Fix: use a member of the module (`nerd.sqrt(2)`), and read a constant without calling it
+(`nerd.pi`).
+
+### E0701: invalid doge.toml
+
+Headline: `very manifest. much confuse.`
+
+A project's `doge.toml` is missing, unreadable, or not in the shape doge reads; the message names
+the line and the problem.
+
+Fix: follow the manifest format in docs/PACKAGING.md.
+
+### E0702: unresolved dependency
+
+Headline: `very dependency. much missing.`
+
+A dependency in `doge.toml` cannot be found: its path does not exist, it has no manifest, or a git
+dependency is not fetched.
+
+Fix: check the dependency's path or git source; `doge bark` fetches git dependencies.
+
+### E0901: formatter bug
+
+Headline: `very bug. much sorry.`
+
+`doge fmt` would have changed what the script means, so it refused. This is a doge bug, not a
+problem with the script.
+
+Fix: report it at https://github.com/DogeLanguage/doge/issues with the script.
+
+## Runtime error kinds
+
+A runtime error stops the program unless a `pls` block catches it, where `oh no err!` binds it and
+`err.type` names its kind. Uncaught, it prints the `very error. much broken.` report with the file,
+line, and message, and the program exits with status 1.
+
+### TypeError
+
+An operation got a value of a type it does not take, such as adding a Str and an Int, calling a
+non-function, or indexing an Int.
+
+```doge
+bark "age: " + 5
+wow
+```
+
+Fix: convert first (`"age: " + str(5)`), or check the value's type with `type(x)`.
+
+### DivisionByZero
+
+`/`, `//`, or `%` with a zero divisor.
+
+```doge
+bark 1 // 0
+wow
+```
+
+Fix: check the divisor before dividing.
+
+### Overflow
+
+A number grew past what Doge can hold: an Int or Decimal past the per-number size limit, a Float
+infinity or past-range value turned into an Int, or a repetition too large to build.
+
+```doge
+bark int(1e308 * 10)
+wow
+```
+
+Fix: keep values within range, or check `nerd` helpers and Float values before converting.
+
+### IndexOutOfBounds
+
+An index is past the end of a List or Str.
+
+```doge
+such xs = [1, 2]
+bark xs[5]
+wow
+```
+
+Fix: check `len(xs)` first, or loop with `for x in xs`.
+
+### KeyError
+
+A Dict has no entry for the key read.
+
+```doge
+such ages = {"kabosu": 18}
+bark ages["cheems"]
+wow
+```
+
+Fix: check with `key in dict` first, or use `dict.get(key, default)`.
+
+### ValueError
+
+A value of the right type that the operation cannot use, such as `int("dog")`.
+
+```doge
+bark int("dog")
+wow
+```
+
+Fix: validate the input first, or catch the error with `pls`/`oh no`.
+
+### IOError
+
+A file, network, or process operation failed; the message says what the system reported.
+
+Fix: check the path, permissions, or connection the message names.
+
+### AttrError
+
+A missing field or method, or a method called on a type that has none.
+
+```doge
+such xs = [1]
+xs.shout()
+wow
+```
+
+Fix: check the name against the type's methods in docs/STDLIB.md, or set the field first.
+
+### Bonk
+
+A value raised with `bonk`. The message is the value's display form.
+
+```doge
+bonk "much fail"
+wow
+```
+
+Fix: catch it where it can be handled, with `pls`/`oh no`.
+
+### AssertError
+
+An `amaze` assertion found its condition false. The message is the one given after the comma, or
+`such amaze. much false.`.
+
+```doge
+amaze 1 > 2, "math is broken"
+wow
+```
+
+Fix: make the condition hold, or fix the assertion.
+
+### RecursionLimit
+
+Calls nested past the recursion limit (1000 deep), usually a recursion with no base case.
+
+```doge
+such down much n:
+    return down(n + 1)
+wow
+bark down(0)
+wow
+```
+
+Fix: give the recursion a base case, or turn it into a loop.

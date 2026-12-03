@@ -1,6 +1,6 @@
 use super::*;
 
-impl Parser {
+impl Parser<'_> {
     /// Finish a destructuring assignment once a `,` after the first target has
     /// revealed it: collect the remaining targets (with an optional trailing
     /// `many` collector), reject an augmented operator (destructuring is `=`
@@ -16,10 +16,10 @@ impl Parser {
         if let TokenKind::AugAssign(_) = self.peek() {
             return Err(self
                 .diag(
+                    codes::AUGMENTED_MULTI_TARGET,
                     self.current_span(),
                     "augmented assignment takes a single target",
                 )
-                .with_headline("very many. much augment.")
                 .with_hint("split it up, e.g. a = a + 1 on its own line"));
         }
         self.expect_destructure_eq()?;
@@ -45,7 +45,11 @@ impl Parser {
         match expr {
             Expr::Ident { .. } | Expr::Index { .. } | Expr::Attr { .. } => Ok(()),
             other => Err(self
-                .diag(other.span(), "doge cannot assign to this")
+                .diag(
+                    codes::NOT_A_TARGET,
+                    other.span(),
+                    "doge cannot assign to this",
+                )
                 .with_hint("assign to a name, an item like xs[0], or a field like x.name")),
         }
     }
@@ -100,10 +104,10 @@ impl Parser {
         if self.is(&TokenKind::Comma) {
             return Err(self
                 .diag(
+                    codes::REST_NOT_LAST,
                     self.current_span(),
                     "the many collector must be the last target",
                 )
-                .with_headline("very rest. much greedy.")
                 .with_hint("put many rest at the end of the target list"));
         }
         Ok(())
@@ -122,18 +126,18 @@ impl Parser {
         if !multi {
             return Err(self
                 .diag(
+                    codes::EXTRA_VALUES,
                     self.current_span(),
                     "doge sees extra values but only one name to hold them",
                 )
-                .with_headline("very many. much value.")
                 .with_hint("give the left side matching names, or wrap the values in [ ]"));
         }
-        let span = first.span();
         let mut items = vec![first];
         while self.is(&TokenKind::Comma) {
             self.advance();
             items.push(self.parse_expr()?);
         }
+        let span = items[0].span().to(self.prev);
         Ok(Expr::List { items, span })
     }
 
@@ -142,10 +146,10 @@ impl Parser {
         if !self.is(&TokenKind::Eq) {
             return Err(self
                 .diag(
+                    codes::UNPACK_WITHOUT_VALUES,
                     self.current_span(),
                     "a destructuring assignment needs = and values",
                 )
-                .with_headline("very unpack. much incomplete.")
                 .with_hint("give matching values, e.g. a, b = [1, 2]"));
         }
         self.advance();
@@ -165,10 +169,12 @@ impl Parser {
                 let (name, _) = self.eat_ident("a name after many")?;
                 vararg = Some(name);
                 if self.is(&TokenKind::Comma) {
-                    let comma = self.current_span();
                     return Err(self
-                        .diag(comma, "the many parameter must be the last one")
-                        .with_headline("very rest. much greedy.")
+                        .diag(
+                            codes::REST_NOT_LAST,
+                            self.current_span(),
+                            "the many parameter must be the last one",
+                        )
                         .with_hint("put many rest at the end of the parameter list"));
                 }
                 break;
@@ -183,10 +189,10 @@ impl Parser {
                 if params.last().is_some_and(|p| p.default.is_some()) {
                     return Err(self
                         .diag(
+                            codes::DEFAULT_ORDER,
                             span,
                             "a parameter with no default cannot follow one with a default",
                         )
-                        .with_headline("very order. much default.")
                         .with_hint("move defaulted parameters to the end of the list"));
                 }
                 None
@@ -240,8 +246,11 @@ impl Parser {
             Ok(())
         } else {
             Err(self
-                .diag(expr.span(), "a default parameter value must be a literal")
-                .with_headline("very default. much dynamic.")
+                .diag(
+                    codes::DEFAULT_NOT_LITERAL,
+                    expr.span(),
+                    "a default parameter value must be a literal",
+                )
                 .with_hint("use a fixed value like 0, \"hi\", true, none, or [ ]"))
         }
     }

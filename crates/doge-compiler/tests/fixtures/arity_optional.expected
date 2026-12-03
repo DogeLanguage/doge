@@ -1,7 +1,7 @@
-very args. much wrong.
+very args. much wrong. (error E0401)
 
-  tests/fixtures/arity_optional.doge:4
-    bark greet()
-              ^ greet takes 1 or 2 arguments, got 0
+  tests/fixtures/arity_optional.doge:4:6
+  4 | bark greet()
+    |      ^^^^^^^ greet takes 1 or 2 arguments, got 0
 
 such fix: greet(name, mood = …)

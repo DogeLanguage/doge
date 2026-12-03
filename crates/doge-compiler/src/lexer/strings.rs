@@ -11,25 +11,25 @@ impl Lexer {
         ln: u32,
         start: usize,
     ) -> Result<usize, Diagnostic> {
-        let col = (start + 1) as u32;
         let mut i = start + 1; // past opening quote
         let mut lit = String::new();
         let mut segments: Vec<StrSegment> = Vec::new();
         while i < chars.len() {
             let c = chars[i];
             if c == '"' {
+                let span = self.span(ln, start, i + 1);
                 if segments.is_empty() {
-                    self.push(TokenKind::Str(lit), ln, col);
+                    self.push(TokenKind::Str(lit), span);
                 } else {
                     if !lit.is_empty() {
                         segments.push(StrSegment::Lit(lit));
                     }
-                    self.push(TokenKind::StrInterp(segments), ln, col);
+                    self.push(TokenKind::StrInterp(segments), span);
                 }
                 return Ok(i + 1);
             }
             if c == '\\' {
-                let esc_col = (i + 1) as u32;
+                let backslash = i;
                 i += 1;
                 if i >= chars.len() {
                     break; // dangling backslash → unterminated
@@ -44,13 +44,13 @@ impl Lexer {
                     '{' => lit.push('{'),
                     '}' => lit.push('}'),
                     'x' => {
-                        let ch = self.lex_hex_escape(chars, ln, esc_col, i)?;
+                        let ch = self.lex_hex_escape(chars, ln, backslash)?;
                         lit.push(ch);
                         i += 3; // past `x` and the two hex digits
                         continue;
                     }
                     'u' => {
-                        let (ch, consumed) = self.lex_unicode_escape(chars, ln, esc_col, i)?;
+                        let (ch, consumed) = self.lex_unicode_escape(chars, ln, backslash)?;
                         lit.push(ch);
                         i += consumed; // past `u{…}`
                         continue;
@@ -58,8 +58,8 @@ impl Lexer {
                     other => {
                         return Err(self
                             .diag(
-                                ln,
-                                esc_col,
+                                codes::UNKNOWN_ESCAPE,
+                                self.span(ln, backslash, i + 1),
                                 format!("'\\{other}' is not an escape doge knows"),
                             )
                             .with_hint(
@@ -71,16 +71,18 @@ impl Lexer {
                 continue;
             }
             if c == '{' {
-                let brace_col = (i + 1) as u32;
                 let content_start = i + 1;
-                let content_end = self.find_hole_end(chars, ln, i, brace_col)?;
+                let content_end = self.find_hole_end(chars, ln, i)?;
                 if chars[content_start..content_end]
                     .iter()
                     .all(|c| c.is_whitespace())
                 {
                     return Err(self
-                        .diag(ln, brace_col, "this {} has nothing to show")
-                        .with_headline("very empty. much hole.")
+                        .diag(
+                            codes::EMPTY_HOLE,
+                            self.span(ln, i, content_end + 1),
+                            "this {} has nothing to show",
+                        )
                         .with_hint("put an expression inside, or write \\{ for a literal brace"));
                 }
                 if !lit.is_empty() {
@@ -99,24 +101,45 @@ impl Lexer {
         // Reached end of line with no closing quote (a raw newline can't appear
         // inside `chars`, which is a single physical line).
         Err(self
-            .diag(ln, col, "this string never closes")
-            .with_headline("very string. much unfinished.")
+            .unfinished(
+                codes::UNTERMINATED_STRING,
+                self.span(ln, start, chars.len()),
+                "this string never closes",
+            )
             .with_hint("add a closing \" on this line"))
     }
 
+    /// A string or `{…}` hole still open at the end of its line. When that line
+    /// is the last one with any content, the input ended inside it.
+    fn unfinished(&self, code: Code, span: Span, message: &str) -> Diagnostic {
+        let diag = self.diag(code, span, message);
+        let later_content = self.lines[span.line as usize..]
+            .iter()
+            .any(|line| !line.trim().is_empty());
+        if later_content {
+            diag
+        } else {
+            diag.at_end_of_input()
+        }
+    }
+
     /// Decode a `\xNN` escape: exactly two hex digits naming an ASCII scalar
-    /// (0x00–0x7F). `x_idx` is the index of the `x`; `esc_col` the 1-based column
-    /// of the backslash for the caret. Higher code points go through `\u{…}`.
+    /// (0x00–0x7F). `backslash` is the index of its `\`. Higher code points go
+    /// through `\u{…}`.
     fn lex_hex_escape(
         &self,
         chars: &[char],
         ln: u32,
-        esc_col: u32,
-        x_idx: usize,
+        backslash: usize,
     ) -> Result<char, Diagnostic> {
+        let x_idx = backslash + 1;
         let bad = |me: &Self| {
-            me.diag(ln, esc_col, "this \\x escape is not two hex digits 00–7f")
-                .with_headline("very hex. much confuse.")
+            let end = (x_idx + 3).min(chars.len());
+            me.diag(
+                codes::BAD_HEX_ESCAPE,
+                me.span(ln, backslash, end),
+                "this \\x escape is not two hex digits 00–7f",
+            )
                 .with_hint(
                     "an \\x escape wants two hex digits 00–7f, like \\x0d (for higher code points use \\u{…})",
                 )
@@ -135,21 +158,28 @@ impl Lexer {
     }
 
     /// Decode a `\u{…}` escape: 1–6 hex digits naming a valid Unicode scalar.
-    /// `u_idx` is the index of the `u`. Returns the char and how many chars the
-    /// `u{…}` span occupies, so the caller can advance past the closing `}`.
+    /// `backslash` is the index of its `\`. Returns the char and how many chars
+    /// the `u{…}` part occupies, so the caller can advance past the closing `}`.
     fn lex_unicode_escape(
         &self,
         chars: &[char],
         ln: u32,
-        esc_col: u32,
-        u_idx: usize,
+        backslash: usize,
     ) -> Result<(char, usize), Diagnostic> {
+        let u_idx = backslash + 1;
         let bad = |me: &Self| {
-            me.diag(ln, esc_col, "this \\u{…} escape names no valid character")
-                .with_headline("very unicode. much confuse.")
-                .with_hint(
-                    "write \\u{…} with 1–6 hex digits naming a real character, like \\u{1f436}",
-                )
+            let end = chars[u_idx..]
+                .iter()
+                .position(|&c| c == '}' || c == '"')
+                .map_or(chars.len(), |at| {
+                    u_idx + at + usize::from(chars[u_idx + at] == '}')
+                });
+            me.diag(
+                codes::BAD_UNICODE_ESCAPE,
+                me.span(ln, backslash, end),
+                "this \\u{…} escape names no valid character",
+            )
+            .with_hint("write \\u{…} with 1–6 hex digits naming a real character, like \\u{1f436}")
         };
         if chars.get(u_idx + 1) != Some(&'{') {
             return Err(bad(self));
@@ -184,7 +214,6 @@ impl Lexer {
         chars: &[char],
         ln: u32,
         open: usize,
-        brace_col: u32,
     ) -> Result<usize, Diagnostic> {
         let mut depth = 1usize;
         let mut in_string = false;
@@ -212,8 +241,11 @@ impl Lexer {
             j += 1;
         }
         Err(self
-            .diag(ln, brace_col, "this {…} interpolation never closes")
-            .with_headline("very hole. much open.")
+            .unfinished(
+                codes::UNCLOSED_HOLE,
+                self.span(ln, open, chars.len()),
+                "this {…} interpolation never closes",
+            )
             .with_hint("add a closing } on this line"))
     }
 
@@ -235,11 +267,7 @@ impl Lexer {
         self.in_hole = saved_in_hole;
         result?;
         if let Some(open) = self.bracket_stack.first() {
-            let span = *open;
-            return Err(self
-                .diag(span.line, span.col, "this bracket was never closed")
-                .with_headline("very open. much bracket.")
-                .with_hint("add the matching closing bracket"));
+            return Err(self.unclosed_bracket(*open));
         }
         let hole = std::mem::replace(&mut self.tokens, saved_tokens);
         self.bracket_stack = saved_brackets;

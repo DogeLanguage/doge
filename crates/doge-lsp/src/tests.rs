@@ -29,6 +29,69 @@ fn a_float_literal_past_the_float_range_is_a_diagnostic() {
 }
 
 #[test]
+fn diagnostic_ranges_count_utf16_code_units_past_an_astral_character() {
+    // `🐶` is one character but two UTF-16 code units, so `nmae` starts at UTF-16
+    // column 12 (character column 11) and ends at 16.
+    let text = "bark \"🐶\" + nmae\nwow\n";
+    let diagnostics = diagnostics_for(&uri("file:///tmp/emoji.doge"), text);
+    assert_eq!(diagnostics.len(), 1);
+    let range = diagnostics[0].range;
+    assert_eq!(range.start, lsp_types::Position::new(0, 12));
+    assert_eq!(range.end, lsp_types::Position::new(0, 16));
+    assert_eq!(
+        diagnostics[0].code,
+        Some(lsp_types::NumberOrString::String("E0301".to_string()))
+    );
+}
+
+#[test]
+fn completion_reads_a_utf16_cursor_past_an_astral_character() {
+    let doc = uri("file:///tmp/emoji_completion.doge");
+    let mut docs = Documents::default();
+    docs.open.insert(
+        doc.clone(),
+        "so nerd\nbark \"🐶\" + nerd.\nwow\n".to_string(),
+    );
+    let params: CompletionParams = serde_json::from_value(json!({
+        "textDocument": { "uri": doc },
+        "position": { "line": 1, "character": 17 },
+    }))
+    .expect("completion params");
+    let labels: Vec<String> = completions_for(&docs, &params)
+        .into_iter()
+        .map(|item| item.label)
+        .collect();
+    assert!(labels.contains(&"sqrt".to_string()), "{labels:?}");
+}
+
+#[test]
+fn a_label_becomes_related_information() {
+    let text = "such greet:\n    return 1\nwow\nsuch greet:\n    return 2\nwow\nwow\n";
+    let doc = uri("file:///tmp/dup.doge");
+    let diagnostics = diagnostics_for(&doc, text);
+    let related = diagnostics[0]
+        .related_information
+        .as_ref()
+        .expect("the first definition is related information");
+    assert_eq!(related[0].message, "first defined here");
+    assert_eq!(related[0].location.uri, doc);
+    assert_eq!(
+        related[0].location.range.start,
+        lsp_types::Position::new(0, 0)
+    );
+    assert_eq!(diagnostics[0].range.start, lsp_types::Position::new(3, 0));
+}
+
+#[test]
+fn deep_nesting_is_a_diagnostic_and_deep_legal_input_is_clean() {
+    let nest = |depth: usize| format!("bark {}1{}\nwow\n", "(".repeat(depth), ")".repeat(depth));
+    let deep = diagnostics_for(&uri("file:///tmp/deep.doge"), &nest(5000));
+    assert_eq!(deep.len(), 1);
+    assert!(deep[0].message.starts_with("very deep. much nest."));
+    assert!(diagnostics_for(&uri("file:///tmp/legal.doge"), &nest(190)).is_empty());
+}
+
+#[test]
 fn a_valid_program_has_no_diagnostics() {
     let diagnostics = diagnostics_for(&uri("file:///tmp/ok.doge"), "bark \"hi\"\nwow\n");
     assert!(diagnostics.is_empty());

@@ -1,0 +1,9 @@
+very twice. much name. (error E0302)
+
+  tests/fixtures/duplicate_function.doge:5:1
+  1 | such greet:
+    | ---------- first defined here
+  5 | such greet:
+    | ^^^^^^^^^^ greet is already defined
+
+such fix: pick a different name

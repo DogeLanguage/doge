@@ -1,7 +1,7 @@
-very function. much fixed.
+very function. much fixed. (error E0305)
 
-  tests/fixtures/assign_nested_function.doge:5
-        g = 2
-        ^ g is a function, so it cannot be reassigned
+  tests/fixtures/assign_nested_function.doge:5:5
+  5 |     g = 2
+    |     ^ g is a function, so it cannot be reassigned
 
 such fix: pick a different variable name

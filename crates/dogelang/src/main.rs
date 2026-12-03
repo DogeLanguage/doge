@@ -11,6 +11,7 @@ mod rust_version;
 mod script_lock;
 mod test;
 
+use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -21,10 +22,11 @@ const EXIT_OK: u8 = 0;
 const EXIT_FAILURE: u8 = 1;
 const EXIT_USAGE: u8 = 2;
 
-const USAGE: &str = "such usage: doge <new|bark|build|check|fmt|test|lsp|repl> [name|script.doge]";
+const USAGE: &str = "such usage: doge <new|bark|build|check|fmt|test|explain|lsp|repl> [args]";
 const LSP_ERROR_HEADLINE: &str = "very server. much broken.";
 const MISSING_FILE_HEADLINE: &str = "very missing. much file.";
 const UNFORMATTED_HEADLINE: &str = "very messy. much unformatted.";
+const UNKNOWN_CODE_HEADLINE: &str = "very code. much unknown.";
 /// For a script path with no usable stem, such as `.doge`.
 const DEFAULT_BINARY_STEM: &str = "doge_program";
 /// When set, `doge bark` runs the script through the tree-walking interpreter
@@ -50,14 +52,29 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let outcome = match args.as_slice() {
         [cmd, name] if cmd == "new" => Ok(new::run(name)),
-        [cmd, path, rest @ ..] if cmd == "bark" => run_bark(Some(path), rest),
-        [cmd] if cmd == "bark" => run_bark(None, &[]),
-        [cmd, path] if cmd == "build" => run_build(Some(path)),
-        [cmd] if cmd == "build" => run_build(None),
-        [cmd, path] if cmd == "check" => run_check(Some(path)),
-        [cmd] if cmd == "check" => run_check(None),
-        [cmd, path] if cmd == "fmt" => run_fmt(path, false),
-        [cmd, flag, path] if cmd == "fmt" && flag == "--check" => run_fmt(path, true),
+        [cmd, rest @ ..] if cmd == "bark" && !rest.is_empty() => {
+            let (path, rest) = (rest[0].clone(), rest[1..].to_vec());
+            front_end(move || run_bark(Some(&path), &rest))
+        }
+        [cmd] if cmd == "bark" => front_end(|| run_bark(None, &[])),
+        [cmd, path] if cmd == "build" => {
+            let path = path.clone();
+            front_end(move || run_build(Some(&path)))
+        }
+        [cmd] if cmd == "build" => front_end(|| run_build(None)),
+        [cmd, rest @ ..] if cmd == "check" => match check_args(rest) {
+            Some((path, json)) => front_end(move || run_check(path.as_deref(), json)),
+            None => usage(),
+        },
+        [cmd, path] if cmd == "fmt" => {
+            let path = path.clone();
+            front_end(move || run_fmt(&path, false))
+        }
+        [cmd, flag, path] if cmd == "fmt" && flag == "--check" => {
+            let path = path.clone();
+            front_end(move || run_fmt(&path, true))
+        }
+        [cmd, code] if cmd == "explain" => Ok(run_explain(code)),
         [cmd, path] if cmd == "test" => {
             let path = path.to_string();
             on_big_stack(move || test::run_test(&path))
@@ -68,12 +85,47 @@ fn main() -> ExitCode {
         [cmd, flag] if cmd == "lsp" && flag == "--stdio" => Ok(run_lsp()),
         [cmd] if cmd == "repl" => on_big_stack(repl::run),
         [] => on_big_stack(repl::run),
-        _ => {
-            eprintln!("{USAGE}");
-            Ok(ExitCode::from(EXIT_USAGE))
-        }
+        _ => usage(),
     };
     outcome.unwrap_or_else(|code| code)
+}
+
+fn usage() -> Result<ExitCode, ExitCode> {
+    eprintln!("{USAGE}");
+    Ok(ExitCode::from(EXIT_USAGE))
+}
+
+/// Every command that reads Doge source runs on a big stack, so input nested up
+/// to the parser's limit is reported, never a stack overflow.
+fn front_end(
+    run: impl FnOnce() -> Result<ExitCode, ExitCode> + Send + 'static,
+) -> Result<ExitCode, ExitCode> {
+    on_big_stack(run)?
+}
+
+/// `doge check [--format text|json] [script.doge]`: the script path, if any, and
+/// whether diagnostics print as JSON. `None` for anything else.
+fn check_args(args: &[String]) -> Option<(Option<String>, bool)> {
+    let mut json = false;
+    let mut path = None;
+    let mut rest = args.iter();
+    while let Some(arg) = rest.next() {
+        let format = match arg.strip_prefix("--format") {
+            Some("") => rest.next().map(String::as_str),
+            Some(value) => value.strip_prefix('='),
+            None if path.is_none() => {
+                path = Some(arg.clone());
+                continue;
+            }
+            None => return None,
+        };
+        json = match format {
+            Some("json") => true,
+            Some("text") => false,
+            _ => return None,
+        };
+    }
+    Some((path, json))
 }
 
 fn run_bark(path: Option<&str>, args: &[String]) -> Result<ExitCode, ExitCode> {
@@ -108,11 +160,43 @@ fn binary_stem(located: &Located) -> String {
         .to_string()
 }
 
-fn run_check(path: Option<&str>) -> Result<ExitCode, ExitCode> {
+fn run_check(path: Option<&str>, json: bool) -> Result<ExitCode, ExitCode> {
     let located = reported(deps::locate(path))?;
-    let program = load_checked(&located.entry, located.deps)?;
-    print!("{}", doge_compiler::dump(&program.files[0].script));
-    Ok(ExitCode::from(EXIT_OK))
+    if !json {
+        let program = load_checked(&located.entry, located.deps)?;
+        print!("{}", doge_compiler::dump(&program.files[0].script));
+        return Ok(ExitCode::from(EXIT_OK));
+    }
+    let entry = located.entry.to_string_lossy().into_owned();
+    let source = read_source(&entry)?;
+    let checked = doge_compiler::load_program_with_deps(&entry, &source, located.deps)
+        .and_then(|program| doge_compiler::check_program(&program));
+    match checked {
+        Ok(()) => Ok(ExitCode::from(EXIT_OK)),
+        Err(diag) => {
+            println!("{}", diag.to_json());
+            Ok(ExitCode::from(EXIT_FAILURE))
+        }
+    }
+}
+
+/// `doge explain <code>`: the error index entry for a diagnostic code (`E0301`)
+/// or a runtime error kind (`ValueError`).
+fn run_explain(code: &str) -> ExitCode {
+    match doge_compiler::explain(code) {
+        Some(entry) => {
+            print!("{entry}");
+            ExitCode::from(EXIT_OK)
+        }
+        None => {
+            eprintln!(
+                "{UNKNOWN_CODE_HEADLINE}\n\n  doge has no error code or kind named {code}\n\n\
+                 such fix: copy the code from the error's first line, like doge explain E0301, \
+                 or name a runtime kind, like doge explain ValueError"
+            );
+            ExitCode::from(EXIT_FAILURE)
+        }
+    }
 }
 
 fn run_fmt(path: &str, check: bool) -> Result<ExitCode, ExitCode> {
@@ -191,9 +275,15 @@ fn checked_program(entry: &str, source: &str, deps: DependencyMap) -> Result<Pro
 
 fn rendered<T>(result: Result<T, Diagnostic>) -> Result<T, ExitCode> {
     result.map_err(|diag| {
-        eprint!("{}", diag.render());
+        eprint_diagnostic(&diag);
         ExitCode::from(EXIT_FAILURE)
     })
+}
+
+/// Coloured when stderr is a terminal (see [`doge_compiler::use_color`]).
+fn eprint_diagnostic(diag: &Diagnostic) {
+    let color = doge_compiler::use_color(std::io::stderr().is_terminal());
+    eprint!("{}", diag.render_styled(color));
 }
 
 fn reported<T>(result: Result<T, String>) -> Result<T, ExitCode> {

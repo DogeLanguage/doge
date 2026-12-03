@@ -3,7 +3,6 @@
 //! function's own and enclosing frames shadow the file's top-level names). It
 //! runs after the scope checks, so every name it meets is declared.
 
-use super::headlines::*;
 use super::*;
 use crate::ast::{child_funcdefs, hoisted_names};
 use crate::stdlib::Module;
@@ -154,12 +153,18 @@ impl Resolver<'_> {
             Stmt::Bork { .. } | Stmt::Continue { .. } => Ok(()),
             Stmt::FuncDef { params, body, .. } => self.function(params, body, scope, None),
             Stmt::Import { module, span, .. } => Err(self
-                .diag(*span, "so imports live at the top of the script")
-                .with_headline("very nested. much import.")
+                .diag(
+                    codes::NESTED_IMPORT,
+                    *span,
+                    "so imports live at the top of the script",
+                )
                 .with_hint(format!("move so {module} to the top level"))),
             Stmt::ObjDef { name, span, .. } => Err(self
-                .diag(*span, "define this object at the top level")
-                .with_headline("very nested. much object.")
+                .diag(
+                    codes::NESTED_OBJECT,
+                    *span,
+                    "define this object at the top level",
+                )
                 .with_hint(format!("move many {name} out to the top level"))),
         }
     }
@@ -183,8 +188,7 @@ impl Resolver<'_> {
                     if self.module(base, scope).is_some() || self.user_module(base, scope).is_some()
                     {
                         return Err(self
-                            .diag(*span, "cannot assign into a module")
-                            .with_headline(MODULE_FIXED)
+                            .diag(codes::MODULE_REASSIGN, *span, "cannot assign into a module")
                             .with_hint("a module's members are read-only"));
                     }
                 }
@@ -196,28 +200,28 @@ impl Resolver<'_> {
 
     /// A function, object, or module name is a fixed binding, not a variable.
     fn writable(&self, name: &str, span: Span, scope: &Scope) -> Result<(), Diagnostic> {
-        let fixed = |headline: &'static str, what: &str| {
+        let fixed = |code: Code, what: &str| {
             self.diag(
+                code,
                 span,
                 format!("{name} is {what}, so it cannot be reassigned"),
             )
-            .with_headline(headline)
             .with_hint("pick a different variable name")
         };
         if scope.nested.contains_key(name) {
-            return Err(fixed(FUNCTION_FIXED, "a function"));
+            return Err(fixed(codes::FUNCTION_REASSIGN, "a function"));
         }
         if scope.is_local(name) {
             return Ok(());
         }
         if self.table().funcs.contains_key(name) {
-            return Err(fixed(FUNCTION_FIXED, "a function"));
+            return Err(fixed(codes::FUNCTION_REASSIGN, "a function"));
         }
         if self.class(name).is_some() {
-            return Err(fixed("very object. much fixed.", "an object definition"));
+            return Err(fixed(codes::OBJECT_REASSIGN, "an object definition"));
         }
         if self.module(name, scope).is_some() || self.user_module(name, scope).is_some() {
-            return Err(fixed(MODULE_FIXED, "a module"));
+            return Err(fixed(codes::MODULE_REASSIGN, "a module"));
         }
         Ok(())
     }
@@ -315,8 +319,11 @@ impl Resolver<'_> {
         }
         match self.first_member(name, scope) {
             Some(member) => Err(self
-                .diag(span, format!("{name} is a module, not a value"))
-                .with_headline(MODULE_CONFUSE)
+                .diag(
+                    codes::MODULE_MISUSE,
+                    span,
+                    format!("{name} is a module, not a value"),
+                )
                 .with_hint(format!("use a member: {name}.{member}(…)"))),
             None => Ok(()),
         }
@@ -402,9 +409,12 @@ impl Resolver<'_> {
         module: &Module,
         span: Span,
     ) -> Diagnostic {
-        self.diag(span, format!("{module_name} has no member {member}"))
-            .with_headline(MODULE_UNKNOWN)
-            .with_hint(format!("{module_name} has: {}", module.members()))
+        self.diag(
+            codes::MODULE_UNKNOWN_MEMBER,
+            span,
+            format!("{module_name} has no member {member}"),
+        )
+        .with_hint(format!("{module_name} has: {}", module.members()))
     }
 
     /// The "module has no member" diagnostic for a user module.
@@ -416,13 +426,15 @@ impl Resolver<'_> {
         span: Span,
     ) -> Diagnostic {
         let members = self.index.file(fid).members.join(", ");
-        self.diag(span, format!("{module_name} has no member {member}"))
-            .with_headline(MODULE_UNKNOWN)
-            .with_hint(format!("{module_name} has: {members}"))
+        self.diag(
+            codes::MODULE_UNKNOWN_MEMBER,
+            span,
+            format!("{module_name} has no member {member}"),
+        )
+        .with_hint(format!("{module_name} has: {members}"))
     }
 
-    pub(super) fn diag(&self, span: Span, message: impl Into<String>) -> Diagnostic {
-        let source_line = crate::diagnostics::source_line(self.lines, span.line);
-        Diagnostic::new(self.path, span.line, span.col, source_line, message)
+    pub(super) fn diag(&self, code: Code, span: Span, message: impl Into<String>) -> Diagnostic {
+        Diagnostic::at(code, self.path, self.lines, span, message)
     }
 }

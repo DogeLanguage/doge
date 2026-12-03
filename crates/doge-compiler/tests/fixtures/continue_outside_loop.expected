@@ -1,0 +1,7 @@
+very continue. much nowhere. (error E0310)
+
+  tests/fixtures/continue_outside_loop.doge:1:1
+  1 | continue
+    | ^^^^^^^^ continue can only skip within a loop
+
+such fix: use continue inside a for or while loop

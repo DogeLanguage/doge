@@ -1,0 +1,7 @@
+very import. much confuse. (error E0610)
+
+  tests/fixtures/import_interpolated.doge:2:4
+  2 | so "{x}.doge"
+    |    ^^^^^^^^^^ an import path is a plain string, not an interpolated one
+
+such fix: write a fixed path: so "lib/utils.doge"

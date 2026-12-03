@@ -1,0 +1,7 @@
+very path. much confuse. (error E0609)
+
+  tests/fixtures/import_path.doge:1:4
+  1 | so "/abs/utils.doge"
+    |    ^^^^^^^^^^^^^^^^^ an import path is relative to this file, so it cannot start with /
+
+such fix: drop the leading /: so "lib/utils.doge"

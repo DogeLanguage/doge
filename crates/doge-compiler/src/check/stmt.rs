@@ -124,8 +124,11 @@ impl Checker<'_> {
             Stmt::Return { expr, span } => {
                 if !ctx.in_function {
                     return Err(self
-                        .diag(*span, "return only makes sense inside a function")
-                        .with_headline("very return. much lost.")
+                        .diag(
+                            codes::RETURN_OUTSIDE_FUNCTION,
+                            *span,
+                            "return only makes sense inside a function",
+                        )
                         .with_hint("put this return inside a such …: function"));
                 }
                 if let Some(expr) = expr {
@@ -142,16 +145,22 @@ impl Checker<'_> {
             Stmt::Bork { span } => {
                 if ctx.loop_depth == 0 {
                     return Err(self
-                        .diag(*span, "bork can only break out of a loop")
-                        .with_headline("very bork. much nowhere.")
+                        .diag(
+                            codes::BORK_OUTSIDE_LOOP,
+                            *span,
+                            "bork can only break out of a loop",
+                        )
                         .with_hint("use bork inside a for or while loop"));
                 }
             }
             Stmt::Continue { span } => {
                 if ctx.loop_depth == 0 {
                     return Err(self
-                        .diag(*span, "continue can only skip within a loop")
-                        .with_headline("very continue. much nowhere.")
+                        .diag(
+                            codes::CONTINUE_OUTSIDE_LOOP,
+                            *span,
+                            "continue can only skip within a loop",
+                        )
                         .with_hint("use continue inside a for or while loop"));
                 }
             }
@@ -168,7 +177,7 @@ impl Checker<'_> {
         let hoisted = crate::ast::toplevel_hoisted(&script.stmts);
         let hoisted: HashSet<&str> = hoisted.iter().map(String::as_str).collect();
 
-        let mut seen: HashSet<&str> = HashSet::new();
+        let mut seen: HashMap<&str, Span> = HashMap::new();
         for stmt in &script.stmts {
             let (name, span) = match stmt {
                 Stmt::FuncDef { name, span, .. } | Stmt::ObjDef { name, span, .. } => {
@@ -178,12 +187,13 @@ impl Checker<'_> {
                 _ => continue,
             };
             if crate::builtins::is_builtin(name) {
-                return Err(self.name_clash(span, format!("{name} is already a builtin")));
+                return Err(self.name_clash(span, format!("{name} is already a builtin"), None));
             }
-            if seen.contains(name) || hoisted.contains(name) {
-                return Err(self.name_clash(span, format!("{name} is already defined")));
+            if seen.contains_key(name) || hoisted.contains(name) {
+                let message = format!("{name} is already defined");
+                return Err(self.name_clash(span, message, seen.get(name).copied()));
             }
-            seen.insert(name);
+            seen.insert(name, span);
 
             if let Stmt::ObjDef {
                 name: class,
@@ -191,7 +201,7 @@ impl Checker<'_> {
                 ..
             } = stmt
             {
-                let mut method_seen: HashSet<&str> = HashSet::new();
+                let mut method_seen: HashMap<&str, Span> = HashMap::new();
                 for method in methods {
                     if let Stmt::FuncDef {
                         name: method_name,
@@ -199,10 +209,11 @@ impl Checker<'_> {
                         ..
                     } = method
                     {
-                        if !method_seen.insert(method_name.as_str()) {
+                        if let Some(first) = method_seen.insert(method_name, *method_span) {
                             return Err(self.method_clash(
                                 *method_span,
                                 format!("{class} already has a method {method_name}"),
+                                first,
                             ));
                         }
                     }
@@ -249,23 +260,20 @@ impl Checker<'_> {
     /// Every parameter name in a header, including the trailing `many rest`, is
     /// distinct. A repeat would silently shadow the earlier binding.
     pub(super) fn check_duplicate_params(&self, params: &Params) -> Result<(), Diagnostic> {
-        let mut seen: HashSet<&str> = HashSet::new();
+        let mut seen: HashMap<&str, Span> = HashMap::new();
         for param in &params.params {
-            if !seen.insert(param.name.as_str()) {
-                return Err(self.name_clash(
-                    param.span,
-                    format!("parameter {} is named twice", param.name),
-                ));
+            if let Some(first) = seen.insert(&param.name, param.span) {
+                let message = format!("parameter {} is named twice", param.name);
+                return Err(self.name_clash(param.span, message, Some(first)));
             }
         }
         if let Some(rest) = &params.vararg {
             // A duplicate variadic name implies at least one earlier parameter, so
             // there is always a span to anchor the diagnostic to.
             if let Some(last) = params.params.last() {
-                if seen.contains(rest.as_str()) {
-                    return Err(
-                        self.name_clash(last.span, format!("parameter {rest} is named twice"))
-                    );
+                if let Some(&first) = seen.get(rest.as_str()) {
+                    let message = format!("parameter {rest} is named twice");
+                    return Err(self.name_clash(last.span, message, Some(first)));
                 }
             }
         }
@@ -281,13 +289,14 @@ impl Checker<'_> {
     ) -> Result<(), Diagnostic> {
         let mut others: HashSet<String> = params.iter().cloned().collect();
         collect_var_bindings(body, &mut others);
-        let mut seen: HashSet<&str> = HashSet::new();
+        let mut seen: HashMap<&str, Span> = HashMap::new();
         for (name, span) in nested_funcs_with_span(body) {
             if crate::builtins::is_builtin(name) {
-                return Err(self.name_clash(span, format!("{name} is already a builtin")));
+                return Err(self.name_clash(span, format!("{name} is already a builtin"), None));
             }
-            if others.contains(name) || !seen.insert(name) {
-                return Err(self.name_clash(span, format!("{name} is already defined")));
+            let first = seen.insert(name, span);
+            if others.contains(name) || first.is_some() {
+                return Err(self.name_clash(span, format!("{name} is already defined"), first));
             }
         }
         Ok(())
@@ -306,8 +315,11 @@ impl Checker<'_> {
             Expr::Ident { name, .. } => {
                 if self.consts.contains(name) {
                     return Err(self
-                        .diag(span, format!("cannot reassign so {name}: it is a constant"))
-                        .with_headline("very const. much fixed.")
+                        .diag(
+                            codes::CONST_REASSIGN,
+                            span,
+                            format!("cannot reassign so {name}: it is a constant"),
+                        )
                         .with_hint(format!("pick a new name, or declare {name} with such")));
                 }
                 if !self.in_scope(name, ctx) {
@@ -334,7 +346,7 @@ impl Checker<'_> {
         let mut seen: HashSet<&str> = HashSet::new();
         for name in names.iter().map(String::as_str).chain(rest) {
             if !seen.insert(name) {
-                return Err(self.name_clash(span, format!("{name} is named twice")));
+                return Err(self.name_clash(span, format!("{name} is named twice"), None));
             }
         }
         Ok(())
@@ -352,8 +364,11 @@ impl Checker<'_> {
                     Ok(())
                 } else {
                     Err(self
-                        .diag(*span, format!("doge does not know the name {name}"))
-                        .with_headline("very unknown. much name.")
+                        .diag(
+                            codes::UNKNOWN_NAME,
+                            *span,
+                            format!("doge does not know the name {name}"),
+                        )
                         .with_hint(format!("declare it first: such {name} = …")))
                 }
             }

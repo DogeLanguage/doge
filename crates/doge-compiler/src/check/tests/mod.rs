@@ -24,45 +24,45 @@ fn a_default_and_variadic_header_checks_cleanly() {
 #[test]
 fn duplicate_parameter_names_are_rejected() {
     let err = check_src("such f much a, a:\n    return a\nwow\nwow\n").unwrap_err();
-    assert_eq!(err.headline, "very twice. much name.");
+    assert_eq!(err.headline(), "very twice. much name.");
     let variadic = check_src("such f much a, many a:\n    return a\nwow\nwow\n").unwrap_err();
-    assert_eq!(variadic.headline, "very twice. much name.");
+    assert_eq!(variadic.headline(), "very twice. much name.");
 }
 
 #[test]
 fn assign_to_undeclared_is_an_error() {
     let err = check_src("x = 1\nwow\n").unwrap_err();
-    assert_eq!(err.headline, "very undeclared. much assign.");
+    assert_eq!(err.headline(), "very undeclared. much assign.");
 }
 
 #[test]
 fn very_assign_to_undeclared_is_an_error() {
     let err = check_src("very x = 1\nwow\n").unwrap_err();
-    assert_eq!(err.headline, "very undeclared. much assign.");
+    assert_eq!(err.headline(), "very undeclared. much assign.");
 }
 
 #[test]
 fn reassigning_a_const_is_an_error() {
     let err = check_src("so PI = 3\nPI = 4\nwow\n").unwrap_err();
-    assert_eq!(err.headline, "very const. much fixed.");
+    assert_eq!(err.headline(), "very const. much fixed.");
 }
 
 #[test]
 fn reading_an_undeclared_name_is_an_error() {
     let err = check_src("bark nope\nwow\n").unwrap_err();
-    assert_eq!(err.headline, "very unknown. much name.");
+    assert_eq!(err.headline(), "very unknown. much name.");
 }
 
 #[test]
 fn augmented_assign_to_undeclared_is_an_error() {
     let err = check_src("count += 1\nwow\n").unwrap_err();
-    assert_eq!(err.headline, "very undeclared. much assign.");
+    assert_eq!(err.headline(), "very undeclared. much assign.");
 }
 
 #[test]
 fn augmented_assign_to_a_const_is_an_error() {
     let err = check_src("so N = 3\nN += 1\nwow\n").unwrap_err();
-    assert_eq!(err.headline, "very const. much fixed.");
+    assert_eq!(err.headline(), "very const. much fixed.");
 }
 
 #[test]
@@ -81,13 +81,13 @@ fn destructuring_declaration_binds_every_name() {
 #[test]
 fn destructuring_reassignment_needs_declared_targets() {
     let err = check_src("such a = 1\nsuch xs = [1, 2]\na, b = xs\nwow\n").unwrap_err();
-    assert_eq!(err.headline, "very undeclared. much assign.");
+    assert_eq!(err.headline(), "very undeclared. much assign.");
 }
 
 #[test]
 fn repeated_destructuring_name_is_an_error() {
     let err = check_src("such xs = [1, 2]\nsuch a, a = xs\nwow\n").unwrap_err();
-    assert_eq!(err.headline, "very twice. much name.");
+    assert_eq!(err.headline(), "very twice. much name.");
 }
 
 #[test]
@@ -102,28 +102,28 @@ fn slice_and_ternary_resolve_their_names() {
     assert!(check_src("such xs = [1, 2, 3]\nbark xs[0:2]\nwow\n").is_ok());
     // A name used only inside a slice bound must still be declared.
     let err = check_src("such xs = [1]\nbark xs[lo:hi]\nwow\n").unwrap_err();
-    assert_eq!(err.headline, "very unknown. much name.");
+    assert_eq!(err.headline(), "very unknown. much name.");
     // Both ternary branches are checked.
     let err = check_src("bark 1 if true else missing\nwow\n").unwrap_err();
-    assert_eq!(err.headline, "very unknown. much name.");
+    assert_eq!(err.headline(), "very unknown. much name.");
 }
 
 #[test]
 fn bork_outside_loop_is_an_error() {
     let err = check_src("bork\nwow\n").unwrap_err();
-    assert_eq!(err.headline, "very bork. much nowhere.");
+    assert_eq!(err.headline(), "very bork. much nowhere.");
 }
 
 #[test]
 fn continue_outside_loop_is_an_error() {
     let err = check_src("continue\nwow\n").unwrap_err();
-    assert_eq!(err.headline, "very continue. much nowhere.");
+    assert_eq!(err.headline(), "very continue. much nowhere.");
 }
 
 #[test]
 fn return_outside_function_is_an_error() {
     let err = check_src("return 1\nwow\n").unwrap_err();
-    assert_eq!(err.headline, "very return. much lost.");
+    assert_eq!(err.headline(), "very return. much lost.");
 }
 
 #[test]
@@ -159,19 +159,19 @@ fn builtin_names_are_known() {
 #[test]
 fn duplicate_function_names_are_an_error() {
     let err = check_src("such f:\n    bark 1\nwow\nsuch f:\n    bark 2\nwow\nwow\n").unwrap_err();
-    assert_eq!(err.headline, "very twice. much name.");
+    assert_eq!(err.headline(), "very twice. much name.");
 }
 
 #[test]
 fn function_clashing_with_a_variable_is_an_error() {
     let err = check_src("such x = 1\nsuch x:\n    bark 1\nwow\nwow\n").unwrap_err();
-    assert_eq!(err.headline, "very twice. much name.");
+    assert_eq!(err.headline(), "very twice. much name.");
 }
 
 #[test]
 fn function_named_like_a_builtin_is_an_error() {
     let err = check_src("such len:\n    bark 1\nwow\nwow\n").unwrap_err();
-    assert_eq!(err.headline, "very twice. much name.");
+    assert_eq!(err.headline(), "very twice. much name.");
     assert!(err.message.contains("builtin"));
 }
 
@@ -180,26 +180,26 @@ fn duplicate_class_names_are_an_error() {
     let err =
             check_src("many Shibe:\n    such a:\n        bark 1\n    wow\nwow\nmany Shibe:\n    such b:\n        bark 2\n    wow\nwow\nwow\n")
                 .unwrap_err();
-    assert_eq!(err.headline, "very twice. much name.");
+    assert_eq!(err.headline(), "very twice. much name.");
 }
 
 #[test]
 fn class_named_like_a_builtin_is_an_error() {
     let err = check_src("many len:\n    such a:\n        bark 1\n    wow\nwow\nwow\n").unwrap_err();
-    assert_eq!(err.headline, "very twice. much name.");
+    assert_eq!(err.headline(), "very twice. much name.");
     assert!(err.message.contains("builtin"));
 }
 
 #[test]
 fn import_clashing_with_a_variable_is_an_error() {
     let err = check_src("such nerd = 1\nso nerd\nwow\n").unwrap_err();
-    assert_eq!(err.headline, "very twice. much name.");
+    assert_eq!(err.headline(), "very twice. much name.");
 }
 
 #[test]
 fn importing_the_same_module_twice_is_an_error() {
     let err = check_src("so nerd\nso nerd\nwow\n").unwrap_err();
-    assert_eq!(err.headline, "very twice. much name.");
+    assert_eq!(err.headline(), "very twice. much name.");
 }
 
 #[test]
@@ -208,7 +208,7 @@ fn duplicate_method_in_one_class_is_an_error() {
             "many Shibe:\n    such speak:\n        bark 1\n    wow\n    such speak:\n        bark 2\n    wow\nwow\nwow\n",
         )
         .unwrap_err();
-    assert_eq!(err.headline, "very twice. much name.");
+    assert_eq!(err.headline(), "very twice. much name.");
     assert!(err.message.contains("method"));
 }
 
@@ -216,7 +216,7 @@ fn duplicate_method_in_one_class_is_an_error() {
 fn top_level_use_before_declaration_is_an_error() {
     // `y` is a top-level name, but used before its declaration line.
     let err = check_src("bark y\nsuch y = 1\nwow\n").unwrap_err();
-    assert_eq!(err.headline, "very unknown. much name.");
+    assert_eq!(err.headline(), "very unknown. much name.");
 }
 
 #[test]
@@ -237,14 +237,14 @@ fn nested_sibling_functions_can_call_each_other() {
 fn unknown_name_in_a_nested_function_is_still_an_error() {
     let src = "such outer:\n    such inner:\n        bark nope\n    wow\nwow\nwow\n";
     let err = check_src(src).unwrap_err();
-    assert_eq!(err.headline, "very unknown. much name.");
+    assert_eq!(err.headline(), "very unknown. much name.");
 }
 
 #[test]
 fn nested_function_clashing_with_a_local_is_an_error() {
     let src = "such outer:\n    such x = 1\n    such x:\n        bark 1\n    wow\nwow\nwow\n";
     let err = check_src(src).unwrap_err();
-    assert_eq!(err.headline, "very twice. much name.");
+    assert_eq!(err.headline(), "very twice. much name.");
 }
 
 #[test]
@@ -253,21 +253,21 @@ fn bork_inside_a_nested_function_cannot_cross_the_outer_loop() {
     // `bork` has no loop to break.
     let src = "such outer:\n    such xs = [1]\n    for x in xs:\n        such inner:\n            bork\n        wow\n    bark 1\nwow\nwow\n";
     let err = check_src(src).unwrap_err();
-    assert_eq!(err.headline, "very bork. much nowhere.");
+    assert_eq!(err.headline(), "very bork. much nowhere.");
 }
 
 #[test]
 fn inheritance_from_an_unknown_class_is_an_error() {
     let src = "many Corgi much Nope:\n    such go:\n        return 1\n    wow\nwow\nwow\n";
     let err = check_src(src).unwrap_err();
-    assert_eq!(err.headline, "very parent. much unknown.");
+    assert_eq!(err.headline(), "very parent. much unknown.");
 }
 
 #[test]
 fn an_inheritance_cycle_is_an_error() {
     let src = "many A much B:\n    such g:\n        return 1\n    wow\nwow\nmany B much A:\n    such h:\n        return 2\n    wow\nwow\nwow\n";
     let err = check_src(src).unwrap_err();
-    assert_eq!(err.headline, "very loop. much family.");
+    assert_eq!(err.headline(), "very loop. much family.");
 }
 
 #[test]
@@ -280,21 +280,21 @@ fn clean_inheritance_with_super_passes() {
 fn super_outside_a_method_is_an_error() {
     let src = "such f:\n    return super.foo()\nwow\nwow\n";
     let err = check_src(src).unwrap_err();
-    assert_eq!(err.headline, "very super. much lost.");
+    assert_eq!(err.headline(), "very super. much lost.");
 }
 
 #[test]
 fn super_in_a_class_without_a_parent_is_an_error() {
     let src = "many A:\n    such go:\n        return super.foo()\n    wow\nwow\nwow\n";
     let err = check_src(src).unwrap_err();
-    assert_eq!(err.headline, "very super. much orphan.");
+    assert_eq!(err.headline(), "very super. much orphan.");
 }
 
 #[test]
 fn super_to_an_unknown_method_is_an_error() {
     let src = "many A:\n    such go:\n        return 1\n    wow\nwow\nmany B much A:\n    such go2:\n        return super.nope()\n    wow\nwow\nwow\n";
     let err = check_src(src).unwrap_err();
-    assert_eq!(err.headline, "very super. much unknown.");
+    assert_eq!(err.headline(), "very super. much unknown.");
 }
 
 pub(super) fn snippet(source: &str, session: &SessionScope) -> Result<(), Diagnostic> {
@@ -339,5 +339,5 @@ fn reassigning_a_session_constant_stays_an_error() {
         ..SessionScope::default()
     };
     let err = snippet("PI = 4\n", &session).unwrap_err();
-    assert_eq!(err.headline, "very const. much fixed.");
+    assert_eq!(err.headline(), "very const. much fixed.");
 }

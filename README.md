@@ -58,6 +58,7 @@ The first run pays the Rust compile time; after that the binary comes from the [
 | `doge check script.doge` | parse and check only, no build |
 | `doge fmt script.doge` | format the file in place; `--check` only reports |
 | `doge test <file-or-dir>` | run the `test`-prefixed functions and report pass/fail |
+| `doge explain <code>` | explain an error code such as `E0301` |
 | `doge lsp` | start the language server for editors |
 | `doge repl` (or bare `doge`) | interactive interpreter, evaluate Doge with no build |
 

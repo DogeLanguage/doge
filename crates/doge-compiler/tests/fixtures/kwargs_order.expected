@@ -1,0 +1,7 @@
+very order. much muddle. (error E0405)
+
+  tests/fixtures/kwargs_order.doge:4:15
+  4 | bark f(a = 1, 2)
+    |               ^ a positional argument cannot follow a keyword argument
+
+such fix: put positional arguments before keyword ones

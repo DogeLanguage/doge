@@ -5,6 +5,7 @@ mod bark;
 mod build;
 mod check;
 mod common;
+mod diagnostics;
 mod errors;
 mod fmt;
 mod lsp;

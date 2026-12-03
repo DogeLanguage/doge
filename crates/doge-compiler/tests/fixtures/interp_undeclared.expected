@@ -1,1 +1,7 @@
-very unknown. much name.
+very unknown. much name. (error E0301)
+
+  tests/fixtures/interp_undeclared.doge:1:14
+  1 | bark "hello {missing}"
+    |              ^^^^^^^ doge does not know the name missing
+
+such fix: declare it first: such missing = …

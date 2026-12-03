@@ -3,25 +3,34 @@
 How Doge talks to the user when something goes wrong. The `pls`/`oh no`/`bonk`/
 `amaze` language constructs themselves are documented in [SYNTAX.md](SYNTAX.md) §7.
 
-Errors are doge-flavored but always carry real information (file, line, caret):
+Errors are doge-flavored but always carry real information. A compile error, from `doge check`,
+`doge bark`, the REPL, or the language server, reads:
 
 ```
-very error. much confuse.
+very unknown. much name. (error E0301)
 
-  examples/hello.doge:4
-    bark "hello" + 5
-                 ^ cannot + a Str and an Int
+  examples/hello.doge:2:17
+  2 | bark "hello " + nmae
+    |                 ^^^^ doge does not know the name nmae
 
-such fix: turn the Int into a Str first, e.g. str(5)
+such fix: declare it first: such nmae = …
 ```
 
-An uncaught runtime error reads the same way, showing the source line it came
-from (embedded at compile time, so there is never a Rust backtrace):
+The headline names the severity (`error` or `warning`) and a stable code; `doge explain E0301`
+prints the code's entry in the [error index](../crates/doge-compiler/ERROR_INDEX.md): its cause, a
+minimal example, and the fix. The location is `path:line:column`, and the caret underlines the
+whole offending range, lined up under wide characters. A secondary label points at a related spot
+with `-` underlines, such as `first defined here` on a duplicate definition. `doge check --format
+json` gives the same as JSON ([CLI.md](CLI.md#diagnostics)).
+
+An uncaught runtime error names the file and line and shows that source line (embedded at compile
+time, so there is never a Rust backtrace), then the message. It has no caret, code, or hint; its
+kind is what `err.type` reads when it is caught, and the error index explains each kind too:
 
 ```
 very error. much broken.
 
-  examples/divide.doge:3
+  examples/divide.doge:2
     bark a // 0
   cannot // by zero
 ```
@@ -31,8 +40,7 @@ the line within the snippet just entered, then returns to the prompt.
 
 A failed `amaze` assertion is one such runtime error: its category is `AssertError`
 and its message is the text after the comma (`amaze cond, "much wrong"`) or the
-default `such amaze. much false.` when none is given — printed in the same
-file/line/source-line frame.
+default `such amaze. much false.` when none is given.
 
 Tone: meme in the framing, precision in the content. Never sacrifice clarity for
 the joke.
@@ -46,14 +54,16 @@ The value's fields and `bonk err` re-raise semantics live in
 Rules:
 
 - One issue at a time, never a wall of errors.
-- Always file, line, and caret pointing at the offending spot.
+- A compile error has its code, `path:line:column`, and a caret under the offending range; a
+  runtime error has its file, line, and source line.
 - A concrete fix hint (`such fix: …`) whenever one exists.
+- A new diagnostic kind gets a new code and an error index entry; a code is never reused.
 - An Int longer than 40 digits in a runtime error message shows its first and last
   ten digits and its digit count, `1000000000…0000000000 (401 digits)`; `bark` and
   `str()` still print it in full.
 - Compile errors get friendly memed framing, e.g. a missing `wow` is
-  `"very incomplete. such missing wow. (did the script end early?)"` and a tab in
-  leading whitespace is `"very tab. much confuse."`.
+  `very incomplete. such missing wow.` and a tab in leading whitespace is
+  `very tab. much confuse.`.
 - Rust never leaks: the user must never see rustc
   output, Rust type names, or a Rust panic. If `rustc` rejects generated code, or
   `doge` or a program it built panics, that is a Doge compiler bug and is reported
@@ -88,77 +98,17 @@ very rust. much old.
 such fix: update Rust with `rustup update stable`
 ```
 
-## Import diagnostics
+## The catalog
 
-Importing another `.doge` file ([SYNTAX.md](SYNTAX.md) §9) has its own errors,
-each pointing at the offending `so` line in the file that wrote it:
+The [error index](../crates/doge-compiler/ERROR_INDEX.md) owns the list: every compile code with
+its headline, cause, a minimal example, and the fix, then every runtime error kind. Rules that span
+several entries:
 
-- **Unknown module** — `very import. much unknown.` — `so nope` names neither a
-  built-in module nor a `nope.doge` next to the importing file. The hint names the
-  file to create, or the built-in modules.
-- **Loose statement in a module** — `very loose. much module.` — a module file
-  only defines things; a statement that would run at import time is rejected with
-  a "wrap it in a function, or move it to your main script" hint.
-- **Import cycle** — `very loop. much import.` — files that import each other in a
-  loop; the message spells out the chain (`a → b → a`).
-- **Stdlib shadow** — `very shadow. much confuse.` — a user file named like a
-  built-in module (`nerd.doge`) can never be reached; the hint is to rename it.
-
-An uncaught runtime error inside an imported module reports *that module's* file
-and line, not the entry script's.
-
-## Function-header and call diagnostics
-
-Parameters with defaults, keyword arguments, and variadics ([SYNTAX.md](SYNTAX.md)
-§6) each carry their own diagnostic:
-
-- **Arity out of range** — `very args. much wrong.` — a call supplies too few or
-  too many arguments. The message states what the callee accepts: `add2 takes 2
-  arguments, got 1` for a fixed header, `greet takes 1 or 2 arguments, got 0` with
-  one optional parameter, `pick takes 1 to 3 arguments, got 4` for a wider range,
-  or `party takes at least 1 argument, got 0` when a variadic makes the top
-  unbounded. The hint echoes the call shape (`greet(name, mood = …, many rest)`).
-  A direct call is caught at compile time; a call through a value at run time,
-  with the same wording. A method is named by the class that defines it
-  (`Pup.greet`), even when a subclass instance calls it.
-- **Required after default** — `very order. much default.` — a parameter with no
-  default follows one with a default; the hint is to move defaulted parameters to
-  the end.
-- **Variadic not last** — `very rest. much greedy.` — `many rest` is followed by
-  another parameter; it must be the final one.
-- **Non-literal default** — `very default. much dynamic.` — a default value is not
-  a literal; the hint lists the allowed forms (`0`, `"hi"`, `true`, `none`, `[ ]`).
-- **Duplicate parameter** — `very twice. much name.` — a parameter (or the
-  variadic) repeats a name in the same header.
-- **Keyword ordering** — `very order. much muddle.` — a positional argument follows
-  a keyword one.
-- **Repeated keyword** — `very keyword. much repeat.` — the same keyword name is
-  passed twice at a call, or a keyword names a parameter already filled
-  positionally.
-- **Unknown keyword** — `very keyword. much unknown.` — a keyword name matches no
-  parameter (or names the variadic, which cannot be filled by keyword); the hint
-  shows the call shape.
-- **Keyword where none is allowed** — `very keyword. much dynamic.` — a keyword
-  argument is passed to a method, a stored function value, or a builtin; the hint
-  is to pass it positionally or call the function by a name doge knows.
-
-## Object and inheritance diagnostics
-
-Objects (`many`) and single inheritance (`many Child much Parent:`, `super`) carry
-their own compile-time diagnostics ([SYNTAX.md](SYNTAX.md) §8):
-
-- **Unknown parent** — `very parent. much unknown.` — a class inherits from a name
-  that is not a class defined in the same file (a parent in another file is not
-  supported); the hint is to define it here or fix the name.
-- **Inheritance cycle** — `very loop. much family.` — a class is its own ancestor;
-  the message spells out the chain (`A → B → A`) and the hint is to break it.
-- **`super` outside a method** — `very super. much lost.` — `super.method(…)` is
-  used somewhere other than a method body (a plain function, a nested closure, or
-  the top level).
-- **`super` without a parent** — `very super. much orphan.` — `super` is used in a
-  method of a class that declares no parent; the hint shows the `much Parent` form.
-- **Unknown `super` method** — `very super. much unknown.` — `super.method(…)`
-  names a method no ancestor defines; the hint is to check the method name.
-- **`super` as a value** — `very super. much confuse.` — `super` is written without
-  a `.method(…)` call (a bare `super`, or a `super.field` access); it exists only to
-  call a parent method.
+- An arity message states what the callee accepts: `add2 takes 2 arguments, got 1` for a fixed
+  header, `greet takes 1 or 2 arguments, got 0` with one optional parameter, `pick takes 1 to 3
+  arguments, got 4` for a wider range, or `party takes at least 1 argument, got 0` with a variadic.
+  The hint echoes the call shape (`greet(name, mood = …, many rest)`). A direct call is checked at
+  compile time; a call through a value fails at run time with the same wording. A method is named
+  by the class that defines it (`Pup.greet`), even when a subclass instance calls it.
+- An import diagnostic points at the offending `so` line in the file that wrote it, and an uncaught
+  runtime error inside an imported module reports that module's file and line.

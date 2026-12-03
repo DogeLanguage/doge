@@ -6,18 +6,15 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use crate::diagnostics::{source_line, split_source_lines, Diagnostic};
-use crate::manifest::{
-    self, Dependency, DependencySource, GitRev, Manifest, MANIFEST_HEADLINE, MANIFEST_NAME,
-};
+use crate::diagnostics::{codes, line_span, split_source_lines, Diagnostic};
+use crate::manifest::{self, Dependency, DependencySource, GitRev, Manifest, MANIFEST_NAME};
+use crate::token::Span;
 
 /// Every package in a resolved project: canonical package-root directory → the
 /// aliases that package declares → the canonical entry `.doge` file each binds.
 /// The loader finds a file's owning package by walking its canonical ancestors to
 /// the nearest directory present as a key here.
 pub type DependencyMap = HashMap<PathBuf, HashMap<String, PathBuf>>;
-
-const RESOLVE_HEADLINE: &str = "very dependency. much missing.";
 
 /// The nearest ancestor of `start` (inclusive) that holds a `doge.toml`, or
 /// `None` when `start` is not inside any project.
@@ -37,13 +34,12 @@ pub fn read_manifest(root: &Path) -> Result<Manifest, Diagnostic> {
     let path = root.join(MANIFEST_NAME);
     let source = std::fs::read_to_string(&path).map_err(|err| {
         Diagnostic::new(
+            codes::MANIFEST_INVALID,
             path.to_string_lossy(),
-            1,
-            1,
+            Span::default(),
             "",
             format!("doge could not read the manifest: {err}"),
         )
-        .with_headline(MANIFEST_HEADLINE)
         .with_hint("every project has a doge.toml at its root")
     })?;
     manifest::parse(&path.to_string_lossy(), &source)
@@ -75,13 +71,12 @@ where
 {
     let canon = std::fs::canonicalize(pkg).map_err(|err| {
         Diagnostic::new(
+            codes::DEPENDENCY_UNRESOLVED,
             pkg.to_string_lossy(),
-            1,
-            1,
+            Span::default(),
             "",
             format!("doge could not open the project directory: {err}"),
         )
-        .with_headline(RESOLVE_HEADLINE)
         .with_hint("check the project path")
     })?;
     // Reserve the slot before recursing so a dependency cycle terminates instead
@@ -165,12 +160,15 @@ fn read_dep_manifest(
 /// A dependency-resolution diagnostic anchored at the dependency's line in the
 /// declaring `doge.toml`.
 fn resolve_diag(manifest_path: &str, dep: &Dependency, message: &str, hint: &str) -> Diagnostic {
-    let line = std::fs::read_to_string(manifest_path)
-        .map(|source| source_line(&split_source_lines(&source), dep.line))
-        .unwrap_or_default();
-    Diagnostic::new(manifest_path, dep.line, 1, line, message)
-        .with_headline(RESOLVE_HEADLINE)
-        .with_hint(hint)
+    let source = std::fs::read_to_string(manifest_path).unwrap_or_default();
+    Diagnostic::at(
+        codes::DEPENDENCY_UNRESOLVED,
+        manifest_path,
+        &split_source_lines(&source),
+        line_span(&source, dep.line),
+        message,
+    )
+    .with_hint(hint)
 }
 
 #[cfg(test)]
@@ -299,7 +297,7 @@ mod tests {
 
         let err = resolve_project(&dir.0.join("app"), &mut |_, _| unreachable!())
             .expect_err("a missing path dep should fail");
-        assert_eq!(err.headline, RESOLVE_HEADLINE);
+        assert_eq!(err.code, codes::DEPENDENCY_UNRESOLVED);
         assert!(err.message.contains("no package"));
     }
 }

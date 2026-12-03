@@ -422,7 +422,7 @@ fn a_keyword_naming_the_variadic_reports_the_checker_detail() {
         params: vec![dc::Param {
             name: "host".into(),
             default: None,
-            span: dc::Span { line: 1, col: 1 },
+            span: dc::Span::default(),
         }],
         vararg: Some("guests".into()),
     };
@@ -535,7 +535,7 @@ fn check_after(earlier: &'static [&'static str], next: &'static str) -> Result<(
             panic!("snippet did not parse: {next:?}");
         };
         dc::check_snippet("repl.doge", next, &script, &interp.session_scope())
-            .map_err(|diag| diag.message)
+            .map_err(|diag| diag.message.clone())
     })
 }
 

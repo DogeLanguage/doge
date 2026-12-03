@@ -1,7 +1,7 @@
-very module. much fixed.
+very module. much fixed. (error E0307)
 
-  tests/fixtures/assign_module.doge:2
-    nerd = 1
-    ^ nerd is a module, so it cannot be reassigned
+  tests/fixtures/assign_module.doge:2:1
+  2 | nerd = 1
+    | ^^^^ nerd is a module, so it cannot be reassigned
 
 such fix: pick a different variable name

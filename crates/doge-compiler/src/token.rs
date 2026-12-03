@@ -2,11 +2,55 @@ use num_bigint::BigInt;
 
 use crate::ast::BinOp;
 
-/// A 1-based source position pointing at the first character of a token.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+/// A source range: `start..end` are byte offsets into the file, `line`/`col` the
+/// 1-based position of its first character and `end_line`/`end_col` the position
+/// just past its last one. Columns count characters, not bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct Span {
+    pub start: u32,
+    pub end: u32,
     pub line: u32,
     pub col: u32,
+    pub end_line: u32,
+    pub end_col: u32,
+}
+
+impl Span {
+    /// A range within one line: `chars` characters (`bytes` bytes) from 1-based
+    /// column `col`, whose first byte is at offset `start`.
+    pub(crate) fn on_line(line: u32, col: usize, start: usize, chars: usize, bytes: usize) -> Span {
+        Span {
+            start: offset(start),
+            end: offset(start + bytes),
+            line,
+            col: offset(col),
+            end_line: line,
+            end_col: offset(col + chars),
+        }
+    }
+
+    /// The empty range at the very end of `source`.
+    pub(crate) fn end_of(source: &str) -> Span {
+        let line = source.matches('\n').count() + 1;
+        let last = source.rsplit('\n').next().unwrap_or_default();
+        let col = last.strip_suffix('\r').unwrap_or(last).chars().count() + 1;
+        Span::on_line(offset(line), col, source.len(), 0, 0)
+    }
+
+    /// From the start of `self` to the end of `last`.
+    pub fn to(self, last: Span) -> Span {
+        Span {
+            end: last.end,
+            end_line: last.end_line,
+            end_col: last.end_col,
+            ..self
+        }
+    }
+}
+
+/// Positions are `u32`: a source file past 4 GiB clamps rather than wraps.
+fn offset(value: usize) -> u32 {
+    u32::try_from(value).unwrap_or(u32::MAX)
 }
 
 #[derive(Debug, Clone, PartialEq)]

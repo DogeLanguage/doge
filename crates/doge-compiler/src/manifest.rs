@@ -2,11 +2,9 @@
 //! tables, `key = "string"` pairs, inline-table dependency values), so this
 //! parser stays hand-written rather than pulling in a TOML crate.
 
-use crate::diagnostics::{source_line, split_source_lines, Diagnostic};
+use crate::diagnostics::{codes, line_span, split_source_lines, Diagnostic};
 
 pub const MANIFEST_NAME: &str = "doge.toml";
-
-pub(crate) const MANIFEST_HEADLINE: &str = "very manifest. much confuse.";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Manifest {
@@ -70,9 +68,14 @@ enum Section {
 pub fn parse(path: &str, source: &str) -> Result<Manifest, Diagnostic> {
     let lines = split_source_lines(source);
     let err = |line: u32, message: &str, hint: &str| {
-        Diagnostic::new(path, line, 1, source_line(&lines, line), message)
-            .with_headline(MANIFEST_HEADLINE)
-            .with_hint(hint)
+        Diagnostic::at(
+            codes::MANIFEST_INVALID,
+            path,
+            &lines,
+            line_span(source, line),
+            message,
+        )
+        .with_hint(hint)
     };
 
     let mut section = Section::None;
@@ -159,14 +162,13 @@ pub fn parse(path: &str, source: &str) -> Result<Manifest, Diagnostic> {
     }
 
     let name = name.ok_or_else(|| {
-        Diagnostic::new(
+        Diagnostic::at(
+            codes::MANIFEST_INVALID,
             path,
-            1,
-            1,
-            source_line(&lines, 1),
+            &lines,
+            line_span(source, 1),
             "a manifest needs a package name",
         )
-        .with_headline(MANIFEST_HEADLINE)
         .with_hint("add [package] with name = \"my_app\"")
     })?;
 
@@ -399,7 +401,7 @@ mod tests {
     #[test]
     fn a_missing_name_is_an_error() {
         let err = parse("doge.toml", "[package]\nversion = \"1.0.0\"\n").unwrap_err();
-        assert_eq!(err.headline, MANIFEST_HEADLINE);
+        assert_eq!(err.code, codes::MANIFEST_INVALID);
         assert!(err.message.contains("package name"));
     }
 

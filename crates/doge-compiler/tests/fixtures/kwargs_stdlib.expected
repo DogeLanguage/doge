@@ -1,7 +1,7 @@
-very keyword. much dynamic.
+very keyword. much dynamic. (error E0408)
 
-  tests/fixtures/kwargs_stdlib.doge:2
-    bark nerd.sqrt(x = 4)
-                  ^ keyword arguments only work when doge knows the function at compile time
+  tests/fixtures/kwargs_stdlib.doge:2:6
+  2 | bark nerd.sqrt(x = 4)
+    |      ^^^^^^^^^^^^^^^^ keyword arguments only work when doge knows the function at compile time
 
 such fix: nerd.sqrt takes positional arguments only

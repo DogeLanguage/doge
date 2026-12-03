@@ -35,6 +35,7 @@ const TEXT_BYTES: &[(&str, usize)] = &[
     ("AGENTS.md", 9697),
     ("README.md", 4266),
     ("crates/doge-compiler/AGENTS.md", 2739),
+    ("crates/doge-compiler/ERROR_INDEX.md", 21108),
     ("crates/doge-guards/AGENTS.md", 2419),
     ("crates/doge-interp/AGENTS.md", 1033),
     ("crates/doge-lsp/AGENTS.md", 724),

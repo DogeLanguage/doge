@@ -1,1 +1,7 @@
-very empty. much hole.
+very empty. much hole. (error E0109)
+
+  tests/fixtures/interp_empty_hole.doge:1:15
+  1 | bark "nothing {} here"
+    |               ^^ this {} has nothing to show
+
+such fix: put an expression inside, or write \{ for a literal brace

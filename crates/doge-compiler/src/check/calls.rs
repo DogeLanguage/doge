@@ -4,7 +4,6 @@
 //! arguments and checks arity; anything reached through a value takes positional
 //! arguments only.
 
-use super::headlines::*;
 use super::resolve::{Resolver, Scope};
 use super::*;
 use crate::ast::BindError;
@@ -82,10 +81,10 @@ impl Resolver<'_> {
             if !builtin.accepts(got) {
                 return Err(self
                     .diag(
+                        codes::ARITY,
                         site.span,
                         format!("{name} takes {}, got {got}", builtin.arity_phrase()),
                     )
-                    .with_headline(ARITY)
                     .with_hint(builtin.hint));
             }
             return self.exprs(site.args, scope);
@@ -98,8 +97,11 @@ impl Resolver<'_> {
         }
         if let Some(member) = self.first_member(name, scope) {
             return Err(self
-                .diag(site.span, format!("{name} is a module, not a function"))
-                .with_headline(MODULE_CONFUSE)
+                .diag(
+                    codes::MODULE_MISUSE,
+                    site.span,
+                    format!("{name} is a module, not a function"),
+                )
                 .with_hint(format!("call a member: {name}.{member}(…)")));
         }
         self.positional_only(site, DYNAMIC_CALLEE_HINT)?;
@@ -128,10 +130,10 @@ impl Resolver<'_> {
             let takes = arity_phrase(func.arity, Some(max));
             return Err(self
                 .diag(
+                    codes::ARITY,
                     site.span,
                     format!("{module_name}.{member} takes {takes}, got {got}"),
                 )
-                .with_headline(ARITY)
                 .with_hint(func.hint));
         }
         self.exprs(site.args, scope)
@@ -172,24 +174,30 @@ impl Resolver<'_> {
     ) -> Result<(), Diagnostic> {
         let Some(class) = scope.class.and_then(|id| self.index.class(id)) else {
             return Err(self
-                .diag(span, "super only works inside a method")
-                .with_headline("very super. much lost.")
+                .diag(
+                    codes::SUPER_OUTSIDE_METHOD,
+                    span,
+                    "super only works inside a method",
+                )
                 .with_hint("use super inside a method of a class with a parent"));
         };
         let Some(parent) = class.parent.and_then(|id| self.index.class(id)) else {
             let name = &class.name;
             return Err(self
-                .diag(span, format!("{name} has no parent to call super on"))
-                .with_headline("very super. much orphan.")
+                .diag(
+                    codes::SUPER_WITHOUT_PARENT,
+                    span,
+                    format!("{name} has no parent to call super on"),
+                )
                 .with_hint(format!("give it a parent: many {name} much Parent:")));
         };
         let Some((def, params)) = self.index.resolve_method(parent, method) else {
             return Err(self
                 .diag(
+                    codes::SUPER_UNKNOWN_METHOD,
                     span,
                     format!("no parent of {} has a method {method}", class.name),
                 )
-                .with_headline("very super. much unknown.")
                 .with_hint(format!("check the method name: super.{method}(…)")));
         };
         let site = CallSite {
@@ -235,16 +243,13 @@ impl Resolver<'_> {
         let Some(err) = err else {
             return Ok(());
         };
-        let headline = match err {
-            BindError::TooMany { .. } | BindError::TooFew { .. } => ARITY,
-            BindError::UnknownKw { .. } | BindError::VarargKw { .. } => {
-                "very keyword. much unknown."
-            }
-            BindError::Repeated { .. } => "very keyword. much repeat.",
+        let code = match err {
+            BindError::TooMany { .. } | BindError::TooFew { .. } => codes::ARITY,
+            BindError::UnknownKw { .. } | BindError::VarargKw { .. } => codes::KEYWORD_UNKNOWN,
+            BindError::Repeated { .. } => codes::KEYWORD_REPEAT,
         };
         Err(self
-            .diag(site.span, err.message(label, params))
-            .with_headline(headline)
+            .diag(code, site.span, err.message(label, params))
             .with_hint(params.render(label)))
     }
 
@@ -255,17 +260,16 @@ impl Resolver<'_> {
             return Ok(());
         }
         Err(self
-            .diag(site.span, KEYWORD_DYNAMIC_MESSAGE)
-            .with_headline(KEYWORD_DYNAMIC)
+            .diag(codes::KEYWORD_DYNAMIC, site.span, KEYWORD_DYNAMIC_MESSAGE)
             .with_hint(hint))
     }
 
     fn constant_called(&self, module_name: &str, member: &str, span: Span) -> Diagnostic {
         self.diag(
+            codes::MODULE_MISUSE,
             span,
             format!("{module_name}.{member} is a constant, not a function"),
         )
-        .with_headline(MODULE_CONFUSE)
         .with_hint(format!("use it as a value: bark {module_name}.{member}"))
     }
 }

@@ -1,14 +1,16 @@
 use super::*;
 
-pub(super) fn diag(path: &str, source: &str, span: Span, message: impl Into<String>) -> Diagnostic {
+use crate::diagnostics::{codes, Code};
+
+pub(super) fn diag(
+    code: Code,
+    path: &str,
+    source: &str,
+    span: Span,
+    message: impl Into<String>,
+) -> Diagnostic {
     let lines = crate::diagnostics::split_source_lines(source);
-    Diagnostic::new(
-        path,
-        span.line,
-        span.col,
-        crate::diagnostics::source_line(&lines, span.line),
-        message,
-    )
+    Diagnostic::at(code, path, &lines, span, message)
 }
 
 /// The "doge has no module named X" diagnostic for the stdlib-only path (used by
@@ -25,12 +27,12 @@ pub(crate) fn unknown_stdlib_module(
         format!("modules: {}", stdlib::module_names())
     };
     diag(
+        codes::IMPORT_UNKNOWN,
         path,
         source,
         span,
         format!("doge has no module named {name}"),
     )
-    .with_headline("very import. much unknown.")
     .with_hint(hint)
 }
 
@@ -46,12 +48,12 @@ pub(super) fn missing_module_diag(path: &str, source: &str, name: &str, span: Sp
         )
     };
     diag(
+        codes::IMPORT_UNKNOWN,
         path,
         source,
         span,
         format!("doge has no module named {name}"),
     )
-    .with_headline("very import. much unknown.")
     .with_hint(hint)
 }
 
@@ -64,24 +66,28 @@ pub(super) fn missing_path_module_diag(
     target: &Path,
     span: Span,
 ) -> Diagnostic {
-    diag(path, source, span, format!("doge found no file at {raw}"))
-        .with_headline("very import. much unknown.")
-        .with_hint(format!(
-            "paths are relative to this file, so doge looked at {}",
-            target.display()
-        ))
+    diag(
+        codes::IMPORT_UNKNOWN,
+        path,
+        source,
+        span,
+        format!("doge found no file at {raw}"),
+    )
+    .with_hint(format!(
+        "paths are relative to this file, so doge looked at {}",
+        target.display()
+    ))
 }
 
 /// A module (or the entry itself) importing the entry script back. The entry
 /// holds loose top-level statements that run, so it can never be imported.
 pub(super) fn entry_import_diag(path: &str, source: &str, span: Span) -> Diagnostic {
-    diag(
+    diag(codes::IMPORT_ENTRY,
         path,
         source,
         span,
         "this import points back at the main script, which is not a module",
     )
-    .with_headline("very import. much self.")
     .with_hint("only modules (definitions-only files) can be imported, so split the shared code into its own file")
 }
 
@@ -94,12 +100,12 @@ pub(super) fn read_error_diag(
     span: Span,
 ) -> Diagnostic {
     diag(
+        codes::IMPORT_UNREADABLE,
         path,
         source,
         span,
         format!("doge found {name}.doge but could not read it: {err}"),
     )
-    .with_headline("very import. much unreadable.")
     .with_hint(format!("check the file at {}", target.display()))
 }
 
@@ -107,12 +113,12 @@ pub(super) fn read_error_diag(
 /// mean the stdlib, so the file can never be reached.
 pub(super) fn shadow_diag(path: &str, source: &str, name: &str, span: Span) -> Diagnostic {
     diag(
+        codes::IMPORT_SHADOWS_STDLIB,
         path,
         source,
         span,
         format!("{name}.doge shadows the built-in module {name}"),
     )
-    .with_headline("very shadow. much confuse.")
     .with_hint(format!("rename your file: {name} is a doge stdlib module"))
 }
 
@@ -120,12 +126,12 @@ pub(super) fn shadow_diag(path: &str, source: &str, name: &str, span: Span) -> D
 /// import can't mean both, so the ambiguity must be resolved by renaming one.
 pub(super) fn dep_conflict_diag(path: &str, source: &str, name: &str, span: Span) -> Diagnostic {
     diag(
+        codes::IMPORT_AMBIGUOUS,
         path,
         source,
         span,
         format!("{name} is both a declared dependency and a file {name}.doge here"),
     )
-    .with_headline("very ambiguous. much confuse.")
     .with_hint(format!(
         "rename one: a dependency and a sibling module can't share the name {name}"
     ))
@@ -144,11 +150,11 @@ pub(super) fn cycle_diag(
     let mut chain: Vec<&str> = active[start..].iter().map(String::as_str).collect();
     chain.push(name);
     diag(
+        codes::IMPORT_CYCLE,
         path,
         source,
         span,
         format!("import cycle: {}", chain.join(" → ")),
     )
-    .with_headline("very loop. much import.")
     .with_hint("break the loop: one of these imports has to go")
 }

@@ -1,1 +1,7 @@
-very tab. much confuse.
+very tab. much confuse. (error E0102)
+
+  tests/fixtures/tab_indent.doge:2:1
+  2 |     bark 1
+    | ^^^^ tabs cannot be used to indent
+
+such fix: indent with spaces

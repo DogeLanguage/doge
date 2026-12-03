@@ -1,1 +1,7 @@
-much ternary
+very half. much ternary. (error E0206)
+
+  tests/fixtures/ternary_needs_else.doge:1:26
+  1 | such mood = "sad" if true
+    |                          ^ this a if b needs an else branch
+
+such fix: a if cond else b (the else is required)

@@ -1,1 +1,7 @@
-doge cannot assign to this
+very target. much confuse. (error E0208)
+
+  tests/fixtures/slice_is_not_a_target.doge:2:1
+  2 | xs[0:2] = 9
+    | ^^^^^^^ doge cannot assign to this
+
+such fix: assign to a name, an item like xs[0], or a field like x.name

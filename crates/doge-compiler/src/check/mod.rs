@@ -1,14 +1,13 @@
 pub(super) use std::collections::{HashMap, HashSet};
 
 pub(super) use crate::ast::{for_each_child_block, Expr, InterpPart, Params, Script, Stmt};
-pub(super) use crate::diagnostics::Diagnostic;
+pub(super) use crate::diagnostics::{codes, Code, Diagnostic};
 pub(super) use crate::modules::Program;
 pub(super) use crate::token::Span;
 
 use crate::symbols::{walk_ancestry, ProgramIndex};
 
 mod calls;
-mod headlines;
 mod resolve;
 mod scopes;
 mod session;
@@ -18,7 +17,6 @@ mod tests;
 
 use calls::CallSite;
 pub use calls::KEYWORD_DYNAMIC_MESSAGE;
-use headlines::NAME_TWICE;
 use resolve::Resolver;
 pub use session::{ClassInfo, FuncInfo, SessionScope};
 
@@ -56,11 +54,6 @@ pub fn check_program(program: &Program) -> Result<(), Diagnostic> {
 /// imports. A loose statement would have to run at import time, which doge modules
 /// never do.
 fn check_module_defs_only(path: &str, lines: &[String], script: &Script) -> Result<(), Diagnostic> {
-    let make = |span: Span, message: String| {
-        let source_line = crate::diagnostics::source_line(lines, span.line);
-        Diagnostic::new(path, span.line, span.col, source_line, message)
-    };
-
     for stmt in &script.stmts {
         match stmt {
             Stmt::FuncDef { .. }
@@ -68,12 +61,14 @@ fn check_module_defs_only(path: &str, lines: &[String], script: &Script) -> Resu
             | Stmt::ConstDecl { .. }
             | Stmt::Import { .. } => {}
             other => {
-                return Err(make(
+                return Err(Diagnostic::at(
+                    codes::MODULE_LOOSE_STATEMENT,
+                    path,
+                    lines,
                     other.span(),
                     "a module only defines things, but this statement would have to run"
                         .to_string(),
                 )
-                .with_headline("very loose. much module.")
                 .with_hint("wrap it in a such …: function, or move it to your main script"));
             }
         }
@@ -136,7 +131,7 @@ fn check_scopes(
                         // A prior snippet's class carries no span in this source;
                         // it was validated when first entered, so an inheritance
                         // error can only originate from a class in this snippet.
-                        span: Span { line: 0, col: 0 },
+                        span: Span::default(),
                     },
                 )
             })
@@ -234,16 +229,23 @@ struct Ctx {
 }
 
 impl Checker<'_> {
-    fn name_clash(&self, span: Span, message: String) -> Diagnostic {
-        self.diag(span, message)
-            .with_headline(NAME_TWICE)
+    /// A name defined twice; `first`, when known, is where it was defined first.
+    fn name_clash(&self, span: Span, message: String, first: Option<Span>) -> Diagnostic {
+        self.clash(span, message, first)
             .with_hint("pick a different name")
     }
 
-    fn method_clash(&self, span: Span, message: String) -> Diagnostic {
-        self.diag(span, message)
-            .with_headline(NAME_TWICE)
+    fn method_clash(&self, span: Span, message: String, first: Span) -> Diagnostic {
+        self.clash(span, message, Some(first))
             .with_hint("pick a different name for the method")
+    }
+
+    fn clash(&self, span: Span, message: String, first: Option<Span>) -> Diagnostic {
+        let diag = self.diag(codes::DUPLICATE_NAME, span, message);
+        match first {
+            Some(first) => diag.with_label(self.lines, first, "first defined here"),
+            None => diag,
+        }
     }
 
     /// Validate the inheritance graph: every named parent is a class defined in
@@ -258,10 +260,10 @@ impl Checker<'_> {
                 if !self.classes.contains_key(parent) {
                     return Err(self
                         .diag(
+                            codes::PARENT_UNKNOWN,
                             sig.span,
                             format!("{name} inherits from {parent}, which is not a class here"),
                         )
-                        .with_headline("very parent. much unknown.")
                         .with_hint(format!(
                             "define many {parent}: in this file, or fix the name"
                         )));
@@ -278,13 +280,13 @@ impl Checker<'_> {
                 let sig = &self.classes[*name];
                 return Err(self
                     .diag(
+                        codes::INHERITANCE_CYCLE,
                         sig.span,
                         format!(
                             "these classes inherit in a loop: {}",
                             chain[..back + 2].join(" → ")
                         ),
                     )
-                    .with_headline("very loop. much family.")
                     .with_hint("break the cycle: a class cannot be its own ancestor"));
             }
         }
@@ -301,15 +303,14 @@ impl Checker<'_> {
 
     fn undeclared_assign(&self, name: &str, span: Span) -> Diagnostic {
         self.diag(
+            codes::UNDECLARED_ASSIGN,
             span,
             format!("cannot assign to {name} before it is declared"),
         )
-        .with_headline("very undeclared. much assign.")
         .with_hint(format!("declare it first: such {name} = …"))
     }
 
-    fn diag(&self, span: Span, message: impl Into<String>) -> Diagnostic {
-        let source_line = crate::diagnostics::source_line(self.lines, span.line);
-        Diagnostic::new(self.path, span.line, span.col, source_line, message)
+    fn diag(&self, code: Code, span: Span, message: impl Into<String>) -> Diagnostic {
+        Diagnostic::at(code, self.path, self.lines, span, message)
     }
 }

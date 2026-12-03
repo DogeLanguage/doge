@@ -1,0 +1,7 @@
+very unicode. much confuse. (error E0108)
+
+  tests/fixtures/bad_unicode_escape.doge:1:7
+  1 | bark "\u{110000}"
+    |       ^^^^^^^^^^ this \u{…} escape names no valid character
+
+such fix: write \u{…} with 1–6 hex digits naming a real character, like \u{1f436}

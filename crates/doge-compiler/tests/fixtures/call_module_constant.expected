@@ -1,7 +1,7 @@
-very module. much confuse.
+very module. much confuse. (error E0612)
 
-  tests/fixtures/call_module_constant.doge:2
-    bark nerd.pi()
-                ^ nerd.pi is a constant, not a function
+  tests/fixtures/call_module_constant.doge:2:6
+  2 | bark nerd.pi()
+    |      ^^^^^^^^^ nerd.pi is a constant, not a function
 
 such fix: use it as a value: bark nerd.pi

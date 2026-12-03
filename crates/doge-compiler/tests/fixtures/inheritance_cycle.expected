@@ -1,0 +1,7 @@
+very loop. much family. (error E0502)
+
+  tests/fixtures/inheritance_cycle.doge:1:1
+  1 | many A much B:
+    | ^^^^^^ these classes inherit in a loop: A → B → A
+
+such fix: break the cycle: a class cannot be its own ancestor

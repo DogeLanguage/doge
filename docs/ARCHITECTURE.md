@@ -28,7 +28,7 @@ Every row has one owner. Putting it anywhere else is a contract violation (§7);
 | A stdlib module or member | `crates/doge-runtime/src/stdlib/<module>.rs` (a `{module}_{member}` function) + its line in the `natives!` list in `crates/doge-runtime/src/natives.rs` + a `member!` line (or a constant) in `MODULES` in `crates/doge-compiler/src/stdlib.rs` | STDLIB.md: its `## Modules` row and its own section, `references/stdlib.md`, the VS Code grammar for a new module | `stdlib_modules`, `every_table_function_has_a_native`, `skill_stdlib_mirror`, `editor_keywords_match` |
 | A collection method | `crates/doge-runtime/src/methods/<type>.rs`: its dispatch arm and the type's method list, which `METHOD_TABLES` reads | STDLIB.md `### <Type> methods`, `references/stdlib.md` | `methods`, `skill_stdlib_mirror` |
 | A keyword | `KEYWORDS` in `crates/doge-compiler/src/keywords.rs`, then lexer and parser | SYNTAX.md §1, GRAMMAR.md, the writing-doge skill, the VS Code grammar and tokenizer | `keywords`, `editor_keywords_match` |
-| A user-facing diagnostic | `crates/doge-compiler/src/check/` only, plus a `crates/doge-compiler/tests/fixtures/<case>.doge` with its `.expected` | ERRORS.md when it sets a new pattern | `codegen_user_diagnostics` keeps codegen at zero |
+| A user-facing diagnostic | `crates/doge-compiler/src/check/` (the lexer and parser for syntax), with a new code in `diagnostics/codes.rs`, plus a `crates/doge-compiler/tests/fixtures/<case>.doge` with its blessed `.expected` | its entry in `crates/doge-compiler/ERROR_INDEX.md`; ERRORS.md when it sets a new pattern | `codegen_user_diagnostics`, `error_index`, `every_diagnostic_code_has_a_fixture` |
 | A `Value` variant | `crates/doge-runtime/src/value.rs`; the exhaustive matches in `ops/` lead to every other site | SYNTAX.md §3 type table | `value_variants` |
 | An error category | `ErrorKind` in `crates/doge-runtime/src/error.rs` | SYNTAX.md §7 `err.type`, the writing-doge skill | `error_kinds` |
 | A CLI subcommand | `USAGE` and the dispatch in `crates/dogelang/src/main.rs`, its own module beside it | CLI.md `## Commands` (the owner), the README usage table, the writing-doge CLI list | `cli_commands` |
@@ -111,7 +111,10 @@ Diagnostics run the exact `load` + `check_program` path `doge check` uses, so an
 the CLI never disagree. Completion calls `doge_compiler::complete`, which reads the single-source
 keyword, builtin, and module tables and computes in-scope names from the parsed AST, falling back to
 a token scan of declared names when a mid-edit buffer does not parse. `doge-lsp` holds no language
-knowledge: it tracks open buffers and maps `doge-compiler` results to `lsp-types`.
+knowledge: it tracks open buffers and maps `doge-compiler` results to `lsp-types`, turning byte
+offsets into UTF-16 positions. Like every command that reads Doge source, it runs the front end on a
+thread with `FRONT_END_STACK_BYTES` of stack: the parser stops at `MAX_NESTING` levels with a
+diagnostic, and that stack holds every pass at that depth.
 
 ## 3. Crates and their dependencies
 
@@ -139,7 +142,7 @@ dependency needs a stated reason (root rule 10) next to it in `Cargo.toml`.
 
 | Crate | Internal dependencies | Third-party dependencies | Why |
 | --- | --- | --- | --- |
-| `doge-compiler` | none | `num-bigint` | integer literals of any size are carried at full width |
+| `doge-compiler` | none | `num-bigint`, `unicode-width` | integer literals of any size are carried at full width; a caret lines up under emoji and CJK text |
 | `doge-runtime` | none | `regex`, `ureq`, `num-bigint`, `bigdecimal`, `sha2`, `hmac`, `subtle`, `getrandom`, `jiff` | linear-time regex for `hunt`, HTTP(S) for `howl`, the Int and Decimal types, the `crypto` primitives, IANA time zones for `nap` |
 | `doge-interp` | `doge-compiler`, `doge-runtime` | none | |
 | `doge-lsp` | `doge-compiler` | `lsp-server`, `lsp-types`, `serde_json` | the LSP JSON-RPC transport and its types, synchronous and small |

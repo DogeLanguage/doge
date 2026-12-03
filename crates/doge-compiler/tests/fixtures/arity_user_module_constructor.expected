@@ -1,7 +1,7 @@
-very args. much wrong.
+very args. much wrong. (error E0401)
 
-  tests/fixtures/arity_user_module_constructor.doge:2
-    such s = utils.Shibe()
-                        ^ utils.Shibe takes 1 argument, got 0
+  tests/fixtures/arity_user_module_constructor.doge:2:10
+  2 | such s = utils.Shibe()
+    |          ^^^^^^^^^^^^^ utils.Shibe takes 1 argument, got 0
 
 such fix: utils.Shibe(name)

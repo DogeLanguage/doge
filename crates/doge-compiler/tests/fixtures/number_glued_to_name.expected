@@ -1,0 +1,7 @@
+very number. much confuse. (error E0112)
+
+  tests/fixtures/number_glued_to_name.doge:1:6
+  1 | such 9lives = 9
+    |      ^^^^^^ `9lives` is not a number
+
+such fix: start a name with a letter or _ (like lives9), or put a space after the number
