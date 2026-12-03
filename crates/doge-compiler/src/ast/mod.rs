@@ -8,11 +8,11 @@ mod params;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use analysis::contains_call;
 pub use analysis::{
     capture_layout, celled_locals, child_funcdefs, free_names, self_append, CaptureLayout,
     FuncDefRef,
 };
+pub(crate) use analysis::{collect_reads, collect_used, contains_call};
 pub use dump::dump;
 pub use params::{BindError, BindPlan, Slot};
 
@@ -56,6 +56,8 @@ pub enum Stmt {
         rest: Option<String>,
         expr: Expr,
         span: Span,
+        /// Where each name is written: `names` in order, then `rest`.
+        name_spans: Vec<Span>,
     },
     /// `so X = e`
     ConstDecl {
@@ -103,6 +105,8 @@ pub enum Stmt {
         iter: Expr,
         body: Vec<Stmt>,
         span: Span,
+        /// Where each loop variable is written: `vars` in order, then `rest`.
+        var_spans: Vec<Span>,
     },
     While {
         cond: Expr,
@@ -129,6 +133,7 @@ pub enum Stmt {
         err_name: String,
         handler: Vec<Stmt>,
         span: Span,
+        err_span: Span,
     },
     /// `return [e]`
     Return { expr: Option<Expr>, span: Span },

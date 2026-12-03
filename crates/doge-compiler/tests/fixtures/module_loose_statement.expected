@@ -1,3 +1,11 @@
+very import. much unused. (warning W0601)
+
+  tests/fixtures/module_loose_statement.doge:1:1
+  1 | so "modules/loose.doge"
+    | ^^^^^^^^^^^^^^^^^^^^^^^ loose is imported but never used
+
+such fix: remove the line so loose
+
 very loose. much module. (error E0607)
 
   tests/fixtures/modules/loose.doge:1:1

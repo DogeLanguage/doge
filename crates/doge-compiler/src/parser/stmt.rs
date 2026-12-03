@@ -27,11 +27,43 @@ impl Parser<'_> {
                 Ok(Stmt::Continue { span })
             }
             TokenKind::Def => {
-                Err(self.python_habit("no def here", "such greet much name: is the way"))
+                let span = self.current_span();
+                let diag = self.diag(codes::PYTHON_HABIT, span, "no def here");
+                Err(match self.function_header(span) {
+                    Some((whole, fixed)) => {
+                        diag.with_suggestion(self.lines, whole, fixed, "write the such header")
+                    }
+                    None => diag.with_hint("such greet much name: is the way"),
+                })
             }
-            TokenKind::Class => Err(self.python_habit("no class here", "many Name: is the way")),
+            TokenKind::Class => {
+                let span = self.current_span();
+                let diag = self.diag(codes::PYTHON_HABIT, span, "no class here");
+                Err(match self.class_header(span) {
+                    Some((whole, fixed)) => {
+                        diag.with_suggestion(self.lines, whole, fixed, "write the many header")
+                    }
+                    None => diag.with_hint("many Name: is the way"),
+                })
+            }
             TokenKind::Amaze => self.parse_amaze(),
-            _ => self.parse_expr_or_assign(),
+            TokenKind::Elif | TokenKind::Else => Err(self
+                .unexpected("a statement")
+                .with_hint("elif and else only continue an if block, and doge loops have no else")),
+            TokenKind::OhNo => Err(self
+                .unexpected("a statement")
+                .with_hint("oh no only follows the block of a pls")),
+            TokenKind::Indent => Err(self
+                .diag(
+                    codes::UNEXPECTED_TOKEN,
+                    self.current_span(),
+                    "this line is indented, but no block starts here",
+                )
+                .with_hint("line it up with the line above, or end that line with :")),
+            _ => {
+                self.foreign_statement()?;
+                self.parse_expr_or_assign()
+            }
         }
     }
 
@@ -46,7 +78,7 @@ impl Parser<'_> {
         // A name list is always a destructuring declaration (a function has a
         // single name), so `=` and values follow.
         if self.is(&TokenKind::Comma) {
-            let (names, rest) = self.parse_target_names(name)?;
+            let (names, rest, name_spans) = self.parse_target_names((name, name_span))?;
             self.expect_destructure_eq()?;
             let expr = self.parse_assign_rhs(true)?;
             self.eat(TokenKind::Newline)?;
@@ -55,6 +87,7 @@ impl Parser<'_> {
                 rest,
                 expr,
                 span,
+                name_spans,
             });
         }
 
@@ -68,6 +101,7 @@ impl Parser<'_> {
                     rest: None,
                     expr,
                     span,
+                    name_spans: vec![name_span],
                 })
             }
             TokenKind::Much | TokenKind::Colon => {
@@ -76,7 +110,7 @@ impl Parser<'_> {
                     self.advance();
                     params = self.parse_params()?;
                 }
-                self.eat(TokenKind::Colon)?;
+                self.eat_header_colon()?;
                 let body = self.parse_block()?;
                 if !self.is(&TokenKind::Wow) {
                     return Err(self.missing_wow("function"));
@@ -220,20 +254,21 @@ impl Parser<'_> {
         } else {
             None
         };
-        self.eat(TokenKind::Colon)?;
+        self.eat_header_colon()?;
         let body = self.parse_block()?;
         let mut methods = Vec::new();
         for stmt in body {
             match stmt {
                 Stmt::FuncDef { .. } => methods.push(stmt),
                 other => {
-                    return Err(self
+                    let diag = self
                         .diag(
                             codes::OBJECT_BODY,
                             other.span(),
                             "an object body may only hold methods (such …:)",
                         )
-                        .with_hint("move this out of the object, or make it a method"));
+                        .with_hint("move this out of the object, or make it a method");
+                    self.report(diag);
                 }
             }
         }
@@ -282,85 +317,6 @@ impl Parser<'_> {
             flavored: true,
             span,
         })
-    }
-
-    pub(super) fn parse_pls(&mut self) -> Result<Stmt, Diagnostic> {
-        let span = self.current_span();
-        self.eat(TokenKind::Pls)?;
-        let body = self.parse_block()?;
-        self.eat(TokenKind::OhNo)?;
-        let (err_name, _) = self.eat_ident("the caught error's name after oh no")?;
-        self.eat(TokenKind::Bang)?;
-        let handler = self.parse_block()?;
-        Ok(Stmt::Try {
-            body,
-            err_name,
-            handler,
-            span,
-        })
-    }
-
-    pub(super) fn parse_if(&mut self) -> Result<Stmt, Diagnostic> {
-        let span = self.current_span();
-        self.eat(TokenKind::If)?;
-        let mut branches = Vec::new();
-        let cond = self.parse_expr()?;
-        self.eat(TokenKind::Colon)?;
-        let body = self.parse_block()?;
-        branches.push((cond, body));
-
-        while self.is(&TokenKind::Elif) {
-            self.advance();
-            let cond = self.parse_expr()?;
-            self.eat(TokenKind::Colon)?;
-            let body = self.parse_block()?;
-            branches.push((cond, body));
-        }
-
-        let else_body = if self.is(&TokenKind::Else) {
-            self.advance();
-            self.eat(TokenKind::Colon)?;
-            Some(self.parse_block()?)
-        } else {
-            None
-        };
-
-        Ok(Stmt::If {
-            branches,
-            else_body,
-            span,
-        })
-    }
-
-    pub(super) fn parse_for(&mut self) -> Result<Stmt, Diagnostic> {
-        let span = self.current_span();
-        self.eat(TokenKind::For)?;
-        let (first, _) = self.eat_ident("a loop variable after for")?;
-        let (vars, rest) = if self.is(&TokenKind::Comma) {
-            self.parse_target_names(first)?
-        } else {
-            (vec![first], None)
-        };
-        self.eat(TokenKind::In)?;
-        let iter = self.parse_expr()?;
-        self.eat(TokenKind::Colon)?;
-        let body = self.parse_block()?;
-        Ok(Stmt::For {
-            vars,
-            rest,
-            iter,
-            body,
-            span,
-        })
-    }
-
-    pub(super) fn parse_while(&mut self) -> Result<Stmt, Diagnostic> {
-        let span = self.current_span();
-        self.eat(TokenKind::While)?;
-        let cond = self.parse_expr()?;
-        self.eat(TokenKind::Colon)?;
-        let body = self.parse_block()?;
-        Ok(Stmt::While { cond, body, span })
     }
 
     pub(super) fn parse_bark(&mut self) -> Result<Stmt, Diagnostic> {
@@ -442,32 +398,6 @@ impl Parser<'_> {
             self.eat(TokenKind::Newline)?;
             Ok(Stmt::ExprStmt { expr })
         }
-    }
-
-    /// A block: `NEWLINE INDENT { statement } DEDENT` (docs/GRAMMAR.md).
-    pub(super) fn parse_block(&mut self) -> Result<Vec<Stmt>, Diagnostic> {
-        self.eat(TokenKind::Newline)?;
-        self.eat(TokenKind::Indent).map_err(|_| {
-            self.diag(
-                codes::MISSING_BLOCK,
-                self.current_span(),
-                "doge expected an indented block here",
-            )
-            .with_hint("indent the body with spaces")
-        })?;
-        self.nested(|parser| {
-            let mut stmts = Vec::new();
-            while !parser.is(&TokenKind::Dedent) {
-                if parser.is(&TokenKind::Eof) {
-                    // The lexer balances every Indent with a Dedent, so this only
-                    // fires on a genuinely truncated stream; treat it as end early.
-                    return Err(parser.missing_wow("block"));
-                }
-                stmts.push(parser.parse_statement()?);
-            }
-            parser.eat(TokenKind::Dedent)?;
-            Ok(stmts)
-        })
     }
 }
 

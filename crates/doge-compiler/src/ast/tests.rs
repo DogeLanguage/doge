@@ -18,6 +18,7 @@ fn dump_pins_the_tree_shape() {
                     span: span(),
                 },
                 span: span(),
+                name_spans: vec![span()],
             },
             Stmt::Bark {
                 expr: Expr::Binary {
@@ -61,6 +62,7 @@ fn dump_pins_the_destructuring_shape() {
                     span: span(),
                 },
                 span: span(),
+                name_spans: vec![span()],
             },
             Stmt::Assign {
                 targets: vec![
@@ -123,6 +125,7 @@ fn hoisted_names_include_destructuring_targets_and_collectors() {
                     span: span(),
                 },
                 span: span(),
+                name_spans: vec![span()],
             },
             Stmt::For {
                 vars: vec!["k".into()],
@@ -133,6 +136,7 @@ fn hoisted_names_include_destructuring_targets_and_collectors() {
                 },
                 body: vec![],
                 span: span(),
+                var_spans: vec![span()],
             },
         ],
     };
@@ -152,6 +156,7 @@ fn hoisted_names_are_first_seen_order_and_unique() {
                     span: span(),
                 },
                 span: span(),
+                name_spans: vec![span()],
             },
             Stmt::For {
                 vars: vec!["b".into()],
@@ -168,14 +173,17 @@ fn hoisted_names_are_first_seen_order_and_unique() {
                         span: span(),
                     },
                     span: span(),
+                    name_spans: vec![span()],
                 }],
                 span: span(),
+                var_spans: vec![span()],
             },
             Stmt::Try {
                 body: vec![],
                 err_name: "err".into(),
                 handler: vec![],
                 span: span(),
+                err_span: span(),
             },
         ],
     };
@@ -198,6 +206,7 @@ fn for_each_child_block_skips_nested_function_bodies() {
                 span: span(),
             },
             span: span(),
+            name_spans: vec![span()],
         }],
         span: span(),
     };
@@ -210,6 +219,7 @@ fn for_each_child_block_skips_nested_function_bodies() {
         },
         body: vec![funcdef.clone()],
         span: span(),
+        var_spans: vec![span()],
     };
 
     let mut blocks = 0;

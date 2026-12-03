@@ -1,0 +1,9 @@
+such f:
+    such inner = 1
+    return inner
+wow
+such g:
+    return inner
+wow
+bark f() + g()
+wow

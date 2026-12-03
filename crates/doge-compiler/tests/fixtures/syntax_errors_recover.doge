@@ -1,0 +1,13 @@
+such a = 1
+if a b:
+    bark "skipped with its header"
+bark "fine"
+such f much x y:
+    bark x
+wow
+bark 1 $ 2
+bark "unterminated
+brak a
+such b = (1 +
+bark a
+wow

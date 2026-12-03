@@ -190,13 +190,17 @@ fn captured<T>(capture: bool, work: impl FnOnce() -> T) -> (T, String) {
 }
 
 /// The file loaded and checked with its project's dependencies, exactly as
-/// `doge bark`/`build`/`check` would.
+/// `doge bark`/`build`/`check` would: warnings print here and the tests still run.
 fn load(path: &Path, shown: &str) -> Result<Program, Problem> {
     let deps = crate::deps::locate(Some(path))?.deps;
     let source = std::fs::read_to_string(path)
         .map_err(|err| Problem::Report(crate::unreadable(path, &err)))?;
     let program = doge_compiler::load_program_with_deps(shown, &source, deps)?;
-    doge_compiler::check_program(&program)?;
+    let diags = doge_compiler::check_program(&program);
+    if diags.has_errors() {
+        return Err(diags.into());
+    }
+    crate::eprint_diagnostics(&diags);
     Ok(program)
 }
 

@@ -8,7 +8,9 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use doge_compiler::{codes, DependencyMap, DependencySource, Diagnostic, FetchError, GitRev, Span};
+use doge_compiler::{
+    codes, DependencyMap, DependencySource, Diagnostic, Diagnostics, FetchError, GitRev, Span,
+};
 
 use crate::git::{self, Repo};
 use crate::lockfile::{Lock, LOCK_NAME};
@@ -30,16 +32,22 @@ pub fn require_locked() {
     LOCKED.store(true, Ordering::Relaxed);
 }
 
-/// Why the project could not be resolved: a diagnostic located in a manifest,
-/// the lock, or a dependency, or a plain report.
+/// Why a script could not be loaded: diagnostics located in a manifest, the
+/// lock, a dependency, or the script, or a plain report.
 pub enum Problem {
-    Diagnostic(Diagnostic),
+    Diagnostics(Diagnostics),
     Report(String),
 }
 
 impl From<Diagnostic> for Problem {
     fn from(diag: Diagnostic) -> Problem {
-        Problem::Diagnostic(diag)
+        Problem::Diagnostics(diag.into())
+    }
+}
+
+impl From<Diagnostics> for Problem {
+    fn from(diags: Diagnostics) -> Problem {
+        Problem::Diagnostics(diags)
     }
 }
 

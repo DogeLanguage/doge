@@ -32,9 +32,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use args::{Invocation, Parsed};
-use commands::{AST, FORMAT, LOCKED, OUTPUT, TARGET};
+use commands::{AST, DENY_WARNINGS, FORMAT, LOCKED, OUTPUT, TARGET};
 use deps::{Located, Problem};
-use doge_compiler::{DependencyMap, Diagnostic, Program, MANIFEST_NAME};
+use doge_compiler::{DependencyMap, Diagnostic, Diagnostics, Program, MANIFEST_NAME};
 use doge_runtime::on_big_stack;
 
 const EXIT_OK: u8 = 0;
@@ -231,28 +231,42 @@ fn binary_stem(located: &Located) -> String {
         .to_string()
 }
 
-/// Silent when the script is clean, like a compiler; `--ast` prints its syntax
-/// tree, for debugging the parser.
+/// Silent when the script is clean, like a compiler: every error and warning
+/// prints (text on stderr, or JSON lines on stdout), and an error, or a warning
+/// under `--deny-warnings`, fails. `--ast` prints the syntax tree, for debugging
+/// the parser.
 fn run_check(parsed: Parsed) -> Outcome {
     lock_if(&parsed);
     let json = parsed.value(&FORMAT).is_some_and(|format| format == "json");
     let ast = parsed.has(&AST);
+    let deny_warnings = parsed.has(&DENY_WARNINGS);
     let script = parsed.operands.into_iter().next();
     front_end(move || {
         let script = load_script(script.as_deref(), json)?;
         let entry = script.entry();
-        let checked =
-            doge_compiler::load_program_with_deps(&entry, &script.source, script.located.deps)
-                .and_then(|program| doge_compiler::check_program(&program).map(|()| program));
-        match checked {
+        let (program, diags) = match doge_compiler::load_program_with_deps(
+            &entry,
+            &script.source,
+            script.located.deps,
+        ) {
             Ok(program) => {
-                if ast {
-                    print!("{}", doge_compiler::dump(&program.files[0].script));
-                }
-                Ok(ExitCode::from(EXIT_OK))
+                let diags = doge_compiler::check_program(&program);
+                (Some(program), diags)
             }
-            Err(diag) => Err(report_problem(Problem::Diagnostic(diag), json)),
+            Err(diags) => (None, diags),
+        };
+        if json {
+            print!("{}", diags.to_json_lines());
+        } else {
+            eprint_diagnostics(&diags);
         }
+        if diags.has_errors() || (deny_warnings && diags.warning_count() > 0) {
+            return Err(ExitCode::from(EXIT_FAILURE));
+        }
+        if let (Some(program), true) = (program, ast) {
+            print!("{}", doge_compiler::dump(&program.files[0].script));
+        }
+        Ok(ExitCode::from(EXIT_OK))
     })
 }
 
@@ -325,18 +339,30 @@ fn build_binary(script: Script, target: Option<&str>) -> Result<PathBuf, ExitCod
     }))
 }
 
-/// Prints any diagnostic itself; the `Err` is the exit code.
+/// Prints every diagnostic itself, warnings included; the `Err` is the exit code.
 fn checked_program(entry: &str, source: &str, deps: DependencyMap) -> Result<Program, ExitCode> {
     let program = rendered(doge_compiler::load_program_with_deps(entry, source, deps))?;
-    rendered(doge_compiler::check_program(&program))?;
+    let diags = doge_compiler::check_program(&program);
+    eprint_diagnostics(&diags);
+    if diags.has_errors() {
+        return Err(ExitCode::from(EXIT_FAILURE));
+    }
     Ok(program)
 }
 
-fn rendered<T>(result: Result<T, Diagnostic>) -> Result<T, ExitCode> {
-    result.map_err(|diag| {
-        eprint_diagnostic(&diag);
+fn rendered<T>(result: Result<T, Diagnostics>) -> Result<T, ExitCode> {
+    result.map_err(|diags| {
+        eprint_diagnostics(&diags);
         ExitCode::from(EXIT_FAILURE)
     })
+}
+
+/// Every diagnostic, coloured as [`eprint_diagnostic`] colours one.
+fn eprint_diagnostics(diags: &Diagnostics) {
+    eprint!(
+        "{}",
+        diags.render_styled(style::color(style::Stream::Stderr))
+    );
 }
 
 /// Coloured as `--color` and the terminal decide ([`style::color`]).
@@ -351,8 +377,8 @@ fn eprint_diagnostic(diag: &Diagnostic) {
 /// is a report on stderr.
 fn report_problem(problem: Problem, json: bool) -> ExitCode {
     match problem {
-        Problem::Diagnostic(diag) if json => println!("{}", diag.to_json()),
-        Problem::Diagnostic(diag) => eprint_diagnostic(&diag),
+        Problem::Diagnostics(diags) if json => print!("{}", diags.to_json_lines()),
+        Problem::Diagnostics(diags) => eprint_diagnostics(&diags),
         Problem::Report(report) => style::eprint_report(&report),
     }
     ExitCode::from(EXIT_FAILURE)

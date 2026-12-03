@@ -105,6 +105,7 @@ pub const FORMAT: Flag = Flag {
         "how diagnostics print: text on stderr, or json lines on stdout",
     )
 };
+pub const DENY_WARNINGS: Flag = switch("--deny-warnings", "fail on a warning as on an error");
 pub const AST: Flag = Flag {
     hidden: true,
     ..switch("--ast", "print the parsed syntax tree of a clean script")
@@ -198,7 +199,7 @@ pub const COMMANDS: &[Command] = &[
         summary: "check a script for errors without building it",
         operands: &[SCRIPT],
         actions: &[],
-        flags: &[LOCKED, FORMAT, AST],
+        flags: &[LOCKED, FORMAT, DENY_WARNINGS, AST],
     },
     Command {
         name: "fmt",

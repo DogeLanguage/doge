@@ -46,11 +46,17 @@ impl Module {
             .map(|(_, runtime_fn)| *runtime_fn)
     }
 
+    /// Every member name: the functions, then the constants.
+    pub fn member_names(&self) -> impl Iterator<Item = &'static str> + '_ {
+        self.funcs
+            .iter()
+            .map(|f| f.name)
+            .chain(self.consts.iter().map(|(n, _)| *n))
+    }
+
     /// Every member name, comma-joined, for the "unknown member" hint.
     pub fn members(&self) -> String {
-        let mut names: Vec<&str> = self.funcs.iter().map(|f| f.name).collect();
-        names.extend(self.consts.iter().map(|(n, _)| *n));
-        names.join(", ")
+        self.member_names().collect::<Vec<_>>().join(", ")
     }
 
     /// The first member name, for hints that show one example call/value.

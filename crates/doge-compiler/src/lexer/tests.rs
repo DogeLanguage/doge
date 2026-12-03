@@ -1,6 +1,24 @@
 use super::*;
 use crate::diagnostics::codes;
 
+/// The tokens of a clean lex, or the first error.
+fn lex(path: &str, source: &str) -> Result<Vec<Token>, Diagnostic> {
+    let lexed = super::lex(path, source);
+    match lexed.diags.into_iter().next() {
+        Some(diag) => Err(diag),
+        None => Ok(lexed.tokens),
+    }
+}
+
+/// Every lexical error's code and message.
+fn errors(source: &str) -> Vec<(&'static str, String)> {
+    super::lex("test.doge", source)
+        .diags
+        .into_iter()
+        .map(|d| (d.code.id, d.message.clone()))
+        .collect()
+}
+
 fn kinds(source: &str) -> Vec<TokenKind> {
     lex("test.doge", source)
         .expect("expected clean lex")
@@ -101,7 +119,7 @@ fn an_exponent_makes_a_float() {
 }
 
 #[test]
-fn an_exponent_needs_digits_but_a_glued_keyword_still_splits() {
+fn an_exponent_needs_digits_and_a_glued_keyword_is_an_error() {
     for (source, text) in [
         ("1e", "1e"),
         ("1e+", "1e+"),
@@ -116,13 +134,43 @@ fn an_exponent_needs_digits_but_a_glued_keyword_still_splits() {
         );
         assert_eq!((err.span.col, err.span.end_col), (1, 1 + text.len() as u32));
     }
-    let one = || TokenKind::Int(num_bigint::BigInt::from(1));
-    assert_eq!(kinds("1else")[..2], [one(), TokenKind::Else]);
-    assert_eq!(kinds("1if")[..2], [one(), TokenKind::If]);
+    for (source, fixed) in [
+        ("1else", "1 else"),
+        ("1if", "1 if"),
+        ("1.5else", "1.5 else"),
+    ] {
+        let err = lex("test.doge", source).unwrap_err();
+        assert_eq!(err.code, codes::MALFORMED_NUMBER, "{source}");
+        let fix = err.suggestion.as_ref().expect("a glued keyword gets a fix");
+        assert_eq!(fix.replacement, fixed);
+        assert_eq!(
+            (fix.span.col, fix.span.end_col),
+            (1, 1 + source.len() as u32)
+        );
+    }
+}
+
+#[test]
+fn a_leading_zero_on_a_decimal_int_is_an_error_naming_both_readings() {
+    let err = lex("test.doge", "bark 010\n").unwrap_err();
+    assert_eq!(err.code, codes::LEADING_ZERO);
     assert_eq!(
-        kinds("1.5else")[..2],
-        [TokenKind::Float(1.5), TokenKind::Else]
+        err.message,
+        "`010` starts with 0, which doge does not read as octal"
     );
+    assert_eq!(
+        err.hint.as_deref(),
+        Some("write 0o10 for an octal number, or 10 for the decimal number")
+    );
+    assert_eq!(
+        lex("test.doge", "bark 09\n").unwrap_err().hint.as_deref(),
+        Some("write 9 for the decimal number")
+    );
+    for fine in [
+        "0", "00", "0_0", "0.5", "0e5", "00.5", "0x0f", "0o07", "0b01", "10",
+    ] {
+        assert!(lex("test.doge", fine).is_ok(), "{fine}");
+    }
 }
 
 #[test]
@@ -171,7 +219,6 @@ fn based_and_underscored_literals_read_their_value() {
         ("0b1010", int(10)),
         ("0B1_0", int(2)),
         ("1_000_000", int(1_000_000)),
-        ("007", int(7)),
         ("1_000.000_5", TokenKind::Float(1000.0005)),
         ("1e1_0", TokenKind::Float(1e10)),
         ("2_5e-1", TokenKind::Float(2.5)),
@@ -183,7 +230,15 @@ fn based_and_underscored_literals_read_their_value() {
         panic!("expected an Int");
     };
     assert_eq!(value.bits(), 160);
-    assert_eq!(kinds("0x1for")[..2], [int(31), TokenKind::Or]);
+    let glued = lex("test.doge", "0x1for").unwrap_err();
+    assert_eq!(glued.code, codes::MALFORMED_NUMBER);
+    assert_eq!(
+        glued
+            .suggestion
+            .as_ref()
+            .map(|fix| fix.replacement.as_str()),
+        Some("0x1f or")
+    );
     assert_eq!(
         kinds("1._5")[..3],
         [int(1), TokenKind::Dot, TokenKind::Ident("_5".into())]
@@ -414,4 +469,118 @@ fn augmented_assignment_operators_lex() {
 fn unclosed_bracket_is_an_error() {
     let err = lex("test.doge", "such xs = [1, 2\n").unwrap_err();
     assert_eq!(err.headline(), "very open. much bracket.");
+}
+
+/// The literal text a lexed string means, holes rendered as `{…}` of their own text.
+fn string_text(segments: &[StrSegment]) -> String {
+    segments
+        .iter()
+        .map(|segment| match segment {
+            StrSegment::Lit(text) => text.clone(),
+            StrSegment::Hole(tokens) => match &tokens[0].kind {
+                TokenKind::Str(inner) => format!("{{{inner}}}"),
+                TokenKind::StrInterp(inner) => format!("{{{}}}", string_text(inner)),
+                other => format!("{{{other:?}}}"),
+            },
+        })
+        .collect()
+}
+
+#[test]
+fn escapes_lex_in_strings_nested_holes_deep() {
+    for (source, text) in [
+        (r#""{"{"q\"q"}"}""#, "{{q\"q}}"),
+        (r#""{"{"\{"}"}""#, "{{{}}"),
+        (r#""a{"b{"c{"d\"e\}"}"}"}""#, "a{b{c{d\"e}}}}"),
+        (r#""{"}"}""#, "{}}"),
+    ] {
+        let toks = kinds(&format!("bark {source}\n"));
+        let TokenKind::StrInterp(segments) = &toks[1] else {
+            panic!("{source} should lex as one interpolated string: {toks:?}");
+        };
+        assert_eq!(string_text(segments), text, "{source}");
+    }
+}
+
+#[test]
+fn holes_nested_past_the_limit_are_reported_not_recursed() {
+    let depth = crate::parser::MAX_NESTING + 5;
+    let source = format!("bark {}1{}\n", "\"{".repeat(depth), "}\"".repeat(depth));
+    let codes_found: Vec<&str> = errors(&source).into_iter().map(|(code, _)| code).collect();
+    assert_eq!(codes_found, ["E0212"]);
+}
+
+#[test]
+fn every_lexical_error_is_reported_and_lexing_goes_on() {
+    let found = errors("bark 1 @ 2\nbark \"\\q\"\nbark 9lives\nbark \"open\nbark 1\n");
+    let codes_found: Vec<&str> = found.iter().map(|(code, _)| *code).collect();
+    assert_eq!(codes_found, ["E0101", "E0106", "E0112", "E0105"]);
+    let lexed = super::lex("test.doge", "bark \"\\q\" + \"ok\"\n");
+    assert_eq!(lexed.tokens[1].kind, TokenKind::Str(String::new()));
+    assert_eq!(lexed.tokens[3].kind, TokenKind::Str("ok".into()));
+}
+
+#[test]
+fn one_tab_error_counts_every_tab_indented_line() {
+    let found = errors("if x:\n\tbark 1\n\tbark 2\n\tbark 3\n");
+    assert_eq!(
+        found,
+        [(
+            "E0102",
+            "tabs cannot be used to indent, and 3 lines here start with one".to_string()
+        )]
+    );
+}
+
+#[test]
+fn foreign_operators_are_reported_and_read_as_doge() {
+    let lexed = super::lex("test.doge", "a && b || c === d !== e;\n");
+    let kinds: Vec<&TokenKind> = lexed.tokens.iter().map(|t| &t.kind).collect();
+    let ident = |name: &str| TokenKind::Ident(name.into());
+    assert_eq!(
+        kinds,
+        [
+            &ident("a"),
+            &TokenKind::And,
+            &ident("b"),
+            &TokenKind::Or,
+            &ident("c"),
+            &TokenKind::EqEq,
+            &ident("d"),
+            &TokenKind::NotEq,
+            &ident("e"),
+            &TokenKind::Newline,
+            &TokenKind::Eof,
+        ]
+    );
+    let fixes: Vec<&str> = lexed
+        .diags
+        .iter()
+        .map(|d| d.suggestion.as_ref().map_or("", |s| s.replacement.as_str()))
+        .collect();
+    assert_eq!(fixes, ["and", "or", "==", "!=", ""]);
+    assert!(lexed.poisoned_lines.is_empty());
+    let glued = super::lex("test.doge", "a&&b\n");
+    assert_eq!(
+        glued.diags[0]
+            .suggestion
+            .as_ref()
+            .map(|s| s.replacement.as_str()),
+        Some(" and ")
+    );
+}
+
+#[test]
+fn a_semicolon_between_statements_ends_the_first() {
+    let lexed = super::lex("test.doge", "bark 1; bark 2\n");
+    let newlines = lexed
+        .tokens
+        .iter()
+        .filter(|t| t.kind == TokenKind::Newline)
+        .count();
+    assert_eq!(newlines, 2);
+    assert_eq!(
+        lexed.diags[0].hint.as_deref(),
+        Some("put each statement on its own line")
+    );
 }

@@ -12,15 +12,11 @@ pub struct Knobs {
     pub assignment_side_effects: bool,
     /// F1: a slice step near the Int64 limits, which overflows the index walk.
     pub huge_slice_steps: bool,
-    /// A string with an escape inside a hole of a string that is itself inside a
-    /// hole (`"{"{"q\"q"}"}"`) fails to lex ("this string never closes").
-    pub escapes_two_holes_deep: bool,
 }
 
 pub const KNOBS: Knobs = Knobs {
     assignment_side_effects: false,
     huge_slice_steps: true,
-    escapes_two_holes_deep: false,
 };
 
 const MAX_EXPR_DEPTH: usize = 3;
@@ -87,8 +83,6 @@ struct Case {
     funcs: Vec<String>,
     /// Loop nesting, so `bork`/`continue` appear only inside a loop.
     loops: usize,
-    /// Interpolation-hole nesting of the expression being generated.
-    holes: usize,
     fresh: usize,
     out: String,
 }
@@ -101,7 +95,6 @@ pub fn case(seed: u64) -> String {
         vars: Vec::new(),
         funcs: Vec::new(),
         loops: 0,
-        holes: 0,
         fresh: 0,
         out: String::new(),
     };
@@ -507,7 +500,7 @@ impl Case {
             "\"\\{x\\}\"",
             "\"line\\nbreak\"",
         ];
-        if (self.holes >= 2 && !KNOBS.escapes_two_holes_deep) || self.rng.chance(50) {
+        if self.rng.chance(50) {
             self.rng.pick(&plain).to_string()
         } else {
             self.rng.pick(&escaped).to_string()
@@ -597,9 +590,7 @@ impl Case {
             }
             2 => {
                 let (ta, tb) = (*self.rng.pick(&TYPES), *self.rng.pick(&TYPES));
-                self.holes += 1;
                 let (a, b) = (self.expr(ta, depth), self.expr(tb, depth));
-                self.holes -= 1;
                 format!("\"<{{{a}}}|{{{b}}}>\"")
             }
             3 => {

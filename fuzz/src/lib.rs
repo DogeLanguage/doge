@@ -1,48 +1,38 @@
 //! Invariants shared by the fuzz targets. A violated invariant panics, which
 //! libFuzzer reports as a crash with the input that caused it.
 
-use doge_compiler::Diagnostic;
+use doge_compiler::{Diagnostic, Diagnostics};
 use doge_runtime::{try_values_equal, Value};
 
 pub const PATH: &str = "fuzz.doge";
 
-/// D7: the front end recurses once per nesting level on the caller's stack, so a
-/// deep enough input overflows it and every Doge target would stop at that one
-/// known crash. Inputs nested past this are skipped until D7 is fixed; then set
-/// it to `None` so the fuzzers hunt for stack overflows again.
-pub const KNOWN_NESTING_LIMIT: Option<usize> = Some(100);
-
 /// Doge source is text: a non-UTF-8 input is skipped, as `doge` refuses it
-/// before lexing, and so is one past [`KNOWN_NESTING_LIMIT`].
+/// before lexing. Any nesting depth is fair game: the front end reports E0212
+/// past its limit instead of recursing.
 pub fn source(data: &[u8]) -> Option<&str> {
-    let text = std::str::from_utf8(data).ok()?;
-    match KNOWN_NESTING_LIMIT {
-        Some(limit) if nesting(text) > limit => None,
-        _ => Some(text),
-    }
+    std::str::from_utf8(data).ok()
 }
 
-/// An upper bound on how deeply the parser recurses for `text`: open brackets
-/// carried across lines, plus each line's indentation and its operators that
-/// nest (unary `-`, `~`, `not`, right-associative `**`, chained `if`).
-fn nesting(text: &str) -> usize {
-    let mut brackets: usize = 0;
-    let mut deepest = 0;
-    for line in text.lines() {
-        let indent = line.len() - line.trim_start().len();
-        let operators = line.matches(['-', '~', '*']).count()
-            + line.matches("not").count()
-            + line.matches("if").count();
-        for byte in line.bytes() {
-            match byte {
-                b'(' | b'[' | b'{' => brackets += 1,
-                b')' | b']' | b'}' => brackets = brackets.saturating_sub(1),
-                _ => {}
-            }
-            deepest = deepest.max(brackets + indent + operators);
-        }
+/// Run a front-end pass on a thread with the stack `doge` gives the front end,
+/// as every command and the language server do.
+pub fn on_front_end_stack<T: Send>(run: impl FnOnce() -> T + Send) -> T {
+    std::thread::scope(|scope| {
+        std::thread::Builder::new()
+            .stack_size(doge_compiler::FRONT_END_STACK_BYTES)
+            .spawn_scoped(scope, run)
+            .expect("spawn a front-end thread")
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    })
+}
+
+/// Every diagnostic in a report passes [`sane_diagnostic`].
+pub fn sane_diagnostics(diags: &Diagnostics, source: &str) {
+    assert!(!diags.is_empty(), "a failed run reports nothing");
+    for diag in diags {
+        sane_diagnostic(diag, source);
     }
-    deepest
+    diags.render();
 }
 
 /// Every diagnostic points at a real line of the input and renders without panicking.

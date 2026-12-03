@@ -1,0 +1,7 @@
+very error. much confuse. (error E0201)
+
+  tests/fixtures/stray_else.doge:4:1
+  4 | else:
+    | ^^^^ doge expected a statement here, but found else
+
+such fix: elif and else only continue an if block, and doge loops have no else

@@ -11,7 +11,7 @@ The `doge` binary and its build cache. Internals of the compile pipeline it driv
 | `doge init [path] [--name <name>]` | the same in an existing directory (default `.`), keeping every file already there |
 | `doge bark [--locked] [script.doge \| -] [args…]` | compile (cached) and run, forwarding `args…` to the script (`env.args()`); exits with the script's own code. `-` reads the script from stdin; with no path, runs the current project's entry. Options go before the path |
 | `doge build [--locked] [-o/--output <path>] [--target <triple>] [script.doge \| -]` | compile (cached) and write the binary to `./<name>` (the package name, or the script stem; `.exe` for Windows), to `<path>`, or into `<path>` when it is a directory. `--target` builds for an installed Rust target (`rustup target add <triple>`) |
-| `doge check [--locked] [--format text\|json] [script.doge \| -]` | parse + checks only, no build: reports the first compile error a build would and prints nothing for a clean script. With `--format json`, prints each diagnostic as a JSON line on stdout instead ([Diagnostics](#diagnostics)) |
+| `doge check [--locked] [--format text\|json] [--deny-warnings] [script.doge \| -]` | parse + checks only, no build: reports every compile error and warning a build would and prints nothing for a clean script. With `--format json`, prints each diagnostic as a JSON line on stdout instead ([Diagnostics](#diagnostics)); with `--deny-warnings`, a warning fails the check too (exit 1) |
 | `doge fmt [--check] [--diff] [paths… \| -]` | format files and directories in place to canonical style ([Formatting](#formatting)) |
 | `doge test [--locked] [--filter <text>] [--nocapture] [--junit <file>] [paths…]` | discover and run test functions, reporting aggregate pass/fail ([Testing](#testing)) |
 | `doge update [dependency]` | resolve the project's git dependencies again (all, or the one named) and rewrite `doge.lock` |
@@ -57,18 +57,23 @@ The `doge` binary and its build cache. Internals of the compile pipeline it driv
 
 ## Diagnostics
 
-A compile error prints in the [ERRORS.md](ERRORS.md) shape, and the command exits 1. Colour marks
-the headline, underlines, and hint as `--color` decides ([Arguments and options](#arguments-and-options)).
+Every compile error and warning a run finds prints to stderr in the [ERRORS.md](ERRORS.md) shape,
+in file and position order; past 20 errors the report stops with a note counting the rest. Any
+error makes the command exit 1. A warning never does (`doge check --deny-warnings` aside) and never
+changes stdout: `doge check`, `bark`, `build`, `test`, and the REPL all print it and go on. Colour
+marks the headline, underlines, and hint as `--color` decides ([Arguments and options](#arguments-and-options)).
 
-`doge check --format json` (or `--format=json`) writes each diagnostic to stdout as one JSON line,
-nothing for a clean script:
+`doge check --format json` (or `--format=json`) writes every diagnostic to stdout as one JSON line
+each, with no limit, and nothing for a clean script:
 
 ```json
-{"code":"E0301","severity":"error","headline":"very unknown. much name.","message":"doge does not know the name x","hint":null,"file":"a.doge","range":{"start":{"line":1,"column":6,"offset":5},"end":{"line":1,"column":7,"offset":6}},"labels":[]}
+{"code":"E0301","severity":"error","headline":"very unknown. much name.","message":"doge does not know the name x","hint":"declare it first: such x = …","file":"a.doge","range":{"start":{"line":1,"column":6,"offset":5},"end":{"line":1,"column":7,"offset":6}},"labels":[],"suggestion":null}
 ```
 
 `severity` is `error` or `warning`. Lines and columns are 1-based (columns count characters),
 `offset` is in bytes, `end` is just past the range, and each label has a `message` and `range`.
+`suggestion` is `null` or a machine-applicable fix: replacing `range` with `replacement` gives the
+code its `message` describes.
 `range` is `null` for a whole-file problem. A problem in `doge.toml`, `doge.lock`, or a dependency
 found while resolving the project prints the same way; one with no file (no project found, a
 directory given as the script) stays a text report on stderr. `doge check --ast` (a debugging aid,
@@ -233,11 +238,12 @@ over stdin/stdout (`doge lsp --stdio` is the same: LSP clients conventionally
 append that flag). Editors spawn it to get:
 
 - **Diagnostics**: the same front end `doge check` runs (`load` + checks), so an
-  editor squiggle matches exactly what the CLI reports. Each carries its code, the
-  meme headline, the `such fix` hint, its full range, and its severity (a warning
-  is a warning); a secondary label (such as `first defined here`) is related
-  information. A problem in an imported file is shown on that file, and cleared
-  there once fixed; editing a module checks every open file that imports it again.
+  editor squiggle matches exactly what the CLI reports: every error and warning.
+  Each carries its code, the meme headline, the `such fix` hint, its full range,
+  and its severity (a warning is a warning; unused and unreachable code is faded);
+  a secondary label (such as `first defined here`) is related information. A
+  problem in an imported file is shown on that file, and cleared there once fixed;
+  editing a module checks every open file that imports it again.
 - **Completion**: Doge keywords, the always-in-scope builtins, `so`-imported
   module members (after `nerd.`), module names (after `so `), and the names in
   scope at the cursor. Candidates come from the same tables the compiler uses.

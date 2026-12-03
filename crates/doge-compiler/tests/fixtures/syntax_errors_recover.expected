@@ -1,0 +1,45 @@
+very error. much confuse. (error E0201)
+
+  tests/fixtures/syntax_errors_recover.doge:2:6
+  2 | if a b:
+    |      ^ doge expected : here, but found name 'b'
+
+very error. much confuse. (error E0201)
+
+  tests/fixtures/syntax_errors_recover.doge:5:15
+  5 | such f much x y:
+    |               ^ doge expected : here, but found name 'y'
+
+very error. much confuse. (error E0101)
+
+  tests/fixtures/syntax_errors_recover.doge:8:8
+  8 | bark 1 $ 2
+    |        ^ '$' means nothing to doge here
+
+such fix: remove it, or check for a typo
+
+very string. much unfinished. (error E0105)
+
+  tests/fixtures/syntax_errors_recover.doge:9:6
+  9 | bark "unterminated
+    |      ^^^^^^^^^^^^^ this string never closes
+
+such fix: add a closing " on this line
+
+very error. much confuse. (error E0201)
+
+  tests/fixtures/syntax_errors_recover.doge:10:1
+  10 | brak a
+     | ^^^^ doge does not know the keyword brak
+
+such fix: did you mean bark?
+  10 | bark a
+     | ~~~~
+
+very open. much bracket. (error E0104)
+
+  tests/fixtures/syntax_errors_recover.doge:11:10
+  11 | such b = (1 +
+     |          ^ this bracket was never closed
+
+such fix: add the matching closing bracket

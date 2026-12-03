@@ -17,8 +17,9 @@ fn gen(source: &str) -> String {
 }
 
 fn gen_program(program: &Program) -> String {
-    if let Err(diag) = crate::check_program(program) {
-        panic!("test program should check clean:\n{}", diag.render());
+    let diags = crate::check_program(program);
+    if diags.has_errors() {
+        panic!("test program should check clean:\n{}", diags.render());
     }
     generate_program(program)
 }

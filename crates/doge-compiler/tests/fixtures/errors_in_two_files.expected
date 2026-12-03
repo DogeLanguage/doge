@@ -1,0 +1,21 @@
+very open. much bracket. (error E0104)
+
+  tests/fixtures/errors_in_two_files.doge:2:17
+  2 | bark broken.fine(
+    |                 ^ this bracket was never closed
+
+such fix: add the matching closing bracket
+
+very error. much confuse. (error E0201)
+
+  tests/fixtures/modules/broken.doge:2:15
+  2 |     return 1 +
+    |               ^ doge expected a value here, but found the end of the line
+
+such fix: a value is a number, string, name, list, or dict
+
+very error. much confuse. (error E0201)
+
+  tests/fixtures/modules/broken.doge:4:18
+  4 | such also much a b:
+    |                  ^ doge expected : here, but found name 'b'

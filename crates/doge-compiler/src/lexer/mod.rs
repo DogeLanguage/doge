@@ -7,16 +7,25 @@ mod strings;
 #[cfg(test)]
 mod tests;
 
-pub fn lex(path: &str, source: &str) -> Result<Vec<Token>, Diagnostic> {
-    Lexer::new(path, source).run().map(|(tokens, _)| tokens)
+/// A Tab advances an indentation to the next multiple of this, as in Python's
+/// tokenizer, so the rest of a tab-indented file still lexes after its error.
+const TAB_STOP: usize = 8;
+
+/// The token stream of a whole source, with every lexical error found on the way.
+/// Each error recovers in place (a bad literal still yields a token), so the
+/// stream always parses on to the end.
+pub(crate) struct Lexed {
+    pub(crate) tokens: Vec<Token>,
+    /// The `#` comments skipped, kept only for the formatter.
+    pub(crate) comments: Vec<Comment>,
+    pub(crate) diags: Vec<Diagnostic>,
+    /// Lines whose tokens an error left unreliable (a skipped character, a string
+    /// cut at the line end): a parse error in a statement touching one would
+    /// only repeat it, so the parser drops it.
+    pub(crate) poisoned_lines: Vec<u32>,
 }
 
-/// Lex like [`lex`], but also return the `#` comments the lexer skipped. Only the
-/// formatter needs these; the rest of the pipeline discards them via [`lex`].
-pub(crate) fn lex_with_comments(
-    path: &str,
-    source: &str,
-) -> Result<(Vec<Token>, Vec<Comment>), Diagnostic> {
+pub(crate) fn lex(path: &str, source: &str) -> Lexed {
     Lexer::new(path, source).run()
 }
 
@@ -50,6 +59,14 @@ struct Lexer {
     bracket_stack: Vec<Span>,
     tokens: Vec<Token>,
     comments: Vec<Comment>,
+    diags: Vec<Diagnostic>,
+    poisoned_lines: Vec<u32>,
+    /// The first tab-indentation error and how many lines indent with a tab: one
+    /// error names them all.
+    first_tab: Option<usize>,
+    tab_lines: usize,
+    /// How many `{…}` holes enclose the cursor (see [`crate::parser::MAX_NESTING`]).
+    hole_depth: usize,
     /// True while lexing the inside of a `{…}` interpolation hole, where a `#` is
     /// not a comment (holes never contain comments) and must not be recorded.
     in_hole: bool,
@@ -71,11 +88,16 @@ impl Lexer {
             bracket_stack: Vec::new(),
             tokens: Vec::new(),
             comments: Vec::new(),
+            diags: Vec::new(),
+            poisoned_lines: Vec::new(),
+            first_tab: None,
+            tab_lines: 0,
+            hole_depth: 0,
             in_hole: false,
         }
     }
 
-    fn run(mut self) -> Result<(Vec<Token>, Vec<Comment>), Diagnostic> {
+    fn run(mut self) -> Lexed {
         // Clone the line list up front so the borrow checker lets us read a line
         // while pushing tokens; lines never change during lexing.
         let lines = self.lines.clone();
@@ -91,7 +113,7 @@ impl Lexer {
             self.char_bytes.push(at);
 
             let start = if self.bracket_stack.is_empty() {
-                match self.begin_logical_line(&chars, ln)? {
+                match self.begin_logical_line(&chars, ln) {
                     None => continue,
                     Some(start) => start,
                 }
@@ -111,7 +133,7 @@ impl Lexer {
                 i
             };
 
-            self.lex_line(&chars, ln, start)?;
+            self.lex_line(&chars, ln, start);
 
             // A logical line ends only when no bracket is open (implicit joining).
             if self.bracket_stack.is_empty() {
@@ -120,8 +142,18 @@ impl Lexer {
             }
         }
 
-        if let Some(open) = self.bracket_stack.first() {
-            return Err(self.unclosed_bracket(*open).at_end_of_input());
+        if let Some(&open) = self.bracket_stack.first() {
+            let diag = self.unclosed_bracket(open).at_end_of_input();
+            self.report(diag, true);
+            self.bracket_stack.clear();
+            let end = self.end;
+            self.push(TokenKind::Newline, end);
+        }
+        if let (Some(first), true) = (self.first_tab, self.tab_lines > 1) {
+            self.diags[first].message = format!(
+                "tabs cannot be used to indent, and {} lines here start with one",
+                self.tab_lines
+            );
         }
         let end = self.end;
         while *self
@@ -134,18 +166,27 @@ impl Lexer {
             self.push(TokenKind::Dedent, end);
         }
         self.push(TokenKind::Eof, end);
-        Ok((self.tokens, self.comments))
+        Lexed {
+            tokens: self.tokens,
+            comments: self.comments,
+            diags: self.diags,
+            poisoned_lines: self.poisoned_lines,
+        }
     }
 
     /// Handle the indentation of a fresh logical line (bracket depth 0). Returns
-    /// `Ok(None)` for blank/comment lines (which emit nothing) or `Ok(Some(i))`
-    /// with the index of the first content character.
-    fn begin_logical_line(&mut self, chars: &[char], ln: u32) -> Result<Option<usize>, Diagnostic> {
+    /// `None` for blank/comment lines (which emit nothing) or `Some(i)` with the
+    /// index of the first content character.
+    fn begin_logical_line(&mut self, chars: &[char], ln: u32) -> Option<usize> {
         let mut i = 0;
+        let mut count = 0;
         let mut tab_at: Option<usize> = None;
         while i < chars.len() && (chars[i] == ' ' || chars[i] == '\t') {
-            if chars[i] == '\t' && tab_at.is_none() {
-                tab_at = Some(i);
+            if chars[i] == '\t' {
+                tab_at.get_or_insert(i);
+                count = (count / TAB_STOP + 1) * TAB_STOP;
+            } else {
+                count += 1;
             }
             i += 1;
         }
@@ -153,29 +194,33 @@ impl Lexer {
         // Blank or comment-only lines never affect indentation, so a tab on one is
         // harmless.
         if i >= chars.len() {
-            return Ok(None);
+            return None;
         }
         if chars[i] == '#' {
             self.record_comment(ln, i, chars);
-            return Ok(None);
+            return None;
         }
 
         if let Some(tab) = tab_at {
-            return Err(self
-                .diag(
-                    codes::TAB_INDENT,
-                    self.span(ln, tab, tab + 1),
-                    "tabs cannot be used to indent",
-                )
-                .with_hint("indent with spaces"));
+            self.tab_lines += 1;
+            if self.first_tab.is_none() {
+                self.first_tab = Some(self.diags.len());
+                let diag = self
+                    .diag(
+                        codes::TAB_INDENT,
+                        self.span(ln, tab, tab + 1),
+                        "tabs cannot be used to indent",
+                    )
+                    .with_hint("indent with spaces");
+                self.report(diag, false);
+            }
         }
 
-        let count = i; // all leading whitespace is spaces here
         let top = *self
             .indent_stack
             .last()
             .expect("compiler bug: indent stack keeps its base 0");
-        let indent = self.span(ln, 0, count);
+        let indent = self.span(ln, 0, i);
         if count > top {
             self.indent_stack.push(count);
             self.push(TokenKind::Indent, indent);
@@ -195,34 +240,29 @@ impl Lexer {
                 .expect("compiler bug: indent stack keeps its base 0")
                 != count
             {
-                return Err(self
+                let diag = self
                     .diag(
                         codes::INDENT_MISMATCH,
                         indent,
                         "this line does not line up with any block",
                     )
-                    .with_hint("match the indentation of an outer block"));
+                    .with_hint("match the indentation of an outer block");
+                self.report(diag, true);
             }
         }
-        Ok(Some(i))
+        Some(i)
     }
 
     /// Lex the content of one physical line, from `start` to its end, appending
     /// tokens. Stops at a `#` comment. Bracket depth may change as a side effect.
-    fn lex_line(&mut self, chars: &[char], ln: u32, start: usize) -> Result<(), Diagnostic> {
-        self.lex_range(chars, ln, start, chars.len())
+    fn lex_line(&mut self, chars: &[char], ln: u32, start: usize) {
+        self.lex_range(chars, ln, start, chars.len());
     }
 
     /// Lex the half-open character range `[start, end)` of one physical line,
     /// appending tokens. Stops at a `#` comment. Used both for a whole line
     /// (`end == chars.len()`) and for the content of a `{…}` interpolation hole.
-    fn lex_range(
-        &mut self,
-        chars: &[char],
-        ln: u32,
-        start: usize,
-        end: usize,
-    ) -> Result<(), Diagnostic> {
+    fn lex_range(&mut self, chars: &[char], ln: u32, start: usize, end: usize) {
         let mut i = start;
         while i < end {
             let c = chars[i];
@@ -245,17 +285,26 @@ impl Lexer {
                 continue;
             }
             if c.is_ascii_digit() {
-                i = self.lex_number(chars, ln, i)?;
+                i = self.lex_number(chars, ln, i);
                 continue;
             }
             if c == '"' {
-                i = self.lex_string(chars, ln, i)?;
+                i = self.lex_string(chars, ln, i);
                 continue;
             }
 
-            i = self.lex_operator(chars, ln, i)?;
+            i = self.lex_operator(chars, ln, i, end);
         }
-        Ok(())
+    }
+
+    /// Record a lexical error. A `poisons` error leaves the tokens around it
+    /// unreliable, so the parser drops its own errors on that line.
+    fn report(&mut self, diag: Diagnostic, poisons: bool) {
+        if poisons {
+            self.poisoned_lines
+                .extend(diag.span.line..=diag.span.end_line.max(diag.span.line));
+        }
+        self.diags.push(diag);
     }
 
     fn push(&mut self, kind: TokenKind, span: Span) {

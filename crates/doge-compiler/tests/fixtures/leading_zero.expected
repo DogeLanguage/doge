@@ -1,0 +1,7 @@
+very zero. much lead. (error E0114)
+
+  tests/fixtures/leading_zero.doge:1:6
+  1 | bark 010
+    |      ^^^ `010` starts with 0, which doge does not read as octal
+
+such fix: write 0o10 for an octal number, or 10 for the decimal number

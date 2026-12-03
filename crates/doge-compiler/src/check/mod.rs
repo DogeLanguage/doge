@@ -1,19 +1,21 @@
 pub(super) use std::collections::{HashMap, HashSet};
 
 pub(super) use crate::ast::{for_each_child_block, Expr, InterpPart, Params, Script, Stmt};
-pub(super) use crate::diagnostics::{codes, Code, Diagnostic};
+pub(super) use crate::diagnostics::{codes, Code, Diagnostic, Diagnostics};
 pub(super) use crate::modules::Program;
 pub(super) use crate::token::Span;
 
 use crate::symbols::{walk_ancestry, ProgramIndex};
 
 mod calls;
+mod lint;
 mod resolve;
 mod scopes;
 mod session;
 mod stmt;
 #[cfg(test)]
 mod tests;
+mod unknown;
 
 use calls::CallSite;
 pub use calls::KEYWORD_DYNAMIC_MESSAGE;
@@ -24,17 +26,24 @@ pub use session::{ClassInfo, FuncInfo, SessionScope};
 /// module's functions see only that module's names), and a non-entry module gets
 /// the extra "defines things only" rule on top. Then every file's names and calls
 /// resolve against one index of the whole program, so a call into another file
-/// is checked like a local one.
-pub fn check_program(program: &Program) -> Result<(), Diagnostic> {
+/// is checked like a local one. Every error and warning comes back, ordered by
+/// file and then position.
+pub fn check_program(program: &Program) -> Diagnostics {
     let lines: Vec<Vec<String>> = program
         .files
         .iter()
         .map(|file| crate::diagnostics::split_source_lines(&file.source))
         .collect();
+    let mut diags = Diagnostics::new();
     for (file, lines) in program.files.iter().zip(&lines) {
-        check_scopes(&file.path, lines, &file.script, &SessionScope::empty())?;
+        diags.extend(check_scopes(
+            &file.path,
+            lines,
+            &file.script,
+            &SessionScope::empty(),
+        ));
         if !file.is_entry {
-            check_module_defs_only(&file.path, lines, &file.script)?;
+            diags.extend(check_module_defs_only(&file.path, lines, &file.script));
         }
     }
     let index = ProgramIndex::build(program);
@@ -45,42 +54,53 @@ pub fn check_program(program: &Program) -> Result<(), Diagnostic> {
             path: &file.path,
             lines,
         };
-        resolver.file(&file.script)?;
+        diags.extend(resolver.file(&file.script));
+        diags.extend(lint::file(&file.path, lines, &file.script, true));
     }
-    Ok(())
+    diags.sort(|path| {
+        program
+            .files
+            .iter()
+            .position(|file| file.path == path)
+            .unwrap_or(usize::MAX)
+    });
+    diags
 }
 
 /// A module file may only *define* things: functions, objects, constants, and
 /// imports. A loose statement would have to run at import time, which doge modules
 /// never do.
-fn check_module_defs_only(path: &str, lines: &[String], script: &Script) -> Result<(), Diagnostic> {
-    for stmt in &script.stmts {
-        match stmt {
-            Stmt::FuncDef { .. }
-            | Stmt::ObjDef { .. }
-            | Stmt::ConstDecl { .. }
-            | Stmt::Import { .. } => {}
-            other => {
-                return Err(Diagnostic::at(
-                    codes::MODULE_LOOSE_STATEMENT,
-                    path,
-                    lines,
-                    other.span(),
-                    "a module only defines things, but this statement would have to run"
-                        .to_string(),
-                )
-                .with_hint("wrap it in a such …: function, or move it to your main script"));
-            }
-        }
-    }
-    Ok(())
+fn check_module_defs_only(path: &str, lines: &[String], script: &Script) -> Vec<Diagnostic> {
+    script
+        .stmts
+        .iter()
+        .filter(|stmt| {
+            !matches!(
+                stmt,
+                Stmt::FuncDef { .. }
+                    | Stmt::ObjDef { .. }
+                    | Stmt::ConstDecl { .. }
+                    | Stmt::Import { .. }
+            )
+        })
+        .map(|stmt| {
+            Diagnostic::at(
+                codes::MODULE_LOOSE_STATEMENT,
+                path,
+                lines,
+                stmt.span(),
+                "a module only defines things, but this statement would have to run",
+            )
+            .with_hint("wrap it in a such …: function, or move it to your main script")
+        })
+        .collect()
 }
 
 /// Run every semantic check over a single `script`. `path`/`source` are only used
 /// to render diagnostics against the original text. With no loader, only its
 /// stdlib imports name modules; use [`check_program`] for a loaded program.
-pub fn check(path: &str, source: &str, script: &Script) -> Result<(), Diagnostic> {
-    check_snippet(path, source, script, &SessionScope::empty())
+pub fn check(path: &str, source: &str, script: &Script) -> Diagnostics {
+    check_one(path, source, script, &SessionScope::empty(), true)
 }
 
 /// Check a REPL snippet against a session's accumulated scope. Identical to
@@ -88,15 +108,28 @@ pub fn check(path: &str, source: &str, script: &Script) -> Result<(), Diagnostic
 /// earlier snippets resolve, calls to their functions and objects are checked like
 /// any other, and a snippet may redefine a name an earlier one introduced (only
 /// the current snippet is checked for duplicate definitions). Constant
-/// reassignment and undeclared-name use stay errors.
+/// reassignment and undeclared-name use stay errors. Top-level imports are not
+/// warned about as unused: a later snippet may use them.
 pub fn check_snippet(
     path: &str,
     source: &str,
     script: &Script,
     session: &SessionScope,
-) -> Result<(), Diagnostic> {
+) -> Diagnostics {
+    check_one(path, source, script, session, false)
+}
+
+/// One file checked on its own against `session`; `imports` warns about unused
+/// imports.
+fn check_one(
+    path: &str,
+    source: &str,
+    script: &Script,
+    session: &SessionScope,
+    imports: bool,
+) -> Diagnostics {
     let lines = crate::diagnostics::split_source_lines(source);
-    check_scopes(path, &lines, script, session)?;
+    let mut diags = Diagnostics::from(check_scopes(path, &lines, script, session));
     let index = session::snippet_index(script, session);
     let resolver = Resolver {
         index: &index,
@@ -104,7 +137,10 @@ pub fn check_snippet(
         path,
         lines: &lines,
     };
-    resolver.file(script)
+    diags.extend(resolver.file(script));
+    diags.extend(lint::file(path, &lines, script, imports));
+    diags.sort(|_| 0);
+    diags
 }
 
 /// The scope checks over one file: names declared before use, unique
@@ -114,7 +150,7 @@ fn check_scopes(
     lines: &[String],
     script: &Script,
     session: &SessionScope,
-) -> Result<(), Diagnostic> {
+) -> Vec<Diagnostic> {
     let mut checker = Checker {
         path,
         lines,
@@ -136,6 +172,8 @@ fn check_scopes(
                 )
             })
             .collect(),
+        declared: unknown::declarations(script),
+        diags: Vec::new(),
     };
 
     // Pre-pass: every top-level name, and the top-level constants.
@@ -188,8 +226,8 @@ fn check_scopes(
         }
     }
 
-    checker.check_unique_toplevel(script)?;
-    checker.check_inheritance()?;
+    checker.check_unique_toplevel(script);
+    checker.check_inheritance();
 
     let mut ctx = Ctx {
         // Prior-session names are in scope at the top level from the first line;
@@ -198,8 +236,10 @@ fn check_scopes(
         locals: session.globals.iter().cloned().collect(),
         in_function: false,
         loop_depth: 0,
+        owners: Vec::new(),
     };
-    checker.check_stmts(&script.stmts, &mut ctx)
+    checker.check_stmts(&script.stmts, &mut ctx);
+    checker.diags
 }
 
 struct Checker<'a> {
@@ -212,6 +252,9 @@ struct Checker<'a> {
     /// Object definitions in this file, by name, with their parent, for validating
     /// the inheritance graph.
     classes: HashMap<String, ClassSig>,
+    /// Every name this file binds anywhere, for explaining an unknown one.
+    declared: unknown::Declarations,
+    diags: Vec<Diagnostic>,
 }
 
 struct ClassSig {
@@ -226,6 +269,8 @@ struct Ctx {
     locals: HashSet<String>,
     in_function: bool,
     loop_depth: usize,
+    /// The functions enclosing this point, outermost first, by their spans.
+    owners: Vec<Span>,
 }
 
 impl Checker<'_> {
@@ -251,35 +296,44 @@ impl Checker<'_> {
     /// Validate the inheritance graph: every named parent is a class defined in
     /// this file, and no class is its own ancestor. A parent in another file is not
     /// supported, so it reads here as an unknown parent.
-    fn check_inheritance(&self) -> Result<(), Diagnostic> {
+    fn check_inheritance(&mut self) {
         let mut names: Vec<&String> = self.classes.keys().collect();
         names.sort();
+        let mut found = Vec::new();
         for name in &names {
             let sig = &self.classes[*name];
             if let Some(parent) = &sig.parent {
                 if !self.classes.contains_key(parent) {
-                    return Err(self
-                        .diag(
-                            codes::PARENT_UNKNOWN,
-                            sig.span,
-                            format!("{name} inherits from {parent}, which is not a class here"),
-                        )
-                        .with_hint(format!(
+                    let candidates = self.classes.keys().map(String::as_str);
+                    let diag = self.diag(
+                        codes::PARENT_UNKNOWN,
+                        sig.span,
+                        format!("{name} inherits from {parent}, which is not a class here"),
+                    );
+                    found.push(match crate::diagnostics::best_match(parent, candidates) {
+                        Some(close) => diag.with_hint(format!("did you mean {close}?")),
+                        None => diag.with_hint(format!(
                             "define many {parent}: in this file, or fix the name"
-                        )));
+                        )),
+                    });
                 }
             }
         }
         // A chain that reaches its start again is a loop. A cycle that does not
         // include the start is reported from one of its own members instead.
         let parent_of = |c: &str| self.classes.get(c).and_then(|s| s.parent.as_deref());
+        let mut in_reported_cycle: HashSet<&str> = HashSet::new();
         for name in &names {
+            if in_reported_cycle.contains(name.as_str()) {
+                continue;
+            }
             let chain: Vec<&str> =
                 walk_ancestry(name.as_str(), parent_of, self.classes.len() + 1).collect();
             if let Some(back) = chain.iter().skip(1).position(|c| c == name) {
+                in_reported_cycle.extend(&chain[..back + 1]);
                 let sig = &self.classes[*name];
-                return Err(self
-                    .diag(
+                found.push(
+                    self.diag(
                         codes::INHERITANCE_CYCLE,
                         sig.span,
                         format!(
@@ -287,10 +341,18 @@ impl Checker<'_> {
                             chain[..back + 2].join(" → ")
                         ),
                     )
-                    .with_hint("break the cycle: a class cannot be its own ancestor"));
+                    .with_hint("break the cycle: a class cannot be its own ancestor"),
+                );
             }
         }
-        Ok(())
+        self.diags.extend(found);
+    }
+
+    /// Keep a check's error, if it found one.
+    fn report(&mut self, result: Result<(), Diagnostic>) {
+        if let Err(diag) = result {
+            self.diags.push(diag);
+        }
     }
 
     /// Is `name` usable at this point? Locals (declared so far) and builtins are
@@ -301,13 +363,13 @@ impl Checker<'_> {
             || (ctx.in_function && self.globals.contains(name))
     }
 
-    fn undeclared_assign(&self, name: &str, span: Span) -> Diagnostic {
-        self.diag(
+    fn undeclared_assign(&self, name: &str, span: Span, ctx: &Ctx) -> Diagnostic {
+        let diag = self.diag(
             codes::UNDECLARED_ASSIGN,
             span,
             format!("cannot assign to {name} before it is declared"),
-        )
-        .with_hint(format!("declare it first: such {name} = …"))
+        );
+        self.explain_unknown(diag, name, span, ctx)
     }
 
     fn diag(&self, code: Code, span: Span, message: impl Into<String>) -> Diagnostic {

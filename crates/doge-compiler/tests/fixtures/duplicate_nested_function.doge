@@ -1,0 +1,9 @@
+such outer:
+    such helper = 1
+    such helper:
+        return 2
+    wow
+    return helper
+wow
+bark outer()
+wow

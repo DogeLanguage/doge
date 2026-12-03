@@ -34,11 +34,15 @@ impl Scope<'_> {
 }
 
 impl Resolver<'_> {
-    pub(super) fn file(&self, script: &Script) -> Result<(), Diagnostic> {
+    /// Every error in the file, at most one per simple statement.
+    pub(super) fn file(&self, script: &Script) -> Vec<Diagnostic> {
         let top = Scope::default();
+        let mut out = Vec::new();
         for stmt in &script.stmts {
             match stmt {
-                Stmt::FuncDef { params, body, .. } => self.function(params, body, &top, None)?,
+                Stmt::FuncDef { params, body, .. } => {
+                    self.function(params, body, &top, None, &mut out)
+                }
                 Stmt::ObjDef { name, methods, .. } => {
                     let class = self
                         .class(name)
@@ -46,15 +50,15 @@ impl Resolver<'_> {
                         .id;
                     for method in methods {
                         if let Stmt::FuncDef { params, body, .. } = method {
-                            self.function(params, body, &top, Some(class))?;
+                            self.function(params, body, &top, Some(class), &mut out);
                         }
                     }
                 }
                 Stmt::Import { .. } => {}
-                other => self.stmt(other, &top)?,
+                other => self.stmt(other, &top, &mut out),
             }
         }
-        Ok(())
+        out
     }
 
     /// Check a function body in its own frame: `self` for a method, its
@@ -65,7 +69,8 @@ impl Resolver<'_> {
         body: &'s [Stmt],
         enclosing: &Scope<'s>,
         class: Option<u32>,
-    ) -> Result<(), Diagnostic> {
+        out: &mut Vec<Diagnostic>,
+    ) {
         let mut frame: HashSet<String> = params.binding_names().into_iter().collect();
         if class.is_some() {
             frame.insert("self".to_string());
@@ -81,23 +86,24 @@ impl Resolver<'_> {
                 .collect(),
             class,
         };
-        self.stmts(body, &scope)
+        self.stmts(body, &scope, out);
     }
 
-    fn stmts<'s>(&self, stmts: &'s [Stmt], scope: &Scope<'s>) -> Result<(), Diagnostic> {
+    fn stmts<'s>(&self, stmts: &'s [Stmt], scope: &Scope<'s>, out: &mut Vec<Diagnostic>) {
         for stmt in stmts {
-            self.stmt(stmt, scope)?;
+            self.stmt(stmt, scope, out);
         }
-        Ok(())
     }
 
-    fn stmt<'s>(&self, stmt: &'s Stmt, scope: &Scope<'s>) -> Result<(), Diagnostic> {
+    /// Check one statement: its first error is kept, and the statements in its
+    /// blocks are checked whatever its header held.
+    fn stmt<'s>(&self, stmt: &'s Stmt, scope: &Scope<'s>, out: &mut Vec<Diagnostic>) {
         match stmt {
             Stmt::ConstDecl { expr, .. }
             | Stmt::Decl { expr, .. }
             | Stmt::Bark { expr, .. }
             | Stmt::Bonk { expr, .. }
-            | Stmt::ExprStmt { expr } => self.expr(expr, scope),
+            | Stmt::ExprStmt { expr } => keep(out, self.expr(expr, scope)),
             Stmt::Assign {
                 targets,
                 rest,
@@ -105,67 +111,75 @@ impl Resolver<'_> {
                 op,
                 span,
                 ..
-            } => {
-                self.expr(expr, scope)?;
-                for target in targets.iter().chain(rest) {
-                    let ident_span = if op.is_some() { target.span() } else { *span };
-                    self.target(target, ident_span, scope)?;
-                }
-                Ok(())
-            }
+            } => keep(
+                out,
+                self.expr(expr, scope).and_then(|()| {
+                    targets.iter().chain(rest).try_for_each(|target| {
+                        let ident_span = if op.is_some() { target.span() } else { *span };
+                        self.target(target, ident_span, scope)
+                    })
+                }),
+            ),
             Stmt::If {
                 branches,
                 else_body,
                 ..
             } => {
                 for (cond, body) in branches {
-                    self.expr(cond, scope)?;
-                    self.stmts(body, scope)?;
+                    keep(out, self.expr(cond, scope));
+                    self.stmts(body, scope, out);
                 }
-                match else_body {
-                    Some(body) => self.stmts(body, scope),
-                    None => Ok(()),
+                if let Some(body) = else_body {
+                    self.stmts(body, scope, out);
                 }
             }
             Stmt::For { iter, body, .. } => {
-                self.expr(iter, scope)?;
-                self.stmts(body, scope)
+                keep(out, self.expr(iter, scope));
+                self.stmts(body, scope, out);
             }
             Stmt::While { cond, body, .. } => {
-                self.expr(cond, scope)?;
-                self.stmts(body, scope)
+                keep(out, self.expr(cond, scope));
+                self.stmts(body, scope, out);
             }
             Stmt::Try { body, handler, .. } => {
-                self.stmts(body, scope)?;
-                self.stmts(handler, scope)
+                self.stmts(body, scope, out);
+                self.stmts(handler, scope, out);
             }
-            Stmt::Return { expr, .. } => match expr {
-                Some(expr) => self.expr(expr, scope),
-                None => Ok(()),
-            },
-            Stmt::Amaze { cond, message, .. } => {
-                self.expr(cond, scope)?;
-                match message {
-                    Some(message) => self.expr(message, scope),
-                    None => Ok(()),
+            Stmt::Return { expr, .. } => {
+                if let Some(expr) = expr {
+                    keep(out, self.expr(expr, scope));
                 }
             }
-            Stmt::Bork { .. } | Stmt::Continue { .. } => Ok(()),
-            Stmt::FuncDef { params, body, .. } => self.function(params, body, scope, None),
-            Stmt::Import { module, span, .. } => Err(self
-                .diag(
-                    codes::NESTED_IMPORT,
-                    *span,
-                    "so imports live at the top of the script",
-                )
-                .with_hint(format!("move so {module} to the top level"))),
-            Stmt::ObjDef { name, span, .. } => Err(self
-                .diag(
-                    codes::NESTED_OBJECT,
-                    *span,
-                    "define this object at the top level",
-                )
-                .with_hint(format!("move many {name} out to the top level"))),
+            Stmt::Amaze { cond, message, .. } => keep(
+                out,
+                self.expr(cond, scope).and_then(|()| {
+                    message
+                        .as_ref()
+                        .map_or(Ok(()), |message| self.expr(message, scope))
+                }),
+            ),
+            Stmt::Bork { .. } | Stmt::Continue { .. } => {}
+            Stmt::FuncDef { params, body, .. } => self.function(params, body, scope, None, out),
+            Stmt::Import { module, span, .. } => keep(
+                out,
+                Err(self
+                    .diag(
+                        codes::NESTED_IMPORT,
+                        *span,
+                        "so imports live at the top of the script",
+                    )
+                    .with_hint(format!("move so {module} to the top level"))),
+            ),
+            Stmt::ObjDef { name, span, .. } => keep(
+                out,
+                Err(self
+                    .diag(
+                        codes::NESTED_OBJECT,
+                        *span,
+                        "define this object at the top level",
+                    )
+                    .with_hint(format!("move many {name} out to the top level"))),
+            ),
         }
     }
 
@@ -409,12 +423,34 @@ impl Resolver<'_> {
         module: &Module,
         span: Span,
     ) -> Diagnostic {
-        self.diag(
+        let diag = self.diag(
             codes::MODULE_UNKNOWN_MEMBER,
             span,
             format!("{module_name} has no member {member}"),
+        );
+        self.suggest_member(
+            diag,
+            module_name,
+            member,
+            module.member_names(),
+            &module.members(),
         )
-        .with_hint(format!("{module_name} has: {}", module.members()))
+    }
+
+    /// The fix for `module.member` naming no member: the close one, else the
+    /// whole list.
+    fn suggest_member<'m>(
+        &self,
+        diag: Diagnostic,
+        module_name: &str,
+        member: &str,
+        names: impl IntoIterator<Item = &'m str>,
+        listed: &str,
+    ) -> Diagnostic {
+        match crate::diagnostics::best_match(member, names) {
+            Some(close) => diag.with_hint(format!("did you mean {module_name}.{close}?")),
+            None => diag.with_hint(format!("{module_name} has: {listed}")),
+        }
     }
 
     /// The "module has no member" diagnostic for a user module.
@@ -425,16 +461,30 @@ impl Resolver<'_> {
         member: &str,
         span: Span,
     ) -> Diagnostic {
-        let members = self.index.file(fid).members.join(", ");
-        self.diag(
+        let names = &self.index.file(fid).members;
+        let diag = self.diag(
             codes::MODULE_UNKNOWN_MEMBER,
             span,
             format!("{module_name} has no member {member}"),
+        );
+        let listed = names.join(", ");
+        self.suggest_member(
+            diag,
+            module_name,
+            member,
+            names.iter().map(String::as_str),
+            &listed,
         )
-        .with_hint(format!("{module_name} has: {members}"))
     }
 
     pub(super) fn diag(&self, code: Code, span: Span, message: impl Into<String>) -> Diagnostic {
         Diagnostic::at(code, self.path, self.lines, span, message)
+    }
+}
+
+/// Keep a statement's error, if it has one.
+fn keep(out: &mut Vec<Diagnostic>, result: Result<(), Diagnostic>) {
+    if let Err(diag) = result {
+        out.push(diag);
     }
 }

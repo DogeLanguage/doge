@@ -1,0 +1,9 @@
+very twice. much name. (error E0302)
+
+  tests/fixtures/duplicate_nested_function.doge:3:5
+  2 |     such helper = 1
+    |          ------ first defined here
+  3 |     such helper:
+    |     ^^^^^^^^^^^ helper is already defined
+
+such fix: pick a different name

@@ -21,11 +21,7 @@ pub(crate) fn unknown_stdlib_module(
     name: &str,
     span: Span,
 ) -> Diagnostic {
-    let hint = if name == "math" {
-        "much math? such nerd: write so nerd".to_string()
-    } else {
-        format!("modules: {}", stdlib::module_names())
-    };
+    let hint = close_module(name).unwrap_or_else(|| format!("modules: {}", stdlib::module_names()));
     diag(
         codes::IMPORT_UNKNOWN,
         path,
@@ -36,17 +32,25 @@ pub(crate) fn unknown_stdlib_module(
     .with_hint(hint)
 }
 
+/// The stdlib module an unknown import most likely meant: `nerd` for `math`,
+/// else a near miss of a module name.
+fn close_module(name: &str) -> Option<String> {
+    if name == "math" {
+        return Some("much math? such nerd: write so nerd".to_string());
+    }
+    let close = crate::diagnostics::best_match(name, stdlib::MODULES.iter().map(|m| m.name))?;
+    Some(format!("did you mean so {close}?"))
+}
+
 /// The "no such module, and no file for it either" diagnostic for a user import
 /// whose `<name>.doge` is not next to the importing file.
 pub(super) fn missing_module_diag(path: &str, source: &str, name: &str, span: Span) -> Diagnostic {
-    let hint = if name == "math" {
-        "much math? such nerd: write so nerd".to_string()
-    } else {
+    let hint = close_module(name).unwrap_or_else(|| {
         format!(
             "make {name}.doge next to this file, or import a stdlib module ({})",
             stdlib::module_names()
         )
-    };
+    });
     diag(
         codes::IMPORT_UNKNOWN,
         path,

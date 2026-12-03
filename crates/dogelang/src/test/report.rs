@@ -46,9 +46,9 @@ impl Symbols {
 /// for the JUnit report.
 pub fn broken_file(problem: Problem) -> String {
     match problem {
-        Problem::Diagnostic(diag) => {
-            crate::eprint_diagnostic(&diag);
-            diag.render()
+        Problem::Diagnostics(diags) => {
+            crate::eprint_diagnostics(&diags);
+            diags.render()
         }
         Problem::Report(report) => {
             style::eprint_report(&report);

@@ -127,8 +127,8 @@ fn format_file(file: &Path, shown: &str, mode: Mode) -> Result<bool, ()> {
     let source = std::fs::read_to_string(file).map_err(|err| {
         style::eprint_report(&crate::unreadable(file, &err));
     })?;
-    let formatted = doge_compiler::format(shown, &source).map_err(|diag| {
-        crate::eprint_diagnostic(&diag);
+    let formatted = doge_compiler::format(shown, &source).map_err(|diags| {
+        crate::eprint_diagnostics(&diags);
     })?;
     if formatted == source {
         return Ok(false);

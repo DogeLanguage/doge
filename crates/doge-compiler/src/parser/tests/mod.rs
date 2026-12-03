@@ -1,11 +1,18 @@
 use super::*;
 use crate::ast::dump;
 
+mod recover;
+
 fn parse_ok(source: &str) -> Script {
     parse("test.doge", source).expect("expected a clean parse")
 }
 
+/// The first syntax error.
 fn parse_err(source: &str) -> Diagnostic {
+    parse_errs(source)[0].clone()
+}
+
+fn parse_errs(source: &str) -> Diagnostics {
     parse("test.doge", source).expect_err("expected a parse error")
 }
 
@@ -634,7 +641,7 @@ fn repl_stops_at_a_top_level_wow() {
 fn parse_deep(source: String) -> Result<Script, Diagnostic> {
     std::thread::Builder::new()
         .stack_size(FRONT_END_STACK_BYTES)
-        .spawn(move || parse("test.doge", &source))
+        .spawn(move || parse("test.doge", &source).map_err(|diags| diags[0].clone()))
         .expect("spawn a parser thread")
         .join()
         .expect("the parser thread finishes")

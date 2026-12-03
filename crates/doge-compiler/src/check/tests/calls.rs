@@ -169,3 +169,14 @@ fn definitions_below_the_top_level_are_errors() {
     let object = err("such f:\n    many Inner:\n        such g:\n            bark 1\n        wow\n    wow\nwow\nwow\n");
     assert_eq!(object.headline(), "very nested. much object.");
 }
+
+#[test]
+fn a_misspelt_keyword_argument_suggests_the_parameter() {
+    let source =
+        "such greet much name, mood = 1:\n    return name\nwow\nbark greet(\"a\", mod = 2)\nwow\n";
+    let err = check_src(source).unwrap_err();
+    assert_eq!(
+        err.hint.as_deref(),
+        Some("did you mean mood? greet(name, mood = …)")
+    );
+}

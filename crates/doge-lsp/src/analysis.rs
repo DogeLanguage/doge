@@ -6,7 +6,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 
-use doge_compiler::{Diagnostic, Program};
+use doge_compiler::{Diagnostic, Diagnostics, Program};
 use lsp_server::{Message, Notification};
 use lsp_types::{PublishDiagnosticsParams, Url};
 
@@ -24,7 +24,7 @@ pub struct Contribution {
 /// A loaded program, or why there is none.
 pub enum Loaded {
     Program(Program),
-    Failed(Diagnostic),
+    Failed(Diagnostics),
     /// The project's dependencies are still being fetched.
     Waiting,
 }
@@ -73,14 +73,14 @@ impl State {
         let deps = match doge_compiler::discover_root(start) {
             Some(root) => match self.projects.get(&root) {
                 Some(Ok(deps)) => deps,
-                Some(Err(diag)) => return Loaded::Failed(diag),
+                Some(Err(diag)) => return Loaded::Failed(Diagnostics::from(diag)),
                 None => return Loaded::Waiting,
             },
             None => Default::default(),
         };
         match doge_compiler::load_program_with_overlay(path, text, deps, &self.overlay()) {
             Ok(program) => Loaded::Program(program),
-            Err(diag) => Loaded::Failed(diag),
+            Err(diags) => Loaded::Failed(diags),
         }
     }
 
@@ -114,12 +114,9 @@ impl State {
         let path = document_path(uri);
         let (program, diagnostics) = match self.load(&path, &text) {
             Loaded::Waiting => return,
-            Loaded::Failed(diag) => (None, vec![diag]),
+            Loaded::Failed(diags) => (None, diags),
             Loaded::Program(program) => {
-                let diagnostics = match doge_compiler::check_program(&program) {
-                    Ok(()) => Vec::new(),
-                    Err(diag) => vec![diag],
-                };
+                let diagnostics = doge_compiler::check_program(&program);
                 (Some(program), diagnostics)
             }
         };

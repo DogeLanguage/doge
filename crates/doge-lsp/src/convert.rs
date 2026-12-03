@@ -1,7 +1,7 @@
 //! Positions, ranges, and diagnostics between the compiler's byte offsets and
 //! the protocol's lines and columns, in whichever encoding was negotiated.
 
-use doge_compiler::{Code, Severity, Span};
+use doge_compiler::{codes, Code, Severity, Span};
 use lsp_types::{
     Diagnostic, DiagnosticRelatedInformation, DiagnosticSeverity, DiagnosticTag, Location,
     NumberOrString, Position, PositionEncodingKind, Range, Url,
@@ -98,7 +98,11 @@ impl<'t> LineIndex<'t> {
 }
 
 /// Warning codes for code that does nothing, which editors fade out.
-const UNNECESSARY_CODES: &[&str] = &[];
+const UNNECESSARY_CODES: &[&str] = &[
+    codes::UNREACHABLE_CODE.id,
+    codes::UNUSED_VARIABLE.id,
+    codes::UNUSED_IMPORT.id,
+];
 
 /// A compiler diagnostic in the protocol's terms, on `uri` whose text is
 /// `index`: the meme headline, the message, and the `such fix` hint, with its

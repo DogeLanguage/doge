@@ -74,28 +74,31 @@ fn blocks(rel: &str, text: &str) -> Vec<Block> {
     found
 }
 
-/// The first diagnostic `source` fails with, located in the doc, or `None` when it checks.
+/// The errors `source` fails with, located in the doc, or `None` when it checks
+/// (warnings do not fail an example).
 fn diagnose(block: &Block, source: &str) -> Option<String> {
-    let located = |mut diag: doge_compiler::Diagnostic| {
-        let data = &mut *diag;
-        let labels = data.labels.iter_mut().map(|label| &mut label.span);
-        for span in std::iter::once(&mut data.span).chain(labels) {
-            span.line += block.fence;
-            span.end_line += block.fence;
+    let located = |diags: doge_compiler::Diagnostics| {
+        let mut diags = diags.into_vec();
+        diags.retain(|diag| diag.severity() == doge_compiler::Severity::Error);
+        for diag in &mut diags {
+            let data = &mut **diag;
+            let labels = data.labels.iter_mut().map(|label| &mut label.span);
+            for span in std::iter::once(&mut data.span).chain(labels) {
+                span.line += block.fence;
+                span.end_line += block.fence;
+            }
         }
-        Some(diag.render())
+        (!diags.is_empty()).then(|| doge_compiler::Diagnostics::from(diags).render())
     };
     let script = match doge_compiler::parse(&block.rel, source) {
         Ok(script) => script,
-        Err(diag) => return located(diag),
+        Err(diags) => return located(diags),
     };
     let program = match doge_compiler::single_file_program(&block.rel, source, script) {
         Ok(program) => program,
-        Err(diag) => return located(diag),
+        Err(diags) => return located(diags),
     };
-    doge_compiler::check_program(&program)
-        .err()
-        .and_then(located)
+    located(doge_compiler::check_program(&program))
 }
 
 /// A block checks as written, or as a script body whose closing `wow` was left out.
