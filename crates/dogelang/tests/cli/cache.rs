@@ -12,15 +12,18 @@ fn scratch(name: &str) -> PathBuf {
     dir
 }
 
-fn entries_holding(marker: &str) -> usize {
+/// Cache entries whose generated program contains `marker`.
+fn entries_holding(marker: &str) -> Vec<PathBuf> {
     std::fs::read_dir(cache_dir().join("scripts"))
-        .expect("the scripts cache exists after a build")
+        .into_iter()
         .flatten()
+        .flatten()
+        .map(|entry| entry.path())
         .filter(|entry| {
-            std::fs::read_to_string(entry.path().join("src").join("main.rs"))
+            std::fs::read_to_string(entry.join("src").join("main.rs"))
                 .is_ok_and(|generated| generated.contains(marker))
         })
-        .count()
+        .collect()
 }
 
 #[test]
@@ -29,6 +32,9 @@ fn one_script_reached_by_different_paths_is_one_cache_entry() {
     std::fs::create_dir_all(dir.join("sub")).expect("create a subdir");
     let marker = "much one entry";
     std::fs::write(dir.join("same.doge"), format!("bark \"{marker}\"\nwow\n")).expect("script");
+    for stale in entries_holding(marker) {
+        std::fs::remove_dir_all(stale).expect("drop an entry an older compiler built");
+    }
     let parent_spelling = Path::new("..").join("one-entry").join("same.doge");
     for spelling in [
         PathBuf::from("same.doge"),
@@ -49,7 +55,7 @@ fn one_script_reached_by_different_paths_is_one_cache_entry() {
             format!("{marker}\n")
         );
     }
-    assert_eq!(entries_holding(marker), 1);
+    assert_eq!(entries_holding(marker).len(), 1);
 }
 
 #[test]
