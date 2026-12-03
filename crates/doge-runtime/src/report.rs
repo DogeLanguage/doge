@@ -2,7 +2,6 @@
 //! error type, the failing expression under a caret with the message, the calls
 //! that led there (most recent first), and the fix hint.
 
-use std::ffi::OsString;
 use std::fmt::Write as _;
 use std::io::IsTerminal;
 use std::process::ExitCode;
@@ -98,7 +97,7 @@ pub fn use_color(stream_is_terminal: bool) -> bool {
     if set("NO_COLOR").is_some() {
         return false;
     }
-    set("CLICOLOR_FORCE").map_or(stream_is_terminal, |value| value != OsString::from("0"))
+    stream_is_terminal || set("CLICOLOR_FORCE").is_some_and(|value| value != "0")
 }
 
 /// Ends a program: writes out its buffered output, then reports an uncaught

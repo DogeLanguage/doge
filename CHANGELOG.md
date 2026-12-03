@@ -23,6 +23,10 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - A crash report names the doge version and platform on its first log line.
 - `SECURITY.md` with private vulnerability reporting, `CONTRIBUTING.md`, a code of conduct, and
   issue forms.
+- An uncaught runtime error names its type, points a caret at the expression that failed with its
+  `file:line:column`, lists the calls that led there (most recent first, recursion collapsed), and
+  ends with a `such fix:` hint where one exists. It is coloured like a compile error on a terminal
+  (`NO_COLOR` turns it off), and both engines print the same bytes.
 
 ### Changed
 
@@ -58,7 +62,8 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - The `doge` binary is built with integer overflow checks on.
 - Library crates (`doge-runtime`, `doge-compiler`, `doge-interp`, `doge-lsp`) are internal parts
   of the `doge` CLI with no stable API. `doge_interp::run_program` is replaced by `Interp::run`,
-  and `Diagnostic.headline` is a `&'static str`.
+  and `Diagnostic.headline` is a `&'static str`. `Interp::error_site` is replaced by
+  `DogeError::trace` and `Interp::sources`.
 
 ### Fixed
 
@@ -69,6 +74,10 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - The interpreter runs the right body for nested functions that share a name.
 - `doge.lock` values with quotes or backslashes are written escaped.
 - The build cache is keyed on the generated Rust and its manifest, so a runtime change rebuilds.
+- A runtime error after a call returned reported the called function's line (and, after a module
+  call, the module's file) instead of its own, both uncaught and in `err.line`/`err.file`.
+- `doge test` reports an error raised inside an imported module at the module's line, not the test
+  file's.
 
 ### Security
 

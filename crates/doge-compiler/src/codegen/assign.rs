@@ -61,8 +61,7 @@ impl Codegen {
     /// targets and an optional `rest` collector. `whole` is the statement.
     pub(super) fn assign(
         &self,
-        targets: &[Expr],
-        rest: Option<&Expr>,
+        (targets, rest): (&[Expr], Option<&Expr>),
         expr: &Expr,
         whole: Span,
         level: usize,
@@ -94,8 +93,7 @@ impl Codegen {
     pub(super) fn aug_assign(
         &self,
         target: &Expr,
-        op: BinOp,
-        expr: &Expr,
+        (op, expr): (BinOp, &Expr),
         whole: Span,
         level: usize,
         emit: &mut Emit,

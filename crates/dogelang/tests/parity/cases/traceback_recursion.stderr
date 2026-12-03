@@ -11,3 +11,5 @@ very error. much broken. (RecursionLimit)
   from traceback_recursion.doge:6:6
   6 | bark down(0)
     |      -------
+
+such fix: make sure every recursive call moves toward a case that returns without recursing, or use a loop

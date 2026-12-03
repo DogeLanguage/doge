@@ -1,12 +1,12 @@
 # doge-runtime
 
-**What the language means at runtime.** Anything about the behaviour of a Doge value belongs here, not
-in codegen. Generated Rust is thin glue over this crate (root rule 5).
+**What the language means at runtime.** The behaviour of a Doge value belongs here, not in codegen.
+Generated Rust is thin glue over this crate (root rule 5).
 
 ## Layout
 
-- `value/`: `mod` (`Value`) + `int` (`i64` or `BigInt`) + `int_text` + `str` (`Str`, with
-  its character count) + `shared` (List/Dict/object cells, freed without recursion).
+- `value/`: `mod` (`Value`) + `int` (`i64` or `BigInt`) + `int_text` + `str` (`Str`, counting
+  its characters) + `shared` (List/Dict/object cells, freed without recursion).
   `ordered_map.rs`: Dict's hash-indexed, insertion-ordered map.
 - `display.rs`: how every value prints; `stdout.rs`: buffered stdout for `bark`/`gib`.
 - `ops/`: `mod` + `arith` + `int` + `decimal` + `bits` + `compare` (equality, `in`, order) + `index`
@@ -16,19 +16,20 @@ in codegen. Generated Rust is thin glue over this crate (root rule 5).
 - `functions.rs`: closure cells, `bind_positional`, and `Dispatch` (compiled method calls and calls
   through a value). `objects.rs`: fields, bound methods, method-call errors.
 - `args.rs`: the one way to read arguments: `needs` (the `{label} needs {expected}, got {value}` type
-  error), typed readers (`str_arg`, `int_arg`, …), and `take`/`take_opt` for a method's exact
-  argument count. Never re-parse an argument or hand-write its type error.
+  error), typed readers (`str_arg`, …), `take`/`take_opt` (a method's exact argument count). Never
+  re-parse an argument or hand-write its type error.
 - `methods/`: `mod` (dispatch and `METHOD_TABLES`) + `list` + `dict` + `bytes` + `str` + `sort`.
-- `codec.rs`: hand-written base64 and hex.
+- `codec.rs`: base64 and hex.
 - `stdlib/`: `mod` + one `stdlib/<module>.rs` per [stdlib module](../../docs/STDLIB.md#modules),
-  each member a `{module}_{member}` function, + `serialize` (JSON and DSON share it). Two are
+  + `serialize` (JSON and DSON share it). Two are
   directories: `stdlib/howl/` (`mod` raw TCP, `http` the HTTP(S) client (`http` feature),
   `no_http` its stand-in, `tests/{mod,http}`) and `stdlib/dson/` (`mod` API + emitter, `parse`,
   `tests`).
 - `natives.rs`: the builtin and stdlib wrappers, and `call_native`, both engines' one arity check.
   `pack.rs`: the concurrency boundary: a `Send` `Packed` mirror, deep copies, `spawn_pup`.
-- `error.rs`: `DogeError`/`ErrorKind`, the `Error` value's fields, `bonk`/`amaze` errors, the
-  recursion guard, `os_problem` (OS-error wording), and `finish_run` (the uncaught-error report).
+- `error.rs`: `DogeError`/`ErrorKind`, an error's `Frame` stack (`AtSite`), the `Error` value's
+  fields, `bonk`/`amaze` errors, the recursion guard, `os_problem` (OS-error wording).
+  `report.rs`: the uncaught-error report both engines print (`finish_run`, `SourceMap`).
 - `bug.rs`: `report_panics_as_bugs`, the panic hook. `entry.rs`: `run_main` (a generated `main`:
   hook, arguments, big stack) and `on_big_stack`, shared with the `doge` binary.
 
@@ -45,7 +46,7 @@ The user never meets Rust's rough edges. Each row has integration tests:
 
 | Rust pain | Doge instead |
 | --- | --- |
-| Borrow checker, moves, lifetimes | Don't exist for the user: `Rc`/`RefCell`; assigning/passing never invalidates |
+| Borrow checker, moves, lifetimes | Don't exist: `Rc`/`RefCell`; assigning/passing never invalidates |
 | `String` vs `&str`, byte slicing mid-UTF-8 | One `Str`; indexing and `len()` are character-based — `"héllo"[1]` is `"é"` |
 | Integer division truncates | `/` always returns Float; `//` is explicit integer division |
 | Mixed-type math needs casts | Int, Float, Decimal auto-promote (Int↔Decimal exact; Int↔Float exact or `Overflow`, never inf; Float↔Decimal a `TypeError`) |
@@ -53,7 +54,7 @@ The user never meets Rust's rough edges. Each row has integration tests:
 | Overflow panics/wraps | `Int` is arbitrary precision; past 32 MiB per Int or Decimal, a catchable `Overflow` before computing. A spot needing a machine int (index, `range` bound) raises, never wraps |
 | Stack overflow on deep or self-containing values | Printing marks a cycle `[...]`/`{...}`; `==`, `in`, and sorting past 1000 levels raise a catchable `RecursionLimit`; freeing never recurses |
 | `unwrap()`/`Option`/`Result` ceremony | `none` is an ordinary value; every runtime error is catchable |
-| Out-of-bounds indexing kills the program | Catchable runtime error with file/line/caret |
+| Out-of-bounds indexing kills the program | Catchable; uncaught, its type, `file:line:column`, caret, and calls |
 | `.clone()`, `&`, `*`, `let mut` | Invisible — `such x = y` and calls just work |
 | Semicolons, expr-vs-stmt rules | Newlines end statements; no semicolons |
 

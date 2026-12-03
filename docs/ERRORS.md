@@ -23,20 +23,57 @@ whole offending range, lined up under wide characters. A secondary label points 
 with `-` underlines, such as `first defined here` on a duplicate definition. `doge check --format
 json` gives the same as JSON ([CLI.md](CLI.md#diagnostics)).
 
-An uncaught runtime error names the file and line and shows that source line (embedded at compile
-time, so there is never a Rust backtrace), then the message. It has no caret, code, or hint; its
-kind is what `err.type` reads when it is caught, and the error index explains each kind too:
+An uncaught runtime error reads the same way, identical from a built binary and the interpreter
+(`doge test`, the REPL, `DOGE_INTERP=1`). The headline names its kind, the one `err.type` reads
+when it is caught and `doge explain` looks up. The location is `path:line:column` of the
+expression that failed, in the function it is in, with the message after the caret. Below it, most
+recent first, come the calls that led there, each with the line that made it:
 
 ```
-very error. much broken.
+very error. much broken. (DivisionByZero)
 
-  examples/divide.doge:2
-    bark a // 0
-  cannot // by zero
+  feed.doge:2:12 in share
+  2 |     return treats // pups
+    |            ^^^^^^^^^^^^^^ cannot // by zero
+
+  from feed.doge:7:14 in feed_all
+  7 |         bark share(12, n)
+    |              ------------
+  from feed.doge:10:1
+  10 | feed_all([3, 0])
+     | ----------------
 ```
 
-The REPL reports a runtime error in this same frame, with `<repl>` as the path and
-the line within the snippet just entered, then returns to the prompt.
+The error comes first, as in a compile error, so both read top-down from what went wrong; the
+stack below it gives the context. A call repeated in a row (recursion) shows once, then
+`[the call above repeated 998 more times]`; a stack with more than 13 distinct calls shows the 10
+innermost and the 3 outermost, with `[... N more calls ...]` between. A `such fix:` hint ends the
+report when the error has one:
+
+```
+very error. much broken. (RecursionLimit)
+
+  countdown.doge:2:12 in countdown
+  2 |     return countdown(n - 1)
+    |            ^^^^^^^^^^^^^^^^ too much recursion: more than 1000 calls deep
+
+  from countdown.doge:2:12 in countdown
+  2 |     return countdown(n - 1)
+    |            ----------------
+  [the call above repeated 998 more times]
+  from countdown.doge:5:1
+  5 | countdown(3)
+    | ------------
+
+such fix: make sure every recursive call moves toward a case that returns without recursing, or use a loop
+```
+
+`bonk err` re-raises with the original stack, so the report shows where the error began, then the
+`bonk`, then the calls above it. An error from a pup (`pack.zoom`) shows the pup's own calls, then
+the `pack.fetch` that received it. The source lines are embedded at compile time, so there is never
+a Rust backtrace. Colour works as for compile errors ([CLI.md](CLI.md#diagnostics)). The REPL
+reports a runtime error in this same shape, with `<repl>` as the path, then returns to the prompt;
+`doge test` names a failing test's error and its `path:line:column` on one line.
 
 A failed `amaze` assertion is one such runtime error: its category is `AssertError`
 and its message is the text after the comma (`amaze cond, "much wrong"`) or the
@@ -55,7 +92,7 @@ Rules:
 
 - One issue at a time, never a wall of errors.
 - A compile error has its code, `path:line:column`, and a caret under the offending range; a
-  runtime error has its file, line, and source line.
+  runtime error has its kind, the same location and caret, and the calls that led there.
 - A concrete fix hint (`such fix: …`) whenever one exists.
 - A new diagnostic kind gets a new code and an error index entry; a code is never reused.
 - An Int longer than 40 digits in a runtime error message shows its first and last

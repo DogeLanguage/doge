@@ -184,8 +184,8 @@ wow
    the language itself (this repo), a feature ships an `examples/*.doge` that runs as an integration
    test — a `.out` sibling asserts its stdout.
 4. **Read the error, don't guess.** Doge errors carry a code (`E0301`), `file:line:column`, a caret
-   under the range, and a `such fix:` hint; `doge explain <code>` says more. They mean exactly what they
-   say. If you ever see raw `rustc`/Rust output, that is a compiler bug, not your
+   under the range, and a `such fix:` hint; `doge explain <code>` says more. An uncaught runtime error
+   names its type, then the calls that led there, most recent first. They mean exactly what they say. If you ever see raw `rustc`/Rust output, that is a compiler bug, not your
    script's fault.
 
 ## When to read more

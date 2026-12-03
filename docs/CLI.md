@@ -23,7 +23,8 @@ The `doge` binary and its build cache. Internals of the compile pipeline it driv
 
 A compile error prints in the [ERRORS.md](ERRORS.md) shape, and the command exits 1. Colour marks
 the headline, underlines, and hint when stderr is a terminal; a non-empty `NO_COLOR` turns it off,
-else `CLICOLOR_FORCE` other than `0` turns it on.
+else `CLICOLOR_FORCE` other than `0` turns it on. An uncaught runtime error is coloured by the same
+rule, whether a built binary, `doge bark`, `doge test`, or the REPL prints it.
 
 `doge check --format json` (or `--format=json`) writes each diagnostic to stdout as one JSON line,
 nothing for a clean script:

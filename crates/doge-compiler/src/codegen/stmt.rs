@@ -18,8 +18,8 @@ impl Codegen {
                 op,
                 ..
             } => match op {
-                None => self.assign(targets, rest.as_ref(), expr, whole, level, emit, out),
-                Some(op) => self.aug_assign(&targets[0], *op, expr, whole, level, emit, out),
+                None => self.assign((targets, rest.as_ref()), expr, whole, level, emit, out),
+                Some(op) => self.aug_assign(&targets[0], (*op, expr), whole, level, emit, out),
             },
             Stmt::Bark { expr, .. } => self.bark(expr, whole, level, emit, out),
             Stmt::If {
@@ -35,7 +35,7 @@ impl Codegen {
                 ..
             } => {
                 let vars = Names::new(vars, rest);
-                self.for_loop(vars, iter, body, whole, level, emit, out)
+                self.for_loop(vars, (iter, body), whole, level, emit, out)
             }
             Stmt::While { cond, body, .. } => self.while_loop(cond, body, level, emit, out),
             Stmt::Try {
@@ -119,8 +119,7 @@ impl Codegen {
     fn for_loop(
         &self,
         vars: Names,
-        iter: &Expr,
-        body: &[Stmt],
+        (iter, body): (&Expr, &[Stmt]),
         head: Span,
         level: usize,
         emit: &mut Emit,

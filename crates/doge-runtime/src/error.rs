@@ -262,13 +262,17 @@ pub fn error_field(err: &ErrorData, name: &str) -> DogeResult {
     }
 }
 
+const RECURSION_HINT: &str =
+    "make sure every recursive call moves toward a case that returns without recursing, or use a loop";
+
 /// Pairs with [`exit_call`].
 pub fn enter_call(depth: &mut usize) -> DogeResult<()> {
     if *depth >= RECURSION_LIMIT {
         return Err(DogeError::new(
             ErrorKind::RecursionLimit,
             format!("too much recursion: more than {RECURSION_LIMIT} calls deep"),
-        ));
+        )
+        .with_hint(RECURSION_HINT));
     }
     *depth += 1;
     Ok(())
@@ -404,6 +408,7 @@ mod tests {
         }
         let err = enter_call(&mut depth).expect_err("one past the limit");
         assert_eq!(err.kind, ErrorKind::RecursionLimit);
+        assert_eq!(err.hint(), Some(RECURSION_HINT));
         assert_eq!(depth, RECURSION_LIMIT);
     }
 
