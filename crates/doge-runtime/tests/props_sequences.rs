@@ -110,7 +110,6 @@ proptest! {
     }
 
     #[test]
-    #[ignore = "F1: a step near the Int64 limits overflows the index walk in ops/index.rs"]
     fn huge_steps_and_bounds_never_crash(
         items in proptest::collection::vec(-50_i64..50, 1..6),
         start in prop_oneof![small_bound(), any_bound()],

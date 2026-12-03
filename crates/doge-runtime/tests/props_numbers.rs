@@ -167,7 +167,6 @@ proptest! {
     }
 
     #[test]
-    #[ignore = "B12: Decimal // and % lose the sign rule past about 100 digits"]
     fn decimal_floor_division_identity_past_100_digits(
         a in decimal_with("-?[0-9]{90,130}", "[0-9]{1,20}"),
         b in decimal_text(),

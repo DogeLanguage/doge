@@ -19,7 +19,7 @@ pub struct Knobs {
 
 pub const KNOBS: Knobs = Knobs {
     assignment_side_effects: false,
-    huge_slice_steps: false,
+    huge_slice_steps: true,
     escapes_two_holes_deep: false,
 };
 
