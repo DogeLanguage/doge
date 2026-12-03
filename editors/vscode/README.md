@@ -11,6 +11,8 @@ mirrors the doge meme, and runs the Doge language server (`doge lsp`) for:
 - **Go to definition**, **find references**, and **rename** (F2), across the files
   of your workspace.
 - **Outline** (the symbols of a file) and **formatting** (`doge fmt`).
+- **Quick fixes** (`Ctrl+.`): the one-edit fix of a misspelt name, another
+  language's spelling, an unused variable or import, applied from the light bulb.
 
 Editing follows Doge's indentation: Enter indents after a line ending in `:` (and
 after `pls` and `oh no err!`), typing `wow`, `else:`, `elif …:`, or `oh no err!`

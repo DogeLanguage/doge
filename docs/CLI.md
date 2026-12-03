@@ -315,6 +315,14 @@ append that flag). Editors spawn it to get:
 - **Outline** (document symbols): functions with their nested functions, objects
   with their methods, constants, and top-level variables.
 - **Formatting**: the whole document, exactly as `doge fmt` formats it.
+- **Quick fixes**: a diagnostic whose fix is one unambiguous edit (the corrected
+  line `doge check` shows, the `suggestion` of `--format json`) offers that edit as
+  a code action: a misspelt name or keyword, another language's spelling, a `def`
+  or `class` header, a stray `;` or `:`, an unused local renamed to `_name`, an
+  unused import's line removed. It is the diagnostic's only fix, so it is marked
+  preferred and an editor's auto fix applies it. A fix is offered only while the
+  buffer is the text its diagnostic was found in, and only to an editor that takes
+  code action literals.
 
 The server reads unsaved buffer text, for the open file and for any open module it
 imports. Positions are UTF-8 when the editor offers that encoding and UTF-16
