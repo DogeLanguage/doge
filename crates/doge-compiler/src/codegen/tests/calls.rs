@@ -29,7 +29,7 @@ fn keyword_args_bind_by_name_with_ordered_temporaries() {
 
 #[test]
 fn dispatcher_arm_fills_defaults_and_packs_variadic() {
-    // Called through a value, so the arm — not the call site — fills the default.
+    // Called through a value, so the arm, not the call site, fills the default.
     let out = gen("such greet much name, mood = \"happy\":\n    return name\nwow\nsuch g = greet\nbark g(\"kabosu\")\nwow\n");
     assert!(out.contains(
         "let [b0, b1] = bind_positional(\"greet\", args, 1usize, &[|| Ok(Value::str(\"happy\"))], false)?;"

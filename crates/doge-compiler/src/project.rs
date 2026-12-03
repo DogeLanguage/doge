@@ -1,10 +1,7 @@
-//! Turning a project's `doge.toml` into a [`DependencyMap`] the module loader can
-//! resolve `so <alias>` imports against. Path dependencies are resolved from disk
-//! here; git dependencies are handed to a caller-supplied `git_dir` closure (only
-//! `dogelang` shells out to git and touches the cache — this crate stays free of
-//! network and cache concerns). Resolution follows the dependency graph
-//! transitively, keying each package by its canonical root directory so a file's
-//! owning package (and thus which dependencies it can see) is unambiguous.
+//! Path dependencies resolve from disk; git dependencies go through the caller's
+//! `git_dir` closure, so this crate stays free of network and cache concerns.
+//! Packages are keyed by canonical root directory so a file's owning package (and
+//! thus which dependencies it can see) is unambiguous.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -36,7 +33,6 @@ pub fn discover_root(start: &Path) -> Option<PathBuf> {
     None
 }
 
-/// Read and parse the `doge.toml` at `root`.
 pub fn read_manifest(root: &Path) -> Result<Manifest, Diagnostic> {
     let path = root.join(MANIFEST_NAME);
     let source = std::fs::read_to_string(&path).map_err(|err| {

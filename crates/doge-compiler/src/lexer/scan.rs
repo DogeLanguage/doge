@@ -36,7 +36,6 @@ impl Lexer {
         end
     }
 
-    /// Lex an Int or Float literal starting at `start`.
     pub(super) fn lex_number(
         &mut self,
         chars: &[char],
@@ -67,9 +66,8 @@ impl Lexer {
             return Ok(end);
         }
 
-        // `Int` is arbitrary precision, so a literal of any size is valid — there is
-        // no "too big to hold" whole number. The run is all ASCII digits, so it
-        // always parses.
+        // `Int` is arbitrary precision and the run is all ASCII digits, so any
+        // size parses.
         let text: String = chars[start..end].iter().collect();
         let value = text
             .parse()
@@ -93,7 +91,6 @@ impl Lexer {
         let next = chars.get(i + 1).copied();
         let third = chars.get(i + 2).copied();
 
-        // Three-character augmented assignments first.
         let three = match (c, next, third) {
             ('*', Some('*'), Some('=')) => Some(BinOp::Pow),
             ('/', Some('/'), Some('=')) => Some(BinOp::FloorDiv),
@@ -106,7 +103,6 @@ impl Lexer {
             return Ok(i + 3);
         }
 
-        // Two-character operators.
         let two = match (c, next) {
             ('*', Some('*')) => Some(TokenKind::StarStar),
             ('/', Some('/')) => Some(TokenKind::SlashSlash),

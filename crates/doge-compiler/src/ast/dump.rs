@@ -1,7 +1,7 @@
 use super::{Expr, InterpPart, Params, Script, Stmt};
 
-/// Render a script as an indented tree (two spaces per level). Stable and
-/// language-agnostic — this is what `doge check` prints on success.
+/// Render a script as an indented tree (two spaces per level). This is what
+/// `doge check` prints on success, so keep it stable.
 pub fn dump(script: &Script) -> String {
     let mut out = String::new();
     out.push_str("Script\n");

@@ -160,7 +160,7 @@ impl Checker<'_> {
         Ok(())
     }
 
-    /// Every top-level definition — function, object, or import — introduces a
+    /// Every top-level definition (function, object, or import) introduces a
     /// name that must be unique: not a builtin, not another definition, and not a
     /// hoisted variable/loop/error name. Within an object, method names must be
     /// unique too.
@@ -246,8 +246,8 @@ impl Checker<'_> {
         self.check_stmts(body, &mut ctx)
     }
 
-    /// Every parameter name in a header is distinct — including the trailing
-    /// `many rest`. A repeat would silently shadow the earlier binding.
+    /// Every parameter name in a header, including the trailing `many rest`, is
+    /// distinct. A repeat would silently shadow the earlier binding.
     pub(super) fn check_duplicate_params(&self, params: &Params) -> Result<(), Diagnostic> {
         let mut seen: HashSet<&str> = HashSet::new();
         for param in &params.params {
@@ -325,9 +325,9 @@ impl Checker<'_> {
         }
     }
 
-    /// Every binding name in one destructuring `such`/`for` header is distinct —
-    /// including the trailing `many` collector. A repeat like `such a, a = …`
-    /// would silently overwrite the first binding.
+    /// Every binding name in one destructuring `such`/`for` header, including the
+    /// trailing `many` collector, is distinct. A repeat like `such a, a = …` would
+    /// silently overwrite the first binding.
     pub(super) fn check_distinct_targets(
         &self,
         names: &[String],
@@ -420,7 +420,7 @@ impl Checker<'_> {
                 self.check_expr(then, ctx)?;
                 self.check_expr(otherwise, ctx)
             }
-            // Attribute names are dynamic — only the object is a name to resolve.
+            // Attribute names are dynamic; only the object is a name to resolve.
             Expr::Attr { obj, .. } => self.check_expr(obj, ctx),
             Expr::SuperCall { args, .. } => {
                 for arg in args {

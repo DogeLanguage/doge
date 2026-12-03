@@ -283,7 +283,7 @@ fn not_in_parses_as_one_operator() {
 
 #[test]
 fn not_before_membership_negates_the_whole_test() {
-    // `not x in xs` is `not (x in xs)`, matching Python precedence.
+    // `not x in xs` is `not (x in xs)`.
     let script = parse_ok("bark not x in xs\nwow\n");
     let dumped = dump(&script);
     let not_at = dumped.find("Unary not").expect("a leading not");
@@ -419,7 +419,7 @@ fn ternary_else_nests_to_the_right() {
     assert_eq!(dumped.matches("Ternary").count(), 2);
     let first = dumped.find("Ternary").unwrap();
     let second = dumped[first + 1..].find("Ternary").unwrap();
-    // The second Ternary is more deeply indented — it is the else branch.
+    // The second Ternary is more deeply indented: it is the else branch.
     assert!(second > 0);
 }
 
@@ -510,8 +510,8 @@ fn destructuring_declaration_collects_names_and_collector() {
 
 #[test]
 fn destructuring_assignment_targets_and_swap_rhs() {
-    // `p, q = q, p` — the comma right-hand side desugars into a list literal, so
-    // the swap reads both values before either store.
+    // The comma right-hand side desugars into a list literal, so the swap reads
+    // both values before either store.
     let script = parse_ok("such p = 1\nsuch q = 2\np, q = q, p\nwow\n");
     match &script.stmts[2] {
         Stmt::Assign {
@@ -543,7 +543,7 @@ fn for_loop_destructures_its_variables() {
 
 #[test]
 fn single_declaration_rejects_a_comma_list_value() {
-    // `such z = 1, 2` has one name but two values — a list must be explicit.
+    // One name but two values: a list must be explicit.
     let err = parse_err("such z = 1, 2\nwow\n");
     assert!(err.message.contains("only one name"));
 }

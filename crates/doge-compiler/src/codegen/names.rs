@@ -1,7 +1,5 @@
-//! Name-mangling, prefixes, and small string helpers shared across codegen.
-
-/// Prefix on every generated variable identifier — makes Rust-keyword
-/// collisions impossible. Never appears in anything the user sees.
+/// Prefix on every generated variable identifier, so a user name can never be a
+/// Rust keyword. Never appears in anything the user sees.
 pub(super) const NAME_PREFIX: &str = "v_";
 /// Prefix on a function's outer wrapper (`f_greet`): guards recursion depth.
 pub(super) const FUNC_PREFIX: &str = "f_";
@@ -30,11 +28,10 @@ pub(super) fn method_arm(class_id: u32, method: &str) -> String {
     format!("{METHOD_ARM_PREFIX}{class_id}_{method}")
 }
 
-/// The name-mangling that keeps every file's top-level names in one flat Rust
-/// namespace. The entry (file 0) keeps the original unsuffixed scheme, so
-/// single-file output is byte-identical; a module (file N) carries its id right
-/// after the prefix. A digit can't start a doge identifier, so `f1_x` can never
-/// collide with the entry's `f_` pair for a user name.
+/// Keeps every file's top-level names in one flat Rust namespace: the entry
+/// (file 0) is unsuffixed, a module (file N) carries its id right after the
+/// prefix. A digit can't start a doge identifier, so `f1_x` can never collide
+/// with the entry's `f_` pair for a user name.
 pub(super) fn func_wrapper(file_id: u32, name: &str) -> String {
     if file_id == 0 {
         format!("{FUNC_PREFIX}{name}")

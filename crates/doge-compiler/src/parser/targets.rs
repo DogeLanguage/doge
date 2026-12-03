@@ -75,7 +75,7 @@ impl Parser {
         Ok((names, rest))
     }
 
-    /// Like [`parse_target_names`] but for a reassignment, where each target is a
+    /// Like [`Self::parse_target_names`] but for a reassignment, where each target is a
     /// full assignable expression (`a`, `xs[0]`, `dog.name`) rather than a plain
     /// name. `require_target` validates each one at the call site.
     fn parse_target_exprs(&mut self, first: Expr) -> Result<(Vec<Expr>, Option<Expr>), Diagnostic> {
@@ -155,7 +155,7 @@ impl Parser {
     /// A function header's parameter list (after the `much`): comma-separated
     /// parameters, each optionally `name = literal`, with an optional trailing
     /// `many rest` variadic. Required parameters must precede defaulted ones, and
-    /// the variadic — if present — must come last (docs/GRAMMAR.md).
+    /// the variadic must come last (docs/GRAMMAR.md).
     pub(super) fn parse_params(&mut self) -> Result<Params, Diagnostic> {
         let mut params: Vec<Param> = Vec::new();
         let mut vararg: Option<String> = None;

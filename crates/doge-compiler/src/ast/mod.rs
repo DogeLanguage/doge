@@ -31,19 +31,17 @@ pub struct Param {
     pub span: Span,
 }
 
-/// A function header's parameters: the fixed/defaulted positional parameters in
-/// order, plus an optional trailing variadic parameter (`many rest`) that
-/// collects the surplus arguments into a List. Required parameters come first,
-/// then defaulted ones, then the variadic — the parser enforces that order.
+/// Positional parameters in order, plus an optional trailing variadic (`many rest`)
+/// that collects the surplus arguments into a List. The parser enforces the order:
+/// required, then defaulted, then the variadic.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Params {
     pub params: Vec<Param>,
     pub vararg: Option<String>,
 }
 
-/// One statement. Variants mirror the docs/GRAMMAR.md grammar.
-// `ExprStmt` is the conventional AST name for a bare-expression statement; the
-// suffix intentionally echoes the enum name, so silence that one style lint.
+/// Variants mirror the docs/GRAMMAR.md grammar.
+// `ExprStmt` is the conventional name for a bare-expression statement.
 #[allow(clippy::enum_variant_names)]
 #[derive(Debug, Clone, PartialEq)]
 pub enum Stmt {
@@ -72,13 +70,10 @@ pub enum Stmt {
         span: Span,
     },
     /// `[very] target = e`, or a destructuring `[very] a, b = e` /
-    /// `[very] a, many rest = e` — `flavored` is true when written with `very`.
-    /// `targets` are the leading assignable targets in order; `rest`, when
-    /// present, is a trailing `many` collector target that gathers the surplus
-    /// into a List. `op` is `Some` for an augmented assignment (`target op= e`),
-    /// which reads the target, applies the binary operator, and stores the result
-    /// back — augmented assignment is single-target only (one `targets` entry, no
-    /// `rest`).
+    /// `[very] a, many rest = e`; `flavored` is true when written with `very`.
+    /// `rest` is a trailing `many` collector that gathers the surplus into a List.
+    /// `op` is `Some` for an augmented assignment (`target op= e`), which is
+    /// single-target only: one `targets` entry, no `rest`.
     Assign {
         targets: Vec<Expr>,
         rest: Option<Expr>,
@@ -107,7 +102,6 @@ pub enum Stmt {
         body: Vec<Stmt>,
         span: Span,
     },
-    /// `while cond:`
     While {
         cond: Expr,
         body: Vec<Stmt>,
@@ -120,8 +114,7 @@ pub enum Stmt {
         body: Vec<Stmt>,
         span: Span,
     },
-    /// `many Name [much Parent]: … wow` — a body of function definitions
-    /// (methods). `parent` names the class it inherits from, when one is given.
+    /// `many Name [much Parent]: … wow`, a body of method definitions.
     ObjDef {
         name: String,
         parent: Option<String>,
@@ -137,11 +130,11 @@ pub enum Stmt {
     },
     /// `return [e]`
     Return { expr: Option<Expr>, span: Span },
-    /// `bonk e` — raise a catchable error whose message is `e`'s display form.
+    /// `bonk e`: raise a catchable error whose message is `e`'s display form.
     Bonk { expr: Expr, span: Span },
-    /// `amaze cond [, message]` — assert: a no-op when `cond` is truthy, else a
-    /// catchable `AssertError` whose message is `message`'s display form (or a
-    /// default when omitted). The message is evaluated only on failure.
+    /// `amaze cond [, message]`: a no-op when `cond` is truthy, else a catchable
+    /// `AssertError` with `message`'s display form (or a default). The message is
+    /// evaluated only on failure.
     Amaze {
         cond: Expr,
         message: Option<Expr>,
@@ -155,12 +148,10 @@ pub enum Stmt {
     ExprStmt { expr: Expr },
 }
 
-/// One expression.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expr {
     Int {
-        /// The literal's value at full width — arbitrary precision, so a literal
-        /// larger than `i64` survives to codegen.
+        /// Arbitrary precision, so a literal larger than `i64` survives to codegen.
         value: BigInt,
         span: Span,
     },
@@ -202,9 +193,9 @@ pub enum Expr {
         operand: Box<Expr>,
         span: Span,
     },
-    /// `f(a, b, key = c)` — positional `args`, then any keyword arguments as
-    /// `(name, value)` pairs in source order. Keyword arguments are only accepted
-    /// where the callee is known at compile time (docs/SYNTAX.md §6).
+    /// `f(a, b, key = c)`: keyword arguments are `(name, value)` pairs in source
+    /// order, accepted only where the callee is known at compile time
+    /// (docs/SYNTAX.md §6).
     Call {
         callee: Box<Expr>,
         args: Vec<Expr>,
@@ -216,8 +207,7 @@ pub enum Expr {
         index: Box<Expr>,
         span: Span,
     },
-    /// `obj[start:end:step]` — each bound is optional (`None` means the default
-    /// end of that side), matching Python slice semantics.
+    /// `obj[start:end:step]`; a `None` bound means that side's default.
     Slice {
         obj: Box<Expr>,
         start: Option<Box<Expr>>,
@@ -225,7 +215,7 @@ pub enum Expr {
         step: Option<Box<Expr>>,
         span: Span,
     },
-    /// `then if cond else otherwise` — only the taken branch is evaluated.
+    /// `then if cond else otherwise`; only the taken branch is evaluated.
     Ternary {
         cond: Box<Expr>,
         then: Box<Expr>,
@@ -237,9 +227,8 @@ pub enum Expr {
         name: String,
         span: Span,
     },
-    /// `super.method(args)` — call a method inherited from the enclosing class's
-    /// parent, resolved statically. Only valid inside a method of a class that has
-    /// a parent (docs/SYNTAX.md §8).
+    /// `super.method(args)`: the parent's method, resolved statically. Only valid
+    /// inside a method of a class that has a parent (docs/SYNTAX.md §8).
     SuperCall {
         method: String,
         args: Vec<Expr>,
@@ -259,7 +248,6 @@ pub enum InterpPart {
     Expr(Expr),
 }
 
-/// Binary operators, in the spelling they print with in the dump.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BinOp {
     Add,
@@ -315,7 +303,6 @@ impl BinOp {
     }
 }
 
-/// Unary operators: `not` (logical) and `neg` (numeric minus).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UnOp {
     Not,
@@ -385,11 +372,9 @@ impl Expr {
 
 /// Call `f` with each statement block a statement contributes to its *enclosing*
 /// scope: an `if`'s branch and `else` bodies, a `for`/`while` body, and a
-/// `pls`/`oh no` body and handler. A nested function's or object's own body is
-/// deliberately not visited — those statements belong to their own scope, not
-/// this one. This match is exhaustive with no wildcard, so a new block-carrying
-/// statement cannot be silently skipped by the scope collectors and capture
-/// analysis that fold over it.
+/// `pls`/`oh no` body and handler. A nested function's or object's body is not
+/// visited: it is its own scope. The match has no wildcard so a new
+/// block-carrying statement cannot be silently skipped by capture analysis.
 pub fn for_each_child_block<'a>(stmt: &'a Stmt, f: &mut impl FnMut(&'a [Stmt])) {
     match stmt {
         Stmt::If {
@@ -425,11 +410,10 @@ pub fn for_each_child_block<'a>(stmt: &'a Stmt, f: &mut impl FnMut(&'a [Stmt])) 
     }
 }
 
-/// Every bound name in one scope — `such`/`so` declarations, `for` loop
-/// variables, `oh no` error names, and nested function definitions — in
-/// first-seen order, each once. These become the scope's `Env` fields or hoisted
-/// locals. A nested function's own body is not descended into: its inner names
-/// belong to its own scope.
+/// Every bound name in one scope (`such`/`so` declarations, `for` loop
+/// variables, `oh no` error names, nested function definitions) in first-seen
+/// order, each once. These become the scope's `Env` fields or hoisted locals.
+/// A nested function's own body is not descended into.
 pub fn hoisted_names(stmts: &[Stmt]) -> Vec<String> {
     let mut names = Vec::new();
     collect_hoisted(stmts, &mut names);

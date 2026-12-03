@@ -89,7 +89,6 @@ impl Codegen {
         self.fail(emit, call)
     }
 
-    /// Each argument expression, emitted in order.
     fn exprs(&self, args: &[Expr], emit: &Emit) -> Vec<String> {
         args.iter().map(|arg| self.expr(arg, emit)).collect()
     }

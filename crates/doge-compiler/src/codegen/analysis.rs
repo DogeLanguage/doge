@@ -1,6 +1,3 @@
-//! Whole-program function/capture analysis: per-definition capture info and the
-//! dispatcher registry.
-
 use std::collections::{HashMap, HashSet};
 
 use crate::ast::{capture_layout, child_funcdefs, FuncDefRef, Params, Stmt};
@@ -12,29 +9,29 @@ use crate::token::Span;
 /// and dispatched.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum FnKind {
-    /// A direct top-level `such name:` — a static `f_`/`b_` pair, never captures.
+    /// A direct top-level `such name:`: a static `f_`/`b_` pair, never captures.
     TopLevel,
-    /// A nested `such name:` — a `c_`/`cb_` pair that may capture enclosing cells.
+    /// A nested `such name:`: a `c_`/`cb_` pair that may capture enclosing cells.
     Closure,
-    /// An object method — an `mf_`/`mb_` pair, no first-class value, no captures.
+    /// An object method: an `mf_`/`mb_` pair, no first-class value, no captures.
     Method,
 }
 
 /// The capture/cell analysis for one function definition, keyed by `(file_id,
 /// span)` (a span alone is not unique across files).
 pub(super) struct FnInfo {
-    /// The file this function is defined in — selects name-mangling and scope.
+    /// Selects name-mangling and scope.
     pub(super) file_id: u32,
     /// The dispatcher id, for functions that can become first-class values
     /// (top-level functions and closures). `None` for methods.
     pub(super) fn_id: Option<u32>,
     pub(super) name: String,
-    /// The names the body binds: `self` (methods only), then each parameter, then
-    /// the variadic — the value parameters the compiled wrapper takes.
+    /// The value parameters the compiled wrapper takes: `self` (methods only),
+    /// then each parameter, then the variadic.
     pub(super) params: Vec<String>,
     pub(super) body: Vec<Stmt>,
-    /// Names captured from the enclosing scope, in a fixed (sorted) order — the
-    /// leading cell parameters this function receives.
+    /// Names captured from the enclosing scope, sorted: the leading cell
+    /// parameters this function receives.
     pub(super) captures: Vec<String>,
     /// Every name that is a `Cell` in this function's own frame: its captures,
     /// its nested-function names, and its locals/params a nested closure captures.
@@ -94,7 +91,6 @@ pub(super) struct Analysis {
     pub(super) ctor_ids: HashMap<(u32, String), u32>,
 }
 
-/// State threaded through the recursive capture analysis.
 struct Analyzer {
     fn_info: HashMap<(u32, Span), FnInfo>,
     registry: Vec<ArmSpec>,
@@ -184,7 +180,7 @@ impl Analyzer {
             }
         }
         // Functions nested inside a top-level block: closures whose enclosing
-        // scope is `run`, which holds no cells — so they capture nothing.
+        // scope is `run`, which holds no cells, so they capture nothing.
         for stmt in &file.script.stmts {
             if matches!(
                 stmt,

@@ -14,22 +14,19 @@ pub fn parse(path: &str, source: &str) -> Result<Script, Diagnostic> {
     Parser::new(path, source, tokens).parse_script()
 }
 
-/// The outcome of parsing an interactive REPL snippet.
 pub enum ReplParse {
-    /// A snippet that parsed cleanly and is ready to run.
     Complete(Script),
-    /// A snippet that is not finished — a half-typed block or definition, or an
-    /// open bracket/string — carrying the diagnostic it would raise if forced.
-    /// The REPL keeps reading lines until it completes.
+    /// A half-typed block, definition, bracket, or string, carrying the
+    /// diagnostic it would raise if forced. The REPL keeps reading lines.
     Incomplete(Diagnostic),
     /// A genuine syntax error, which the REPL reports and moves past.
     Error(Diagnostic),
 }
 
-/// Parse a REPL snippet. Unlike [`parse`], the top level does not require a
-/// closing `wow`, so a clean parse to end-of-input is [`ReplParse::Complete`]. A
-/// parse that fails *at* end-of-input — the snippet was cut off mid-construct —
-/// is [`ReplParse::Incomplete`] so the caller can read another line; any failure
+/// Parse a REPL snippet. Unlike [`crate::parse`], the top level does not require
+/// a closing `wow`, so a clean parse to end-of-input is [`ReplParse::Complete`]. A
+/// parse that fails *at* end-of-input (cut off mid-construct) is
+/// [`ReplParse::Incomplete`] so the caller can read another line; any failure
 /// at a real token is [`ReplParse::Error`]. A leading top-level `wow` ends the
 /// snippet, so the statements before it parse as complete.
 pub fn parse_repl(path: &str, source: &str) -> ReplParse {
@@ -132,7 +129,6 @@ impl Parser {
         }
     }
 
-    /// Consume an identifier and return its name, or a friendly diagnostic.
     fn eat_ident(&mut self, what: &str) -> Result<(String, Span), Diagnostic> {
         let span = self.current_span();
         if let TokenKind::Ident(name) = self.peek() {

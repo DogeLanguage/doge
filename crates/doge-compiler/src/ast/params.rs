@@ -6,7 +6,6 @@ use crate::diagnostics::arity_phrase;
 /// Where one parameter of a call gets its value.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Slot<'p> {
-    /// The positional argument at this index.
     Arg(usize),
     /// The keyword argument at this index, counted in call order.
     Kw(usize),
@@ -53,18 +52,15 @@ impl BindError {
 }
 
 impl Params {
-    /// True when the header declares no parameters at all.
     pub fn is_empty(&self) -> bool {
         self.params.is_empty() && self.vararg.is_none()
     }
 
-    /// Whether a trailing `many rest` variadic parameter is present.
     pub fn has_vararg(&self) -> bool {
         self.vararg.is_some()
     }
 
-    /// The number of leading parameters with no default — the minimum a call must
-    /// supply.
+    /// Parameters with no default: the minimum a call must supply.
     pub fn required(&self) -> usize {
         self.params.iter().filter(|p| p.default.is_none()).count()
     }

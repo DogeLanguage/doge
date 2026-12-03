@@ -102,10 +102,9 @@ impl Codegen {
         out
     }
 
-    /// The `Env` fields: the line tracker and recursion depth live in `main`, and
-    /// this adds every file's top-level bound names — the entry's `v_` fields,
-    /// then each module's `g_` constant fields. A direct top-level function/object
-    /// is a static definition, not a field.
+    /// The `Env` fields beyond the line tracker and recursion depth: the entry's
+    /// `v_` fields, then each module's `g<id>_` constant fields. A direct top-level
+    /// function/object is a static definition, not a field.
     fn env_fields(&self, program: &Program, index: &ProgramIndex) -> Vec<String> {
         let entry = &program.files[0];
         let mut env_fields: Vec<String> = toplevel_hoisted(&entry.script.stmts)
@@ -162,9 +161,8 @@ impl Codegen {
     }
 
     /// Each object contributes a constructor plus a wrapper/body pair per method,
-    /// mangled by its program-wide class id. Objects from every file are emitted;
-    /// The index lists classes in file-then-source order, matching each file's
-    /// `ObjDef` order.
+    /// mangled by its program-wide class id. The index lists classes in
+    /// file-then-source order, matching each file's `ObjDef` order.
     fn emit_objects(&self, program: &Program, emit: &mut Emit, out: &mut String) {
         let index = emit.index;
         for file in &program.files {
@@ -191,7 +189,7 @@ impl Codegen {
         }
     }
 
-    /// Every closure — nested functions, at any depth, in any file — emitted as a
+    /// Every closure (nested function, at any depth, in any file) emitted as a
     /// `c_`/`cb_` pair, ordered by id for stable output.
     fn emit_closures(&self, analysis: &Analysis, emit: &mut Emit, out: &mut String) {
         let mut closures: Vec<&FnInfo> = analysis

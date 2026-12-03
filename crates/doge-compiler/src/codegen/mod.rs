@@ -1,7 +1,3 @@
-//! Doge AST → Rust source. The generated Rust is thin glue: every
-//! value operation calls a function in `doge-runtime`, so behaviour lives there,
-//! not in these strings.
-
 pub(super) use std::cell::{Cell, RefCell};
 pub(super) use std::collections::{HashMap, HashSet};
 
@@ -56,9 +52,8 @@ struct FileText {
     lines: Vec<String>,
 }
 
-/// The `doge-runtime` function that implements a binary operator, shared by the
-/// `Binary` expression and augmented-assignment codegen so the mapping lives in
-/// one place. The short-circuit `and`/`or` are emitted inline, never as a call.
+/// The `doge-runtime` function that implements a binary operator. The
+/// short-circuit `and`/`or` are emitted inline, never as a call.
 pub(super) fn binop_call(op: BinOp) -> &'static str {
     match op {
         BinOp::Add => "add",
@@ -91,19 +86,18 @@ struct Codegen {
     /// One entry per file, indexed by `file_id`. `files[0]` is the entry.
     files: Vec<FileText>,
     /// True when the program has more than one file, so error reporting must
-    /// carry the file id at runtime (a single-file program keeps its old shape).
+    /// carry the file id at runtime.
     multifile: bool,
 }
 
 /// The mutable state threaded through one function's (or `run`'s) emission.
 struct Emit<'a> {
-    /// Every file's top-level names and every class across the program.
     index: &'a ProgramIndex,
-    /// The file whose code is currently being emitted — selects name-mangling
+    /// The file whose code is currently being emitted: selects name-mangling
     /// and which table resolves bare names, calls, and imports.
     file_id: u32,
-    /// The class whose method body is currently being emitted, if any — set while
-    /// emitting a method so a `super` call can resolve against its parent.
+    /// The class whose method body is currently being emitted, so a `super` call
+    /// can resolve against its parent.
     current_class: Option<u32>,
     /// The whole-script function analysis: capture info and value ids.
     analysis: &'a Analysis,
@@ -134,7 +128,6 @@ struct Emit<'a> {
 }
 
 impl Emit<'_> {
-    /// The current file's table.
     fn table(&self) -> &FileTable {
         self.index.file(self.file_id)
     }
@@ -145,8 +138,8 @@ impl Emit<'_> {
         self.index.class_in(self.file_id, name)
     }
 
-    /// The stdlib module imported as `name` in the current file, if any — but a
-    /// local of the same name shadows it (locals always win at a use site).
+    /// The stdlib module imported as `name` in the current file, unless a local
+    /// of the same name shadows it.
     fn module(&self, name: &str) -> Option<&'static Module> {
         if self.locals.contains_key(name) {
             None
@@ -155,8 +148,8 @@ impl Emit<'_> {
         }
     }
 
-    /// The user module imported as `name` in the current file (its `file_id`), if
-    /// any — again shadowed by a local of the same name.
+    /// The user module imported as `name` in the current file (its `file_id`),
+    /// unless a local of the same name shadows it.
     fn user_module(&self, name: &str) -> Option<u32> {
         if self.locals.contains_key(name) {
             None
