@@ -1,9 +1,6 @@
-//! The compiler-side view of the always-in-scope builtins: the runtime function
-//! each call wires to, the argument counts it accepts, and how its call is emitted.
-//! Mirrors the runtime `builtins` (like [`crate::stdlib`] mirrors the runtime
-//! `stdlib`): a builtin here must have a matching function there. This one table is
-//! the single source the checker (name-in-scope, name-clash), codegen (call
-//! emission, value dispatcher), and the interpreter all read.
+//! The compiler-side view of the always-in-scope builtins. Every entry must have a
+//! matching function in the runtime `builtins`, as [`crate::stdlib`] mirrors the
+//! runtime `stdlib`.
 
 /// How a direct builtin call is emitted. A builtin used as a value goes through
 /// the runtime's `natives` registry instead, whatever its shape.
@@ -21,9 +18,7 @@ pub enum BuiltinShape {
     Prompt,
 }
 
-/// One builtin: its name, the `doge-runtime` function a call emits, the argument
-/// counts it accepts, its emission shape, and the call-shape hint for arity
-/// diagnostics.
+/// One builtin; `hint` is the call shape shown in arity diagnostics.
 pub struct BuiltinFn {
     pub name: &'static str,
     pub runtime_fn: &'static str,
@@ -34,12 +29,10 @@ pub struct BuiltinFn {
 }
 
 impl BuiltinFn {
-    /// The accepted argument counts as `(min, max)`.
     pub fn arity_range(&self) -> (usize, usize) {
         (self.min_arity, self.max_arity)
     }
 
-    /// Whether a call with `argc` arguments has a valid arity for this builtin.
     pub fn accepts(&self, argc: usize) -> bool {
         (self.min_arity..=self.max_arity).contains(&argc)
     }
@@ -118,12 +111,11 @@ pub const BUILTINS: &[BuiltinFn] = &[
     },
 ];
 
-/// The builtin named `name`, if there is one.
 pub fn builtin(name: &str) -> Option<&'static BuiltinFn> {
     BUILTINS.iter().find(|b| b.name == name)
 }
 
-/// Whether `name` is a builtin — always in scope, never redefinable.
+/// Builtins are always in scope and never redefinable.
 pub fn is_builtin(name: &str) -> bool {
     builtin(name).is_some()
 }

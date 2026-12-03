@@ -1,7 +1,6 @@
-//! Pure AST analysis shared by the compiler's codegen pass and the tree-walking
-//! interpreter (`doge-interp`): the free-name and nested-function queries that
-//! drive closure capture. They live here, next to the AST, so neither consumer
-//! depends on the other.
+//! The free-name and nested-function queries that drive closure capture. They
+//! live next to the AST so codegen and `doge-interp` share them without
+//! depending on each other.
 
 use std::collections::HashSet;
 
@@ -91,8 +90,8 @@ pub fn expr_idents(expr: &Expr, out: &mut HashSet<String>) {
 }
 
 /// Names referenced in a body, plus the free names of every nested function it
-/// contains (which the enclosing scope must supply). Does not descend into a
-/// nested function's own body — that is folded in through its free set.
+/// contains (which the enclosing scope must supply). A nested function's own
+/// body is folded in through its free set, not descended into.
 pub fn collect_used(stmts: &[Stmt], used: &mut HashSet<String>) {
     for stmt in stmts {
         match stmt {
@@ -166,8 +165,8 @@ pub fn collect_used(stmts: &[Stmt], used: &mut HashSet<String>) {
     }
 }
 
-/// The names a function body references but does not bind — the names it needs
-/// from an enclosing scope (or that resolve to globals/builtins).
+/// The names a function body references but does not bind: what it needs from
+/// an enclosing scope, or globals and builtins.
 pub fn free_names(params: &[String], body: &[Stmt]) -> HashSet<String> {
     let mut bound: HashSet<String> = params.iter().cloned().collect();
     for name in hoisted_names(body) {
@@ -208,9 +207,9 @@ impl<'a> FuncDefRef<'a> {
     }
 }
 
-/// The nested functions defined directly in this scope — crossing `if`/`for`/
-/// `while`/`pls` blocks (names leak, Python-style) but never another function's
-/// body.
+/// The nested functions defined directly in this scope, crossing `if`/`for`/
+/// `while`/`pls` blocks (their names leak out of blocks) but never another
+/// function's body.
 pub fn child_funcdefs(stmts: &[Stmt]) -> Vec<FuncDefRef<'_>> {
     let mut out = Vec::new();
     collect_child_funcdefs(stmts, &mut out);

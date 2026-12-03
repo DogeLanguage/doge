@@ -1,15 +1,10 @@
-//! Completion for the language server: given a cursor position in a `.doge`
-//! buffer, the candidate names to offer. Every candidate is read from the same
-//! single-source tables the checker and codegen use — [`KEYWORDS`], [`BUILTINS`],
-//! and the stdlib [`MODULES`] — plus in-scope names computed from the parsed AST,
-//! so completion never drifts from what the compiler actually accepts.
+//! Candidates come from the same tables the checker and codegen use
+//! ([`KEYWORDS`], [`BUILTINS`], [`MODULES`]) plus in-scope names from the AST, so
+//! completion never drifts from what the compiler accepts.
 //!
-//! Completion runs on whatever the editor has in the buffer, which is often
-//! mid-edit and does not parse. The AST path is used when the buffer parses; when
-//! it does not, a best-effort token scan still surfaces declared names so
-//! completion keeps working while the user types. This token scan is a resilience
-//! fallback, not a second definition of the language — the binding rules live in
-//! the AST walker ([`hoisted_names`]/[`child_funcdefs`]).
+//! A mid-edit buffer often does not parse; then a best-effort token scan still
+//! surfaces declared names. That scan is a fallback, not a second definition of
+//! the binding rules, which live in [`hoisted_names`]/[`crate::ast::child_funcdefs`].
 
 use std::collections::HashSet;
 
@@ -39,8 +34,8 @@ pub enum CompletionKind {
     Member,
 }
 
-/// The completion candidates offered at (`line`, `col`) — both 1-based, matching
-/// the compiler's [`Span`] convention — in `source` (named `path` for lexing).
+/// The completion candidates offered at 1-based (`line`, `col`) in `source`
+/// (named `path` for lexing).
 pub fn complete(path: &str, source: &str, line: u32, col: u32) -> Vec<Completion> {
     match cursor_context(source, line, col) {
         Context::Member(base) => member_completions(path, source, &base),
@@ -51,11 +46,11 @@ pub fn complete(path: &str, source: &str, line: u32, col: u32) -> Vec<Completion
 
 /// What the text just before the cursor tells us to complete.
 enum Context {
-    /// `base.<partial>` — the members of `base`.
+    /// `base.<partial>`: the members of `base`.
     Member(String),
-    /// Just after `so ` — a module name.
+    /// Just after `so `: a module name.
     Import,
-    /// Anything else — keywords, builtins, and in-scope names.
+    /// Anything else: keywords, builtins, and in-scope names.
     General,
 }
 
@@ -79,7 +74,7 @@ fn cursor_context(source: &str, line: u32, col: u32) -> Context {
     }
 
     // `base.<partial>`: a dot directly before the partial word, an identifier
-    // directly before the dot (no spaces — member access is tight).
+    // directly before the dot (member access has no spaces).
     if word > 0 && prefix[word - 1] == '.' {
         let dot = word - 1;
         let mut start = dot;
@@ -110,7 +105,7 @@ fn cursor_context(source: &str, line: u32, col: u32) -> Context {
 
 /// The members of `base`, but only when `base` names a stdlib module the buffer
 /// has imported. An unknown base (e.g. an object variable) yields nothing rather
-/// than misleading suggestions — object-member completion is future work.
+/// than misleading suggestions.
 fn member_completions(path: &str, source: &str, base: &str) -> Vec<Completion> {
     if !imported_modules(path, source).contains(base) {
         return Vec::new();
@@ -134,7 +129,6 @@ fn member_completions(path: &str, source: &str, base: &str) -> Vec<Completion> {
     out
 }
 
-/// Every importable module name.
 fn module_name_completions() -> Vec<Completion> {
     MODULES
         .iter()
@@ -156,8 +150,8 @@ fn general_completions(path: &str, source: &str, line: u32, col: u32) -> Vec<Com
     };
 
     for (spelling, kind) in KEYWORDS {
-        // `def`/`class` are reserved only to greet Python muscle memory with a
-        // hint; they are not Doge keywords, so never offer them.
+        // `def`/`class` are reserved only to answer with a hint; they are not
+        // Doge keywords, so never offer them.
         if matches!(kind, TokenKind::Def | TokenKind::Class) {
             continue;
         }
@@ -203,13 +197,12 @@ fn in_scope_names(path: &str, source: &str, line: u32, col: u32) -> Vec<(String,
     }
 }
 
-/// True when the cursor at (`line`, `col`) is at or after `start`.
 fn at_or_after(start: Span, line: u32, col: u32) -> bool {
     line > start.line || (line == start.line && col >= start.col)
 }
 
-/// True when the cursor at (`line`, `col`) falls in `[start, end)` — `end` is the
-/// next sibling's start, or `None` at the end of the block (open upper bound).
+/// True when the cursor at (`line`, `col`) falls in `[start, end)`; `end` is the
+/// next sibling's start, or `None` at the end of the block.
 fn within(start: Span, end: Option<Span>, line: u32, col: u32) -> bool {
     if !at_or_after(start, line, col) {
         return false;
@@ -222,7 +215,7 @@ fn within(start: Span, end: Option<Span>, line: u32, col: u32) -> bool {
 
 /// Collect the names visible at the cursor: this block's hoisted names, plus the
 /// scope-introduced names (params, loop vars, error name) of the innermost
-/// construct the cursor sits inside. Over-inclusion is preferred to omission —
+/// construct the cursor sits inside. Over-inclusion is preferred to omission:
 /// suggesting a slightly out-of-scope name is a smaller harm than hiding a valid
 /// one, and the checker still flags a genuine misuse.
 fn scope_names_at(stmts: &[Stmt], line: u32, col: u32, out: &mut Vec<String>) {
@@ -292,9 +285,8 @@ fn push_unique(out: &mut Vec<String>, name: String) {
     }
 }
 
-/// Every function and object (class) name declared anywhere in the program,
-/// descending through nested function and object bodies too — used only to tag a
-/// completion as a function rather than a plain variable.
+/// Every function and object name declared anywhere, nested bodies included.
+/// Used only to tag a completion as a function rather than a plain variable.
 fn collect_callables(stmts: &[Stmt], out: &mut HashSet<String>) {
     for stmt in stmts {
         match stmt {
@@ -339,8 +331,8 @@ fn collect_imports(stmts: &[Stmt], out: &mut HashSet<String>) {
 
 /// Best-effort declared names from the token stream, for when the buffer does not
 /// parse. Recognises the leading token of each binding form (`such`/`so name`,
-/// `many Name`, `much` params, `for` vars, `oh no err!`). Flat — no scoping — but
-/// enough to keep completion useful mid-edit.
+/// `many Name`, `much` params, `for` vars, `oh no err!`). Flat, with no scoping,
+/// but enough to keep completion useful mid-edit.
 fn lexical_names(path: &str, source: &str) -> Vec<String> {
     let tokens = crate::lexer::lex(path, source).unwrap_or_default();
     let mut out = Vec::new();

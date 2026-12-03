@@ -42,8 +42,8 @@ impl Parser {
         self.eat(TokenKind::Such)?;
         let (name, _) = self.eat_ident("a name after such")?;
 
-        // `such a, b = …` — a destructuring declaration. A name list is always a
-        // declaration (a function has a single name), so `=` and values follow.
+        // A name list is always a destructuring declaration (a function has a
+        // single name), so `=` and values follow.
         if self.is(&TokenKind::Comma) {
             let (names, rest) = self.parse_target_names(name)?;
             self.expect_destructure_eq()?;
@@ -140,9 +140,8 @@ impl Parser {
         }
     }
 
-    /// `so "path/to/mod.doge"` — a string-path import. The path is relative to the
-    /// importing file, must end in `.doge`, use `/` separators, and have a stem
-    /// that is a valid identifier (which becomes the module's binding name).
+    /// `so "path/to/mod.doge"`: the path is relative to the importing file, and
+    /// its stem becomes the module's binding name.
     fn parse_path_import(&mut self, span: Span) -> Result<Stmt, Diagnostic> {
         let str_span = self.current_span();
         let TokenKind::Str(raw) = self.advance().kind else {
@@ -207,8 +206,8 @@ impl Parser {
         Ok(stem.to_string())
     }
 
-    /// `many NAME [much PARENT]: … wow` — an object definition whose body is only
-    /// functions. The optional `much PARENT` names the class it inherits from.
+    /// `many NAME [much PARENT]: … wow`, an object definition whose body is only
+    /// functions.
     pub(super) fn parse_many(&mut self) -> Result<Stmt, Diagnostic> {
         let span = self.current_span();
         self.eat(TokenKind::Many)?;
@@ -376,7 +375,7 @@ impl Parser {
         Ok(Stmt::Bonk { expr, span })
     }
 
-    /// `amaze cond` or `amaze cond, message` — assert. The optional message
+    /// `amaze cond` or `amaze cond, message`. The optional message
     /// follows a comma; `parse_expr` stops at the comma, so the split is clean.
     pub(super) fn parse_amaze(&mut self) -> Result<Stmt, Diagnostic> {
         let span = self.current_span();
@@ -454,7 +453,7 @@ impl Parser {
         while !self.is(&TokenKind::Dedent) {
             if self.is(&TokenKind::Eof) {
                 // The lexer balances every Indent with a Dedent, so this only
-                // fires on a genuinely truncated stream — treat it as end early.
+                // fires on a genuinely truncated stream; treat it as end early.
                 return Err(self.missing_wow(self.current_span(), "block"));
             }
             stmts.push(self.parse_statement()?);

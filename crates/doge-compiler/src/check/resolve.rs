@@ -353,7 +353,6 @@ impl Resolver<'_> {
         self.index.file(self.file_id)
     }
 
-    /// The class named `name` defined in this file.
     pub(super) fn class(&self, name: &str) -> Option<&Class> {
         self.index.class_in(self.file_id, name)
     }

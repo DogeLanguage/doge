@@ -1,19 +1,13 @@
-//! Parsing `doge.toml`, a project's manifest. A manifest names the package and
-//! lists its dependencies (by local path or git). The format is a small, strict
-//! subset of TOML (`[package]`/`[dependencies]` tables, `key = "string"` pairs,
-//! and inline-table dependency values), so this parser stays hand-written rather
-//! than pulling in a TOML crate. Every failure is a doge-flavored [`Diagnostic`]
-//! anchored at the offending line.
+//! `doge.toml` is a small, strict subset of TOML (`[package]`/`[dependencies]`
+//! tables, `key = "string"` pairs, inline-table dependency values), so this
+//! parser stays hand-written rather than pulling in a TOML crate.
 
 use crate::diagnostics::{source_line, split_source_lines, Diagnostic};
 
-/// The manifest file name discovered at a project root.
 pub const MANIFEST_NAME: &str = "doge.toml";
 
-/// The headline for every manifest problem.
 pub(crate) const MANIFEST_HEADLINE: &str = "very manifest. much confuse.";
 
-/// A parsed `doge.toml`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Manifest {
     /// The package name (also the default binary name for `doge build`).
@@ -32,31 +26,26 @@ pub struct Manifest {
 pub struct Dependency {
     /// The alias `so <alias>` imports; also the module binding name.
     pub alias: String,
-    /// Where the dependency's package is fetched from.
     pub source: DependencySource,
     /// 1-based line in `doge.toml`, so resolution errors point at the right line.
     pub line: u32,
 }
 
-/// Where a dependency's package comes from.
 #[derive(Debug, Clone, PartialEq)]
 pub enum DependencySource {
     /// A directory relative to the declaring package's root.
     Path(String),
-    /// A git repository, pinned to a revision.
+    /// A git repository at a pinned revision or its default branch.
     Git { url: String, rev: GitRev },
 }
 
-/// Which git revision a git dependency resolves to.
 #[derive(Debug, Clone, PartialEq)]
 pub enum GitRev {
     /// No `rev`/`tag`/`branch`: the repository's default branch.
     Default,
     /// A commit sha (`rev = "…"`).
     Rev(String),
-    /// A tag (`tag = "…"`).
     Tag(String),
-    /// A branch (`branch = "…"`).
     Branch(String),
 }
 
@@ -70,7 +59,6 @@ impl GitRev {
     }
 }
 
-/// The section a line belongs to while parsing.
 enum Section {
     /// Before any `[table]` header.
     None,

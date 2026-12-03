@@ -19,7 +19,6 @@ pub struct Diagnostic {
     pub hint: Option<String>,
 }
 
-/// The default meme framing, used unless a more specific headline fits.
 pub const DEFAULT_HEADLINE: &str = "very error. much confuse.";
 
 /// Split source into diagnostic lines: one `String` per line, each stripped of a
@@ -35,7 +34,6 @@ pub fn split_source_lines(source: &str) -> Vec<String> {
 
 /// The 1-based source line a diagnostic points at, pulled from a file's
 /// already-split lines. A line number past the end falls back to an empty line.
-/// The lexer, parser, and checker all anchor diagnostics through this.
 pub(crate) fn source_line(lines: &[String], line: u32) -> String {
     lines
         .get((line as usize).saturating_sub(1))
@@ -77,13 +75,11 @@ impl Diagnostic {
         }
     }
 
-    /// Replace the default headline with a specific meme framing.
     pub fn with_headline(mut self, headline: &'static str) -> Diagnostic {
         self.headline = headline;
         self
     }
 
-    /// Attach a `such fix: …` hint.
     pub fn with_hint(mut self, hint: impl Into<String>) -> Diagnostic {
         self.hint = Some(hint.into());
         self

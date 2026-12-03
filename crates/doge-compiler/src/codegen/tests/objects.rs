@@ -69,7 +69,7 @@ fn no_init_class_takes_no_args() {
 #[test]
 fn class_as_value_constructs_a_class_value() {
     // A bare class name used as a value builds a `Value::class` over its
-    // constructor arm — its id follows the builtins (there are eight).
+    // constructor arm; its id follows the eight builtins.
     let out = gen("many Shibe:\n    such go:\n        bark 1\n    wow\nwow\nsuch g = Shibe\nwow\n");
     assert!(out.contains("env.v_g = Value::class(8u32, \"Shibe\");"));
 }

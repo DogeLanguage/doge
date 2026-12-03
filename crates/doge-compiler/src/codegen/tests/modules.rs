@@ -92,7 +92,6 @@ fn module_objects_get_global_class_ids() {
     let program = two_file_program(e_src, m_src);
 
     let out = gen_program(&program);
-    // The entry's Shibe is class 0, the module's is class 1 — distinct ids.
     assert!(
         out.contains("fn n_0("),
         "entry Shibe constructs via n_0:\n{out}"

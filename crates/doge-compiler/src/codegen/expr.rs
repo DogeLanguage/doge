@@ -18,7 +18,7 @@ impl Codegen {
             Expr::Ident { name, .. } => {
                 if emit.locals.contains_key(name) {
                     // A nested-function name is a `Cell` holding its function
-                    // value, so reading it yields that value — no special case.
+                    // value, so reading it yields that value with no special case.
                     self.resolve_read(emit, name)
                 } else if let Some(id) = emit.func_value_id(name) {
                     emit.materialized.borrow_mut().insert(id);
@@ -170,7 +170,7 @@ impl Codegen {
     }
 
     pub(super) fn binary(&self, op: BinOp, lhs: &Expr, rhs: &Expr, emit: &Emit) -> String {
-        // `and`/`or` are Rust block expressions with the right operand INSIDE the
+        // `and`/`or` are Rust block expressions with the right operand inside the
         // guard, so it is evaluated only when the left operand doesn't decide the
         // result. Both always yield a Bool (Doge rule, docs/SYNTAX.md §3).
         let short_circuit = match op {

@@ -71,7 +71,6 @@ impl Codegen {
         }
     }
 
-    /// Emit `body` one level deeper than `level`.
     fn block(&self, body: &[Stmt], level: usize, emit: &mut Emit, out: &mut String) {
         for stmt in body {
             self.stmt(stmt, level + 1, emit, out);

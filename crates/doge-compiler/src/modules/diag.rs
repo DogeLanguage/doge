@@ -72,9 +72,8 @@ pub(super) fn missing_path_module_diag(
         ))
 }
 
-/// A module (or the entry itself) importing the entry script back: the entry is
-/// not a module — it holds loose top-level statements that run, so it can never
-/// be imported.
+/// A module (or the entry itself) importing the entry script back. The entry
+/// holds loose top-level statements that run, so it can never be imported.
 pub(super) fn entry_import_diag(path: &str, source: &str, span: Span) -> Diagnostic {
     diag(
         path,
@@ -105,7 +104,7 @@ pub(super) fn read_error_diag(
 }
 
 /// A user file whose name collides with a stdlib module: the import would always
-/// mean the stdlib, so the file can never be reached — a name to fix now.
+/// mean the stdlib, so the file can never be reached.
 pub(super) fn shadow_diag(path: &str, source: &str, name: &str, span: Span) -> Diagnostic {
     diag(
         path,

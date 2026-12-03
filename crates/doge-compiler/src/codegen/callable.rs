@@ -158,7 +158,7 @@ impl Codegen {
             class.id,
             escape_str(&class.name)
         ));
-        // `init` runs against the defining class's wrapper — an inherited `init`
+        // `init` runs against the defining class's wrapper: an inherited `init`
         // dispatches to the ancestor's `mf_`, with the new object as the receiver.
         if let Some((def, _)) = init {
             let mut args: Vec<String> = vec!["obj.clone()".to_string()];

@@ -1,7 +1,7 @@
 use super::*;
 
-/// Every nested function defined directly in a body — crossing `if`/`for`/
-/// `while`/`pls` blocks but not another function's body — with its name span.
+/// Every nested function defined directly in a body, with its name span:
+/// crossing `if`/`for`/`while`/`pls` blocks but not another function's body.
 pub(super) fn nested_funcs_with_span(body: &[Stmt]) -> Vec<(&str, Span)> {
     let mut out = Vec::new();
     collect_nested_funcs(body, &mut out);
@@ -15,11 +15,9 @@ pub(super) fn nested_func_names(body: &[Stmt]) -> HashSet<String> {
         .collect()
 }
 
-/// The variable-like bindings of one scope — `such`/`so` declarations, `for`
-/// loop variables, and `oh no` error names — crossing blocks but not another
-/// function's body. Nested-function names are handled separately. Descent into
-/// child blocks goes through the shared [`for_each_child_block`] walker, so a new
-/// block-carrying statement is covered without editing this function.
+/// The variable-like bindings of one scope (`such`/`so` declarations, `for`
+/// loop variables, `oh no` error names), crossing blocks but not another
+/// function's body. Nested-function names are handled separately.
 pub(super) fn collect_var_bindings(body: &[Stmt], out: &mut HashSet<String>) {
     for stmt in body {
         match stmt {

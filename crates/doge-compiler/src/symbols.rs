@@ -1,7 +1,5 @@
-//! Program-wide symbol facts: each file's top-level names and imports, and every
-//! class with its resolved parent and methods. Built once per [`Program`] and owned
-//! by neither the checker nor codegen, so both can read it without depending on
-//! each other.
+//! Program-wide symbol facts, built once per [`Program`] and owned by neither the
+//! checker nor codegen so both can read them without depending on each other.
 
 use std::collections::{HashMap, HashSet};
 
@@ -12,7 +10,6 @@ use crate::stdlib::Module;
 /// A file's top-level names, gathered once so any file's code can resolve calls,
 /// constants, and members into another file. Indexed program-wide by `file_id`.
 pub(crate) struct FileTable {
-    /// Top-level function name → its declared parameters (with defaults/variadic).
     pub(crate) funcs: HashMap<String, Params>,
     pub(crate) consts: HashSet<String>,
     /// Public member names (functions, then classes, then constants) in source
@@ -71,7 +68,6 @@ impl ProgramIndex {
         self.classes.get(id as usize)
     }
 
-    /// The class named `name` defined in file `file_id`, if any.
     pub(crate) fn class_in(&self, file_id: u32, name: &str) -> Option<&Class> {
         self.classes
             .iter()
@@ -147,7 +143,6 @@ pub fn walk_ancestry<K: Copy>(
     std::iter::successors(Some(start), move |k| parent_of(*k)).take(limit)
 }
 
-/// Gather one file's top-level names and resolved imports into a [`FileTable`].
 fn file_table(file: &ProgramFile) -> FileTable {
     file_table_of(
         &file.script.stmts,

@@ -9,7 +9,6 @@ pub struct Span {
     pub col: u32,
 }
 
-/// A lexed token: its kind plus where it started.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Token {
     pub kind: TokenKind,
@@ -25,7 +24,6 @@ pub enum StrSegment {
     Hole(Vec<Token>),
 }
 
-/// Every kind of token Doge source can produce.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TokenKind {
     Pls,
@@ -38,9 +36,8 @@ pub enum TokenKind {
     Many,
     So,
     Very,
-    /// `super` — call a method inherited from the enclosing class's parent.
     Super,
-    /// The fused `oh no` compound keyword
+    /// The fused `oh no` compound keyword.
     OhNo,
 
     If,
@@ -63,8 +60,7 @@ pub enum TokenKind {
     Amaze,
 
     Ident(String),
-    /// An integer literal at full width: `Int` is arbitrary precision, so a literal
-    /// larger than `i64` must survive to codegen intact.
+    /// Arbitrary precision, so a literal larger than `i64` survives to codegen.
     Int(BigInt),
     Float(f64),
     Str(String),
@@ -116,9 +112,8 @@ impl TokenKind {
     /// to name the token it did not expect.
     pub fn describe(&self) -> String {
         match self {
-            // Keyword tokens carry their spelling in the KEYWORDS table, so the
-            // spelling lives in one place; a new keyword variant makes this match
-            // non-exhaustive until it is added here too.
+            // Spelled through the KEYWORDS table; listing the variants keeps this
+            // match exhaustive, so a new keyword must be added here.
             TokenKind::Pls
             | TokenKind::Bork
             | TokenKind::Bonk

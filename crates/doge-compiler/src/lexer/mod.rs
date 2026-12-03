@@ -42,7 +42,6 @@ struct Lexer {
     /// Tracking spans (not just a count) lets EOF point at the unclosed opener.
     bracket_stack: Vec<Span>,
     tokens: Vec<Token>,
-    /// `#` comments, in source order, for the formatter.
     comments: Vec<Comment>,
     /// True while lexing the inside of a `{…}` interpolation hole, where a `#` is
     /// not a comment (holes never contain comments) and must not be recorded.
@@ -73,7 +72,6 @@ impl Lexer {
 
             let start = if self.bracket_stack.is_empty() {
                 match self.begin_logical_line(&chars, ln)? {
-                    // A blank or comment line contributes nothing.
                     None => continue,
                     Some(start) => start,
                 }
@@ -101,7 +99,6 @@ impl Lexer {
             }
         }
 
-        // Close any blocks still open at end of file, then mark the end.
         let last_line = self.lines.len() as u32;
         if let Some(open) = self.bracket_stack.first() {
             let span = *open;
@@ -136,8 +133,8 @@ impl Lexer {
             i += 1;
         }
 
-        // Blank or comment-only lines never affect indentation (and a tab on
-        // such a line is harmless — it indents nothing).
+        // Blank or comment-only lines never affect indentation, so a tab on one is
+        // harmless.
         if i >= chars.len() {
             return Ok(None);
         }
@@ -261,8 +258,6 @@ impl Lexer {
         });
     }
 
-    /// Build a diagnostic anchored at (line, col), pulling the offending source
-    /// line verbatim. A line number past the end falls back to an empty line.
     fn diag(&self, line: u32, col: u32, message: impl Into<String>) -> Diagnostic {
         let source_line = crate::diagnostics::source_line(&self.lines, line);
         Diagnostic::new(&self.path, line, col, source_line, message)

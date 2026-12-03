@@ -52,7 +52,7 @@ pub fn check_program(program: &Program) -> Result<(), Diagnostic> {
     Ok(())
 }
 
-/// A module file may only *define* things — functions, objects, constants, and
+/// A module file may only *define* things: functions, objects, constants, and
 /// imports. A loose statement would have to run at import time, which doge modules
 /// never do.
 fn check_module_defs_only(path: &str, lines: &[String], script: &Script) -> Result<(), Diagnostic> {
@@ -88,7 +88,7 @@ pub fn check(path: &str, source: &str, script: &Script) -> Result<(), Diagnostic
 }
 
 /// Check a REPL snippet against a session's accumulated scope. Identical to
-/// [`check`] but with `session`'s names pre-declared: top-level references to
+/// [`crate::check()`] but with `session`'s names pre-declared: top-level references to
 /// earlier snippets resolve, calls to their functions and objects are checked like
 /// any other, and a snippet may redefine a name an earlier one introduced (only
 /// the current snippet is checked for duplicate definitions). Constant
@@ -209,24 +209,22 @@ fn check_scopes(
 struct Checker<'a> {
     path: &'a str,
     lines: &'a [String],
-    /// All top-level names — visible from inside any function body.
+    /// All top-level names, visible from inside any function body.
     globals: HashSet<String>,
-    /// Names bound with `so … =` — reassigning any of them is an error.
+    /// Names bound with `so … =`; reassigning any of them is an error.
     consts: HashSet<String>,
     /// Object definitions in this file, by name, with their parent, for validating
     /// the inheritance graph.
     classes: HashMap<String, ClassSig>,
 }
 
-/// One class's inheritance-relevant signature: the parent it names (if any).
 struct ClassSig {
     parent: Option<String>,
     span: Span,
 }
 
 /// The scope state threaded through a single function (or the top level).
-/// Cloneable so a control-flow branch could be checked in isolation if needed;
-/// today branches share the parent scope (names leak, Python-style).
+/// Branches share it, so a name bound in a block stays visible after it.
 struct Ctx {
     /// Names declared so far in this scope (params, then local declarations).
     locals: HashSet<String>,

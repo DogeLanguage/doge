@@ -1,7 +1,5 @@
 use super::*;
 
-/// Lex and return just the token kinds, panicking on a diagnostic (tests
-/// that expect success).
 fn kinds(source: &str) -> Vec<TokenKind> {
     lex("test.doge", source)
         .expect("expected clean lex")
@@ -188,7 +186,7 @@ fn hole_can_hold_a_nested_string() {
     let StrSegment::Hole(hole) = &segments[0] else {
         panic!("expected a hole");
     };
-    // f ( "x" ) Eof-free: the sub-lex produced these kinds.
+    // The hole's own token stream carries no Eof.
     assert_eq!(hole[0].kind, TokenKind::Ident("f".into()));
     assert_eq!(hole[1].kind, TokenKind::LParen);
     assert_eq!(hole[2].kind, TokenKind::Str("x".into()));
@@ -223,8 +221,6 @@ fn empty_hole_is_an_error() {
 
 #[test]
 fn a_huge_int_literal_lexes_at_full_width() {
-    // `Int` is arbitrary precision, so a whole number past i64 is a valid literal,
-    // never the old "too big" error — it lexes to an Int token at full width.
     let digits = "99999999999999999999999";
     let toks = kinds(&format!("bark {digits}\n"));
     assert!(toks.contains(&TokenKind::Int(

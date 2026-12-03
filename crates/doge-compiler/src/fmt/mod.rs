@@ -1,14 +1,7 @@
-//! The `doge fmt` formatter. It reflows the token stream to canonical style —
-//! four-space indentation, normalized spacing around operators and punctuation —
-//! while preserving every `#` comment. It works over tokens rather than the AST
-//! because the AST does not carry comments, and it never invents or removes line
-//! breaks: a bracketed expression the author split across lines stays split, and
-//! one written on a single line stays single. The only structural change is
-//! whitespace.
-//!
-//! A safety net re-lexes the result and refuses to emit anything whose token
-//! stream or comments differ from the input, so formatting can never change what
-//! a script means.
+//! Works over tokens rather than the AST because the AST carries no comments. It
+//! never adds or removes line breaks, so the only change is whitespace. A safety
+//! net re-lexes the result and refuses any output whose token stream or comments
+//! differ from the input, so formatting can never change what a script means.
 
 use crate::diagnostics::{split_source_lines, Diagnostic};
 use crate::lexer::{self, Comment};
@@ -17,22 +10,18 @@ use crate::token::{StrSegment, Token, TokenKind};
 #[cfg(test)]
 mod tests;
 
-/// One unit of indentation.
 const INDENT: &str = "    ";
 
-/// Format `source`, or return the parser's diagnostic if it does not parse.
 pub(crate) fn format(path: &str, source: &str) -> Result<String, Diagnostic> {
-    // Refuse to format code that does not parse — reflowing broken source could
-    // only make its diagnostics harder to read.
+    // Reflowing broken source could only make its diagnostics harder to read.
     crate::parser::parse(path, source)?;
 
     let (tokens, comments) = lexer::lex_with_comments(path, source)?;
     let src_lines = split_source_lines(source);
     let formatted = render(&tokens, &comments, &src_lines);
 
-    // The formatter must never change the token stream or drop a comment. If it
-    // did, that is a compiler bug — report it as one rather than emit a script
-    // that means something different from what the author wrote.
+    // A changed token stream or dropped comment is a compiler bug: report it
+    // rather than emit a script that means something different.
     if let Ok((new_tokens, new_comments)) = lexer::lex_with_comments(path, &formatted) {
         let tokens_match = tokens.len() == new_tokens.len()
             && tokens
@@ -232,7 +221,7 @@ fn render_token_text(
     }
 }
 
-/// Slice a literal verbatim from its source line — its decoded value (an escaped
+/// Slice a literal verbatim from its source line: its decoded value (an escaped
 /// string, a parsed float) would not round-trip to the same spelling. The text
 /// runs from the token's column to the next token on the line, or to a trailing
 /// comment, or to the end of the line.
@@ -263,9 +252,8 @@ fn slice_literal(tokens: &[Token], k: usize, src_lines: &[String], comments: &[C
 }
 
 /// Whether a space separates two adjacent tokens on the same line. The default is
-/// a single space (binary operators, keywords, after a comma); the exceptions are
-/// the tight forms — member access, call/index parentheses, unary operators,
-/// bracket interiors, and slice colons.
+/// a single space; the exceptions are the tight forms: member access, call/index
+/// parentheses, unary operators, bracket interiors, and slice colons.
 fn sep(prev: &TokenKind, cur: &TokenKind, brackets: &[char], prev_unary: bool) -> &'static str {
     if matches!(prev, TokenKind::Dot) || matches!(cur, TokenKind::Dot) {
         return "";
@@ -309,7 +297,7 @@ fn is_unary(kind: &TokenKind, prev: Option<&TokenKind>) -> bool {
     }
 }
 
-/// Whether a token can end an expression — so a following `(`/`[` is a call/index
+/// Whether a token can end an expression, so a following `(`/`[` is a call/index
 /// and a following `-` is subtraction.
 fn is_value(kind: &TokenKind) -> bool {
     matches!(

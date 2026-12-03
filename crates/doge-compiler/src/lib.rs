@@ -35,12 +35,11 @@ pub use stdlib::{module as stdlib_module, Module, ModuleFn, MODULES, PACK_ZOOM_R
 pub use symbols::walk_ancestry;
 pub use token::Span;
 
-/// Lex and parse `source` (named `path` for diagnostics) into a [`Script`]
+/// Lex and parse `source` (named `path` for diagnostics) into a [`Script`].
 pub fn parse(path: &str, source: &str) -> Result<Script, Diagnostic> {
     parser::parse(path, source)
 }
 
-/// Run the semantic checks over an already-parsed [`Script`].
 pub fn check(path: &str, source: &str, script: &Script) -> Result<(), Diagnostic> {
     check::check(path, source, script)
 }
@@ -65,7 +64,6 @@ pub fn load(entry_path: &str, entry_source: &str) -> Result<Program, Diagnostic>
     modules::load_program(entry_path, entry_source)
 }
 
-/// Run the semantic checks over every file in a loaded [`Program`].
 pub fn check_program(program: &Program) -> Result<(), Diagnostic> {
     check::check_program(program)
 }

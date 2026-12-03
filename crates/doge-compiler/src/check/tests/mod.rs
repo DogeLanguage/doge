@@ -228,7 +228,7 @@ fn nested_function_sees_enclosing_locals() {
 
 #[test]
 fn nested_sibling_functions_can_call_each_other() {
-    // `a` calls `b`, defined later in the same body — forward reference.
+    // `a` calls `b`, defined later in the same body.
     let src = "such outer:\n    such a:\n        b()\n    wow\n    such b:\n        bark 1\n    wow\n    a()\nwow\nwow\n";
     assert!(check_src(src).is_ok());
 }

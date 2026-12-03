@@ -4,13 +4,11 @@
 use super::*;
 use crate::symbols::{file_table_of, ClassTable, ProgramIndex};
 
-/// The accumulated top-level scope of a REPL session: every name in scope, the
-/// subset that are constants, the functions, objects, and stdlib modules a later
-/// snippet can call. A snippet is checked as if these were already declared, so
-/// it can reference (and redefine) anything earlier snippets introduced, and its
-/// calls are checked for arity and keyword arguments exactly as a build checks
-/// them. Built by the interpreter from its live session state, so the checker and
-/// the runtime always agree on what exists.
+/// The accumulated top-level scope of a REPL session. A snippet is checked as if
+/// these were already declared, so it can reference (and redefine) anything
+/// earlier snippets introduced, and its calls are checked exactly as a build
+/// checks them. The interpreter builds it from its live session state, so the
+/// checker and the runtime agree on what exists.
 #[derive(Default)]
 pub struct SessionScope {
     pub globals: Vec<String>,
@@ -22,8 +20,8 @@ pub struct SessionScope {
     pub modules: Vec<String>,
 }
 
-/// One class already defined in a REPL session: its name, the parent it inherits
-/// from (if any), and the methods it defines itself.
+/// One class already defined in a REPL session; `methods` holds only the ones it
+/// defines itself.
 pub struct ClassInfo {
     pub name: String,
     pub parent: Option<String>,
@@ -37,7 +35,7 @@ pub struct FuncInfo {
 }
 
 impl SessionScope {
-    /// An empty session: no prior declarations. Used by the batch [`check`].
+    /// No prior declarations: what the batch [`crate::check()`] uses.
     pub fn empty() -> SessionScope {
         SessionScope::default()
     }

@@ -1,6 +1,5 @@
 use super::format;
 
-/// Format a snippet, asserting it parses and formats cleanly.
 fn fmt(source: &str) -> String {
     format("test.doge", source).expect("snippet should format")
 }

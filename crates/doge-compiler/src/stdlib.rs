@@ -1,14 +1,11 @@
-//! The compiler-side view of the standard library: the modules a `so` import can
-//! name, their members, and the `doge-runtime` function each member wires to.
-//! Mirrors the runtime `stdlib` (like [`crate::builtins`] mirrors the builtin
-//! functions): a member here must have a matching `{module}_{member}` function
-//! there and a wrapper in the runtime's `natives` registry.
+//! The compiler-side view of the standard library. Every member here must have a
+//! matching `{module}_{member}` function in the runtime `stdlib` and a wrapper in
+//! the runtime's `natives` registry.
 
-/// One callable member of a module: its arity, the runtime function a call emits,
-/// and the call-shape hint shown in arity diagnostics. `arity` is the required
-/// positional-argument count; `optional == true` allows exactly one extra trailing
-/// argument, so the accepted range is `arity..=arity + 1` (an omitted trailing
-/// argument reaches the runtime function as `Value::None`).
+/// One callable member of a module; `hint` is the call shape shown in arity
+/// diagnostics. `arity` is the required positional-argument count; `optional`
+/// allows exactly one extra trailing argument, which reaches the runtime function
+/// as `Value::None` when omitted.
 pub struct ModuleFn {
     pub name: &'static str,
     pub arity: usize,
@@ -18,19 +15,17 @@ pub struct ModuleFn {
 }
 
 impl ModuleFn {
-    /// The largest argument count this member accepts.
     pub fn max_arity(&self) -> usize {
         self.arity + self.optional as usize
     }
 
-    /// The accepted argument counts as `(min, max)`.
     pub fn arity_range(&self) -> (usize, usize) {
         (self.arity, self.max_arity())
     }
 }
 
-/// One importable module: its name, its function members, and its constant
-/// members (each a name paired with the runtime function that returns its value).
+/// One importable module. Each constant member pairs its name with the runtime
+/// function that returns its value.
 pub struct Module {
     pub name: &'static str,
     pub funcs: &'static [ModuleFn],
@@ -38,7 +33,6 @@ pub struct Module {
 }
 
 impl Module {
-    /// The function member `name`, if this module has one.
     pub fn func(&self, name: &str) -> Option<&'static ModuleFn> {
         self.funcs.iter().find(|f| f.name == name)
     }
@@ -75,12 +69,10 @@ impl Module {
 /// native dispatch.
 pub const PACK_ZOOM_RUNTIME_FN: &str = "pack_zoom";
 
-/// The module named `name`, if it exists.
 pub fn module(name: &str) -> Option<&'static Module> {
     MODULES.iter().find(|m| m.name == name)
 }
 
-/// The comma-joined list of module names, for the "no such module" hint.
 pub(crate) fn module_names() -> String {
     MODULES
         .iter()

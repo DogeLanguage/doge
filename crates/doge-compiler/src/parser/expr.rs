@@ -32,7 +32,7 @@ impl Parser {
         self.parse_ternary()
     }
 
-    /// `then if cond else otherwise` (Python's conditional expression). The
+    /// `then if cond else otherwise`. The
     /// condition and the `then` value are `or`-level; the `else` branch recurses
     /// so `a if p else b if q else c` nests to the right.
     pub(super) fn parse_ternary(&mut self) -> Result<Expr, Diagnostic> {
@@ -166,7 +166,7 @@ impl Parser {
         })
     }
 
-    /// `base ** exponent` — right-associative, and binding tighter than unary on
+    /// `base ** exponent`: right-associative, and binding tighter than unary on
     /// its left (`-2 ** 2` is `-(2 ** 2)`) but looser on its right, since the
     /// exponent is a full unary expression (`2 ** -1`).
     pub(super) fn parse_power(&mut self) -> Result<Expr, Diagnostic> {
@@ -281,8 +281,8 @@ impl Parser {
             if self.is(&TokenKind::RParen) {
                 break;
             }
-            // `name = value` — a keyword argument. Any other leading form is a
-            // positional expression (which never begins with `IDENT =`).
+            // A positional expression never begins with `IDENT =`, so this is a
+            // keyword argument.
             if matches!(self.peek(), TokenKind::Ident(_)) && self.peek_next() == &TokenKind::Eq {
                 let (name, span) = self.eat_ident("a keyword argument name")?;
                 self.eat(TokenKind::Eq)?;
@@ -354,9 +354,8 @@ impl Parser {
         Ok(Expr::StrInterp { parts, span })
     }
 
-    /// `super.method(args)` — a call to a parent method, resolved statically. The
-    /// `super` token is already at the cursor. `super` on its own, or a bare
-    /// `super.field` with no call, is a friendly error: it exists only to call up.
+    /// `super.method(args)`, with the `super` token at the cursor. `super` on its
+    /// own, or a bare `super.field` with no call, is a friendly error.
     fn parse_super(&mut self, span: Span) -> Result<Expr, Diagnostic> {
         self.advance(); // super
         self.eat(TokenKind::Dot).map_err(|_| {
@@ -479,7 +478,6 @@ impl Parser {
     }
 }
 
-/// Map a token to its comparison [`BinOp`], if it is one.
 fn comparison_op(kind: &TokenKind) -> Option<BinOp> {
     match kind {
         TokenKind::EqEq => Some(BinOp::Eq),

@@ -1,13 +1,8 @@
-//! The module loader: it turns an entry `.doge` script into a whole [`Program`]
-//! by following `so` imports. A bare `so <name>` first resolves against the
-//! stdlib table ([`crate::stdlib`]); anything else is a user module — the file
-//! `<name>.doge` next to the importing file. A string-path import
-//! `so "sub/dir/mod.doge"` names a user file by a `/`-separated path relative to
-//! the importing file, binding the file's stem. Loading is recursive (a module
-//! may import other modules); dedup and cycle detection key on each file's
-//! canonical path, so the same file reached by two routes loads once and two
-//! different files may share a stem. The pipeline downstream of here — checks and
-//! codegen — sees every file at once.
+//! A bare `so <name>` resolves against the stdlib table first, then a declared
+//! dependency or the sibling `<name>.doge`. A string-path import names a file
+//! relative to the importer and binds its stem. Dedup and cycle detection key on
+//! canonical paths, so one file reached by two routes loads once and different
+//! files may share a stem.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -28,7 +23,7 @@ pub struct Program {
     pub files: Vec<ProgramFile>,
     /// Module file ids in dependency order (a module before anything that
     /// imports it), so their constants can be initialized in a valid order. The
-    /// entry is not listed — its constants initialize inline with its own
+    /// entry is not listed: its constants initialize inline with its own
     /// top-level statements.
     pub init_order: Vec<u32>,
 }
@@ -119,8 +114,7 @@ pub fn single_file_program(
             span,
         } = stmt
         {
-            // Single-file mode has no loader, so a user module — bare or path —
-            // cannot be resolved here; only stdlib imports are valid.
+            // Single-file mode has no loader, so only stdlib imports resolve.
             match (import_path, stdlib::module(module)) {
                 (None, Some(m)) => stdlib_imports.push((module.clone(), m)),
                 _ => return Err(unknown_stdlib_module(path, source, module, *span)),
@@ -159,7 +153,7 @@ struct Loader {
     /// Next module file id to hand out (the entry is always 0).
     next_id: u32,
     /// The entry file's canonical path, so a module importing the entry back is
-    /// caught (the entry is not a module — it has loose top-level statements).
+    /// caught (the entry is not a module: it has loose top-level statements).
     entry_key: PathBuf,
     /// The project's resolved dependency graph, keyed by canonical package root.
     /// Empty for a bare script with no `doge.toml`.
@@ -215,7 +209,7 @@ impl Loader {
                 None => match self.dep_entry(importer_path, module) {
                     // A bare, non-stdlib name may name a declared dependency. If a
                     // sibling file of the same name also exists, the import is
-                    // ambiguous — a name to fix now rather than resolve silently.
+                    // ambiguous, so it is an error rather than resolved silently.
                     Some(entry) => {
                         if module_file_exists(dir, module) {
                             return Err(dep_conflict_diag(
