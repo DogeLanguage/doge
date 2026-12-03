@@ -9,12 +9,11 @@ use crate::value::Value;
 
 /// For the always-Float helpers (`sqrt`); exactness is lost on purpose.
 fn numeric(fname: &str, v: &Value) -> DogeResult<f64> {
-    let label = format_args!("nerd.{fname}");
     match v {
-        Value::Int(n) => finite_float(label, v, n.to_f64()),
+        Value::Int(n) => finite_float(format_args!("nerd.{fname}"), v, n.to_f64()),
         Value::Float(f) => Ok(*f),
-        Value::Decimal(d) => finite_float(label, v, d.to_f64()),
-        _ => Err(needs(label, "a number", v)),
+        Value::Decimal(d) => finite_float(format_args!("nerd.{fname}"), v, d.to_f64()),
+        _ => Err(needs(format_args!("nerd.{fname}"), "a number", v)),
     }
 }
 
