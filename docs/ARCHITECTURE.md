@@ -159,14 +159,14 @@ dependency needs a stated reason (root rule 10) next to it in `Cargo.toml`.
 - Stdlib modules are Rust functions in the runtime, one per member, named `{module}_{member}`
   (`nerd_sqrt`, `fetch_read`).
 - Objects are `Rc<RefCell<ObjectData>>`: a class id, the class name, and a field map.
-  `attr_get`/`attr_set` read and write fields, and a generated dispatcher routes each method call to
-  the right runtime call. Inheritance (`many Child much Parent:`) is flattened at codegen: the runtime
+  `attr_get`/`attr_set` read and write fields, and the runtime's `Dispatch` routes each method call
+  through the program's generated method table. Inheritance (`many Child much Parent:`) is flattened at codegen: the runtime
   `ObjectData` has no parent pointer, and an instance carries only its own class id.
-- Collection methods (`xs.append(1)`, `d.keys()`, `b.hex()`) are not modules: the generated
-  `call_method` dispatcher forwards any non-`Object` receiver to `builtin_method` in the runtime
-  (`methods/`), the collection counterpart of the object dispatcher. It passes a callback onto its own
-  `call_value` (the interpreter passes its own), so a method taking a function, `xs.sort(key)`, calls
-  it while the sorting itself stays in the runtime.
+- Collection methods (`xs.append(1)`, `d.keys()`, `b.hex()`) are not modules: `Dispatch` forwards any
+  non-`Object` receiver to `builtin_method` in the runtime (`methods/`), the collection counterpart of
+  the object methods. It passes a callback onto its own `call_value` (the interpreter passes its own),
+  so a method taking a function, `xs.sort(key)`, calls it while the sorting itself stays in the
+  runtime.
 - Concurrency (`pack` module) keeps the single-threaded `Rc`/`RefCell` model by copying at the thread
   boundary rather than sharing. A `Value` is `!Send`, so `pack.rs` defines `Packed`, an owned,
   `Rc`-free mirror that *is* `Send`, plus `pack_value`/`unpack_packed` to deep-copy across. A pup
@@ -214,14 +214,8 @@ fn main() -> std::process::ExitCode {
         depth: 0,
         v_age: Value::None,
     };
-    match run(&mut env) {
-        Ok(()) => std::process::ExitCode::SUCCESS,
-        Err(e) => {
-            let line = LINES.get((env.cur_line as usize).saturating_sub(1)).copied().unwrap_or("");
-            eprintln!("very error. much broken.\n\n  examples/hello.doge:{}\n    {line}\n  {e}", env.cur_line);
-            std::process::ExitCode::FAILURE
-        }
-    }
+    let result = run(&mut env);
+    finish_run(result, "examples/hello.doge", LINES, env.cur_line)
 }
 
 fn run(env: &mut Env) -> DogeResult<()> {
@@ -258,18 +252,19 @@ Rules that make the generated Rust compile by construction (the "Rust never leak
   labeled-break form. `and`/`or` become short-circuiting Rust block expressions that yield a Bool.
 - Each object becomes a constructor plus a method pair per method. `n_<id>` builds a
   `Value::object(id, "Shibe")` and runs `init`; every method is an `mf_`/`mb_` wrapper+body pair with
-  `self` as its first parameter (so it counts against the recursion limit like any call). A single
-  `call_method(recv, name, args, env)` dispatcher matches `(class_id, method_name)`, binds the
-  arguments, and calls the right `mf_`. Field access is `attr_get`/`attr_set`. Class ids are
+  `self` as its first parameter (so it counts against the recursion limit like any call). Each method
+  also gets an `ma_` arm that binds a runtime argument list and calls its `mf_`. The generated
+  `static DISPATCH` lists, per class id, every method name with its arm, sorted by name, and
+  `call_method(recv, name, args, env)` hands the lookup to the runtime's `Dispatch`. Field access is `attr_get`/`attr_set`. Class ids are
   program-wide, so a module's objects import and construct by member (`utils.Shibe(…)`) just like its
   functions.
 - Arguments bind to a header one way. `Params::bind_plan` (`ast/params.rs`) plans a call to a known
   callee: the checker reports its errors, codegen emits the arguments in its slot order, and the
-  interpreter binds by it. A dispatcher arm binds at run time with the runtime's `bind_positional`,
+  interpreter binds by it. A dispatch arm binds at run time with the runtime's `bind_positional`,
   which applies the same rules to positional arguments.
-- Inheritance is compile-time flattening. `many Child much Parent:` gives `Child` a dispatcher arm for
-  every method up its ancestry: an inherited method's arm targets the ancestor's `mf_`, an override
-  targets the child's own. A child with no `init` constructs through the nearest ancestor's, and
+- Inheritance is compile-time flattening. `many Child much Parent:` gives `Child` a table entry for
+  every method up its ancestry: an inherited method's entry is the ancestor's arm, an override the
+  child's own. A child with no `init` constructs through the nearest ancestor's, and
   `super.method(args)` resolves statically to the ancestor `mf_`, called with the current `self`. The
   parent must live in the same file; the checker rejects an unknown parent or a cycle before codegen.
 - A stdlib member call emits its runtime function. `nerd.sqrt(16)` becomes
@@ -281,22 +276,22 @@ Nested functions are closures. A capture analysis over the AST (`capture_layout`
 interpreter) decides which locals a nested function reads or writes; those become shared `Rc<RefCell<Value>>` cells, and the nested function is emitted as
 a `c_`/`cb_` pair that takes its captured cells as leading parameters. Functions are first-class
 values: every top-level function, closure, builtin, and module function has a numeric `fn_id`, and a
-`Value::Function` carries that id plus its captured cells. A call through a value routes through a
-generated `call_function(fn_id, …)` dispatcher, mirroring the method dispatcher; direct calls by name
-stay static and keep their compile-time arity check. A builtin or module function's arm is one
-runtime `call_native(name, min, max, &args, natives::<runtime_fn>)`, the same call the interpreter
-makes. A class name used as a value is the same
-machinery: each class gets one extra `call_function` arm that runs its constructor, and the name
+`Value::Function` carries that id plus its captured cells. A call through a value runs the
+`fa_<fn_id>` arm `DISPATCH` lists for that id; direct calls by name stay static and keep their
+compile-time arity check. A builtin or module function's arm is one runtime
+`call_native(name, min, max, &args, natives::<runtime_fn>)`, the same call the interpreter makes. A
+class name used as a value is the same machinery: each class gets one extra function arm that runs
+its constructor, and the name
 materializes as a `Value::Class` over that `fn_id`, a distinct value kind (prints `<class Name>`,
 type `Class`) that `callee_function` unwraps just like a function, so the whole indirect-call path is
 reused unchanged.
 
 A method read off a value (`such f = a.speak`) has no `fn_id` (dispatch is name-based), so it is a
 `Value::BoundMethod` carrying the receiver and the method name. A bare `obj.name` value read emits
-`attr_get_or_bind`, which returns a field if there is one and otherwise binds the method (a generated
-`class_has_method` gate for object receivers, the runtime's `METHOD_TABLES` for a List or Dict).
-Indirect calls go through a `call_value` shim: a bound method routes straight back to `call_method`,
-everything else to `call_function`. Both engines share this, so a stored method behaves the same
+`attr_get_or_bind`, which returns a field if there is one and otherwise binds the method (the
+`class_has_method` gate, reading `DISPATCH`, for object receivers; the runtime's `METHOD_TABLES` for
+a List or Dict). Indirect calls go through `call_value`: `Dispatch` routes a bound method like a
+direct method call and anything else to its function arm. Both engines share this, so a stored method behaves the same
 compiled or interpreted.
 
 ## 6. Dependency resolution boundary

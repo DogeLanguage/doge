@@ -3,25 +3,26 @@ use super::gen;
 #[test]
 fn method_read_as_a_value_binds_and_emits_the_gate() {
     // `such f = a.speak` reads a method as a value: `attr_get_or_bind` binds it,
-    // and `class_has_method` is the object-receiver gate, listing every method.
+    // and `class_has_method` gates object receivers on the dispatch table.
     let out = gen(
         "many Shibe:\n    such speak:\n        return 1\n    wow\nwow\nsuch a = Shibe()\nsuch f = a.speak\nwow\n",
     );
     assert!(out.contains("attr_get_or_bind(&env.v_a.clone(), \"speak\", &class_has_method)"));
     assert!(out.contains("fn class_has_method(class_id: u32, name: &str) -> bool"));
-    assert!(out.contains("(0u32, \"speak\")"));
+    assert!(out.contains("    DISPATCH.has_method(class_id, name)\n"));
+    assert!(out.contains("        &[Method::new(\"speak\", ma_0_speak)],\n"));
 }
 
 #[test]
 fn calling_a_bound_method_routes_through_call_method() {
-    // Reading then calling a method value forces the method dispatcher to exist
-    // even though no method is called directly by name.
+    // The runtime routes a called method value to the class's method arm, so
+    // the arm exists even though no method is called directly by name.
     let out = gen(
         "many Shibe:\n    such speak:\n        return 1\n    wow\nwow\nsuch a = Shibe()\nsuch f = a.speak\nf()\nwow\n",
     );
-    assert!(out.contains("if let Value::BoundMethod(m) = &callee"));
-    assert!(out.contains("call_method(m.receiver.clone(), &m.method, args, env)"));
-    assert!(out.contains("fn call_method(recv: Value"));
+    assert!(out.contains("fn call_value(callee: Value"));
+    assert!(out.contains("fn ma_0_speak(recv: Value, args: Vec<Value>, env: &mut Env)"));
+    assert!(!out.contains("fn call_method"));
 }
 
 #[test]
@@ -46,11 +47,7 @@ fn method_call_is_dynamic() {
     let out =
         gen("many S:\n    such go:\n        bark 1\n    wow\nwow\nsuch a = S()\na.go()\nwow\n");
     assert!(out.contains("call_method(env.v_a.clone(), \"go\", vec![], &mut *env)?"));
-    assert!(out.contains("object_class_id(&recv)?"));
-    assert!(out.contains(
-        "if !matches!(recv, Value::Object(_)) { return builtin_method(&recv, name, args, &mut |f, a| call_value(f, a, &mut *env)); }"
-    ));
-    assert!(out.contains("fn call_value(callee: Value"));
+    assert!(out.contains("    DISPATCH.call_method(recv, name, args, env)\n"));
 }
 
 #[test]
@@ -79,14 +76,14 @@ fn class_as_value_constructs_a_class_value() {
 
 #[test]
 fn calling_a_class_value_dispatches_to_the_constructor() {
-    // Calling the stored class value routes through `call_function`, whose ctor
-    // arm binds against `init` and calls the class's `n_<id>` constructor.
+    // Calling the stored class value runs its function arm, which binds against
+    // `init` and calls the class's `n_<id>` constructor.
     let out =
         gen("many Shibe:\n    such init much n:\n        self.n = n\n    wow\nwow\nsuch g = Shibe\nsuch s = g(1)\nwow\n");
     assert!(out.contains("Value::class(8u32, \"Shibe\")"));
-    assert!(out.contains("8u32 => {"));
+    assert!(out.contains("        (8u32, fa_8),\n"));
     assert!(out.contains("let [b0] = bind_positional(\"Shibe\", args, 1usize, &[], false)?;"));
-    assert!(out.contains("n_0(b0, &mut *env)"));
+    assert!(out.contains("    n_0(b0, env)\n"));
 }
 
 /// A child dispatches its inherited methods to the ancestor that defines them,
@@ -96,23 +93,16 @@ fn calling_a_class_value_dispatches_to_the_constructor() {
 fn inherited_methods_dispatch_to_the_defining_class() {
     let src = "many A:\n    such foo:\n        return 1\n    wow\n    such bar:\n        return 2\n    wow\nwow\nmany B much A:\n    such bar:\n        return 3\n    wow\nwow\nsuch b = B()\nbark b.foo()\nbark b.bar()\nwow\n";
     let out = gen(src);
-    // B (class 1) inherits foo from A (class 0), overrides bar with its own mf_1_bar.
+    // B (class 1) shares A's (class 0) arm for foo and has its own for bar, its
+    // table sorted by name.
     assert!(
-        out.contains("(1u32, \"foo\") => {"),
-        "B dispatches foo:\n{out}"
+        out.contains(
+            "        &[Method::new(\"bar\", ma_0_bar), Method::new(\"foo\", ma_0_foo)],\n        &[Method::new(\"bar\", ma_1_bar), Method::new(\"foo\", ma_0_foo)],\n"
+        ),
+        "B inherits foo and overrides bar:\n{out}"
     );
-    assert!(
-        out.contains("mf_0_foo(recv"),
-        "B's foo calls A's wrapper mf_0_foo:\n{out}"
-    );
-    assert!(
-        out.contains("(1u32, \"bar\") => {"),
-        "B dispatches bar:\n{out}"
-    );
-    assert!(
-        out.contains("mf_1_bar(recv"),
-        "B's bar overrides with mf_1_bar:\n{out}"
-    );
+    assert!(out.contains("    mf_0_foo(recv, env)\n"), "{out}");
+    assert!(out.contains("    mf_1_bar(recv, env)\n"), "{out}");
     // An arity error names the class whose header the call binds to, as the
     // interpreter and the checker's `super` call do.
     assert!(

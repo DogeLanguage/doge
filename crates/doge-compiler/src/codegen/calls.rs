@@ -86,11 +86,10 @@ impl Codegen {
         args.iter().map(|arg| self.expr(arg, emit)).collect()
     }
 
-    /// Call a value: dispatch through `call_value`, which routes a bound method
-    /// back through `call_method` and everything else through `call_function`. The
-    /// call is fallible and routed through [`Codegen::fail`].
+    /// Call a value through `call_value`. The call is fallible and routed through
+    /// [`Codegen::fail`].
     pub(super) fn indirect_call(&self, callee_val: &str, args: &[Expr], emit: &Emit) -> String {
-        emit.uses_call_function.set(true);
+        emit.uses_call_value.set(true);
         let call = format!(
             "call_value({callee_val}, vec![{}], &mut *env)",
             self.exprs(args, emit).join(", ")
@@ -129,12 +128,9 @@ impl Codegen {
         if args.len() < func.arity || args.len() > max_arity {
             unreachable!("compiler bug: the checker rejects a module call with the wrong arity");
         }
-        // `pack.zoom(f, args)` also receives the generated pup trampoline and a
-        // snapshot of the globals, so the pup can rebuild a fresh world and run the
-        // call on its own thread. It calls values indirectly, so it needs the
-        // function dispatcher too.
+        // The pup rebuilds its own world from the globals snapshot and runs the
+        // call there through the trampoline.
         if func.runtime_fn == crate::stdlib::PACK_ZOOM_RUNTIME_FN {
-            emit.uses_call_function.set(true);
             emit.uses_pup_entry.set(true);
             let f = self.expr(&args[0], emit);
             let job = self.expr(&args[1], emit);

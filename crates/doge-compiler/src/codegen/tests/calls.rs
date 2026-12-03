@@ -34,7 +34,7 @@ fn dispatcher_arm_fills_defaults_and_packs_variadic() {
     assert!(out.contains(
         "let [b0, b1] = bind_positional(\"greet\", args, 1usize, &[|| Ok(Value::str(\"happy\"))], false)?;"
     ));
-    assert!(out.contains("f_greet(b0, b1, &mut *env)"));
+    assert!(out.contains("f_greet(b0, b1, env)"));
 }
 
 #[test]
@@ -66,11 +66,9 @@ fn builtin_called_as_a_value_is_one_call_native() {
 #[test]
 fn indirect_call_goes_through_the_dispatcher() {
     let out = gen("such x = 1\nx()\nwow\n");
-    // Every indirect call goes through the `call_value` shim, which routes a
-    // bound method to `call_method` and everything else to `call_function`.
     assert!(out.contains("call_value(env.v_x.clone(), vec![], &mut *env)?"));
-    assert!(out.contains("fn call_value(callee: Value"));
-    assert!(out.contains("fn call_function(f: &FunctionData"));
+    assert!(out.contains("    DISPATCH.call_value(callee, args, env)\n"));
+    assert!(!out.contains("fn call_method"));
 }
 
 #[test]
@@ -101,15 +99,25 @@ fn closure_captures_an_enclosing_variable() {
 }
 
 #[test]
-fn no_dispatcher_without_objects() {
-    let out = gen("bark 1\nwow\n");
-    assert!(!out.contains("fn call_method"));
+fn a_closure_arm_threads_its_captured_cells_first() {
+    let out = gen(
+        "such make:\n    such count = 0\n    such bump much by:\n        very count = count + by\n        return count\n    wow\n    return bump\nwow\nsuch c = make()\nc(2)\nwow\n",
+    );
+    assert!(out.contains("fn fa_1(f: &FunctionData, args: Vec<Value>, env: &mut Env)"));
+    assert!(out.contains("    c_1(f.captures[0].clone(), b0, env)\n"));
 }
 
 #[test]
-fn a_method_call_without_objects_still_emits_call_value_for_sort_keys() {
-    let out = gen("such xs = [2, 1]\nxs.sort()\nwow\n");
-    assert!(out.contains("fn call_method(recv: Value"));
-    assert!(out.contains("fn call_function(f: &FunctionData"));
-    assert!(out.contains("fn call_value(callee: Value"));
+fn no_dispatch_without_calls_through_names_or_values() {
+    let out = gen("bark 1\nwow\n");
+    assert!(!out.contains("DISPATCH"));
+}
+
+#[test]
+fn a_sort_key_reaches_its_arm_through_the_dispatch_table() {
+    let out = gen("such key much x:\n    return x\nwow\nsuch xs = [2, 1]\nxs.sort(key)\nwow\n");
+    assert!(out.contains("    DISPATCH.call_method(recv, name, args, env)\n"));
+    assert!(out.contains("    classes: &[],\n    functions: &[\n        (0u32, fa_0),\n    ],\n"));
+    assert!(out.contains("fn fa_0(f: &FunctionData, args: Vec<Value>, env: &mut Env)"));
+    assert!(!out.contains("fn call_value"));
 }

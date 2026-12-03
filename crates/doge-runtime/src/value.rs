@@ -45,10 +45,10 @@ pub enum Value {
     Object(Rc<RefCell<ObjectData>>),
     Function(Rc<FunctionData>),
     /// A class name used as a value: a callable that constructs an instance. It
-    /// carries the same [`FunctionData`] a function value does — its `fn_id` is a
-    /// constructor arm in the `call_function` dispatcher — so the whole indirect
-    /// call path works unchanged, but it keeps a distinct identity (prints
-    /// `<class Name>`, type `Class`) rather than masquerading as a function.
+    /// carries the same [`FunctionData`] a function value does, its `fn_id` naming
+    /// the constructor's function arm, so the whole indirect call path works
+    /// unchanged, but it keeps a distinct identity (prints `<class Name>`, type
+    /// `Class`) rather than masquerading as a function.
     Class(Rc<FunctionData>),
     /// A method bound to its receiver: `such f = a.speak` captures both the
     /// object (or List/Dict) and the method name, so calling `f(...)` dispatches
@@ -128,8 +128,8 @@ pub struct BoundMethodData {
     pub method: Rc<str>,
 }
 
-/// A first-class function value: which compiled function it is (`fn_id`, matched
-/// by the generated `call_function` dispatcher), the name it prints and errors
+/// A first-class function value: which compiled function it is (`fn_id`, the key
+/// of its arm in the program's dispatch table), the name it prints and errors
 /// under, and the cells it captured from its enclosing scope. Two function values
 /// are equal only when they share both the definition and the captured cells.
 #[derive(Debug)]

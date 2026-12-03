@@ -24,7 +24,6 @@ const OVERSIZED: &[(&str, usize)] = &[];
 
 /// Files with plain `//` blocks over `MAX_COMMENT_BLOCK_LINES`, with how many each has.
 const LONG_COMMENTS: &[(&str, usize)] = &[
-    ("crates/doge-compiler/src/codegen/calls.rs", 1),
     ("crates/doge-compiler/src/codegen/stmt.rs", 1),
     ("crates/doge-interp/src/call.rs", 1),
     ("crates/dogelang/src/build.rs", 1),
@@ -44,7 +43,7 @@ const PANIC_ALLOWLIST: &[&str] = &[
 
 const CODEGEN_USER_DIAGNOSTICS: usize = 0;
 
-const CODEGEN_EMITTED_CONTROL_FLOW: usize = 4;
+const CODEGEN_EMITTED_CONTROL_FLOW: usize = 0;
 
 /// Which internal crates each crate may depend on (normal and build dependencies).
 const DEPENDENCY_MATRIX: &[(&str, &[&str])] = &[

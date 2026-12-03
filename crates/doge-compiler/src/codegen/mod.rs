@@ -105,20 +105,18 @@ struct Emit<'a> {
     current_class: Option<u32>,
     /// The whole-script function analysis: capture info and value ids.
     analysis: &'a Analysis,
-    /// Set once any method-call site is compiled, so the dispatcher is emitted
-    /// even when a script calls methods but defines no objects of its own.
+    /// Set once any method-call site is compiled, so `call_method` is emitted.
     uses_method_call: Cell<bool>,
-    /// Set once any indirect call is compiled, so the `call_function` dispatcher
-    /// is emitted.
-    uses_call_function: Cell<bool>,
+    /// Set once any call through a value is compiled, so `call_value` is emitted.
+    uses_call_value: Cell<bool>,
     /// Set once any bare `obj.name` value read is compiled, so `class_has_method`
     /// (the bound-method gate) is emitted.
     uses_attr_read: Cell<bool>,
     /// Set once a `pack.zoom` call is compiled, so the pup trampoline
     /// (`snapshot_env` + `pup_entry`) is emitted.
     uses_pup_entry: Cell<bool>,
-    /// Every `fn_id` turned into a `Value::function` somewhere — the dispatcher
-    /// arms it must carry.
+    /// Every `fn_id` turned into a `Value::function` somewhere: the function
+    /// arms the dispatch table must carry.
     materialized: RefCell<HashSet<u32>>,
     /// Names local to the code being emitted → how they are stored. Empty while
     /// emitting `run`, where every bound name is an `Env` field.
