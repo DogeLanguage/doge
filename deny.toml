@@ -1,0 +1,34 @@
+# cargo-deny policy for the dependency graph: `cargo deny --locked check` runs in CI and in the
+# `deps` stage of scripts/verify.sh.
+
+[advisories]
+yanked = "deny"
+unmaintained = "all"
+
+[licenses]
+# Every license in the current graph that a release binary may carry. A dependency under any
+# other license fails the check: review it before adding it here.
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+]
+confidence-threshold = 0.93
+unused-allowed-license = "deny"
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+highlight = "all"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

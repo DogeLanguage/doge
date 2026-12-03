@@ -4,16 +4,15 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    ignore:
-      # The @<version> ref on the msrv job is the MSRV pin, not an action version:
-      # it must stay equal to `rust-version` in Cargo.toml (the doge-guards
-      # workspace test enforces that). Bumping it would test a newer Rust than the
-      # one we promise to support.
-      - dependency-name: dtolnay/rust-toolchain
+    # A week's delay lets a compromised or broken release be caught upstream first.
+    cooldown:
+      default-days: 7
   - package-ecosystem: cargo
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     # Resolver 3 (Cargo.toml) makes cargo prefer versions that support our
     # rust-version; the msrv job, which builds scripts with the pinned lockfile,
     # catches any update that still needs a newer Rust.
@@ -28,6 +27,14 @@ updates:
     directory: /editors/vscode
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       vscode-extension:
         patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /tools/jscpd
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7

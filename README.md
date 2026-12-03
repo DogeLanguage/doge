@@ -40,13 +40,18 @@ wow
 
 ## Installation
 
-Doge needs a [Rust](https://rustup.rs) toolchain to install and to compile scripts.
+Doge compiles scripts with a [Rust](https://rustup.rs) toolchain, so install one first. Then
+download a prebuilt `doge` for Linux, macOS, or Windows from the
+[releases page](https://github.com/DogeLanguage/doge/releases) (or run
+`cargo binstall dogelang`), or build it from source:
 
 ```sh
-cargo install dogelang
+cargo install --locked dogelang
 ```
 
 The first run pays the Rust compile time; after that the binary comes from the [build cache](docs/CLI.md#build-cache), so an unchanged script runs instantly.
+[PACKAGING.md](docs/PACKAGING.md#installing-the-compiler) lists the platforms and shows how to
+verify a download.
 
 ## Usage
 
@@ -74,6 +79,11 @@ Every flag and detail is in [CLI.md](docs/CLI.md). The `examples/` folder tours 
 | [CLI.md](docs/CLI.md) | The `doge` binary: its commands and the build cache |
 | [PACKAGING.md](docs/PACKAGING.md) | Projects, the `doge.toml` manifest, dependencies, install, and sharing |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Where each concern lives in the compiler and runtime, and the rules that keep it there |
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), and the [changelog](CHANGELOG.md) for what changed in each
+release. Report security problems privately as [SECURITY.md](SECURITY.md) describes.
 
 ## License
 

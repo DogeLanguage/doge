@@ -88,6 +88,7 @@ internal layout.
 | `crates/dogelang/` | The *user's terminal experience* — the `doge` binary, subcommands, build cache |
 | `crates/doge-guards/` | *Keeping the rules honest* — guard tests over sources, manifests, workflows (not published) |
 | `scripts/` | Dev scripts — `verify.sh` runs what CI runs |
+| `tools/` | Pinned dev tools and their config (jscpd, cargo-about) for CI and `verify.sh` |
 | `examples/` | `.doge` programs that double as integration tests (`.out` sibling asserts stdout) |
 | `docs/` | Authoritative language spec |
 | `editors/`, `brand/` | VS Code integration; logo/brand kit |
@@ -111,13 +112,15 @@ internal layout.
 ## Verify — `scripts/verify.sh` (repo root, bash)
 
 Runs what CI runs, in order: fmt → clippy (`-D warnings`) → guards (`cargo test -p doge-guards`) →
-dup (jscpd over `crates/*/src`, limits in `.jscpd/rust.json`) → doc (`cargo doc`, `-D warnings`,
-private items) → test (`cargo test --workspace`, incl. the `examples/*.doge` suite) → release
-(`scripts/package-dry-run.sh` + actionlint) → msrv (`cargo test --workspace` on the `rust-version`
-toolchain, script builds included) → vscode (`node --test`). Use `--fast` (fmt, clippy, guards)
-while iterating, `--skip a,b` to drop stages; `--help` lists them. Run it in full before any push;
-any failure is a failing build — fix it in the same change (`cargo fmt --all` fixes fmt).
-`Cargo.lock` is committed; commit lockfile updates alongside dep changes.
+dup (pinned jscpd from `tools/jscpd` over `crates/*/src`, limits in `.jscpd/rust.json`) → doc
+(`cargo doc`, `-D warnings`, private items) → test (`cargo test --workspace`, incl. the
+`examples/*.doge` suite) → deps (`cargo deny check`, policy in `deny.toml`) → release
+(`scripts/package-dry-run.sh` + actionlint + zizmor) → msrv (`cargo test --workspace` on the
+`rust-version` toolchain, script builds included) → vscode (`node --test`). Rust is the exact
+release `rust-toolchain.toml` pins. Use `--fast` (fmt, clippy, guards) while iterating, `--skip a,b`
+to drop stages; `--help` lists them. Run it in full before any push; any failure is a failing build:
+fix it in the same change (`cargo fmt --all` fixes fmt). `Cargo.lock` is committed; commit lockfile
+updates alongside dep changes.
 
 ## Definition of done
 
@@ -138,8 +141,13 @@ any failure is a failing build — fix it in the same change (`cargo fmt --all` 
 ## Releases
 
 The only sanctioned release: the **user** (never an agent) pushes an annotated tag `vX.Y.Z` on `main`;
-`.github/workflows/release.yml` does the rest (guard → CI verify → draft → build+upload → undraft).
-Never `gh release create`/`edit` by hand — it bypasses CI and races the workflow's draft. If a release
-run fails: fix on a branch, merge to `main` via PR (`main` only takes merges), delete the leftover
-*draft*, delete the old tag, re-tag the new `main` commit. Release notes: fill
-`.github/release-notes-template.md` and hand it to the user — never commit filled-in notes.
+`.github/workflows/release.yml` does the rest: guard → CI → draft release → build + attest every
+target → publish the crates to crates.io (trusted publishing, `environment: release`; a version
+already there is skipped) → upload archives + `SHA256SUMS` → undraft. Never `gh release create`/`edit`
+by hand: it bypasses CI and races the workflow's draft. A transient failure: rerun the failed jobs
+(already-published crates are skipped, uploads overwrite). A failure that needs a code change: fix
+on a branch, merge to `main` via PR, delete the draft; then delete the tag and re-tag the new commit
+**only if no crate of that version reached crates.io**, otherwise bump the patch version and tag
+that. Owner one-time setup and the full runbook: `CONTRIBUTING.md` § Releasing. Notes: fill
+`.github/release-notes-template.md` from `CHANGELOG.md` and hand them to the user; never commit
+filled-in notes.

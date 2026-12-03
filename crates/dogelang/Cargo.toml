@@ -18,6 +18,16 @@ workspace = true
 name = "doge"
 path = "src/main.rs"
 
+# `cargo binstall dogelang` downloads the release archive for the host instead of compiling.
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/doge-v{ version }-{ target }.tar.gz"
+bin-dir = "doge-v{ version }-{ target }/{ bin }{ binary-ext }"
+pkg-fmt = "tgz"
+
+[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
+pkg-url = "{ repo }/releases/download/v{ version }/doge-v{ version }-{ target }.zip"
+pkg-fmt = "zip"
+
 [dependencies]
 doge-compiler.workspace = true
 doge-interp.workspace = true
