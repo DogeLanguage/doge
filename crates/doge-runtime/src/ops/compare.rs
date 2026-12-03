@@ -91,7 +91,7 @@ fn numeric_equal(a: &Value, b: &Value) -> Option<bool> {
 }
 
 /// Numbers compare across types and Lists/Dicts deeply; any other cross-type
-/// pair is unequal. Lists or Dicts nested past [`NESTING_LIMIT`] (as one that
+/// pair is unequal. Lists or Dicts nested more than 1000 deep (as one that
 /// contains itself is) are a catchable `RecursionLimit`. The walk keeps its own
 /// stack, so no depth can overflow the native one.
 pub fn try_values_equal(a: &Value, b: &Value) -> DogeResult<bool> {
