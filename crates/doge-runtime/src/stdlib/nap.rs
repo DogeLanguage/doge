@@ -51,8 +51,8 @@ pub fn nap_rest(seconds: &Value) -> DogeResult {
 /// `secs` is floored to a whole second. Without `zone` the result is
 /// `"YYYY-MM-DDTHH:MM:SSZ"`; with one it is local time plus its offset,
 /// `"YYYY-MM-DDTHH:MM:SS+HH:MM"`. A year outside 0000 to 9999, which
-/// [`nap_parse`] could not read back, or an unknown zone is a catchable
-/// `ValueError`.
+/// [`nap_parse`] could not read back, an instant the time zone rules do not
+/// cover, or an unknown zone is a catchable `ValueError`.
 pub fn nap_stamp(secs: &Value, zone: &Value) -> DogeResult {
     let utc = number_arg("nap.stamp", secs)?.floor();
     let zone = match zone {
