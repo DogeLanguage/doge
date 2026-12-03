@@ -12,6 +12,7 @@ use serde_json::{json, Value};
 
 use crate::{serve, Dependencies, Resolution, ServerError};
 
+mod actions;
 mod diagnostics;
 mod features;
 mod protocol;

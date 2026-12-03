@@ -28,7 +28,7 @@ async function main() {
   );
   fs.writeFileSync(
     path.join(workspace, 'main.doge'),
-    '# Says hello.\nsuch greet much name:\n    return "hi " + name\nwow\nbark greet(nmae)\nwow\n'
+    '# Says hello.\nsuch greet much name:\n    return "hi " + name\nwow\nbark greet(gret)\nwow\n'
   );
   try {
     await runTests({

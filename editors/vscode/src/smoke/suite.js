@@ -1,7 +1,8 @@
 'use strict';
 
 // Runs inside the VS Code under test: opens a file with a misspelt name and
-// checks the extension's language, diagnostics, hover, and restart command.
+// checks the extension's language, diagnostics, quick fix, hover, and restart
+// command.
 
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -40,6 +41,18 @@ async function run() {
   });
   assert.equal(diagnostics[0].code, 'E0301');
   assert.equal(diagnostics[0].range.start.line, 4);
+
+  const actions = await vscode.commands.executeCommand(
+    'vscode.executeCodeActionProvider',
+    uri,
+    diagnostics[0].range,
+    vscode.CodeActionKind.QuickFix.value
+  );
+  const fix = (actions || []).find((action) => action.isPreferred);
+  assert.ok(fix, 'a preferred quick fix');
+  assert.equal(fix.title, 'Replace `gret` with `greet`');
+  assert.ok(await vscode.workspace.applyEdit(fix.edit));
+  assert.equal(document.lineAt(4).text, 'bark greet(greet)');
 
   const call = new vscode.Position(4, 6);
   const hover = await eventually('a hover', () => hoverText(uri, call));
