@@ -498,6 +498,39 @@ fn unused_locals_are_reported_but_not_params_error_names_or_underscores() {
 }
 
 #[test]
+fn an_unused_import_suggests_deleting_its_whole_line() {
+    for source in [
+        "so strings\nso nerd  # maths\nbark strings.beeg(\"x\")\nwow\n",
+        "so strings\r\nso nerd  # maths\r\nbark strings.beeg(\"x\")\r\nwow\r\n",
+    ] {
+        let script = parse("test.doge", source).expect("parse should succeed");
+        let diags = check("test.doge", source, &script).into_vec();
+        let fix = diags[0].suggestion.as_ref().expect("a fix");
+        let mut fixed = source.to_string();
+        fixed.replace_range(
+            fix.span.start as usize..fix.span.end as usize,
+            &fix.replacement,
+        );
+        assert_eq!(
+            fixed,
+            source
+                .replace("so nerd  # maths\r\n", "")
+                .replace("so nerd  # maths\n", "")
+        );
+        assert_eq!(
+            (
+                fix.span.line,
+                fix.span.col,
+                fix.span.end_line,
+                fix.span.end_col
+            ),
+            (2, 1, 3, 1)
+        );
+        assert_eq!(fix.message, "remove the line so nerd");
+    }
+}
+
+#[test]
 fn an_import_is_used_by_any_mention_even_in_a_method() {
     assert_eq!(
         warnings("so nerd\nwow\n"),
