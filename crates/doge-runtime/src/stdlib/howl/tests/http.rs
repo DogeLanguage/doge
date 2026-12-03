@@ -40,7 +40,7 @@ fn http_get_returns_status_and_body() {
 
 #[test]
 fn http_get_on_a_dead_port_is_a_catchable_io_error() {
-    let (port, _held) = dead_port();
+    let port = DEAD_PORT;
     let err = howl_get(&Value::str(format!("http://127.0.0.1:{port}/"))).unwrap_err();
     assert_eq!(err.kind, ErrorKind::IOError);
 }
@@ -251,7 +251,7 @@ fn a_bad_url_is_a_value_error_in_plain_words() {
         let err = howl_request(&Value::str("GET"), &Value::str(url), &Value::None).unwrap_err();
         assert_eq!(err.kind, ErrorKind::ValueError, "{url}");
     }
-    let (port, _held) = dead_port();
+    let port = DEAD_PORT;
     let url = format!("http://127.0.0.1:{port}/");
     let err = howl_get(&Value::str(url.as_str())).unwrap_err();
     assert_eq!(err.kind, ErrorKind::IOError);
@@ -394,7 +394,7 @@ fn a_request_timeout_is_an_io_error_in_the_scripts_seconds() {
 
 #[test]
 fn a_bad_header_is_a_value_error_before_anything_is_sent() {
-    let (port, _held) = dead_port();
+    let port = DEAD_PORT;
     let url = Value::str(format!("http://127.0.0.1:{port}/"));
     for headers in [
         dict_of(&[("X-A", Value::str("a\r\nInjected: 1"))]),

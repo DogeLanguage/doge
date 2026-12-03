@@ -490,20 +490,13 @@ fn set_timeout_rejects_listeners_and_closed_sockets() {
     );
 }
 
-/// A loopback port nothing listens on that no parallel test can be handed:
-/// the listener is gone, but the connection it accepted keeps the port bound
-/// until the returned streams drop.
-fn dead_port() -> (u16, [std::net::TcpStream; 2]) {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = listener.local_addr().unwrap().port();
-    let client = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
-    let (server, _) = listener.accept().unwrap();
-    (port, [client, server])
-}
+/// A loopback port no test can listen on: tcpmux is privileged, and nothing serves it on a
+/// development machine or a CI runner, so a connection to it is refused.
+const DEAD_PORT: u16 = 1;
 
 #[test]
 fn connection_refused_is_a_catchable_io_error() {
-    let (port, _held) = dead_port();
+    let port = DEAD_PORT;
     let err = howl_connect(
         &Value::str("127.0.0.1"),
         &Value::int(port as i64),
@@ -559,7 +552,7 @@ fn connect_and_accept_reject_a_bad_timeout() {
             howl_connect(&Value::str("127.0.0.1"), &Value::int(port as i64), &bad).unwrap_err();
         assert_eq!(err.kind, ErrorKind::ValueError);
     }
-    let (dead, _held) = dead_port();
+    let dead = DEAD_PORT;
     let err = howl_connect(
         &Value::str("127.0.0.1"),
         &Value::int(dead as i64),
