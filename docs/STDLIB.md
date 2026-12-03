@@ -450,8 +450,9 @@ socket is an `IOError`. Writes (`send`/`send_bytes`) are not affected.
 `IOError`). For HTTP, only a transport, TLS, or timeout failure is an error — a
 non-2xx response (a `404`, say) comes back as an ordinary
 `{"status", "body", "headers"}` Dict, so the script decides what a status means.
-A URL without a scheme and host (`"example.com"`), or with a scheme other than
-`http://`/`https://`, is a catchable `IOError` that says so. The body is read as
+A malformed URL (one without a scheme and host, like `"example.com"`, an invalid
+host or port, or a scheme other than `http://`/`https://`) is a catchable
+`ValueError` that says so. The body is read as
 text (bytes that are not UTF-8 become `U+FFFD`), up to 10 MiB; a longer body is a
 catchable `IOError`.
 Every HTTP response carries a `"headers"` Dict whose keys are lowercased, so

@@ -858,7 +858,7 @@ howl.get(true) TypeError: howl.get needs a Str, got a Bool
 howl.get(3) TypeError: howl.get needs a Str, got an Int
 howl.get(2.5) TypeError: howl.get needs a Str, got a Float
 howl.get(dec("1.5")) TypeError: howl.get needs a Str, got a Decimal
-howl.get("x") IOError: "x" is not a full URL: it needs a scheme and host, like https://example.com
+howl.get("x") ValueError: "x" is not a full URL: it needs a scheme and host, like https://example.com
 howl.get(bytes([255])) TypeError: howl.get needs a Str, got a Bytes
 howl.get([1]) TypeError: howl.get needs a Str, got a List
 howl.get({a: 1}) TypeError: howl.get needs a Str, got a Dict
@@ -868,9 +868,9 @@ howl.get(Shibe) TypeError: howl.get needs a Str, got a Class
 howl.get(Shibe().wag) TypeError: howl.get needs a Str, got a Method
 howl.get(err) TypeError: howl.get needs a Str, got an Error
 howl.get(pack.bowl()) TypeError: howl.get needs a Str, got a Bowl
-howl.get("") IOError: "" is not a full URL: it needs a scheme and host, like https://example.com
-howl.get("1e999") IOError: "1e999" is not a full URL: it needs a scheme and host, like https://example.com
-howl.get("1very777") IOError: "1very777" is not a full URL: it needs a scheme and host, like https://example.com
+howl.get("") ValueError: "" is not a full URL: it needs a scheme and host, like https://example.com
+howl.get("1e999") ValueError: "1e999" is not a full URL: it needs a scheme and host, like https://example.com
+howl.get("1very777") ValueError: "1very777" is not a full URL: it needs a scheme and host, like https://example.com
 howl.post(none) TypeError: howl.post takes 2 arguments, got 1
 howl.post(none, none, none) TypeError: howl.post takes 2 arguments, got 3
 howl.post(none, none) TypeError: howl.post needs a Str, got a None
@@ -878,14 +878,14 @@ howl.post(true, none) TypeError: howl.post needs a Str, got a Bool
 howl.post(3, none) TypeError: howl.post needs a Str, got an Int
 howl.post(2.5, none) TypeError: howl.post needs a Str, got a Float
 howl.post(dec("1.5"), none) TypeError: howl.post needs a Str, got a Decimal
-howl.post("x", "x") IOError: "x" is not a full URL: it needs a scheme and host, like https://example.com
+howl.post("x", "x") ValueError: "x" is not a full URL: it needs a scheme and host, like https://example.com
 howl.post("x", bytes([255])) TypeError: howl.post needs a Str, got a Bytes
 howl.post("x", [1]) TypeError: howl.post needs a Str, got a List
 howl.post("x", {a: 1}) TypeError: howl.post needs a Str, got a Dict
 howl.post("x", Shibe()) TypeError: howl.post needs a Str, got an Object
-howl.post("", "x") IOError: "" is not a full URL: it needs a scheme and host, like https://example.com
-howl.post("1e999", "x") IOError: "1e999" is not a full URL: it needs a scheme and host, like https://example.com
-howl.post("1very777", "x") IOError: "1very777" is not a full URL: it needs a scheme and host, like https://example.com
+howl.post("", "x") ValueError: "" is not a full URL: it needs a scheme and host, like https://example.com
+howl.post("1e999", "x") ValueError: "1e999" is not a full URL: it needs a scheme and host, like https://example.com
+howl.post("1very777", "x") ValueError: "1very777" is not a full URL: it needs a scheme and host, like https://example.com
 howl.request(none) TypeError: howl.request takes 2 or 3 arguments, got 1
 howl.request(none, none, none, none) TypeError: howl.request takes 2 or 3 arguments, got 4
 howl.request(none, none) TypeError: howl.request needs a Str, got a None
@@ -901,7 +901,7 @@ howl.request(Shibe(), none) TypeError: howl.request needs a Str, got an Object
 howl.request("", none) ValueError: unknown HTTP method "", expected one of GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS
 howl.request("1e999", none) ValueError: unknown HTTP method "1E999", expected one of GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS
 howl.request("1very777", none) ValueError: unknown HTTP method "1VERY777", expected one of GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS
-howl.request("GET", "x", none) IOError: "x" is not a full URL: it needs a scheme and host, like https://example.com
+howl.request("GET", "x", none) ValueError: "x" is not a full URL: it needs a scheme and host, like https://example.com
 howl.request("GET", "x", -1) TypeError: howl.request needs a Dict for its options, got an Int
 howl.request("GET", "x", 2.5) TypeError: howl.request needs a Dict for its options, got a Float
 howl.request("GET", "x", "x") TypeError: howl.request needs a Dict for its options, got a Str
@@ -910,7 +910,7 @@ howl.request("GET", "x", {a: 1}) ValueError: howl.request got an unknown option 
 howl.request("GET", "x", {headers: 1}) TypeError: howl.request needs a Dict for its headers, got an Int
 howl.request("GET", "x", {headers: {a: 1}}) TypeError: howl.request header "a" needs a Str value, got an Int
 howl.request("GET", "x", {body: 1}) TypeError: howl.request body needs a Str or Bytes, got an Int
-howl.request("GET", "GET", none) IOError: "GET" is not a full URL: it needs a scheme and host, like https://example.com
+howl.request("GET", "GET", none) ValueError: "GET" is not a full URL: it needs a scheme and host, like https://example.com
 json.parse() TypeError: json.parse takes 1 or 2 arguments, got 0
 json.parse(none, none, none) TypeError: json.parse takes 1 or 2 arguments, got 3
 json.parse(none) TypeError: json.parse needs a Str, got a None

@@ -92,7 +92,7 @@ OS failures are `IOError`; `join`/`basename`/`ext` are pure string ops.
 `set_timeout(conn, secs)` (`none` clears) · `close(sock)` ·
 `get(url)`→`{status, body, headers}` · `post(url, body)`→`{status, body, headers}` ·
 `request(method, url[, opts])`→`{status, body, headers}`.
-Network failures are `IOError`; a non-2xx HTTP response is a normal Dict, not an error.
+Network failures are `IOError`, a malformed URL a `ValueError`; a non-2xx HTTP response is a normal Dict.
 Response `headers` keys are lowercased. `request` `method` is `GET`/`POST`/`PUT`/`PATCH`/`DELETE`/`HEAD`/`OPTIONS`
 (else `ValueError`); optional `opts` Dict takes `"headers"` (Str→Str) and `"body"` (Str→UTF-8 or Bytes→raw),
 any other key → `ValueError`, bad header/body type → `TypeError`.
