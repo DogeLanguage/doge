@@ -1,5 +1,7 @@
 0..3 by 1
 1..5 by 1
+*doge* in 6
+42
 {"a": 1}
 {"b": 2}
 direct: dict keys must be a Str, got an Int

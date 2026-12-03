@@ -1,5 +1,7 @@
 # such binding. much same. every call form binds its arguments one way.
 
+so doge_utils
+
 # A keyword may skip over a defaulted parameter, which keeps its default.
 such span much start, step = 1, stop = 10:
     return "{start}..{stop} by {step}"
@@ -7,6 +9,10 @@ wow
 
 bark span(0, stop = 3)
 bark span(stop = 5, start = 1)
+
+# A module's functions and constructors take keyword arguments too.
+bark doge_utils.frame("doge", fill = "*")
+bark doge_utils.Counter(start = 41).bump()
 
 # A default is evaluated only when no argument fills its slot.
 such keyed much table = {1: "one"}:

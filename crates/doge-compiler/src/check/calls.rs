@@ -197,9 +197,10 @@ impl Resolver<'_> {
 
     /// Bind a call's arguments to a known header the way the call will run
     /// ([`Params::bind_plan`]). A binding error is reported once the arguments
-    /// written before the failing one are checked: none for a count error a
-    /// positional-only call shows, the positionals and earlier keywords for a
-    /// keyword error, and all of them for a parameter no keyword reached.
+    /// written before the failing one are checked: none for surplus positionals
+    /// or a short positional-only call, the positionals and earlier keywords for
+    /// a keyword error, and all of them when a keyword call leaves a parameter
+    /// unfilled.
     fn bind<'s>(
         &self,
         label: &str,
