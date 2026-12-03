@@ -1,0 +1,8 @@
+# Int arithmetic: multiply, modulo, and add in a counted loop.
+such acc = 0
+such i = 0
+while i < 2000000:
+    acc = (acc + i * i) % 1000003
+    i += 1
+bark acc
+wow

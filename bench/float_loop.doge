@@ -1,0 +1,11 @@
+# Float arithmetic and comparisons in a counted loop.
+such x = 0.5
+such hits = 0
+such i = 0
+while i < 2000000:
+    x = x * 3.9 * (1.0 - x)
+    if x > 0.5:
+        hits += 1
+    i += 1
+bark hits
+wow

@@ -1,0 +1,9 @@
+# Deep call trees: naive recursive Fibonacci.
+such fib much n:
+    if n < 2:
+        return n
+    return fib(n - 1) + fib(n - 2)
+wow
+
+bark fib(27)
+wow
