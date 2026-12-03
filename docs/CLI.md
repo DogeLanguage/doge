@@ -87,7 +87,7 @@ each, with no limit, and nothing for a clean script:
 code its `message` describes.
 `range` is `null` for a whole-file problem. A problem in `doge.toml`, `doge.lock`, or a dependency
 found while resolving the project prints the same way; one with no file (no project found, a
-directory given as the script) stays a text report on stderr. `doge check --ast` (a debugging aid,
+missing script) stays a text report on stderr. `doge check --ast` (a debugging aid,
 left out of `--help`) prints the parsed syntax tree of a clean script.
 
 ## Script arguments and input
