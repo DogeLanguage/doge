@@ -4,6 +4,8 @@ mod deps;
 mod fnv;
 mod new;
 mod repl;
+#[cfg(test)]
+mod runtime_hash;
 mod rust_version;
 #[cfg(test)]
 mod script_lock;
