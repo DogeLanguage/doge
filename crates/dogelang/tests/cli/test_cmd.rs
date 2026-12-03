@@ -335,7 +335,7 @@ fn an_interrupt_stops_the_test_run_silently() {
     let file = dir.join("test_waits.doge");
     std::fs::write(
         &file,
-        "such test_waits:\n    while true:\n        such x = 1\nwow\nwow\n",
+        "such test_waits:\n    while true:\n        such _x = 1\nwow\nwow\n",
     )
     .expect("write the test file");
     let mut child = doge()
