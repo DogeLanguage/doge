@@ -104,7 +104,7 @@ bark s.speak()
 - **Numbers.** `Int` is arbitrary precision (never wraps; past 32 MiB per Int/Decimal, e.g.
   `(2 ** 62) ** 4000000000`, it is a catchable `Overflow`). `/` → Float, `//` → integer, `**` → power
   (right-assoc). Int literals also come as `0xff`, `0o755`, `0b1010`; a single `_` may separate digits
-  (`1_000_000`, `0.000_1`, `1e1_0`); a number glued to letters (`9lives`) is a compile error. A Float
+  (`1_000_000`, `0.000_1`, `1e1_0`); `9lives`, `1if`, and `010` (write `0o10` or `10`) are errors. A Float
   literal may take an exponent (`2.5e-3`, `1E5`, `1e300`; always a Float), and
   a Float prints as the shortest text that reads back, scientific below 0.0001 or from 1e16 (`1e-5`,
   `1e16`), plain otherwise (`0.0001`, `3.0`). Floats are IEEE 754 doubles: `10.0 ** 400` is `inf`,
@@ -151,8 +151,9 @@ bark s.speak()
 
 Doge transpiles to Rust and caches the binary, so first run pays a compile cost, then it's instant.
 
-- `doge check script.doge`: parse + semantic checks only, no build; reports the first compile error a
-  build would. **Fastest way to validate a script.** `--format json` prints it as a JSON line.
+- `doge check script.doge`: parse + semantic checks only, no build; reports every compile error and
+  warning a build would. **Fastest way to validate a script.** `--format json` prints them as JSON
+  lines; `--deny-warnings` fails on a warning.
 - `doge explain E0301`: what an error code (shown as `(error E0301)` after the headline) or a runtime
   error kind (`ValueError`) means and how to fix it.
 - `doge bark script.doge [args…]`: compile (cached) and run; `args…` reach the script via `env.args()`.

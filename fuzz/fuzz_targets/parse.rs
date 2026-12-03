@@ -8,10 +8,10 @@ fuzz_target!(|data: &[u8]| {
     let Some(source) = doge_fuzz::source(data) else {
         return;
     };
-    match doge_compiler::parse(doge_fuzz::PATH, source) {
+    doge_fuzz::on_front_end_stack(|| match doge_compiler::parse(doge_fuzz::PATH, source) {
         Ok(script) => {
             doge_compiler::dump(&script);
         }
-        Err(diag) => doge_fuzz::sane_diagnostic(&diag, source),
-    }
+        Err(diags) => doge_fuzz::sane_diagnostics(&diags, source),
+    });
 });

@@ -252,9 +252,21 @@ impl Resolver<'_> {
             BindError::UnknownKw { .. } | BindError::VarargKw { .. } => codes::KEYWORD_UNKNOWN,
             BindError::Repeated { .. } => codes::KEYWORD_REPEAT,
         };
+        let signature = params.render(label);
+        let close = match &err {
+            BindError::UnknownKw { name, .. } => crate::diagnostics::best_match(
+                name,
+                params.params.iter().map(|param| param.name.as_str()),
+            ),
+            _ => None,
+        };
+        let hint = match close {
+            Some(close) => format!("did you mean {close}? {signature}"),
+            None => signature,
+        };
         Err(self
             .diag(code, site.span, err.message(label, params))
-            .with_hint(params.render(label)))
+            .with_hint(hint))
     }
 
     /// Keyword arguments need a callee known at compile time; `hint` says what to

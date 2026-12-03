@@ -1,6 +1,8 @@
 //! "Did you mean" lookups, the way rustc's `find_best_match_for_name` makes
 //! them: a candidate equal but for letter case wins outright, else the closest
 //! one within an edit distance of a third of the name's length (at least one).
+//! As in Python's suggestions, a candidate must keep some of the name: `x` is
+//! never offered for `y`.
 
 /// The candidate `name` most likely misspells, or `None` when none is close.
 /// Ties go to the alphabetically first candidate, so the answer never depends on
@@ -16,7 +18,8 @@ pub(crate) fn best_match<'a>(
     if let Some(same) = candidates.iter().find(|c| c.to_lowercase() == lower) {
         return Some(same);
     }
-    let limit = name.chars().count().max(3) / 3;
+    let length = name.chars().count();
+    let limit = (length.max(3) / 3).min(length.saturating_sub(1));
     let mut best: Option<(usize, &str)> = None;
     for candidate in candidates {
         let distance = edit_distance(name, candidate);
@@ -75,6 +78,7 @@ mod tests {
         assert_eq!(best_match("xyz", ["count"]), None);
         assert_eq!(best_match("apend", ["append", "extend"]), Some("append"));
         assert_eq!(best_match("ab", ["bb", "ac"]), Some("ac"));
+        assert_eq!(best_match("y", ["x"]), None);
     }
 
     #[test]

@@ -291,3 +291,12 @@ fn single_file_program_rejects_an_unknown_stdlib_module() {
     assert_eq!(err.headline(), "very import. much unknown.");
     assert!(err.hint.as_deref().unwrap_or_default().contains("nerd"));
 }
+
+#[test]
+fn an_unknown_import_close_to_a_stdlib_module_names_it() {
+    let script = crate::parser::parse("t.doge", "so nerdd\nwow\n").unwrap();
+    let Err(diags) = single_file_program("t.doge", "so nerdd\nwow\n", script) else {
+        panic!("unknown module should fail");
+    };
+    assert_eq!(diags[0].hint.as_deref(), Some("did you mean so nerd?"));
+}

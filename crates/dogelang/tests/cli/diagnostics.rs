@@ -143,3 +143,61 @@ fn check_and_fmt_report_deep_nesting_and_accept_deep_legal_input() {
         assert_eq!(run(args, &legal, &[]).status.code(), Some(0), "{args:?}");
     }
 }
+
+const THREE_ERRORS: &str = "such count = 1\nbark coutn\nbark 1\nbark zebra\nsuch f much a:\n    return a\nwow\nbark f(1, 2)\nwow\n";
+
+#[test]
+fn check_reports_every_error_in_one_run_as_text_and_json() {
+    let script = scratch("three_errors.doge", THREE_ERRORS);
+    let text = run(&["check"], &script, &[]);
+    assert_eq!(text.status.code(), Some(1));
+    let stderr = String::from_utf8(text.stderr).expect("utf-8 stderr");
+    assert_eq!(stderr.matches("(error E0301)").count(), 2, "{stderr}");
+    assert_eq!(stderr.matches("(error E0401)").count(), 1, "{stderr}");
+    assert!(stderr.find(":2:6").unwrap_or(usize::MAX) < stderr.find(":4:6").unwrap_or(0));
+    let json = run(&["check", "--format", "json"], &script, &[]);
+    let stdout = String::from_utf8(json.stdout).expect("utf-8 stdout");
+    assert_eq!(stdout.lines().count(), 3, "{stdout}");
+    assert!(stdout.contains("\"suggestion\":{\"message\":\"did you mean count?\""));
+}
+
+#[test]
+fn warnings_print_but_pass_unless_denied() {
+    let script = scratch("warns.doge", "so nerd\nbark 1\nwow\n");
+    let plain = run(&["check"], &script, &[]);
+    assert_eq!(plain.status.code(), Some(0));
+    let stderr = String::from_utf8(plain.stderr).expect("utf-8 stderr");
+    assert!(
+        stderr.starts_with("very import. much unused. (warning W0601)"),
+        "{stderr}"
+    );
+    assert!(String::from_utf8_lossy(&plain.stdout).starts_with("Script"));
+    let denied = run(&["check", "--deny-warnings"], &script, &[]);
+    assert_eq!(denied.status.code(), Some(1));
+    assert!(
+        denied.stdout.is_empty(),
+        "no AST dump when a warning fails the check"
+    );
+    let json = run(
+        &["check", "--deny-warnings", "--format", "json"],
+        &script,
+        &[],
+    );
+    assert_eq!(json.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&json.stdout).contains("\"severity\":\"warning\""));
+}
+
+#[test]
+fn a_report_past_the_error_limit_says_how_many_it_left_out() {
+    let source: String = (0..23)
+        .map(|i| format!("bark missing{i}\n"))
+        .collect::<String>()
+        + "wow\n";
+    let script = scratch("many_errors.doge", &source);
+    let output = run(&["check"], &script, &[]);
+    let stderr = String::from_utf8(output.stderr).expect("utf-8 stderr");
+    assert_eq!(stderr.matches("(error E0301)").count(), 20);
+    assert!(stderr.contains("doge shows the first 20 errors; 3 more errors are not shown"));
+    let json = run(&["check", "--format", "json"], &script, &[]);
+    assert_eq!(String::from_utf8_lossy(&json.stdout).lines().count(), 23);
+}

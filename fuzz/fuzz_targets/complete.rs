@@ -12,7 +12,9 @@ fuzz_target!(|data: &[u8]| {
     let lines = doge_compiler::split_source_lines(source);
     let last = lines.last().map_or(0, |line| line.chars().count());
     let line = lines.len().max(1) as u32;
-    doge_compiler::complete(doge_fuzz::PATH, source, line, last as u32 + 1);
-    doge_compiler::complete(doge_fuzz::PATH, source, 1, 1);
-    doge_compiler::complete(doge_fuzz::PATH, source, line + 1, 1);
+    doge_fuzz::on_front_end_stack(|| {
+        doge_compiler::complete(doge_fuzz::PATH, source, line, last as u32 + 1);
+        doge_compiler::complete(doge_fuzz::PATH, source, 1, 1);
+        doge_compiler::complete(doge_fuzz::PATH, source, line + 1, 1);
+    });
 });

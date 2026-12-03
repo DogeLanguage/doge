@@ -1,0 +1,13 @@
+so nerd
+
+such pick much n:
+    such unused = 0
+    if n > 0:
+        return "up"
+    return "down"
+    bark "never"
+wow
+
+for i in range(2):
+    bark pick(1)
+wow

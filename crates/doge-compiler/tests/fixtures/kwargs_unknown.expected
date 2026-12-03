@@ -4,4 +4,4 @@ very keyword. much unknown. (error E0407)
   4 | bark greet(nme = "kabosu")
     |      ^^^^^^^^^^^^^^^^^^^^^ greet has no parameter nme
 
-such fix: greet(name)
+such fix: did you mean name? greet(name)
