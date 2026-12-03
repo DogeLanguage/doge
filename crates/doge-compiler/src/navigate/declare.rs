@@ -19,20 +19,19 @@ impl Binder<'_> {
     fn declare_stmt(&mut self, file: u32, scope: usize, stmt: &Stmt) {
         match stmt {
             Stmt::Decl {
-                names, rest, span, ..
+                names,
+                rest,
+                name_spans: spans,
+                ..
             }
             | Stmt::For {
                 vars: names,
                 rest,
-                span,
+                var_spans: spans,
                 ..
             } => {
-                let mut from = span.start;
-                for name in names.iter().chain(rest) {
-                    if let Some(at) = self.tokens[file as usize].name_from(from, name) {
-                        self.bind(file, scope, name, at, SymbolKind::Variable);
-                        from = at.end;
-                    }
+                for (name, at) in names.iter().chain(rest).zip(spans) {
+                    self.bind(file, scope, name, *at, SymbolKind::Variable);
                 }
             }
             Stmt::ConstDecl { name, expr, span } => {
@@ -42,10 +41,10 @@ impl Binder<'_> {
                     self.nav.symbols[id].detail = format!("so {name} = {value}");
                 }
             }
-            Stmt::Try { err_name, span, .. } => {
-                if let Some(at) = self.tokens[file as usize].caught_name(*span, err_name) {
-                    self.bind(file, scope, err_name, at, SymbolKind::Variable);
-                }
+            Stmt::Try {
+                err_name, err_span, ..
+            } => {
+                self.bind(file, scope, err_name, *err_span, SymbolKind::Variable);
             }
             Stmt::Import { module, path, span } => {
                 self.declare_import(file, scope, module, path.is_some(), *span)

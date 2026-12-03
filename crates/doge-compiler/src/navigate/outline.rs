@@ -90,14 +90,10 @@ impl Outliner<'_> {
                     rest,
                     expr,
                     span,
+                    name_spans,
                     ..
                 } => {
-                    let mut from = span.start;
-                    for name in names.iter().chain(rest) {
-                        let Some(name_span) = self.tokens.name_from(from, name) else {
-                            continue;
-                        };
-                        from = name_span.end;
+                    for (name, &name_span) in names.iter().chain(rest).zip(name_spans) {
                         if seen.insert(name.clone()) {
                             items.push(OutlineItem {
                                 name: name.clone(),

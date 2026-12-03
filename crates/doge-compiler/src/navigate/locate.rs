@@ -1,6 +1,7 @@
-//! The AST keeps a definition's name as a string and a statement span that only
-//! reaches its first line, so the exact range of each name is read back from the
-//! file's tokens, searching from a position the AST does know.
+//! The AST keeps a function's, object's, constant's, or import's name as a
+//! string and a statement span that only reaches its first line, so the exact
+//! range of such a name is read back from the file's tokens, searching from a
+//! position the AST does know.
 
 use crate::token::{Span, StrSegment, Token, TokenKind};
 
@@ -47,16 +48,6 @@ impl Tokens {
             .iter()
             .find(|t| matches!(t.kind, TokenKind::Str(_)))
             .map(|t| t.span)
-    }
-
-    /// The caught error's name of the `pls` starting at `pls`: its `oh no` is the
-    /// first one after it at the same column, since the two close one block.
-    pub(super) fn caught_name(&self, pls: Span, name: &str) -> Option<Span> {
-        let first = self.tokens.partition_point(|t| t.span.start <= pls.start);
-        let oh_no = self.tokens[first..]
-            .iter()
-            .find(|t| t.kind == TokenKind::OhNo && t.span.col == pls.col)?;
-        self.name_from(oh_no.span.end, name)
     }
 
     /// The `wow` closing the block that opens after byte `header`: the first
