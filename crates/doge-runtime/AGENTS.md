@@ -9,10 +9,10 @@ in codegen. Generated Rust is thin glue over this crate (root rule 5).
   insertion-ordered map behind Dict; `display.rs`: how every value prints.
 - `ops/`: `mod` + `arith` + `bits` + `compare` + `index` (indexing, slicing, `iter_value`, unpacking)
   + `size` (the 32 MiB per-number limit every Int/Decimal result is checked against before it is
-  computed). Matches over `Value` are exhaustive on purpose: a new variant is compiler-forced to
-  handle every op.
+  computed).
 - `builtins.rs`: the runtime side of every builtin, plus `bark` and string interpolation.
-- `functions.rs`: closure cells, callee resolution, and the indirect-call arity error.
+- `functions.rs`: closure cells, callee resolution, `bind_positional` (binds a call through a value),
+  and the indirect-call arity error.
 - `objects.rs`: object fields, bound-method binding, and method-call errors.
 - `args.rs`: the one way to read arguments: `needs` (the `{label} needs {expected}, got {value}` type
   error), typed readers (`str_arg`, `bytes_arg`, `int_arg`, `index_arg`, `number_arg`, `seconds_arg`,
@@ -29,8 +29,8 @@ in codegen. Generated Rust is thin glue over this crate (root rule 5).
   plus call both engines use for them.
 - `pack.rs`: the concurrency boundary: a `Send`-able `Packed` mirror + `pack_value`/`unpack_packed`
   deep-copy + `spawn_pup`, so pups cross threads without sharing `Rc`.
-- `error.rs`: `DogeError`/`ErrorKind`, the `Error` value's fields, `bonk`/`amaze` errors, and the
-  recursion guard.
+- `error.rs`: `DogeError`/`ErrorKind`, the `Error` value's fields, `bonk`/`amaze` errors, the
+  recursion guard, and `finish_run` (the uncaught-error report).
 - `bug.rs`: `report_panics_as_bugs`, the panic hook every generated `main` and the `doge` binary
   install first.
 
@@ -39,8 +39,7 @@ in codegen. Generated Rust is thin glue over this crate (root rule 5).
 - **Never panic on a user-program error** (root rule 2). Every fallible op returns
   `Result<Value, DogeError>`. `unwrap()`/`expect()` only in tests.
 - New `Value` variant → let the exhaustive matches in `ops/` guide you to every site that must handle it.
-- A behaviour needed by both check/codegen and the interpreter still lives here — it's the lowest crate
-  both reach.
+- A behaviour both engines need lives here: it is the lowest crate both reach.
 
 ## Sharp-edges guarantees (tested, not aspirational — root rule 11)
 
@@ -59,5 +58,4 @@ The user must never meet Rust's rough edges. Each row has integration tests:
 | Semicolons, expr-vs-stmt rules | Newlines end statements; no semicolons |
 
 If generated code ever panics or `rustc` rejects it, that's a compiler bug reported as one
-(`very bug. much sorry.` + issue URL + internal log; `bug.rs` holds the panic hook, exact text in
-`docs/ERRORS.md`) — never raw Rust.
+(`very bug. much sorry.` + issue URL + internal log; exact text in `docs/ERRORS.md`), never raw Rust.

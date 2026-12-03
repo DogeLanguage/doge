@@ -1,7 +1,5 @@
 //! Name-mangling, prefixes, and small string helpers shared across codegen.
 
-pub(super) const RUNTIME_ERROR_HEADLINE: &str = "very error. much broken.";
-
 /// Prefix on every generated variable identifier — makes Rust-keyword
 /// collisions impossible. Never appears in anything the user sees.
 pub(super) const NAME_PREFIX: &str = "v_";

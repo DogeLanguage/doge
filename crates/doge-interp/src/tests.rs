@@ -358,6 +358,73 @@ fn defaults_and_varargs_bind_like_the_compiler() {
 }
 
 #[test]
+fn an_inherited_method_reports_arity_under_its_defining_class() {
+    let source = "\
+many A:
+    such go much n, k = 2:
+        return n + k
+    wow
+wow
+many B much A:
+    such hi:
+        return 1
+    wow
+wow
+such b = B()
+pls
+    b.go(1, 2, 3)
+oh no err!
+    such message = err.message
+message
+";
+    assert_eq!(eval(source), "A.go takes 1 or 2 arguments, got 3");
+}
+
+#[test]
+fn arguments_bind_before_the_call_counts_against_the_recursion_limit() {
+    let source = "\
+such two much a, b:
+    return a + b
+wow
+such t = two
+such dive much n:
+    pls
+        return dive(n + 1)
+    oh no err!
+        pls
+            t(1)
+        oh no inner!
+            return inner.type
+wow
+dive(0)
+";
+    assert_eq!(eval(source), "TypeError");
+}
+
+#[test]
+fn a_keyword_naming_the_variadic_reports_the_checker_detail() {
+    let params = dc::Params {
+        params: vec![dc::Param {
+            name: "host".into(),
+            default: None,
+            span: dc::Span { line: 1, col: 1 },
+        }],
+        vararg: Some("guests".into()),
+    };
+    let err = on_big_stack(move || {
+        let kwargs = vec![("guests".to_string(), Value::int(1))];
+        Interp::new()
+            .bind_args(&params, vec![Value::str("kabosu")], kwargs, "party", 0)
+            .expect_err("guests cannot be given by keyword")
+            .message
+    });
+    assert_eq!(
+        err,
+        "guests is the many parameter and cannot be given by keyword"
+    );
+}
+
+#[test]
 fn stdlib_is_available() {
     assert_eq!(eval("so nerd\nnerd.sqrt(16.0)\n"), "4.0");
     assert_eq!(eval("so strings\nstrings.beeg(\"wow\")\n"), "WOW");

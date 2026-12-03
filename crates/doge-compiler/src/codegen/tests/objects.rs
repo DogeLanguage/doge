@@ -80,13 +80,13 @@ fn class_as_value_constructs_a_class_value() {
 #[test]
 fn calling_a_class_value_dispatches_to_the_constructor() {
     // Calling the stored class value routes through `call_function`, whose ctor
-    // arm checks arity against `init` and calls the class's `n_<id>` constructor.
+    // arm binds against `init` and calls the class's `n_<id>` constructor.
     let out =
         gen("many Shibe:\n    such init much n:\n        self.n = n\n    wow\nwow\nsuch g = Shibe\nsuch s = g(1)\nwow\n");
     assert!(out.contains("Value::class(8u32, \"Shibe\")"));
     assert!(out.contains("8u32 => {"));
-    assert!(out.contains("function_arity_error(\"Shibe\", 1usize, Some(1usize), args.len())"));
-    assert!(out.contains("n_0(args.remove(0), &mut *env)"));
+    assert!(out.contains("let [b0] = bind_positional(\"Shibe\", args, 1usize, &[], false)?;"));
+    assert!(out.contains("n_0(b0, &mut *env)"));
 }
 
 /// A child dispatches its inherited methods to the ancestor that defines them,
@@ -112,6 +112,12 @@ fn inherited_methods_dispatch_to_the_defining_class() {
     assert!(
         out.contains("mf_1_bar(recv"),
         "B's bar overrides with mf_1_bar:\n{out}"
+    );
+    // An arity error names the class whose header the call binds to, as the
+    // interpreter and the checker's `super` call do.
+    assert!(
+        !out.contains("bind_positional(\"B.foo\"") && out.contains("bind_positional(\"A.foo\""),
+        "B's inherited foo binds as A.foo:\n{out}"
     );
 }
 

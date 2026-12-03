@@ -31,8 +31,6 @@ const LSP_ERROR_HEADLINE: &str = "very server. much broken.";
 const MISSING_FILE_HEADLINE: &str = "very missing. much file.";
 /// Headline for `doge fmt --check` when a file is not already formatted.
 const UNFORMATTED_HEADLINE: &str = "very messy. much unformatted.";
-/// The headline for an uncaught runtime error, shared with the compiled program.
-const RUNTIME_ERROR_HEADLINE: &str = "very error. much broken.";
 /// Fallback binary name when a script path has no usable stem (e.g. `.doge`).
 const DEFAULT_BINARY_STEM: &str = "doge_program";
 /// When set, `doge bark` runs the script through the tree-walking interpreter
@@ -278,23 +276,11 @@ fn run_interpreted(located: Located, args: Vec<String>) -> ExitCode {
     }
     let program = std::sync::Arc::new(program);
     let mut interp = doge_interp::Interp::new();
-    match interp.run(program.clone()) {
-        Ok(()) => ExitCode::from(EXIT_OK),
-        Err(err) => {
-            let (fid, line) = interp.error_site();
-            let file = &program.files[fid];
-            let src_line = file
-                .source
-                .lines()
-                .nth((line as usize).saturating_sub(1))
-                .unwrap_or("");
-            eprintln!(
-                "{RUNTIME_ERROR_HEADLINE}\n\n  {}:{}\n    {}\n  {}",
-                file.path, line, src_line, err
-            );
-            ExitCode::from(EXIT_FAILURE)
-        }
-    }
+    let result = interp.run(program.clone());
+    let (fid, line) = interp.error_site();
+    let file = &program.files[fid];
+    let lines: Vec<&str> = file.source.lines().collect();
+    doge_runtime::finish_run(result, &file.path, &lines, line)
 }
 
 /// Load, check, and generate Rust from a program — the shared front half of

@@ -2,10 +2,10 @@ use super::*;
 
 impl Codegen {
     /// Emit the single `call_method` dispatcher: one arm per (class, method),
-    /// each checking arity at runtime — filling defaults and packing the variadic
-    /// tail — before calling the method wrapper. A non-`Object` receiver (a List or
-    /// Dict method, or a method on any other value) is forwarded to the runtime's
-    /// `builtin_method`, with `call_value` as its way to call a function argument.
+    /// each binding its arguments at runtime before calling the method wrapper.
+    /// A non-`Object` receiver (a List or Dict method, or a method on any other
+    /// value) is forwarded to the runtime's `builtin_method`, with `call_value` as
+    /// its way to call a function argument.
     /// Emitted only when the script defines an object or calls a method somewhere.
     pub(super) fn dispatcher(&self, uses_method_call: bool, emit: &Emit) -> String {
         let index = emit.index;
@@ -14,7 +14,7 @@ impl Codegen {
         }
         let mut out = String::new();
         out.push_str(
-            "\nfn call_method(recv: Value, name: &str, mut args: Vec<Value>, env: &mut Env) -> DogeResult<Value> {\n",
+            "\nfn call_method(recv: Value, name: &str, args: Vec<Value>, env: &mut Env) -> DogeResult<Value> {\n",
         );
         out.push_str(
             "    if !matches!(recv, Value::Object(_)) { return builtin_method(&recv, name, args, &mut |f, a| call_value(f, a, &mut *env)); }\n",
@@ -29,19 +29,11 @@ impl Codegen {
                     class.id,
                     escape_str(method)
                 ));
-                let err = format!(
-                    "method_arity_error(\"{}\", \"{}\", {}usize, {}, args.len())",
-                    escape_str(&class.name),
-                    escape_str(method),
-                    params.required(),
-                    max_repr(params),
-                );
-                out.push_str(&self.dispatch_arg_setup(params, &err, emit));
-                let count = params.params.len() + params.has_vararg() as usize;
+                let label = format!("{}.{method}", def.name);
+                let (bind, bound) = self.bind_positional(&label, params, emit);
+                out.push_str(&bind);
                 let mut call_args = vec!["recv".to_string()];
-                for _ in 0..count {
-                    call_args.push("args.remove(0)".to_string());
-                }
+                call_args.extend(bound);
                 call_args.push("env".to_string());
                 out.push_str(&format!(
                     "            {METHOD_PREFIX}{}_{method}({})\n",
@@ -145,16 +137,8 @@ impl Codegen {
                 name,
                 params,
             } => {
-                let err = format!(
-                    "function_arity_error(\"{}\", {}usize, {}, args.len())",
-                    escape_str(name),
-                    params.required(),
-                    max_repr(params),
-                );
-                out.push_str(&self.dispatch_arg_setup(params, &err, emit));
-                let count = params.params.len() + params.has_vararg() as usize;
-                let mut call_args: Vec<String> =
-                    (0..count).map(|_| "args.remove(0)".into()).collect();
+                let (bind, mut call_args) = self.bind_positional(name, params, emit);
+                out.push_str(&bind);
                 call_args.push("&mut *env".into());
                 out.push_str(&format!(
                     "            {}({})\n",
@@ -168,18 +152,12 @@ impl Codegen {
                 params,
                 captures,
             } => {
-                let err = format!(
-                    "function_arity_error(\"{}\", {}usize, {}, args.len())",
-                    escape_str(name),
-                    params.required(),
-                    max_repr(params),
-                );
-                out.push_str(&self.dispatch_arg_setup(params, &err, emit));
-                let count = params.params.len() + params.has_vararg() as usize;
+                let (bind, bound) = self.bind_positional(name, params, emit);
+                out.push_str(&bind);
                 let mut call_args: Vec<String> = (0..*captures)
                     .map(|i| format!("f.captures[{i}].clone()"))
                     .collect();
-                call_args.extend((0..count).map(|_| "args.remove(0)".into()));
+                call_args.extend(bound);
                 call_args.push("&mut *env".into());
                 out.push_str(&format!(
                     "            {CLOSURE_PREFIX}{id}({})\n",
@@ -203,23 +181,13 @@ impl Codegen {
                 ));
             }
             ArmSpec::Ctor { file_id, name } => {
-                // Constructing through a value: check arity against the effective
-                // `init`, fill defaults / pack the variadic, then call `n_<id>`.
                 let class = emit
                     .index
                     .class_in(*file_id, name)
                     .expect("compiler bug: ctor arm for an unknown class");
                 let params = emit.index.init_params(class);
-                let err = format!(
-                    "function_arity_error(\"{}\", {}usize, {}, args.len())",
-                    escape_str(name),
-                    params.required(),
-                    max_repr(params),
-                );
-                out.push_str(&self.dispatch_arg_setup(params, &err, emit));
-                let count = params.params.len() + params.has_vararg() as usize;
-                let mut call_args: Vec<String> =
-                    (0..count).map(|_| "args.remove(0)".into()).collect();
+                let (bind, mut call_args) = self.bind_positional(name, params, emit);
+                out.push_str(&bind);
                 call_args.push("&mut *env".into());
                 out.push_str(&format!(
                     "            {CTOR_PREFIX}{}({})\n",
@@ -232,62 +200,28 @@ impl Codegen {
         out
     }
 
-    /// The statements that open a user-function or method arm: a range arity guard,
-    /// then a push of each unfilled optional parameter's default, then packing any
-    /// surplus arguments into the variadic List. They operate on the arm's `args`
-    /// vector so it holds exactly one value per binding slot afterward. `err` is
-    /// the runtime error constructor to raise when the count is out of range.
-    pub(super) fn dispatch_arg_setup(&self, params: &Params, err: &str, emit: &Emit) -> String {
-        let n = params.params.len();
-        let required = params.required();
-        let mut out = String::new();
-        match params.max_positional() {
-            Some(max) if max == required => out.push_str(&format!(
-                "            if args.len() != {required} {{ return Err({err}); }}\n"
-            )),
-            Some(max) => {
-                if required > 0 {
-                    out.push_str(&format!(
-                        "            if args.len() < {required} {{ return Err({err}); }}\n"
-                    ));
-                }
-                out.push_str(&format!(
-                    "            if args.len() > {max} {{ return Err({err}); }}\n"
-                ));
-            }
-            None => {
-                if required > 0 {
-                    out.push_str(&format!(
-                        "            if args.len() < {required} {{ return Err({err}); }}\n"
-                    ));
-                }
-            }
-        }
-        for (i, param) in params.params.iter().enumerate().skip(required) {
-            let default = param
-                .default
-                .as_ref()
-                .expect("compiler bug: optional slot without a default");
-            let rust = self.expr(default, emit);
-            out.push_str(&format!(
-                "            if args.len() < {} {{ args.push({rust}); }}\n",
-                i + 1
-            ));
-        }
-        if params.has_vararg() {
-            out.push_str(&format!(
-                "            let __rest = args.split_off({n}); args.push(Value::list(__rest));\n"
-            ));
-        }
-        out
-    }
-}
-
-/// The `Option<usize>` upper-bound literal a runtime arity error carries: `Some(n)`
-/// for a fixed or defaulted header, `None` for a variadic one.
-fn max_repr(params: &Params) -> String {
-    match params.max_positional() {
-        Some(max) => format!("Some({max}usize)"),
-        None => "None".to_string(),
+    /// The statement that opens a user-function, method, or constructor arm: one
+    /// `bind_positional` call that checks the count, fills each unfilled
+    /// optional parameter from its default, and packs the variadic, then
+    /// destructures one value per binding slot. Returns it with the bound names.
+    fn bind_positional(&self, label: &str, params: &Params, emit: &Emit) -> (String, Vec<String>) {
+        let bound: Vec<String> = (0..params.binding_names().len())
+            .map(|i| format!("b{i}"))
+            .collect();
+        let defaults: Vec<String> = params
+            .params
+            .iter()
+            .filter_map(|param| param.default.as_ref())
+            .map(|default| format!("|| Ok({})", self.expr(default, emit)))
+            .collect();
+        let bind = format!(
+            "            let [{}] = bind_positional(\"{}\", args, {}usize, &[{}], {})?;\n",
+            bound.join(", "),
+            escape_str(label),
+            params.required(),
+            defaults.join(", "),
+            params.has_vararg(),
+        );
+        (bind, bound)
     }
 }

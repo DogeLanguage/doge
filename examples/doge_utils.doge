@@ -14,6 +14,10 @@ such distance much a, b:
     return doge_helpers.hypot(a, b)
 wow
 
+such frame much text, width = 6, fill = ".":
+    return "{fill}{text}{fill} in {width}"
+wow
+
 many Counter:
     such init much start:
         self.n = start

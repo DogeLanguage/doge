@@ -1,4 +1,5 @@
 use std::fmt;
+use std::process::ExitCode;
 use std::rc::Rc;
 
 use crate::value::Value;
@@ -224,9 +225,45 @@ pub fn exit_call(depth: &mut usize) {
 /// produces.
 pub type DogeResult<T = crate::Value> = Result<T, DogeError>;
 
+/// The headline an uncaught runtime error reports under, in both engines.
+const UNCAUGHT_HEADLINE: &str = "very error. much broken.";
+
+/// The report for an error no `oh no` caught: the headline, then the file,
+/// line, and source line it was raised at (`lines` is that file's source).
+pub fn uncaught_report(err: &DogeError, path: &str, lines: &[&str], line: u32) -> String {
+    let source = lines
+        .get((line as usize).saturating_sub(1))
+        .copied()
+        .unwrap_or("");
+    format!("{UNCAUGHT_HEADLINE}\n\n  {path}:{line}\n    {source}\n  {err}")
+}
+
+/// How a whole program run ends: success, or its uncaught error reported on
+/// stderr ([`uncaught_report`]) and a failing exit code.
+pub fn finish_run(result: DogeResult<()>, path: &str, lines: &[&str], line: u32) -> ExitCode {
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("{}", uncaught_report(&err, path, lines, line));
+            ExitCode::FAILURE
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn uncaught_report_points_at_the_line() {
+        let err = DogeError::type_error("much wrong");
+        let lines = ["such x = 1", "bark x + \"a\""];
+        assert_eq!(
+            uncaught_report(&err, "main.doge", &lines, 2),
+            "very error. much broken.\n\n  main.doge:2\n    bark x + \"a\"\n  much wrong"
+        );
+        assert!(uncaught_report(&err, "main.doge", &lines, 9).contains("main.doge:9\n    \n"));
+    }
 
     #[test]
     fn bonk_error_message_is_the_barked_form() {

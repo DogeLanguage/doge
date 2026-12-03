@@ -17,7 +17,8 @@ mod token;
 
 pub use ast::{
     capture_layout, celled_locals, child_funcdefs, dump, free_names, hoisted_names, BinOp,
-    CaptureLayout, Expr, FuncDefRef, InterpPart, Param, Params, Script, Stmt, UnOp,
+    BindError, BindPlan, CaptureLayout, Expr, FuncDefRef, InterpPart, Param, Params, Script, Slot,
+    Stmt, UnOp,
 };
 pub use builtins::{builtin, is_builtin, BuiltinFn, BuiltinShape, BUILTINS};
 pub use check::{check_snippet, ClassInfo, FuncInfo, SessionScope};

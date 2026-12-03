@@ -6,7 +6,7 @@ pub(super) use std::cell::{Cell, RefCell};
 pub(super) use std::collections::{HashMap, HashSet};
 
 pub(super) use crate::ast::{
-    hoisted_names, toplevel_hoisted, BinOp, Expr, InterpPart, Params, Stmt, UnOp,
+    hoisted_names, toplevel_hoisted, BinOp, Expr, InterpPart, Params, Slot, Stmt, UnOp,
 };
 pub(super) use crate::builtins::BuiltinShape;
 pub(super) use crate::modules::Program;
@@ -218,9 +218,9 @@ impl Codegen {
         out.push_str("];\n\n");
     }
 
-    /// The `Env` struct, `main`, and the uncaught-error reporter. The single-file
-    /// form embeds the one path; the multi-file form carries `cur_file` and looks
-    /// the offending file up in `FILES`.
+    /// The `Env` struct and `main`, which hands the run's result to the runtime's
+    /// `finish_run`. The single-file form embeds the one path; the multi-file
+    /// form carries `cur_file` and looks the offending file up in `FILES`.
     fn emit_env_and_main(&self, env_fields: &[String], out: &mut String) {
         out.push_str("struct Env {\n");
         out.push_str("    cur_line: u32,\n");
@@ -246,31 +246,16 @@ impl Codegen {
             out.push_str(&format!("        {field}: Value::None,\n"));
         }
         out.push_str("    };\n");
-        out.push_str("    match run(&mut env) {\n");
-        out.push_str("        Ok(()) => std::process::ExitCode::SUCCESS,\n");
-        out.push_str("        Err(e) => {\n");
+        out.push_str("    let result = run(&mut env);\n");
         if self.multifile {
-            out.push_str("            let (f_path, f_lines) = FILES[env.cur_file as usize];\n");
-            out.push_str(
-                "            let line = f_lines.get((env.cur_line as usize).saturating_sub(1)).copied().unwrap_or(\"\");\n",
-            );
-            out.push_str(&format!(
-                "            eprintln!(\"{}\\n\\n  {{}}:{{}}\\n    {{}}\\n  {{}}\", f_path, env.cur_line, line, e);\n",
-                RUNTIME_ERROR_HEADLINE,
-            ));
+            out.push_str("    let (path, lines) = FILES[env.cur_file as usize];\n");
+            out.push_str("    finish_run(result, path, lines, env.cur_line)\n");
         } else {
-            out.push_str(
-                "            let line = LINES.get((env.cur_line as usize).saturating_sub(1)).copied().unwrap_or(\"\");\n",
-            );
             out.push_str(&format!(
-                "            eprintln!(\"{}\\n\\n  {}:{{}}\\n    {{line}}\\n  {{e}}\", env.cur_line);\n",
-                RUNTIME_ERROR_HEADLINE,
+                "    finish_run(result, \"{}\", LINES, env.cur_line)\n",
                 escape_str(&self.files[0].path)
             ));
         }
-        out.push_str("            std::process::ExitCode::FAILURE\n");
-        out.push_str("        }\n");
-        out.push_str("    }\n");
         out.push_str("}\n\n");
     }
 
