@@ -678,9 +678,10 @@ epoch simply reads back negative.
 
 `stamp` formats to whole-second UTC — `nap.stamp(0)` is `"1970-01-01T00:00:00Z"` —
 and `parse` reads that same shape (`"YYYY-MM-DDTHH:MM:SSZ"`, the trailing `Z`
-optional) back to seconds, so the two round-trip for the years 0000 to 9999. Every
-field has exactly its width (a four-digit year, two digits for the rest), and the
-date must exist: `"2024-02-29T00:00:00Z"` parses, `"2023-02-29T00:00:00Z"` does
+optional) back to seconds. The two always round-trip: `stamp` writes only the years
+0000 to 9999 (timestamps -62167219200 to 253402300799), and any other timestamp is a
+catchable `ValueError`. Every field has exactly its width (a four-digit year, two
+digits for the rest), and the date must exist: `"2024-02-29T00:00:00Z"` parses, `"2023-02-29T00:00:00Z"` does
 not. A duration that is negative, non-finite, or absurdly large is a catchable
 `ValueError` from `rest` rather than a crash (an Int past the largest Float is an
 `Overflow`, as for `float()`), and a timestamp `parse` cannot read
@@ -702,8 +703,9 @@ resolve the same names). Because of that, results before 1970 can differ between
 machines: some operating systems trim older history (merging zones that only
 diverged before 1970), so use zones for current and recent instants, where every
 up-to-date database agrees. An unknown zone name is a catchable `ValueError` that
-names it, a zone that is not a `Str` is a `TypeError`, and a timestamp outside
-the years -9999 to 9999 is a `ValueError`. `parse` still reads only the UTC shape.
+names it, a zone that is not a `Str` is a `TypeError`, and a timestamp whose local
+time falls outside the years 0000 to 9999, or that is past 9999-12-30T22:00:00Z
+where the zone rules end, is a `ValueError`. `parse` still reads only the UTC shape.
 
 ```doge
 so nap

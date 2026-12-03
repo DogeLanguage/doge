@@ -4,6 +4,7 @@
 use std::sync::OnceLock;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
+use jiff::tz::TimeZone;
 use jiff::Timestamp;
 
 use crate::args::{number_arg, seconds_arg, str_arg};
@@ -11,6 +12,14 @@ use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
 
 const SECS_PER_DAY: i64 = 86_400;
+
+/// The span [`nap_parse`] reads: 0000-01-01T00:00:00 to 9999-12-31T23:59:59.
+const FIRST_STAMP: i64 = -62_167_219_200;
+const LAST_STAMP: i64 = 253_402_300_799;
+
+/// Wider than any UTC offset, so a zoned stamp outside the span by more than this
+/// is out of range in every zone.
+const MAX_OFFSET_SECS: i64 = 2 * SECS_PER_DAY;
 
 /// Captured on first use and shared process-wide, so `nap.mono()` on every
 /// thread measures from the same instant.
@@ -40,24 +49,49 @@ pub fn nap_rest(seconds: &Value) -> DogeResult {
 
 /// `secs` is floored to a whole second. Without `zone` the result is
 /// `"YYYY-MM-DDTHH:MM:SSZ"`; with one it is local time plus its offset,
-/// `"YYYY-MM-DDTHH:MM:SS+HH:MM"`. An out-of-range timestamp or unknown zone is a
-/// catchable `ValueError`.
+/// `"YYYY-MM-DDTHH:MM:SS+HH:MM"`. A year outside 0000 to 9999, which
+/// [`nap_parse`] could not read back, or an unknown zone is a catchable
+/// `ValueError`.
 pub fn nap_stamp(secs: &Value, zone: &Value) -> DogeResult {
-    let secs = whole_seconds("stamp", secs)?;
-    if matches!(zone, Value::None) {
-        return Ok(Value::str(format!("{}Z", civil_time(secs))));
+    let utc = number_arg("nap.stamp", secs)?.floor();
+    let zone = match zone {
+        Value::None => None,
+        _ => Some(time_zone("stamp", zone)?),
+    };
+    let slack = if zone.is_some() { MAX_OFFSET_SECS } else { 0 };
+    if !((FIRST_STAMP - slack) as f64..=(LAST_STAMP + slack) as f64).contains(&utc) {
+        return Err(stamp_out_of_range(secs, zone.map(|(name, _)| name)));
     }
-    let offset = zone_offset("stamp", secs, zone)?;
+    let utc = utc as i64;
+    let Some((name, tz)) = zone else {
+        return Ok(Value::str(format!("{}Z", civil_time(utc))));
+    };
+    let offset = offset_at(&tz, utc)?;
+    let local = utc + i64::from(offset);
+    if !(FIRST_STAMP..=LAST_STAMP).contains(&local) {
+        return Err(stamp_out_of_range(secs, Some(name)));
+    }
     Ok(Value::str(format!(
         "{}{}",
-        civil_time(secs + i64::from(offset)),
+        civil_time(local),
         offset_suffix(offset)
     )))
 }
 
+fn stamp_out_of_range(secs: &Value, zone: Option<&str>) -> DogeError {
+    let span = match zone {
+        None => format!(
+            "from {FIRST_STAMP} to {LAST_STAMP} (the years 0000 to 9999, which nap.parse reads back)"
+        ),
+        Some(name) => format!("whose local time in \"{name}\" falls in the years 0000 to 9999"),
+    };
+    DogeError::value_error(format!("nap.stamp needs a timestamp {span}, got {secs}"))
+}
+
 pub fn nap_offset(secs: &Value, zone: &Value) -> DogeResult {
     let secs = whole_seconds("offset", secs)?;
-    Ok(Value::int(zone_offset("offset", secs, zone)?))
+    let (_, tz) = time_zone("offset", zone)?;
+    Ok(Value::int(offset_at(&tz, secs)?))
 }
 
 /// Floored toward negative infinity. A non-finite or out-of-`i64` value is a
@@ -74,15 +108,19 @@ fn out_of_range() -> DogeError {
     DogeError::value_error("that timestamp is outside the representable range")
 }
 
-/// An unknown zone, or an instant beyond the tz database's calendar range, is a
-/// `ValueError`.
-fn zone_offset(fname: &str, secs: i64, zone: &Value) -> DogeResult<i32> {
+/// The zone's name and rules. An unknown zone is a `ValueError`.
+fn time_zone<'a>(fname: &str, zone: &'a Value) -> DogeResult<(&'a str, TimeZone)> {
     let name = str_arg(format_args!("nap.{fname}"), zone)?;
     let tz = jiff::tz::db().get(name).map_err(|_| {
         DogeError::value_error(format!(
             "nap.{fname}: unknown time zone \"{name}\", expected an IANA name like \"Europe/Amsterdam\" or \"UTC\""
         ))
     })?;
+    Ok((name, tz))
+}
+
+/// An instant beyond the tz database's calendar range is a `ValueError`.
+fn offset_at(tz: &TimeZone, secs: i64) -> DogeResult<i32> {
     let instant = Timestamp::from_second(secs).map_err(|_| out_of_range())?;
     Ok(tz.to_offset(instant).seconds())
 }
@@ -519,6 +557,56 @@ mod tests {
             Value::Float(f) => assert!(f > 0.0),
             other => panic!("expected a Float, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn every_stamp_parses_back_so_years_stay_within_0000_to_9999() {
+        for secs in [-62_167_219_200, 253_402_300_799] {
+            assert_eq!(parse(&stamp(secs)), secs as f64);
+        }
+        assert_eq!(stamp(-62_167_219_200), "0000-01-01T00:00:00Z");
+        assert_eq!(stamp(253_402_300_799), "9999-12-31T23:59:59Z");
+        let err = nap_stamp(&Value::int(253_402_300_800i64), &Value::None).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::ValueError);
+        assert_eq!(
+            err.message,
+            "nap.stamp needs a timestamp from -62167219200 to 253402300799 (the years 0000 to 9999, which nap.parse reads back), got 253402300800"
+        );
+        for bad in [
+            Value::int(-62_167_219_201i64),
+            Value::Float(-62_167_219_200.5),
+            Value::int(i64::MAX / 2),
+            Value::Float(1e300),
+            Value::Float(f64::NAN),
+        ] {
+            assert_eq!(
+                nap_stamp(&bad, &Value::None).unwrap_err().kind,
+                ErrorKind::ValueError,
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_zoned_stamp_keeps_its_local_year_within_0000_to_9999() {
+        assert!(zoned(-62_167_219_200, "Asia/Tokyo").starts_with("0000-01-01T09:"));
+        let err = nap_stamp(
+            &Value::int(-62_167_219_200i64),
+            &Value::str("America/New_York"),
+        )
+        .unwrap_err();
+        assert_eq!(err.kind, ErrorKind::ValueError);
+        assert_eq!(
+            err.message,
+            "nap.stamp needs a timestamp whose local time in \"America/New_York\" falls in the years 0000 to 9999, got -62167219200"
+        );
+        assert_eq!(zoned(253_402_207_200, "UTC"), "9999-12-30T22:00:00+00:00");
+        assert_eq!(
+            nap_stamp(&Value::int(253_402_300_799i64), &Value::str("UTC"))
+                .unwrap_err()
+                .kind,
+            ErrorKind::ValueError
+        );
     }
 
     #[test]

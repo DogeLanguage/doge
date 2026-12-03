@@ -969,7 +969,9 @@ nap.stamp(Shibe) TypeError: nap.stamp needs a number, got a Class
 nap.stamp(Shibe().wag) TypeError: nap.stamp needs a number, got a Method
 nap.stamp(err) TypeError: nap.stamp needs a number, got an Error
 nap.stamp(pack.bowl()) TypeError: nap.stamp needs a number, got a Bowl
-nap.stamp(2 ** 70) ValueError: that timestamp is outside the representable range
+nap.stamp(2 ** 70) ValueError: nap.stamp needs a timestamp from -62167219200 to 253402300799 (the years 0000 to 9999, which nap.parse reads back), got 1180591620717411303424
+nap.stamp(nan) ValueError: nap.stamp needs a timestamp from -62167219200 to 253402300799 (the years 0000 to 9999, which nap.parse reads back), got NaN
+nap.stamp(inf) ValueError: nap.stamp needs a timestamp from -62167219200 to 253402300799 (the years 0000 to 9999, which nap.parse reads back), got inf
 nap.stamp(3, true) TypeError: nap.stamp needs a Str, got a Bool
 nap.stamp(3, 3) TypeError: nap.stamp needs a Str, got an Int
 nap.stamp(3, 2.5) TypeError: nap.stamp needs a Str, got a Float

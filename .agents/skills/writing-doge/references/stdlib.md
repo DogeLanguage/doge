@@ -119,7 +119,7 @@ number↔Int|Float, null↔none. Unserializable value or bad input → `TypeErro
 `rest(seconds)` (sleep) · `stamp(secs)`→ISO-8601 UTC Str (`…Z`) ·
 `stamp(secs, zone)`→local ISO-8601 Str in an IANA zone (`"Europe/Amsterdam"`), numeric offset
 (`+01:00`; `"UTC"` gives `+00:00`) · `offset(secs, zone)`→Int seconds east of UTC (DST-aware) ·
-`parse(iso)`→Float (UTC shape only). Unknown zone → catchable `ValueError`. Pre-1970 zone results can differ by OS.
+`parse(iso)`→Float (UTC shape only). Unknown zone, or a stamp year outside 0000-9999 → catchable `ValueError`. Pre-1970 zone results can differ by OS.
 
 ### `roll` — random
 `seed(n)` · `int(low, high)`→Int (inclusive) · `float()`→Float in `[0,1)` · `choice(list)`→element ·
