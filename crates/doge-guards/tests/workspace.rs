@@ -415,3 +415,20 @@ fn normalize_drops_quotes_and_toolchain_selectors() {
         vec!["run msrv cargo check --locked", "node --test"]
     );
 }
+
+#[test]
+fn every_profile_unwinds_on_panic() {
+    let manifest = workspace_manifest();
+    let aborting: Vec<String> = entries(&manifest)
+        .iter()
+        .filter(|entry| entry.section.starts_with("profile") && entry.key == "panic")
+        .filter(|entry| entry.value.trim_matches('"') != "unwind")
+        .map(|entry| format!("[{}] panic = {}", entry.section, entry.value))
+        .collect();
+    assert!(
+        aborting.is_empty(),
+        "{aborting:?}: the language server catches a compiler panic at its request boundary and \
+         answers with an internal error, which an aborting panic would turn into a dead server; \
+         keep every profile unwinding"
+    );
+}

@@ -41,3 +41,102 @@ fn lsp_serves_a_session_when_spawned_with_the_stdio_flag() {
         "should answer initialize, got:\n{stdout}"
     );
 }
+
+/// A live `doge lsp` process: frames go in on stdin, and each message it writes
+/// comes back as its JSON text.
+pub(crate) struct Session {
+    child: std::process::Child,
+    stdin: std::process::ChildStdin,
+    messages: std::sync::mpsc::Receiver<String>,
+}
+
+impl Session {
+    pub(crate) fn start(mut command: std::process::Command) -> Session {
+        use std::io::{BufRead, BufReader, Read};
+        use std::process::Stdio;
+
+        let mut child = command
+            .args(["lsp", "--stdio"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("the doge binary should start");
+        let stdin = child.stdin.take().expect("piped stdin");
+        let mut stdout = BufReader::new(child.stdout.take().expect("piped stdout"));
+        let (sender, messages) = std::sync::mpsc::channel();
+        std::thread::spawn(move || loop {
+            let mut length = 0;
+            let mut header = String::new();
+            while stdout.read_line(&mut header).is_ok_and(|read| read > 0) {
+                if header == "\r\n" {
+                    break;
+                }
+                if let Some(value) = header.strip_prefix("Content-Length: ") {
+                    length = value.trim().parse().unwrap_or(0);
+                }
+                header.clear();
+            }
+            let mut body = vec![0; length];
+            if length == 0 || stdout.read_exact(&mut body).is_err() {
+                return;
+            }
+            if sender
+                .send(String::from_utf8_lossy(&body).into_owned())
+                .is_err()
+            {
+                return;
+            }
+        });
+        Session {
+            child,
+            stdin,
+            messages,
+        }
+    }
+
+    pub(crate) fn send(&mut self, body: &str) {
+        use std::io::Write;
+        self.stdin
+            .write_all(lsp_frame(body).as_bytes())
+            .expect("write to the server");
+    }
+
+    /// The first message `accept` matches, waiting up to a minute.
+    pub(crate) fn wait_for(&self, accept: impl Fn(&str) -> bool) -> String {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        loop {
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
+            match self.messages.recv_timeout(left) {
+                Ok(message) if accept(&message) => return message,
+                Ok(_) => {}
+                Err(_) => panic!("the server never sent the awaited message"),
+            }
+        }
+    }
+
+    pub(crate) fn finish(mut self) {
+        self.send(r#"{"jsonrpc":"2.0","id":99,"method":"shutdown"}"#);
+        self.send(r#"{"jsonrpc":"2.0","method":"exit"}"#);
+        let status = self.child.wait().expect("the server should exit");
+        assert!(status.success(), "the server failed: {status}");
+    }
+}
+
+#[test]
+fn malformed_params_get_an_error_and_the_server_keeps_serving() {
+    let mut session = Session::start(doge());
+    session.send(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{"general":{"positionEncodings":["utf-8"]}}}}"#);
+    let initialized = session.wait_for(|m| m.contains(r#""id":1"#));
+    assert!(
+        initialized.contains(r#""positionEncoding":"utf-8""#),
+        "{initialized}"
+    );
+    session.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
+    session.send(
+        r#"{"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":7}}"#,
+    );
+    let refused = session.wait_for(|m| m.contains(r#""id":2"#));
+    assert!(refused.contains("-32602"), "{refused}");
+    session.finish();
+}

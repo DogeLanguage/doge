@@ -593,7 +593,14 @@ bark pack.sniff(bowl)              # treat
 
 Structured-data serialization. `json.parse(text[, opts])` turns a JSON document
 into a Doge value; `json.emit(value)` turns a Doge value back into compact JSON
-text. The mapping between the two is direct:
+text.
+
+| Member | Returns | Meaning |
+|---|---|---|
+| `parse(text[, opts])` | the value | the Doge value of the JSON document `text`; `opts` picks how numbers with a fraction read (below) |
+| `emit(value)` | `Str` | `value` as compact JSON text |
+
+The mapping between the two is direct:
 
 | JSON | Doge |
 |---|---|
@@ -671,6 +678,11 @@ The value mapping, the catchable-error contract, and the 128-level depth cap are
 identical to [`json`](#json--json-parse-and-emit) (`dson.parse` takes no options —
 the `"numbers"` option is `json`-only); the two codecs are interchangeable but for
 how the text reads.
+
+| Member | Returns | Meaning |
+|---|---|---|
+| `parse(text)` | the value | the Doge value of the DSON document `text` |
+| `emit(value)` | `Str` | `value` as DSON text |
 
 ```doge
 so dson

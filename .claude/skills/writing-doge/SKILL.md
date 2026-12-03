@@ -164,7 +164,7 @@ Doge transpiles to Rust and caches the binary, so first run pays a compile cost,
   `build`, and `check` need no path, and `--locked` (before the path) refuses to change `doge.lock`.
 - `doge update [dependency]`: re-resolve git dependencies and rewrite `doge.lock`.
 - `doge cache clean`: empty the build cache; `doge cache dir` prints where it is.
-- `doge lsp`: the language server editors start. `doge help [command]`: every option.
+- `doge lsp`: the language server editors start (diagnostics, navigation, rename). `doge help [command]`: every option.
 - `doge test [paths…]`: runs each `test_*.doge` file's top-level code, then every zero-arg function
   named `test…` (`--filter <text>`); assert with `amaze`:
 

@@ -36,6 +36,18 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   source line and a caret.
 - `doge bark -` and a bare `doge` with piped stdin (`doge < script.doge`) run the script on stdin.
 - `--color auto|always|never` on every command.
+- The language server answers hover (headers, `#` doc comments, and STDLIB.md text for builtins
+  and stdlib members), go to definition, find references across the workspace, rename (keyword
+  arguments and other files included, refusing builtins, stdlib members, imports, and methods),
+  the document outline, and whole-document formatting.
+- The VS Code extension is packaged and attached to each release (`doge-vscode-<version>.vsix`,
+  in `SHA256SUMS` and attested), with hover, navigation, rename, outline, and formatting, a
+  restart command, a `doge.trace.server` setting, install instructions when `doge` is missing,
+  Workspace Trust support, and indentation-aware editing (`{}` pairs, indent after `:`, folding by
+  indentation).
+- The language server shows every diagnostic on the file it is in, clears it once fixed, and
+  checks the open files importing a module again when it changes. It negotiates UTF-8 positions
+  and syncs edits incrementally.
 
 ### Changed
 
@@ -89,6 +101,12 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Fixed
 
+- The language server resolves a project's git dependencies as `doge build` does (`doge.lock` and
+  the shared cache), fetching a missing one in the background with progress, instead of reporting
+  every git dependency as not fetched.
+- A malformed request to the language server gets an `InvalidParams` error, and a doge bug while
+  answering one is an internal error with the bug report in the log; the server keeps running.
+- Language server columns are right after emoji and other text outside the Basic Multilingual Plane.
 - A panic anywhere in `doge` or a program it built is reported as a doge bug, never as raw Rust.
 - `howl.recv` respects `max_bytes` for text it already buffered.
 - Repeating an empty Str or List by a huge count returns at once instead of hanging.

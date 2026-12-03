@@ -1,0 +1,255 @@
+use std::path::PathBuf;
+
+use super::*;
+
+fn nav(source: &str) -> (Program, Navigation) {
+    let program = crate::load("nav.doge", source).expect("the test program loads");
+    let nav = Navigation::build(&program);
+    (program, nav)
+}
+
+/// The byte offset of the `nth` (0-based) `needle` in `source`.
+fn offset(source: &str, needle: &str, nth: usize) -> u32 {
+    source
+        .match_indices(needle)
+        .nth(nth)
+        .unwrap_or_else(|| panic!("{needle:?} #{nth} is in the source"))
+        .0 as u32
+}
+
+fn symbol_at(nav: &Navigation, file: u32, at: u32) -> usize {
+    match nav.at(file, at).map(|o| o.target) {
+        Some(Target::Symbol(id)) => id,
+        _ => panic!("a symbol at byte {at}"),
+    }
+}
+
+fn reference_lines(nav: &Navigation, symbol: usize) -> Vec<u32> {
+    nav.references(symbol).iter().map(|o| o.span.line).collect()
+}
+
+#[test]
+fn a_local_shadows_the_global_of_the_same_name() {
+    let source = "such x = 1\nsuch f much y:\n    such x = y\n    return x\nwow\nbark x\nwow\n";
+    let (_, nav) = nav(source);
+    let local = symbol_at(&nav, 0, offset(source, "x", 1));
+    assert_eq!(reference_lines(&nav, local), vec![3, 4]);
+    let global = symbol_at(&nav, 0, offset(source, "x", 0));
+    assert_eq!(reference_lines(&nav, global), vec![1, 6]);
+    let y = symbol_at(&nav, 0, offset(source, "y", 1));
+    assert_eq!(nav.symbols[y].kind, SymbolKind::Parameter);
+}
+
+#[test]
+fn destructuring_loop_and_caught_names_each_get_their_own_range() {
+    let source = "such a, many rest = [1, 2]\nfor k, v in [[1, 2]]:\n    bark k + v\npls\n    bonk \"x\"\noh no err!\n    bark \"{err} {rest} {a}\"\nwow\n";
+    let (_, nav) = nav(source);
+    for name in ["a", "rest", "v", "err"] {
+        let id = symbol_at(&nav, 0, offset(source, name, 0));
+        assert_eq!(nav.symbols[id].name, name);
+        assert_eq!(nav.references(id).len(), 2, "{name}");
+    }
+}
+
+#[test]
+fn methods_resolve_through_self_and_super_and_refuse_rename() {
+    let source = "many Animal:\n    such speak:\n        return \"...\"\n    wow\nwow\nmany Shibe much Animal:\n    such speak:\n        return super.speak() + \"bork\"\n    wow\n    such twice:\n        return self.speak() + self.speak()\n    wow\nwow\nwow\n";
+    let (_, nav) = nav(source);
+    let parent_speak = symbol_at(&nav, 0, offset(source, "speak", 0));
+    assert_eq!(reference_lines(&nav, parent_speak), vec![2, 8]);
+    let child_speak = symbol_at(&nav, 0, offset(source, "speak", 1));
+    assert_eq!(reference_lines(&nav, child_speak), vec![7, 11, 11]);
+    assert!(nav.rename_refusal(child_speak).is_some());
+    let animal = symbol_at(&nav, 0, offset(source, "Animal", 1));
+    assert_eq!(nav.symbols[animal].kind, SymbolKind::Object);
+    assert_eq!(reference_lines(&nav, animal), vec![1, 6]);
+}
+
+#[test]
+fn rename_conflicts_name_the_problem() {
+    let source = "such total = 1\nsuch count = 2\nsuch f:\n    such tally = 3\n    return total + tally\nwow\nwow\n";
+    let (_, nav) = nav(source);
+    let total = symbol_at(&nav, 0, offset(source, "total", 0));
+    assert_eq!(
+        nav.rename_conflict(total, "count").as_deref(),
+        Some("count is already defined here")
+    );
+    assert_eq!(
+        nav.rename_conflict(total, "tally").as_deref(),
+        Some("the use on line 5 would then mean the other tally")
+    );
+    assert!(nav.rename_conflict(total, "wow").is_some());
+    assert!(nav.rename_conflict(total, "len").is_some());
+    assert!(nav.rename_conflict(total, "two words").is_some());
+    assert_eq!(nav.rename_conflict(total, "sum"), None);
+}
+
+#[test]
+fn hover_shows_signatures_docs_and_stdlib_text() {
+    let source = "so nerd\n# Says hello.\nsuch greet much name, mood = \"happy\", many rest:\n    return len(name) + nerd.sqrt(4)\nwow\ngreet(\"doge\", mood = \"sleepy\")\nwow\n";
+    let (program, nav) = nav(source);
+    let shown = |needle: &str, nth: usize| {
+        let occurrence = nav
+            .at(0, offset(source, needle, nth))
+            .expect("an occurrence");
+        hover(&program, &nav, occurrence).expect("a hover")
+    };
+    let greet = shown("greet", 1);
+    assert!(
+        greet.starts_with("```doge\nsuch greet much name, mood = \"happy\", many rest\n```"),
+        "{greet}"
+    );
+    assert!(greet.ends_with("Says hello."), "{greet}");
+    assert!(shown("len", 0).contains("character count of a Str"));
+    let sqrt = shown("sqrt", 0);
+    assert!(
+        sqrt.starts_with("```doge\nnerd.sqrt(x)\n```\n\nreturns `Float`"),
+        "{sqrt}"
+    );
+    assert!(shown("nerd", 1).contains("math"));
+    assert!(shown("mood", 1).contains("a parameter of `greet`"));
+}
+
+/// A project directory with `files` written into it, removed on drop.
+struct Project(PathBuf);
+
+impl Project {
+    fn new(tag: &str, files: &[(&str, &str)]) -> Project {
+        let root = std::env::temp_dir().join(format!("doge-navtest-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for (name, text) in files {
+            let path = root.join(name);
+            std::fs::create_dir_all(path.parent().expect("a parent")).expect("mkdir");
+            std::fs::write(path, text).expect("write a file");
+        }
+        Project(root)
+    }
+
+    fn path(&self, name: &str) -> String {
+        self.0.join(name).to_string_lossy().into_owned()
+    }
+}
+
+impl Drop for Project {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn members_and_keyword_arguments_resolve_into_the_imported_file() {
+    let on_disk = "such stale:\n    return 0\nwow\nwow\n";
+    let utils = "such pad much text, width = 4:\n    return text\nwow\nmany Shibe:\n    such init much name:\n        self.name = name\n    wow\nwow\nwow\n";
+    let main = "so utils\nbark utils.pad(\"x\", width = 2)\nsuch s = utils.Shibe(name = \"kabosu\")\nwow\n";
+    let project = Project::new("members", &[("utils.doge", on_disk), ("main.doge", main)]);
+    let overlay = HashMap::from([(
+        std::fs::canonicalize(project.path("utils.doge")).expect("canonical"),
+        utils.to_string(),
+    )]);
+    let entry = project.path("main.doge");
+    let program = crate::load_program_with_overlay(&entry, main, Default::default(), &overlay)
+        .expect("the project loads from the overlay");
+    let nav = Navigation::build(&program);
+    let pad = symbol_at(&nav, 0, offset(main, "pad", 0));
+    assert_eq!(nav.symbols[pad].file_id, 1);
+    assert!(nav.is_exported(pad));
+    let files: Vec<u32> = nav.references(pad).iter().map(|o| o.file_id).collect();
+    assert_eq!(files, vec![0, 1]);
+    let width = symbol_at(&nav, 0, offset(main, "width", 0));
+    assert_eq!(nav.symbols[width].kind, SymbolKind::Parameter);
+    assert!(nav.is_exported(width));
+    assert_eq!(nav.references(width).len(), 2);
+    let name = symbol_at(&nav, 0, offset(main, "name", 0));
+    assert!(
+        nav.is_exported(name),
+        "an init parameter is a constructor keyword"
+    );
+    let module = symbol_at(&nav, 0, offset(main, "utils", 1));
+    assert!(matches!(
+        nav.symbols[module].import,
+        Some(ImportOf::File(1))
+    ));
+    assert!(nav.rename_refusal(module).is_some());
+}
+
+#[test]
+fn the_outline_nests_and_spans_whole_definitions() {
+    let source = "so LIMIT = 3\nsuch count = 0\nsuch outer:\n    such inner:\n        return 1\n    wow\n    return inner()\nwow\nmany Shibe:\n    such speak:\n        bark \"bork\"\n    wow\nwow\nif true:\n    such later = 1\nwow\n";
+    let script = crate::parse("o.doge", source).expect("parses");
+    let items = outline("o.doge", source, &script);
+    let names: Vec<(&str, SymbolKind)> = items.iter().map(|i| (i.name.as_str(), i.kind)).collect();
+    assert_eq!(
+        names,
+        vec![
+            ("LIMIT", SymbolKind::Constant),
+            ("count", SymbolKind::Variable),
+            ("outer", SymbolKind::Function),
+            ("Shibe", SymbolKind::Object),
+            ("later", SymbolKind::Variable),
+        ]
+    );
+    let outer = &items[2];
+    assert_eq!(outer.children[0].name, "inner");
+    assert_eq!((outer.range.line, outer.range.end_line), (3, 8));
+    assert_eq!((outer.name_span.col, outer.name_span.end_col), (6, 11));
+    let shibe = &items[3];
+    assert_eq!(shibe.children[0].kind, SymbolKind::Method);
+    assert_eq!((shibe.range.line, shibe.range.end_line), (9, 13));
+}
+
+/// Every name use in a checked example resolves, and every occurrence spells
+/// the name of what it resolves to: the binder scopes names as the checker does.
+#[test]
+fn every_name_in_the_examples_resolves() {
+    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let mut checked = 0;
+    for entry in std::fs::read_dir(examples).expect("the examples directory") {
+        let path = entry.expect("a directory entry").path();
+        if path.extension().is_none_or(|ext| ext != "doge") {
+            continue;
+        }
+        let name = path.to_string_lossy().into_owned();
+        let source = std::fs::read_to_string(&path).expect("a readable example");
+        let Ok(program) = crate::load(&name, &source) else {
+            continue;
+        };
+        if crate::check_program(&program).is_err() {
+            continue;
+        }
+        checked += 1;
+        let nav = Navigation::build(&program);
+        for occurrence in &nav.occurrences {
+            let file = &program.files[occurrence.file_id as usize];
+            let text = &file.source[occurrence.span.start as usize..occurrence.span.end as usize];
+            let expected = match occurrence.target {
+                Target::Symbol(id) if nav.symbols[id].kind == SymbolKind::Module => continue,
+                Target::Symbol(id) => nav.symbols[id].name.as_str(),
+                Target::Builtin(builtin) => builtin.name,
+                Target::StdlibMember(_, member) => member,
+            };
+            assert_eq!(text, expected, "{}:{}", file.path, occurrence.span.line);
+        }
+        for file in &program.files {
+            let tokens = crate::lexer::lex(&file.path, &file.source).expect("lexes");
+            for (at, token) in tokens.iter().enumerate() {
+                let crate::token::TokenKind::Ident(ident) = &token.kind else {
+                    continue;
+                };
+                let after_dot = at > 0 && tokens[at - 1].kind == crate::token::TokenKind::Dot;
+                let before_eq = tokens
+                    .get(at + 1)
+                    .is_some_and(|next| next.kind == crate::token::TokenKind::Eq);
+                if after_dot || before_eq || ident == "self" {
+                    continue;
+                }
+                assert!(
+                    nav.at(file.file_id, token.span.start).is_some(),
+                    "{}:{}: `{ident}` resolves to nothing",
+                    file.path,
+                    token.span.line
+                );
+            }
+        }
+    }
+    assert!(checked > 50, "only {checked} examples checked");
+}

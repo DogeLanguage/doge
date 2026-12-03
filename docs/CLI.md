@@ -17,7 +17,7 @@ The `doge` binary and its build cache. Internals of the compile pipeline it driv
 | `doge update [dependency]` | resolve the project's git dependencies again (all, or the one named) and rewrite `doge.lock` |
 | `doge cache clean` \| `doge cache dir` | empty the build cache, or print where it is |
 | `doge explain <code>` | print the [error index](../crates/doge-compiler/ERROR_INDEX.md) entry for a diagnostic code (`E0301`) or a runtime error kind (`ValueError`) |
-| `doge lsp [--stdio]` | start the language server (LSP over stdin/stdout) for editors |
+| `doge lsp [--stdio]` | start the language server (LSP over stdin/stdout) for editors: diagnostics, completion, hover, go to definition, references, rename, outline, formatting |
 | `doge repl` (or bare `doge`) | start the interactive interpreter; a bare `doge` with stdin not a terminal runs the piped script instead (`doge < script.doge`, like `doge bark -`) |
 | `doge help [command]` | print help for `doge` or one command, as `--help` does |
 
@@ -232,24 +232,43 @@ test fails, any file fails to compile, or no tests are found at all
 over stdin/stdout (`doge lsp --stdio` is the same: LSP clients conventionally
 append that flag). Editors spawn it to get:
 
-- **Diagnostics** — the same front end `doge check` runs (`load` + checks), so an
-  editor squiggle matches exactly what the CLI reports. The front end stops at the
-  first problem, so a file shows at most one diagnostic at a time, cleared as soon
-  as it compiles. Each carries its code, the meme headline, and the `such fix` hint;
-  a secondary label (such as `first defined here`) is related information. Ranges
-  are in UTF-16 code units, the protocol's default encoding.
-- **Completion** — Doge keywords, the always-in-scope builtins, `so`-imported
+- **Diagnostics**: the same front end `doge check` runs (`load` + checks), so an
+  editor squiggle matches exactly what the CLI reports. Each carries its code, the
+  meme headline, the `such fix` hint, its full range, and its severity (a warning
+  is a warning); a secondary label (such as `first defined here`) is related
+  information. A problem in an imported file is shown on that file, and cleared
+  there once fixed; editing a module checks every open file that imports it again.
+- **Completion**: Doge keywords, the always-in-scope builtins, `so`-imported
   module members (after `nerd.`), module names (after `so `), and the names in
-  scope at the cursor (top-level bindings plus the enclosing function's
-  parameters and locals). Candidates come from the same tables the compiler uses,
-  so completion never drifts from what the language accepts.
+  scope at the cursor. Candidates come from the same tables the compiler uses.
+- **Hover**: a function's or method's header (`such greet much name, mood = "happy"`)
+  with the `#` comment lines just above its definition, an object's header and
+  `init`, a constant's value, and for a builtin or stdlib member its call shape,
+  what it returns, and its STDLIB.md description.
+- **Go to definition** and **find references**: names resolve exactly as the
+  compiler scopes them, into imported files through `module.name` and keyword
+  arguments. References to a top-level function, object, or constant cover every
+  `.doge` file in the workspace folders. A method is found through `self.` and
+  `super.`; a call on any other value is decided at run time, so it is not listed.
+- **Rename**: a variable, parameter, function, object, or constant, in every file
+  that names it (keyword arguments included). Doge refuses to rename a builtin, a
+  stdlib member, an import (rename the file instead), or a method (its calls are
+  found at run time), and refuses a new name that is not a plain name, is a
+  builtin, is already defined in that scope, or would capture a use.
+- **Outline** (document symbols): functions with their nested functions, objects
+  with their methods, constants, and top-level variables.
+- **Formatting**: the whole document, exactly as `doge fmt` formats it.
 
-The server reads unsaved buffer text, so diagnostics and completion track edits
-live. It resolves imported modules from disk — sibling files and a project's `path`
-dependencies alike; a sibling module is seen as last saved, and an error in an
-imported file is surfaced on the active file with the real `path:line` named in the
-message. A git dependency that has not been fetched yet is reported as one honest
-diagnostic pointing at `doge bark`, never a false "unknown module". The VS Code extension under `editors/vscode/`
+The server reads unsaved buffer text, for the open file and for any open module it
+imports. Positions are UTF-8 when the editor offers that encoding and UTF-16
+otherwise, so text with emoji lines up either way. A project's dependencies
+resolve as `doge build` resolves them: from `doge.lock` and the shared cache. A git
+dependency that is not in the cache yet is fetched in the background, with a
+progress report, and pinned in `doge.lock`; files of that project are checked
+once it lands, and a fetch that fails is shown as the same diagnostic `doge build`
+reports. A malformed request gets an `InvalidParams` error, and a doge bug while
+answering one is an internal error with the bug report in the server's log; the
+server keeps running either way. The VS Code extension under `editors/vscode/`
 starts the server automatically; the `doge.serverPath` setting points it at the
 `doge` binary (default: `doge` on `PATH`).
 

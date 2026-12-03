@@ -280,7 +280,7 @@ fn run_explain(parsed: Parsed) -> Outcome {
 }
 
 fn run_lsp(_: Parsed) -> Outcome {
-    match doge_lsp::run_stdio() {
+    match doge_lsp::run_stdio(std::sync::Arc::new(deps::EditorDependencies)) {
         Ok(()) => Ok(ExitCode::from(EXIT_OK)),
         Err(err) => {
             style::eprint_report(&format!(

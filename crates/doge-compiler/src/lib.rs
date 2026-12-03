@@ -16,6 +16,7 @@ mod keywords;
 mod lexer;
 mod manifest;
 mod modules;
+mod navigate;
 mod parser;
 mod project;
 mod semver;
@@ -40,7 +41,11 @@ pub use manifest::{
     check_package_name, Dependency, DependencySource, GitRev, Manifest, MANIFEST_NAME,
 };
 pub use modules::{
-    load_program, load_program_with_deps, single_file_program, Program, ProgramFile,
+    load_program, load_program_with_deps, load_program_with_overlay, single_file_program, Program,
+    ProgramFile,
+};
+pub use navigate::{
+    hover, outline, ImportOf, Navigation, Occurrence, OutlineItem, Symbol, SymbolKind, Target,
 };
 pub use parser::{parse_repl, ReplParse, FRONT_END_STACK_BYTES, MAX_NESTING};
 pub use project::{discover_root, read_manifest, resolve_project, DependencyMap, FetchError};

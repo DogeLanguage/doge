@@ -171,6 +171,41 @@ jobs:
           path: ${{ env.ASSET }}
           if-no-files-found: error
 
+  vscode:
+    name: package the VS Code extension
+    needs: create-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # sign the build provenance attestation
+      attestations: write # store the attestation
+    defaults:
+      run:
+        working-directory: editors/vscode
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Package
+        run: |
+          asset="doge-vscode-$(node -p "require('./package.json').version").vsix"
+          node_modules/.bin/vsce package --no-dependencies --out "$asset"
+          echo "ASSET=editors/vscode/$asset" >> "$GITHUB_ENV"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ env.ASSET }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: archive-vscode
+          path: ${{ env.ASSET }}
+          if-no-files-found: error
+
   publish-crates:
     name: publish to crates.io
     needs: build
@@ -213,7 +248,7 @@ jobs:
 
   publish:
     name: publish release
-    needs: [build, publish-crates]
+    needs: [build, vscode, publish-crates]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

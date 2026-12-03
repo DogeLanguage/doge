@@ -32,7 +32,7 @@ Every row has one owner. Putting it anywhere else is a contract violation (§7);
 | A `Value` variant | `crates/doge-runtime/src/value/mod.rs`; the exhaustive matches in `ops/` lead to every other site | SYNTAX.md §3 type table | `value_variants` |
 | An error category | `ErrorKind` in `crates/doge-runtime/src/error.rs` | SYNTAX.md §7 `err.type`, the writing-doge skill | `error_kinds` |
 | A CLI subcommand or option | its entry in `COMMANDS` in `crates/dogelang/src/commands.rs` (parser, help, and guards read it), its handler in `crates/dogelang/src/main.rs`, its own module beside it | CLI.md `## Commands` (the owner), the README usage table, the writing-doge CLI list | `cli_commands`, `cli_flags` |
-| An LSP feature | the analysis in `crates/doge-compiler/src/complete.rs` (or another front-end module); `crates/doge-lsp/src/convert.rs` maps it to `lsp-types` | CLI.md "Editor integration" | `crate_dependency_matrix` |
+| An LSP feature | the analysis in `crates/doge-compiler/src/navigate/` or `complete.rs` (or another front-end module); `crates/doge-lsp/src/features.rs` maps it to `lsp-types` | CLI.md "Editor integration" | `crate_dependency_matrix` |
 | A size or resource limit | a named constant: `crates/doge-runtime/src/ops/size.rs` for numbers, beside the operation it bounds otherwise | SYNTAX.md or STDLIB.md where the user meets it | none; review |
 | A language feature's test | `examples/<feature>.doge` + `.out`, run on both engines | none | `examples_have_out_or_are_imported` |
 | A file or folder in a crate | the crate's `src/` | that crate's AGENTS.md `## Layout`; a new crate also gets a root crate-map row | `crate_layout`, `crates_have_agents_and_map_rows` |
@@ -104,17 +104,22 @@ the catchable recursion limit, not a stack overflow, stops runaway recursion.
 rather than copying it:
 
 ```
-editor ⇄ doge-lsp ⇄ doge-compiler (load + checks; complete)
+editor ⇄ doge-lsp ⇄ doge-compiler (load + checks; navigate, hover, outline, complete, format)
 ```
 
 Diagnostics run the exact `load` + `check_program` path `doge check` uses, so an editor squiggle and
-the CLI never disagree. Completion calls `doge_compiler::complete`, which reads the single-source
-keyword, builtin, and module tables and computes in-scope names from the parsed AST, falling back to
-a token scan of declared names when a mid-edit buffer does not parse. `doge-lsp` holds no language
-knowledge: it tracks open buffers and maps `doge-compiler` results to `lsp-types`, turning byte
-offsets into UTF-16 positions. Like every command that reads Doge source, it runs the front end on a
-thread with `FRONT_END_STACK_BYTES` of stack: the parser stops at `MAX_NESTING` levels with a
-diagnostic, and that stack holds every pass at that depth.
+the CLI never disagree. Each open file is checked as the entry of its own program, its imports read
+from the open buffers before disk, and every diagnostic is published on the file it is in; a change
+to a file checks every open file whose program read it again. Go to definition, find references,
+rename, and hover read `doge_compiler::Navigation`, which resolves every name use with the
+resolver's scoping; a top-level function, object, or constant (and a parameter a keyword argument
+can name) is searched for in every workspace file that mentions it. Hover text for builtins and the
+stdlib comes from STDLIB.md through a generated table. Completion calls `doge_compiler::complete`,
+which falls back to a token scan when a mid-edit buffer does not parse. `doge-lsp` holds no language
+knowledge: it tracks open buffers and maps `doge-compiler` results to `lsp-types`, in UTF-8
+positions when the editor offers them and UTF-16 otherwise. Every message is handled on a thread
+with `FRONT_END_STACK_BYTES` of stack whose boundary also catches a panic, so a compiler bug fails
+one request instead of the server.
 
 ## 3. Crates and their dependencies
 
@@ -312,9 +317,11 @@ Projects and dependencies ([PACKAGING.md](PACKAGING.md)) split across the crate 
 the cache: git sources are handed to a caller-supplied closure. `dogelang` supplies that closure: it
 shells out to `git`, caches clones under `<cache>/deps`, and pins resolved commits in `doge.lock`
 (a pinned commit is always what is checked out). The
-language server (`doge-lsp`) supplies a closure that only reads an already-fetched clone, so editors
-resolve dependencies without ever running git. This keeps `doge-compiler` free of network and cache
-I/O while the CLI and the LSP share one resolver.
+language server uses the same resolution through `dogelang`'s `doge_lsp::Dependencies`: as the
+user types it only reads clones already in the cache, and a missing one is fetched on a background
+thread with progress, pinned in `doge.lock` as `doge build` would, while the request loop keeps
+answering. This keeps `doge-compiler` free of network and cache I/O while the CLI and the LSP share
+one resolver.
 
 ## 7. Modularity contract
 

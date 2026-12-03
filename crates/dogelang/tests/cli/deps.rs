@@ -229,3 +229,29 @@ fn a_git_failure_has_one_headline_and_one_fix() {
     );
     assert_eq!(stderr.matches("such fix").count(), 1, "{stderr}");
 }
+
+#[test]
+fn the_language_server_fetches_a_git_dependency_and_pins_it() {
+    let fixture = Fixture::new("lsp");
+    let pinned = commit_answer(&fixture.lib, 7);
+    let mut command = doge();
+    command
+        .current_dir(&fixture.app)
+        .env("DOGE_CACHE_DIR", fixture.root.join("lsp-cache"));
+    let mut session = crate::lsp::Session::start(command);
+    let main = fixture.app.join("main.doge");
+    let uri = format!("file://{}", main.display());
+    session.send(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}"#);
+    session.wait_for(|m| m.contains(r#""id":1"#));
+    session.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
+    session.send(&format!(
+        r#"{{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{{"textDocument":{{"uri":"{uri}","languageId":"doge","version":1,"text":"so lib\nbark lib.answer()\nwow\n"}}}}}}"#
+    ));
+    let published = session.wait_for(|m| m.contains("publishDiagnostics"));
+    assert!(
+        published.contains(r#""diagnostics":[]"#),
+        "the fetched dependency resolves, got {published}"
+    );
+    session.finish();
+    assert!(fixture.lock().contains(&pinned), "{}", fixture.lock());
+}

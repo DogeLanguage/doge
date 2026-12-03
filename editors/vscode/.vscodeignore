@@ -1,2 +1,8 @@
-.vscodeignore
-src/test/**
+**
+!dist/extension.js
+!icons/**
+!syntaxes/**
+!language-configuration.json
+!README.md
+!CHANGELOG.md
+!LICENSE

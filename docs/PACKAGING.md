@@ -27,7 +27,9 @@ platform, named `doge-vX.Y.Z-<target>`:
 Each archive holds one folder with the `doge` binary (`doge.exe` on Windows), `LICENSE`, and
 `THIRD-PARTY-LICENSES`; put the binary on your `PATH`.
 [`cargo binstall dogelang`](https://github.com/cargo-bins/cargo-binstall) downloads and
-installs the right one.
+installs the right one. The release also attaches the VS Code extension,
+`doge-vscode-<version>.vsix` (install it with `code --install-extension`), covered by the same
+`SHA256SUMS` and build attestations as the archives.
 
 ### Verifying a download
 
