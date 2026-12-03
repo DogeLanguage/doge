@@ -23,3 +23,17 @@ doge-compiler.workspace = true
 doge-interp.workspace = true
 doge-lsp.workspace = true
 doge-runtime.workspace = true
+
+[dev-dependencies]
+# Turns each example, parity case, and doc check into its own named test case
+# at run time (filter, --exact, --list, --ignored, nextest) with the standard
+# libtest CLI; std's harness only supports cases known at compile time.
+libtest-mimic = "0.8"
+
+[[test]]
+name = "examples"
+harness = false
+
+[[test]]
+name = "parity"
+harness = false
