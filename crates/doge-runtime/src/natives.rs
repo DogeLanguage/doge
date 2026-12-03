@@ -3,7 +3,7 @@
 //! compiler table's range; each wrapper then pads an omitted optional trailing
 //! argument with `none`.
 
-use crate::error::{DogeError, DogeResult};
+use crate::error::DogeResult;
 use crate::functions::function_arity_error;
 use crate::pack::{Packed, PupEntry};
 use crate::value::Value;
@@ -31,19 +31,16 @@ fn spread<'a, const N: usize>(
     runtime_fn: &str,
     args: &'a [Value],
     required: usize,
-) -> DogeResult<[&'a Value; N]> {
+) -> [&'a Value; N] {
     if args.len() < required || args.len() > N {
-        return Err(miscounted(runtime_fn, args.len()));
+        miscounted(runtime_fn, args.len());
     }
-    Ok(std::array::from_fn(|i| args.get(i).unwrap_or(NONE)))
+    std::array::from_fn(|i| args.get(i).unwrap_or(NONE))
 }
 
-/// [`call_native`] rules this out, so reaching it is an engine bug, still raised
-/// as a catchable error.
-fn miscounted(runtime_fn: &str, got: usize) -> DogeError {
-    DogeError::type_error(format!(
-        "doge bug: the native {runtime_fn} cannot take an argument count of {got}"
-    ))
+/// [`call_native`] rules this out.
+fn miscounted(runtime_fn: &str, got: usize) -> ! {
+    panic!("compiler bug: the native {runtime_fn} cannot take an argument count of {got}")
 }
 
 const fn count(names: &[&str]) -> usize {
@@ -59,7 +56,7 @@ macro_rules! natives {
         $(
             pub fn $name(args: &[Value]) -> DogeResult<Value> {
                 let required = count(&[$(stringify!($arg)),*]);
-                let [$($arg,)* $($opt)?] = spread(stringify!($name), args, required)?;
+                let [$($arg,)* $($opt)?] = spread(stringify!($name), args, required);
                 crate::$name($($arg,)* $($opt)?)
             }
         )*
@@ -180,7 +177,7 @@ natives! {
 }
 
 pub fn to_str(args: &[Value]) -> DogeResult<Value> {
-    let [x] = spread("to_str", args, 1)?;
+    let [x] = spread("to_str", args, 1);
     Ok(crate::to_str(x))
 }
 
@@ -188,7 +185,7 @@ pub fn range(args: &[Value]) -> DogeResult<Value> {
     match args {
         [end] => crate::range(&Value::int(0), end),
         [start, end] => crate::range(start, end),
-        _ => Err(miscounted("range", args.len())),
+        _ => miscounted("range", args.len()),
     }
 }
 
@@ -196,14 +193,14 @@ pub fn gib(args: &[Value]) -> DogeResult<Value> {
     match args {
         [] => crate::gib(None),
         [prompt] => crate::gib(Some(prompt)),
-        _ => Err(miscounted("gib", args.len())),
+        _ => miscounted("gib", args.len()),
     }
 }
 
 /// Not a plain [`NativeFn`]: it also needs the pup trampoline and a globals
 /// snapshot.
 pub fn pack_zoom(entry: PupEntry, globals: Packed, args: &[Value]) -> DogeResult<Value> {
-    let [f, job] = spread("pack_zoom", args, 2)?;
+    let [f, job] = spread("pack_zoom", args, 2);
     crate::pack_zoom(entry, globals, f, job)
 }
 
@@ -224,20 +221,23 @@ mod tests {
     #[test]
     fn an_omitted_optional_argument_reads_as_none() {
         let args = [Value::int(1)];
-        let [text, opts] = spread::<2>("json_parse", &args, 1).unwrap();
+        let [text, opts] = spread::<2>("json_parse", &args, 1);
         assert_eq!(text.to_string(), "1");
         assert!(matches!(opts, Value::None));
     }
 
     #[test]
-    fn a_miscounted_wrapper_errors_instead_of_panicking() {
-        let err = nerd_min(&[Value::int(1)]).unwrap_err();
-        assert_eq!(
-            err.message,
-            "doge bug: the native nerd_min cannot take an argument count of 1"
-        );
-        assert!(gib(&[Value::int(1), Value::int(2)]).is_err());
-        assert!(range(&[]).is_err());
+    #[should_panic(
+        expected = "compiler bug: the native nerd_min cannot take an argument count of 1"
+    )]
+    fn a_miscounted_wrapper_is_a_compiler_bug() {
+        let _ = nerd_min(&[Value::int(1)]);
+    }
+
+    #[test]
+    #[should_panic(expected = "compiler bug: the native range cannot take an argument count of 0")]
+    fn a_miscounted_custom_wrapper_is_a_compiler_bug() {
+        let _ = range(&[]);
     }
 
     #[test]

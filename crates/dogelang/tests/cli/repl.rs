@@ -1,6 +1,11 @@
 use crate::common::doge;
 
 fn repl_session(input: &str) -> String {
+    repl_output(input).0
+}
+
+/// `(stdout, stderr)` of a `doge repl` fed `input`.
+fn repl_output(input: &str) -> (String, String) {
     use std::io::Write;
     use std::process::Stdio;
 
@@ -18,7 +23,10 @@ fn repl_session(input: &str) -> String {
         .write_all(input.as_bytes())
         .expect("write the session");
     let output = child.wait_with_output().expect("the repl should finish");
-    String::from_utf8(output.stdout).expect("utf-8 stdout")
+    (
+        String::from_utf8(output.stdout).expect("utf-8 stdout"),
+        String::from_utf8(output.stderr).expect("utf-8 stderr"),
+    )
 }
 
 #[test]
@@ -40,6 +48,41 @@ fn repl_recovers_after_an_error() {
     assert!(
         stdout.contains("7"),
         "the session should continue after an error, got:\n{stdout}"
+    );
+}
+
+#[test]
+fn repl_reports_a_runtime_error_like_an_uncaught_one() {
+    let (_, stderr) = repl_output("bark 1\nbark 1 // 0\nwow\n");
+    assert!(
+        stderr.contains(
+            "very error. much broken.\n\n  <repl>:1\n    bark 1 // 0\n  cannot // by zero\n"
+        ),
+        "a runtime error should use the uncaught report from docs/ERRORS.md, got:\n{stderr}"
+    );
+}
+
+#[test]
+fn repl_names_the_import_line_and_how_to_run_a_user_module() {
+    let (_, stderr) = repl_output("if true:\n    bark 1 // 0\n\nso mylib\nwow\n");
+    assert!(
+        stderr.contains(
+            "  <repl>:1\n    so mylib\n  the repl can import only stdlib modules, not mylib: run the \
+             file with doge bark <script>.doge to use it\n"
+        ),
+        "a user-module import should point at its own line, got:\n{stderr}"
+    );
+}
+
+#[test]
+fn repl_says_how_to_run_pack_zoom() {
+    let (_, stderr) = repl_output("so pack\npack.zoom(len, [[1]])\nwow\n");
+    assert!(
+        stderr.contains(
+            "pack.zoom cannot start a pup in the repl: run the file with doge bark <script>.doge \
+             to use it"
+        ),
+        "pack.zoom in the repl should name the fix, got:\n{stderr}"
     );
 }
 

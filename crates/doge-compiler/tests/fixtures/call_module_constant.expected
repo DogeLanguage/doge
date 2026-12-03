@@ -4,4 +4,4 @@ very module. much confuse.
     bark nerd.pi()
                 ^ nerd.pi is a constant, not a function
 
-such fix: use it as a value — bark nerd.pi
+such fix: use it as a value: bark nerd.pi

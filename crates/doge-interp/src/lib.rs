@@ -87,10 +87,14 @@ struct Template {
 /// A builtin or stdlib module function, as the compiler table wires it.
 struct Native {
     name: String,
-    runtime_fn: &'static str,
     arity: (usize, usize),
-    /// `None` only for `pack.zoom`, which `call_id` handles.
-    wrapper: Option<doge_runtime::NativeFn>,
+    target: NativeTarget,
+}
+
+enum NativeTarget {
+    Runtime(doge_runtime::NativeFn),
+    /// The one native that needs interpreter state.
+    PackZoom,
 }
 
 enum Callable {
@@ -395,7 +399,8 @@ impl Interp {
     pub fn eval_snippet(&mut self, path: &str, script: &dc::Script) -> DogeResult<Option<Value>> {
         self.file_paths[0] = Rc::from(path);
         for stmt in &script.stmts {
-            if let dc::Stmt::Import { module, .. } = stmt {
+            if let dc::Stmt::Import { module, span, .. } = stmt {
+                self.mark(0, *span);
                 self.register_repl_import(module)?;
             }
         }
@@ -440,7 +445,7 @@ impl Interp {
             None => Err(DogeError::new(
                 ErrorKind::ValueError,
                 format!(
-                    "user modules aren't available in the repl yet, so run the file instead (doge bark <script>.doge) to use {module}"
+                    "the repl can import only stdlib modules, not {module}: run the file with doge bark <script>.doge to use it"
                 ),
             )),
         }

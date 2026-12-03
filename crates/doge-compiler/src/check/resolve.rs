@@ -197,9 +197,12 @@ impl Resolver<'_> {
     /// A function, object, or module name is a fixed binding, not a variable.
     fn writable(&self, name: &str, span: Span, scope: &Scope) -> Result<(), Diagnostic> {
         let fixed = |headline: &'static str, what: &str| {
-            self.diag(span, format!("{name} is {what} — it cannot be reassigned"))
-                .with_headline(headline)
-                .with_hint("pick a different variable name")
+            self.diag(
+                span,
+                format!("{name} is {what}, so it cannot be reassigned"),
+            )
+            .with_headline(headline)
+            .with_hint("pick a different variable name")
         };
         if scope.nested.contains_key(name) {
             return Err(fixed(FUNCTION_FIXED, "a function"));
@@ -314,7 +317,7 @@ impl Resolver<'_> {
             Some(member) => Err(self
                 .diag(span, format!("{name} is a module, not a value"))
                 .with_headline(MODULE_CONFUSE)
-                .with_hint(format!("use a member — {name}.{member}(…)"))),
+                .with_hint(format!("use a member: {name}.{member}(…)"))),
             None => Ok(()),
         }
     }

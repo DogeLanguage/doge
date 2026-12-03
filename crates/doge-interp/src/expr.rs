@@ -181,8 +181,11 @@ impl Interp {
             dc::BinOp::GtEq => ge(l, r),
             dc::BinOp::In => in_(l, r),
             dc::BinOp::NotIn => not_in(l, r),
-            // Short-circuit operators are handled in `eval_binary`.
-            dc::BinOp::And | dc::BinOp::Or => Ok(Value::Bool(l.truthy() && r.truthy())),
+            dc::BinOp::And | dc::BinOp::Or => {
+                unreachable!(
+                    "compiler bug: eval_binary short-circuits and/or, so binop never sees them"
+                )
+            }
         }
     }
 

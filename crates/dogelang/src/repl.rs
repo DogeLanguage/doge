@@ -99,11 +99,12 @@ fn run_checked(interp: &mut Interp, source: &str, script: &doge_compiler::Script
         Ok(Some(value)) => println!("{value}"),
         Err(err) => {
             let (_, line) = interp.error_site();
-            let src = source
-                .lines()
-                .nth((line as usize).saturating_sub(1))
-                .unwrap_or("");
-            eprintln!("very error. much broken.\n\n  {REPL_PATH}:{line}\n    {src}\n  {err}");
+            let lines = doge_compiler::split_source_lines(source);
+            let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+            eprintln!(
+                "{}",
+                doge_runtime::uncaught_report(&err, REPL_PATH, &lines, line)
+            );
         }
     }
 }

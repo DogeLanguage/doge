@@ -4,4 +4,4 @@ very super. much unknown.
             return super.run()
                    ^ no parent of B has a method run
 
-such fix: check the method name — super.run(…)
+such fix: check the method name: super.run(…)

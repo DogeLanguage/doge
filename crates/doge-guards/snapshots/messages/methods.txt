@@ -1,0 +1,378 @@
+[1, "a"].append() TypeError: List.append takes 1 argument, got 0
+[1, "a"].append(none, none) TypeError: List.append takes 1 argument, got 2
+[1, "a"].append(none, none, none) TypeError: List.append takes 1 argument, got 3
+[1, "a"].pop(none) TypeError: List.pop takes 0 arguments, got 1
+[1, "a"].pop(none, none) TypeError: List.pop takes 0 arguments, got 2
+[1, "a"].pop(none, none, none) TypeError: List.pop takes 0 arguments, got 3
+[1, "a"].insert() TypeError: List.insert takes 2 arguments, got 0
+[1, "a"].insert(none) TypeError: List.insert takes 2 arguments, got 1
+[1, "a"].insert(none, none) TypeError: List.insert needs an Int index, got a None
+[1, "a"].insert(true, none) TypeError: List.insert needs an Int index, got a Bool
+[1, "a"].insert(3, none) IndexOutOfBounds: index 3 is out of bounds for length 2
+[1, "a"].insert(2.5, none) TypeError: List.insert needs an Int index, got a Float
+[1, "a"].insert(dec("1.5"), none) TypeError: List.insert needs an Int index, got a Decimal
+[1, "a"].insert("x", none) TypeError: List.insert needs an Int index, got a Str
+[1, "a"].insert(bytes([255]), none) TypeError: List.insert needs an Int index, got a Bytes
+[1, "a"].insert([1], none) TypeError: List.insert needs an Int index, got a List
+[1, "a"].insert({a: 1}, none) TypeError: List.insert needs an Int index, got a Dict
+[1, "a"].insert(Shibe(), none) TypeError: List.insert needs an Int index, got an Object
+[1, "a"].insert(2 ** 70, none) ValueError: List.insert needs an Int index, but 1180591620717411303424 is too large
+[1, "a"].insert(none, none, none) TypeError: List.insert takes 2 arguments, got 3
+[1, "a"].remove() TypeError: List.remove takes 1 argument, got 0
+[1, "a"].remove(none) ValueError: List.remove: item not found
+[1, "a"].remove(none, none) TypeError: List.remove takes 1 argument, got 2
+[1, "a"].remove(none, none, none) TypeError: List.remove takes 1 argument, got 3
+[1, "a"].index_of() TypeError: List.index_of takes 1 argument, got 0
+[1, "a"].index_of(none) ValueError: List.index_of: item not found
+[1, "a"].index_of(none, none) TypeError: List.index_of takes 1 argument, got 2
+[1, "a"].index_of(none, none, none) TypeError: List.index_of takes 1 argument, got 3
+[1, "a"].contains() TypeError: List.contains takes 1 argument, got 0
+[1, "a"].contains(none, none) TypeError: List.contains takes 1 argument, got 2
+[1, "a"].contains(none, none, none) TypeError: List.contains takes 1 argument, got 3
+[1, "a"].sort() TypeError: List.sort needs all numbers, all Strs, all Bytes, or all Lists, but found an Int and a Str
+[1, "a"].sort(none) TypeError: List.sort key must be a function, got a None
+[1, "a"].sort(true) TypeError: List.sort key must be a function, got a Bool
+[1, "a"].sort(3) TypeError: List.sort key must be a function, got an Int
+[1, "a"].sort(2.5) TypeError: List.sort key must be a function, got a Float
+[1, "a"].sort(dec("1.5")) TypeError: List.sort key must be a function, got a Decimal
+[1, "a"].sort("x") TypeError: List.sort key must be a function, got a Str
+[1, "a"].sort(bytes([255])) TypeError: List.sort key must be a function, got a Bytes
+[1, "a"].sort([1]) TypeError: List.sort key must be a function, got a List
+[1, "a"].sort({a: 1}) TypeError: List.sort key must be a function, got a Dict
+[1, "a"].sort(Shibe()) TypeError: List.sort key must be a function, got an Object
+[1, "a"].sort(wag) TypeError: List.sort keys must be all numbers, all Strs, all Bytes, or all Lists, but found an Int and a Str
+[1, "a"].sort(err) TypeError: List.sort key must be a function, got an Error
+[1, "a"].sort(pack.bowl()) TypeError: List.sort key must be a function, got a Bowl
+[1, "a"].sort(none, none) TypeError: List.sort takes 0 or 1 arguments, got 2
+[1, "a"].sort(none, none, none) TypeError: List.sort takes 0 or 1 arguments, got 3
+[1, "a"].reverse(none) TypeError: List.reverse takes 0 arguments, got 1
+[1, "a"].reverse(none, none) TypeError: List.reverse takes 0 arguments, got 2
+[1, "a"].reverse(none, none, none) TypeError: List.reverse takes 0 arguments, got 3
+[1, "a"].clear(none) TypeError: List.clear takes 0 arguments, got 1
+[1, "a"].clear(none, none) TypeError: List.clear takes 0 arguments, got 2
+[1, "a"].clear(none, none, none) TypeError: List.clear takes 0 arguments, got 3
+[].append() TypeError: List.append takes 1 argument, got 0
+[].append(none, none) TypeError: List.append takes 1 argument, got 2
+[].append(none, none, none) TypeError: List.append takes 1 argument, got 3
+[].pop() IndexOutOfBounds: cannot pop from an empty List
+[].pop(none) TypeError: List.pop takes 0 arguments, got 1
+[].pop(none, none) TypeError: List.pop takes 0 arguments, got 2
+[].pop(none, none, none) TypeError: List.pop takes 0 arguments, got 3
+[].insert() TypeError: List.insert takes 2 arguments, got 0
+[].insert(none) TypeError: List.insert takes 2 arguments, got 1
+[].insert(none, none) TypeError: List.insert needs an Int index, got a None
+[].insert(true, none) TypeError: List.insert needs an Int index, got a Bool
+[].insert(3, none) IndexOutOfBounds: index 3 is out of bounds for length 0
+[].insert(2.5, none) TypeError: List.insert needs an Int index, got a Float
+[].insert(dec("1.5"), none) TypeError: List.insert needs an Int index, got a Decimal
+[].insert("x", none) TypeError: List.insert needs an Int index, got a Str
+[].insert(bytes([255]), none) TypeError: List.insert needs an Int index, got a Bytes
+[].insert([1], none) TypeError: List.insert needs an Int index, got a List
+[].insert({a: 1}, none) TypeError: List.insert needs an Int index, got a Dict
+[].insert(Shibe(), none) TypeError: List.insert needs an Int index, got an Object
+[].insert(-1, none) IndexOutOfBounds: index -1 is out of bounds for length 0
+[].insert(2 ** 70, none) ValueError: List.insert needs an Int index, but 1180591620717411303424 is too large
+[].insert(none, none, none) TypeError: List.insert takes 2 arguments, got 3
+[].remove() TypeError: List.remove takes 1 argument, got 0
+[].remove(none) ValueError: List.remove: item not found
+[].remove(none, none) TypeError: List.remove takes 1 argument, got 2
+[].remove(none, none, none) TypeError: List.remove takes 1 argument, got 3
+[].index_of() TypeError: List.index_of takes 1 argument, got 0
+[].index_of(none) ValueError: List.index_of: item not found
+[].index_of(none, none) TypeError: List.index_of takes 1 argument, got 2
+[].index_of(none, none, none) TypeError: List.index_of takes 1 argument, got 3
+[].contains() TypeError: List.contains takes 1 argument, got 0
+[].contains(none, none) TypeError: List.contains takes 1 argument, got 2
+[].contains(none, none, none) TypeError: List.contains takes 1 argument, got 3
+[].sort(none) TypeError: List.sort key must be a function, got a None
+[].sort(true) TypeError: List.sort key must be a function, got a Bool
+[].sort(3) TypeError: List.sort key must be a function, got an Int
+[].sort(2.5) TypeError: List.sort key must be a function, got a Float
+[].sort(dec("1.5")) TypeError: List.sort key must be a function, got a Decimal
+[].sort("x") TypeError: List.sort key must be a function, got a Str
+[].sort(bytes([255])) TypeError: List.sort key must be a function, got a Bytes
+[].sort([1]) TypeError: List.sort key must be a function, got a List
+[].sort({a: 1}) TypeError: List.sort key must be a function, got a Dict
+[].sort(Shibe()) TypeError: List.sort key must be a function, got an Object
+[].sort(err) TypeError: List.sort key must be a function, got an Error
+[].sort(pack.bowl()) TypeError: List.sort key must be a function, got a Bowl
+[].sort(none, none) TypeError: List.sort takes 0 or 1 arguments, got 2
+[].sort(none, none, none) TypeError: List.sort takes 0 or 1 arguments, got 3
+[].reverse(none) TypeError: List.reverse takes 0 arguments, got 1
+[].reverse(none, none) TypeError: List.reverse takes 0 arguments, got 2
+[].reverse(none, none, none) TypeError: List.reverse takes 0 arguments, got 3
+[].clear(none) TypeError: List.clear takes 0 arguments, got 1
+[].clear(none, none) TypeError: List.clear takes 0 arguments, got 2
+[].clear(none, none, none) TypeError: List.clear takes 0 arguments, got 3
+{a: 1}.keys(none) TypeError: Dict.keys takes 0 arguments, got 1
+{a: 1}.keys(none, none) TypeError: Dict.keys takes 0 arguments, got 2
+{a: 1}.keys(none, none, none) TypeError: Dict.keys takes 0 arguments, got 3
+{a: 1}.values(none) TypeError: Dict.values takes 0 arguments, got 1
+{a: 1}.values(none, none) TypeError: Dict.values takes 0 arguments, got 2
+{a: 1}.values(none, none, none) TypeError: Dict.values takes 0 arguments, got 3
+{a: 1}.items(none) TypeError: Dict.items takes 0 arguments, got 1
+{a: 1}.items(none, none) TypeError: Dict.items takes 0 arguments, got 2
+{a: 1}.items(none, none, none) TypeError: Dict.items takes 0 arguments, got 3
+{a: 1}.has() TypeError: Dict.has takes 1 argument, got 0
+{a: 1}.has(none) TypeError: Dict.has needs a Str key, got a None
+{a: 1}.has(true) TypeError: Dict.has needs a Str key, got a Bool
+{a: 1}.has(3) TypeError: Dict.has needs a Str key, got an Int
+{a: 1}.has(2.5) TypeError: Dict.has needs a Str key, got a Float
+{a: 1}.has(dec("1.5")) TypeError: Dict.has needs a Str key, got a Decimal
+{a: 1}.has(bytes([255])) TypeError: Dict.has needs a Str key, got a Bytes
+{a: 1}.has([1]) TypeError: Dict.has needs a Str key, got a List
+{a: 1}.has({a: 1}) TypeError: Dict.has needs a Str key, got a Dict
+{a: 1}.has(Shibe()) TypeError: Dict.has needs a Str key, got an Object
+{a: 1}.has(wag) TypeError: Dict.has needs a Str key, got a Function
+{a: 1}.has(Shibe) TypeError: Dict.has needs a Str key, got a Class
+{a: 1}.has(Shibe().wag) TypeError: Dict.has needs a Str key, got a Method
+{a: 1}.has(err) TypeError: Dict.has needs a Str key, got an Error
+{a: 1}.has(pack.bowl()) TypeError: Dict.has needs a Str key, got a Bowl
+{a: 1}.has(none, none) TypeError: Dict.has takes 1 argument, got 2
+{a: 1}.has(none, none, none) TypeError: Dict.has takes 1 argument, got 3
+{a: 1}.remove() TypeError: Dict.remove takes 1 argument, got 0
+{a: 1}.remove(none) TypeError: Dict.remove needs a Str key, got a None
+{a: 1}.remove(true) TypeError: Dict.remove needs a Str key, got a Bool
+{a: 1}.remove(3) TypeError: Dict.remove needs a Str key, got an Int
+{a: 1}.remove(2.5) TypeError: Dict.remove needs a Str key, got a Float
+{a: 1}.remove(dec("1.5")) TypeError: Dict.remove needs a Str key, got a Decimal
+{a: 1}.remove("x") KeyError: no such key: "x"
+{a: 1}.remove(bytes([255])) TypeError: Dict.remove needs a Str key, got a Bytes
+{a: 1}.remove([1]) TypeError: Dict.remove needs a Str key, got a List
+{a: 1}.remove({a: 1}) TypeError: Dict.remove needs a Str key, got a Dict
+{a: 1}.remove(Shibe()) TypeError: Dict.remove needs a Str key, got an Object
+{a: 1}.remove(wag) TypeError: Dict.remove needs a Str key, got a Function
+{a: 1}.remove(Shibe) TypeError: Dict.remove needs a Str key, got a Class
+{a: 1}.remove(Shibe().wag) TypeError: Dict.remove needs a Str key, got a Method
+{a: 1}.remove(err) TypeError: Dict.remove needs a Str key, got an Error
+{a: 1}.remove(pack.bowl()) TypeError: Dict.remove needs a Str key, got a Bowl
+{a: 1}.remove("") KeyError: no such key: ""
+{a: 1}.remove(none, none) TypeError: Dict.remove takes 1 argument, got 2
+{a: 1}.remove(none, none, none) TypeError: Dict.remove takes 1 argument, got 3
+{a: 1}.clear(none) TypeError: Dict.clear takes 0 arguments, got 1
+{a: 1}.clear(none, none) TypeError: Dict.clear takes 0 arguments, got 2
+{a: 1}.clear(none, none, none) TypeError: Dict.clear takes 0 arguments, got 3
+{}.keys(none) TypeError: Dict.keys takes 0 arguments, got 1
+{}.keys(none, none) TypeError: Dict.keys takes 0 arguments, got 2
+{}.keys(none, none, none) TypeError: Dict.keys takes 0 arguments, got 3
+{}.values(none) TypeError: Dict.values takes 0 arguments, got 1
+{}.values(none, none) TypeError: Dict.values takes 0 arguments, got 2
+{}.values(none, none, none) TypeError: Dict.values takes 0 arguments, got 3
+{}.items(none) TypeError: Dict.items takes 0 arguments, got 1
+{}.items(none, none) TypeError: Dict.items takes 0 arguments, got 2
+{}.items(none, none, none) TypeError: Dict.items takes 0 arguments, got 3
+{}.has() TypeError: Dict.has takes 1 argument, got 0
+{}.has(none) TypeError: Dict.has needs a Str key, got a None
+{}.has(true) TypeError: Dict.has needs a Str key, got a Bool
+{}.has(3) TypeError: Dict.has needs a Str key, got an Int
+{}.has(2.5) TypeError: Dict.has needs a Str key, got a Float
+{}.has(dec("1.5")) TypeError: Dict.has needs a Str key, got a Decimal
+{}.has(bytes([255])) TypeError: Dict.has needs a Str key, got a Bytes
+{}.has([1]) TypeError: Dict.has needs a Str key, got a List
+{}.has({a: 1}) TypeError: Dict.has needs a Str key, got a Dict
+{}.has(Shibe()) TypeError: Dict.has needs a Str key, got an Object
+{}.has(wag) TypeError: Dict.has needs a Str key, got a Function
+{}.has(Shibe) TypeError: Dict.has needs a Str key, got a Class
+{}.has(Shibe().wag) TypeError: Dict.has needs a Str key, got a Method
+{}.has(err) TypeError: Dict.has needs a Str key, got an Error
+{}.has(pack.bowl()) TypeError: Dict.has needs a Str key, got a Bowl
+{}.has(none, none) TypeError: Dict.has takes 1 argument, got 2
+{}.has(none, none, none) TypeError: Dict.has takes 1 argument, got 3
+{}.remove() TypeError: Dict.remove takes 1 argument, got 0
+{}.remove(none) TypeError: Dict.remove needs a Str key, got a None
+{}.remove(true) TypeError: Dict.remove needs a Str key, got a Bool
+{}.remove(3) TypeError: Dict.remove needs a Str key, got an Int
+{}.remove(2.5) TypeError: Dict.remove needs a Str key, got a Float
+{}.remove(dec("1.5")) TypeError: Dict.remove needs a Str key, got a Decimal
+{}.remove("x") KeyError: no such key: "x"
+{}.remove(bytes([255])) TypeError: Dict.remove needs a Str key, got a Bytes
+{}.remove([1]) TypeError: Dict.remove needs a Str key, got a List
+{}.remove({a: 1}) TypeError: Dict.remove needs a Str key, got a Dict
+{}.remove(Shibe()) TypeError: Dict.remove needs a Str key, got an Object
+{}.remove(wag) TypeError: Dict.remove needs a Str key, got a Function
+{}.remove(Shibe) TypeError: Dict.remove needs a Str key, got a Class
+{}.remove(Shibe().wag) TypeError: Dict.remove needs a Str key, got a Method
+{}.remove(err) TypeError: Dict.remove needs a Str key, got an Error
+{}.remove(pack.bowl()) TypeError: Dict.remove needs a Str key, got a Bowl
+{}.remove("") KeyError: no such key: ""
+{}.remove(none, none) TypeError: Dict.remove takes 1 argument, got 2
+{}.remove(none, none, none) TypeError: Dict.remove takes 1 argument, got 3
+{}.clear(none) TypeError: Dict.clear takes 0 arguments, got 1
+{}.clear(none, none) TypeError: Dict.clear takes 0 arguments, got 2
+{}.clear(none, none, none) TypeError: Dict.clear takes 0 arguments, got 3
+bytes([97, 98]).hex(none) TypeError: Bytes.hex takes 0 arguments, got 1
+bytes([97, 98]).hex(none, none) TypeError: Bytes.hex takes 0 arguments, got 2
+bytes([97, 98]).hex(none, none, none) TypeError: Bytes.hex takes 0 arguments, got 3
+bytes([97, 98]).b64(none) TypeError: Bytes.b64 takes 0 arguments, got 1
+bytes([97, 98]).b64(none, none) TypeError: Bytes.b64 takes 0 arguments, got 2
+bytes([97, 98]).b64(none, none, none) TypeError: Bytes.b64 takes 0 arguments, got 3
+bytes([97, 98]).decode(none) TypeError: Bytes.decode takes 0 arguments, got 1
+bytes([97, 98]).decode(none, none) TypeError: Bytes.decode takes 0 arguments, got 2
+bytes([97, 98]).decode(none, none, none) TypeError: Bytes.decode takes 0 arguments, got 3
+bytes([97, 98]).find() TypeError: Bytes.find takes 1 or 2 arguments, got 0
+bytes([97, 98]).find(none) TypeError: Bytes.find needs a Bytes needle, got a None
+bytes([97, 98]).find(true) TypeError: Bytes.find needs a Bytes needle, got a Bool
+bytes([97, 98]).find(3) TypeError: Bytes.find needs a Bytes needle, got an Int
+bytes([97, 98]).find(2.5) TypeError: Bytes.find needs a Bytes needle, got a Float
+bytes([97, 98]).find(dec("1.5")) TypeError: Bytes.find needs a Bytes needle, got a Decimal
+bytes([97, 98]).find("x") TypeError: Bytes.find needs a Bytes needle, got a Str
+bytes([97, 98]).find([1]) TypeError: Bytes.find needs a Bytes needle, got a List
+bytes([97, 98]).find({a: 1}) TypeError: Bytes.find needs a Bytes needle, got a Dict
+bytes([97, 98]).find(Shibe()) TypeError: Bytes.find needs a Bytes needle, got an Object
+bytes([97, 98]).find(wag) TypeError: Bytes.find needs a Bytes needle, got a Function
+bytes([97, 98]).find(Shibe) TypeError: Bytes.find needs a Bytes needle, got a Class
+bytes([97, 98]).find(Shibe().wag) TypeError: Bytes.find needs a Bytes needle, got a Method
+bytes([97, 98]).find(err) TypeError: Bytes.find needs a Bytes needle, got an Error
+bytes([97, 98]).find(pack.bowl()) TypeError: Bytes.find needs a Bytes needle, got a Bowl
+bytes([97, 98]).find(bytes([255]), none) TypeError: Bytes.find needs an Int start, got a None
+bytes([97, 98]).find(bytes([255]), true) TypeError: Bytes.find needs an Int start, got a Bool
+bytes([97, 98]).find(bytes([255]), 2.5) TypeError: Bytes.find needs an Int start, got a Float
+bytes([97, 98]).find(bytes([255]), dec("1.5")) TypeError: Bytes.find needs an Int start, got a Decimal
+bytes([97, 98]).find(bytes([255]), "x") TypeError: Bytes.find needs an Int start, got a Str
+bytes([97, 98]).find(bytes([255]), bytes([255])) TypeError: Bytes.find needs an Int start, got a Bytes
+bytes([97, 98]).find(bytes([255]), [1]) TypeError: Bytes.find needs an Int start, got a List
+bytes([97, 98]).find(bytes([255]), {a: 1}) TypeError: Bytes.find needs an Int start, got a Dict
+bytes([97, 98]).find(bytes([255]), Shibe()) TypeError: Bytes.find needs an Int start, got an Object
+bytes([97, 98]).find(bytes([255]), 2 ** 70) ValueError: Bytes.find needs an Int start, but 1180591620717411303424 is too large
+bytes([97, 98]).find(none, none, none) TypeError: Bytes.find takes 1 or 2 arguments, got 3
+bytes([97, 98]).split() TypeError: Bytes.split takes 1 argument, got 0
+bytes([97, 98]).split(none) TypeError: Bytes.split needs a Bytes separator, got a None
+bytes([97, 98]).split(true) TypeError: Bytes.split needs a Bytes separator, got a Bool
+bytes([97, 98]).split(3) TypeError: Bytes.split needs a Bytes separator, got an Int
+bytes([97, 98]).split(2.5) TypeError: Bytes.split needs a Bytes separator, got a Float
+bytes([97, 98]).split(dec("1.5")) TypeError: Bytes.split needs a Bytes separator, got a Decimal
+bytes([97, 98]).split("x") TypeError: Bytes.split needs a Bytes separator, got a Str
+bytes([97, 98]).split([1]) TypeError: Bytes.split needs a Bytes separator, got a List
+bytes([97, 98]).split({a: 1}) TypeError: Bytes.split needs a Bytes separator, got a Dict
+bytes([97, 98]).split(Shibe()) TypeError: Bytes.split needs a Bytes separator, got an Object
+bytes([97, 98]).split(wag) TypeError: Bytes.split needs a Bytes separator, got a Function
+bytes([97, 98]).split(Shibe) TypeError: Bytes.split needs a Bytes separator, got a Class
+bytes([97, 98]).split(Shibe().wag) TypeError: Bytes.split needs a Bytes separator, got a Method
+bytes([97, 98]).split(err) TypeError: Bytes.split needs a Bytes separator, got an Error
+bytes([97, 98]).split(pack.bowl()) TypeError: Bytes.split needs a Bytes separator, got a Bowl
+bytes([97, 98]).split(none, none) TypeError: Bytes.split takes 1 argument, got 2
+bytes([97, 98]).split(none, none, none) TypeError: Bytes.split takes 1 argument, got 3
+bytes([97, 98]).contains() TypeError: Bytes.contains takes 1 argument, got 0
+bytes([97, 98]).contains(none) TypeError: Bytes.contains needs a Bytes needle, got a None
+bytes([97, 98]).contains(true) TypeError: Bytes.contains needs a Bytes needle, got a Bool
+bytes([97, 98]).contains(3) TypeError: Bytes.contains needs a Bytes needle, got an Int
+bytes([97, 98]).contains(2.5) TypeError: Bytes.contains needs a Bytes needle, got a Float
+bytes([97, 98]).contains(dec("1.5")) TypeError: Bytes.contains needs a Bytes needle, got a Decimal
+bytes([97, 98]).contains("x") TypeError: Bytes.contains needs a Bytes needle, got a Str
+bytes([97, 98]).contains([1]) TypeError: Bytes.contains needs a Bytes needle, got a List
+bytes([97, 98]).contains({a: 1}) TypeError: Bytes.contains needs a Bytes needle, got a Dict
+bytes([97, 98]).contains(Shibe()) TypeError: Bytes.contains needs a Bytes needle, got an Object
+bytes([97, 98]).contains(wag) TypeError: Bytes.contains needs a Bytes needle, got a Function
+bytes([97, 98]).contains(Shibe) TypeError: Bytes.contains needs a Bytes needle, got a Class
+bytes([97, 98]).contains(Shibe().wag) TypeError: Bytes.contains needs a Bytes needle, got a Method
+bytes([97, 98]).contains(err) TypeError: Bytes.contains needs a Bytes needle, got an Error
+bytes([97, 98]).contains(pack.bowl()) TypeError: Bytes.contains needs a Bytes needle, got a Bowl
+bytes([97, 98]).contains(none, none) TypeError: Bytes.contains takes 1 argument, got 2
+bytes([97, 98]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument, got 3
+bytes([]).hex(none) TypeError: Bytes.hex takes 0 arguments, got 1
+bytes([]).hex(none, none) TypeError: Bytes.hex takes 0 arguments, got 2
+bytes([]).hex(none, none, none) TypeError: Bytes.hex takes 0 arguments, got 3
+bytes([]).b64(none) TypeError: Bytes.b64 takes 0 arguments, got 1
+bytes([]).b64(none, none) TypeError: Bytes.b64 takes 0 arguments, got 2
+bytes([]).b64(none, none, none) TypeError: Bytes.b64 takes 0 arguments, got 3
+bytes([]).decode(none) TypeError: Bytes.decode takes 0 arguments, got 1
+bytes([]).decode(none, none) TypeError: Bytes.decode takes 0 arguments, got 2
+bytes([]).decode(none, none, none) TypeError: Bytes.decode takes 0 arguments, got 3
+bytes([]).find() TypeError: Bytes.find takes 1 or 2 arguments, got 0
+bytes([]).find(none) TypeError: Bytes.find needs a Bytes needle, got a None
+bytes([]).find(true) TypeError: Bytes.find needs a Bytes needle, got a Bool
+bytes([]).find(3) TypeError: Bytes.find needs a Bytes needle, got an Int
+bytes([]).find(2.5) TypeError: Bytes.find needs a Bytes needle, got a Float
+bytes([]).find(dec("1.5")) TypeError: Bytes.find needs a Bytes needle, got a Decimal
+bytes([]).find("x") TypeError: Bytes.find needs a Bytes needle, got a Str
+bytes([]).find([1]) TypeError: Bytes.find needs a Bytes needle, got a List
+bytes([]).find({a: 1}) TypeError: Bytes.find needs a Bytes needle, got a Dict
+bytes([]).find(Shibe()) TypeError: Bytes.find needs a Bytes needle, got an Object
+bytes([]).find(wag) TypeError: Bytes.find needs a Bytes needle, got a Function
+bytes([]).find(Shibe) TypeError: Bytes.find needs a Bytes needle, got a Class
+bytes([]).find(Shibe().wag) TypeError: Bytes.find needs a Bytes needle, got a Method
+bytes([]).find(err) TypeError: Bytes.find needs a Bytes needle, got an Error
+bytes([]).find(pack.bowl()) TypeError: Bytes.find needs a Bytes needle, got a Bowl
+bytes([]).find(bytes([255]), none) TypeError: Bytes.find needs an Int start, got a None
+bytes([]).find(bytes([255]), true) TypeError: Bytes.find needs an Int start, got a Bool
+bytes([]).find(bytes([255]), 2.5) TypeError: Bytes.find needs an Int start, got a Float
+bytes([]).find(bytes([255]), dec("1.5")) TypeError: Bytes.find needs an Int start, got a Decimal
+bytes([]).find(bytes([255]), "x") TypeError: Bytes.find needs an Int start, got a Str
+bytes([]).find(bytes([255]), bytes([255])) TypeError: Bytes.find needs an Int start, got a Bytes
+bytes([]).find(bytes([255]), [1]) TypeError: Bytes.find needs an Int start, got a List
+bytes([]).find(bytes([255]), {a: 1}) TypeError: Bytes.find needs an Int start, got a Dict
+bytes([]).find(bytes([255]), Shibe()) TypeError: Bytes.find needs an Int start, got an Object
+bytes([]).find(bytes([255]), 2 ** 70) ValueError: Bytes.find needs an Int start, but 1180591620717411303424 is too large
+bytes([]).find(none, none, none) TypeError: Bytes.find takes 1 or 2 arguments, got 3
+bytes([]).split() TypeError: Bytes.split takes 1 argument, got 0
+bytes([]).split(none) TypeError: Bytes.split needs a Bytes separator, got a None
+bytes([]).split(true) TypeError: Bytes.split needs a Bytes separator, got a Bool
+bytes([]).split(3) TypeError: Bytes.split needs a Bytes separator, got an Int
+bytes([]).split(2.5) TypeError: Bytes.split needs a Bytes separator, got a Float
+bytes([]).split(dec("1.5")) TypeError: Bytes.split needs a Bytes separator, got a Decimal
+bytes([]).split("x") TypeError: Bytes.split needs a Bytes separator, got a Str
+bytes([]).split([1]) TypeError: Bytes.split needs a Bytes separator, got a List
+bytes([]).split({a: 1}) TypeError: Bytes.split needs a Bytes separator, got a Dict
+bytes([]).split(Shibe()) TypeError: Bytes.split needs a Bytes separator, got an Object
+bytes([]).split(wag) TypeError: Bytes.split needs a Bytes separator, got a Function
+bytes([]).split(Shibe) TypeError: Bytes.split needs a Bytes separator, got a Class
+bytes([]).split(Shibe().wag) TypeError: Bytes.split needs a Bytes separator, got a Method
+bytes([]).split(err) TypeError: Bytes.split needs a Bytes separator, got an Error
+bytes([]).split(pack.bowl()) TypeError: Bytes.split needs a Bytes separator, got a Bowl
+bytes([]).split(none, none) TypeError: Bytes.split takes 1 argument, got 2
+bytes([]).split(none, none, none) TypeError: Bytes.split takes 1 argument, got 3
+bytes([]).contains() TypeError: Bytes.contains takes 1 argument, got 0
+bytes([]).contains(none) TypeError: Bytes.contains needs a Bytes needle, got a None
+bytes([]).contains(true) TypeError: Bytes.contains needs a Bytes needle, got a Bool
+bytes([]).contains(3) TypeError: Bytes.contains needs a Bytes needle, got an Int
+bytes([]).contains(2.5) TypeError: Bytes.contains needs a Bytes needle, got a Float
+bytes([]).contains(dec("1.5")) TypeError: Bytes.contains needs a Bytes needle, got a Decimal
+bytes([]).contains("x") TypeError: Bytes.contains needs a Bytes needle, got a Str
+bytes([]).contains([1]) TypeError: Bytes.contains needs a Bytes needle, got a List
+bytes([]).contains({a: 1}) TypeError: Bytes.contains needs a Bytes needle, got a Dict
+bytes([]).contains(Shibe()) TypeError: Bytes.contains needs a Bytes needle, got an Object
+bytes([]).contains(wag) TypeError: Bytes.contains needs a Bytes needle, got a Function
+bytes([]).contains(Shibe) TypeError: Bytes.contains needs a Bytes needle, got a Class
+bytes([]).contains(Shibe().wag) TypeError: Bytes.contains needs a Bytes needle, got a Method
+bytes([]).contains(err) TypeError: Bytes.contains needs a Bytes needle, got an Error
+bytes([]).contains(pack.bowl()) TypeError: Bytes.contains needs a Bytes needle, got a Bowl
+bytes([]).contains(none, none) TypeError: Bytes.contains takes 1 argument, got 2
+bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument, got 3
+"abc".from_b64() ValueError: cannot decode this Str as Bytes (not valid base64)
+"abc".from_b64(none) TypeError: Str.from_b64 takes 0 arguments, got 1
+"abc".from_b64(none, none) TypeError: Str.from_b64 takes 0 arguments, got 2
+"abc".from_b64(none, none, none) TypeError: Str.from_b64 takes 0 arguments, got 3
+"abc".from_hex() ValueError: cannot decode this Str as Bytes (not valid hex)
+"abc".from_hex(none) TypeError: Str.from_hex takes 0 arguments, got 1
+"abc".from_hex(none, none) TypeError: Str.from_hex takes 0 arguments, got 2
+"abc".from_hex(none, none, none) TypeError: Str.from_hex takes 0 arguments, got 3
+"".from_b64(none) TypeError: Str.from_b64 takes 0 arguments, got 1
+"".from_b64(none, none) TypeError: Str.from_b64 takes 0 arguments, got 2
+"".from_b64(none, none, none) TypeError: Str.from_b64 takes 0 arguments, got 3
+"".from_hex(none) TypeError: Str.from_hex takes 0 arguments, got 1
+"".from_hex(none, none) TypeError: Str.from_hex takes 0 arguments, got 2
+"".from_hex(none, none, none) TypeError: Str.from_hex takes 0 arguments, got 3
+none.nope() AttrError: a None has no methods
+true.nope() AttrError: a Bool has no methods
+3.nope() AttrError: an Int has no methods
+2.5.nope() AttrError: a Float has no methods
+dec("1.5").nope() AttrError: a Decimal has no methods
+"x".nope() AttrError: a Str has no method nope
+bytes([255]).nope() AttrError: a Bytes has no method nope
+[1].nope() AttrError: a List has no method nope
+{a: 1}.nope() AttrError: a Dict has no method nope
+Shibe().nope() AttrError: a Shibe has no method nope
+wag.nope() AttrError: a Function has no methods
+Shibe.nope() AttrError: a Class has no methods
+Shibe().wag.nope() AttrError: a Method has no methods
+err.nope() AttrError: an Error has no methods
+pack.bowl().nope() AttrError: a Bowl has no methods
+0.nope() AttrError: an Int has no methods
+-1.nope() AttrError: an Int has no methods
+2 ** 70.nope() AttrError: an Int has no methods
+-2.5.nope() AttrError: a Float has no methods
+nan.nope() AttrError: a Float has no methods
+inf.nope() AttrError: a Float has no methods
+"".nope() AttrError: a Str has no method nope
+[].nope() AttrError: a List has no method nope
+{}.nope() AttrError: a Dict has no method nope

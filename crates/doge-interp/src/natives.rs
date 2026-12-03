@@ -2,9 +2,9 @@ use std::rc::Rc;
 
 use doge_compiler as dc;
 use doge_runtime::natives as rt_natives;
-use doge_runtime::{DogeError, DogeResult, Value};
+use doge_runtime::Value;
 
-use crate::{Callable, Interp, Native};
+use crate::{Callable, Interp, Native, NativeTarget};
 
 impl Interp {
     pub(crate) fn register_natives(&mut self) {
@@ -32,26 +32,20 @@ impl Interp {
         runtime_fn: &'static str,
         arity: (usize, usize),
     ) -> usize {
+        let target = match rt_natives::native(runtime_fn) {
+            Some(wrapper) => NativeTarget::Runtime(wrapper),
+            None if runtime_fn == dc::PACK_ZOOM_RUNTIME_FN => NativeTarget::PackZoom,
+            None => {
+                panic!("compiler bug: {runtime_fn} in the compiler tables has no runtime native")
+            }
+        };
         self.callables.push(Rc::new(Callable::Native(Native {
             name,
-            runtime_fn,
             arity,
-            wrapper: rt_natives::native(runtime_fn),
+            target,
         })));
         self.callables.len() - 1
     }
-}
-
-/// The same arity check and call a compiled function value makes.
-pub(crate) fn call_native(native: &Native, args: Vec<Value>) -> DogeResult<Value> {
-    let wrapper = native.wrapper.ok_or_else(|| {
-        DogeError::type_error(format!(
-            "interp bug: {} has no runtime native",
-            native.runtime_fn
-        ))
-    })?;
-    let (min, max) = native.arity;
-    doge_runtime::call_native(&native.name, min, max, &args, wrapper)
 }
 
 pub(crate) fn module_const(module: &dc::Module, member: &str) -> Option<Value> {

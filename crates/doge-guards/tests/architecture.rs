@@ -152,6 +152,31 @@ fn panics_are_compiler_bugs() {
     );
 }
 
+/// Every spelling of U+2014 a Rust string literal can carry.
+const EM_DASHES: [&str; 3] = ["\u{2014}", "\\u{2014}", "\\u{02014}"];
+
+#[test]
+fn messages_have_no_em_dashes() {
+    let mut offenders = Vec::new();
+    for source in sources() {
+        if !source.rel.contains("/src/") || is_test_file(&source.rel) {
+            continue;
+        }
+        for (line, literal) in prod_string_literals(&source.text) {
+            if EM_DASHES.iter().any(|dash| literal.contains(dash)) {
+                offenders.push(format!("{}:{line}", source.rel));
+            }
+        }
+    }
+    assert!(
+        offenders.is_empty(),
+        "A string literal in production code holds an em dash (U+2014), which reads as machine \
+         prose in a message. Use plain punctuation instead (a colon before a hint or example, a \
+         comma, a period, or parentheses):\n  {}",
+        offenders.join("\n  ")
+    );
+}
+
 fn codegen_sources() -> Vec<Source> {
     sources()
         .into_iter()
@@ -328,7 +353,7 @@ fn crate_dependency_matrix() {
             .collect();
         let Some(expected) = allowed.get(name.as_str()) else {
             problems.push(format!(
-                "{name} is not in DEPENDENCY_MATRIX — add it with the internal crates it may use, \
+                "{name} is not in DEPENDENCY_MATRIX: add it with the internal crates it may use, \
                  and give it a row in the AGENTS.md crate map"
             ));
             continue;
@@ -336,7 +361,7 @@ fn crate_dependency_matrix() {
         let actual: BTreeSet<&str> = actual.iter().map(String::as_str).collect();
         if &actual != expected {
             problems.push(format!(
-                "{} depends on {actual:?}, the architecture allows {expected:?} — remove the \
+                "{} depends on {actual:?}, the architecture allows {expected:?}: remove the \
                  edge; changing DEPENDENCY_MATRIX needs the owner's approval and a matching \
                  docs/ARCHITECTURE.md update",
                 manifest.rel
@@ -346,7 +371,7 @@ fn crate_dependency_matrix() {
     for name in allowed.keys() {
         if !internal.contains(*name) {
             problems.push(format!(
-                "{name} is in DEPENDENCY_MATRIX but no crate has that name — remove it"
+                "{name} is in DEPENDENCY_MATRIX but no crate has that name: remove it"
             ));
         }
     }

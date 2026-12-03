@@ -4,4 +4,4 @@ very module. much confuse.
     bark utils.ANSWER()
                      ^ utils.ANSWER is a constant, not a function
 
-such fix: use it as a value — bark utils.ANSWER
+such fix: use it as a value: bark utils.ANSWER

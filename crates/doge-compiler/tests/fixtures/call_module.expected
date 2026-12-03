@@ -4,4 +4,4 @@ very module. much confuse.
     nerd(4)
         ^ nerd is a module, not a function
 
-such fix: call a member — nerd.abs(…)
+such fix: call a member: nerd.abs(…)

@@ -100,7 +100,7 @@ impl Resolver<'_> {
             return Err(self
                 .diag(site.span, format!("{name} is a module, not a function"))
                 .with_headline(MODULE_CONFUSE)
-                .with_hint(format!("call a member — {name}.{member}(…)")));
+                .with_hint(format!("call a member: {name}.{member}(…)")));
         }
         self.positional_only(site, DYNAMIC_CALLEE_HINT)?;
         self.exprs(site.args, scope)
@@ -181,7 +181,7 @@ impl Resolver<'_> {
             return Err(self
                 .diag(span, format!("{name} has no parent to call super on"))
                 .with_headline("very super. much orphan.")
-                .with_hint(format!("give it a parent — many {name} much Parent:")));
+                .with_hint(format!("give it a parent: many {name} much Parent:")));
         };
         let Some((def, params)) = self.index.resolve_method(parent, method) else {
             return Err(self
@@ -190,7 +190,7 @@ impl Resolver<'_> {
                     format!("no parent of {} has a method {method}", class.name),
                 )
                 .with_headline("very super. much unknown.")
-                .with_hint(format!("check the method name — super.{method}(…)")));
+                .with_hint(format!("check the method name: super.{method}(…)")));
         };
         let site = CallSite {
             args,
@@ -266,6 +266,6 @@ impl Resolver<'_> {
             format!("{module_name}.{member} is a constant, not a function"),
         )
         .with_headline(MODULE_CONFUSE)
-        .with_hint(format!("use it as a value — bark {module_name}.{member}"))
+        .with_hint(format!("use it as a value: bark {module_name}.{member}"))
     }
 }

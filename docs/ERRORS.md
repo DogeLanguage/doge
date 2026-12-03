@@ -26,6 +26,9 @@ very error. much broken.
   cannot // by zero
 ```
 
+The REPL reports a runtime error in this same frame, with `<repl>` as the path and
+the line within the snippet just entered, then returns to the prompt.
+
 A failed `amaze` assertion is one such runtime error: its category is `AssertError`
 and its message is the text after the comma (`amaze cond, "much wrong"`) or the
 default `such amaze. much false.` when none is given — printed in the same

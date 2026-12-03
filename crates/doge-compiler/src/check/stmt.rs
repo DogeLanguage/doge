@@ -306,10 +306,7 @@ impl Checker<'_> {
             Expr::Ident { name, .. } => {
                 if self.consts.contains(name) {
                     return Err(self
-                        .diag(
-                            span,
-                            format!("cannot reassign so {name} — it is a constant"),
-                        )
+                        .diag(span, format!("cannot reassign so {name}: it is a constant"))
                         .with_headline("very const. much fixed.")
                         .with_hint(format!("pick a new name, or declare {name} with such")));
                 }
@@ -357,7 +354,7 @@ impl Checker<'_> {
                     Err(self
                         .diag(*span, format!("doge does not know the name {name}"))
                         .with_headline("very unknown. much name.")
-                        .with_hint(format!("declare it first — such {name} = …")))
+                        .with_hint(format!("declare it first: such {name} = …")))
                 }
             }
             Expr::List { items, .. } => {
