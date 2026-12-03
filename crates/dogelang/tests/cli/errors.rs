@@ -76,7 +76,7 @@ fn both_engines_show_the_same_source_line_for_carriage_return_endings() {
     let compiled = String::from_utf8(compiled.stderr).expect("utf-8 stderr");
     let interpreted = String::from_utf8(interpreted.stderr).expect("utf-8 stderr");
     assert!(
-        compiled.contains("cr.doge:2\n    bark 1 / x\n"),
+        compiled.contains("cr.doge:2:6\n  2 | bark 1 / x\n    |      ^^^^^ cannot / by zero\n"),
         "should point at line 2 without its carriage return, got:\n{compiled:?}"
     );
     assert_eq!(compiled, interpreted, "both engines render the same report");

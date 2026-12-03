@@ -21,6 +21,7 @@ mod objects;
 mod ops;
 mod ordered_map;
 mod pack;
+mod report;
 mod stdlib;
 mod stdout;
 mod value;
@@ -29,8 +30,8 @@ pub use bug::{bug_report, report_panics_as_bugs};
 pub use builtins::{bark, gib, interp, len, range, to_bytes, to_decimal, to_float, to_int, to_str};
 pub use entry::{on_big_stack, run_main, script_args};
 pub use error::{
-    assert_error, bonk_error, enter_call, error_field, error_value, exit_call, finish_run,
-    uncaught_report, DogeError, DogeResult, ErrorKind, BIG_STACK_BYTES,
+    assert_error, bonk_error, enter_call, error_field, error_value, exit_call, site, AtSite,
+    DogeError, DogeResult, ErrorDetail, ErrorKind, Frame, BIG_STACK_BYTES,
 };
 pub use functions::{
     bind_positional, callee_function, cell_get, cell_set, function_arity_error, Dispatch,
@@ -53,6 +54,7 @@ pub use pack::{
     finish_pup, pack_snapshot, pack_value, unpack_globals, unpack_packed, BowlHandle, PackMode,
     Packed, PackedError, PupEntry,
 };
+pub use report::{eprint_uncaught, finish_run, uncaught_report, use_color, SourceMap, SourceTable};
 pub use stdlib::chase::chase_run;
 pub use stdlib::crypto::{
     crypto_hash_password, crypto_hmac_sha256, crypto_same, crypto_sha256, crypto_sha512,

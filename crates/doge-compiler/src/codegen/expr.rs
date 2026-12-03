@@ -4,6 +4,7 @@ impl Codegen {
     /// Codegen an expression to a Rust expression string. Every fallible runtime
     /// call is routed through [`Codegen::fail`].
     pub(super) fn expr(&self, expr: &Expr, emit: &Emit) -> String {
+        let span = expr.span();
         match expr {
             // A literal that fits an i64 emits the cheap `Value::int` fast path; one
             // larger than i64 is reconstructed at runtime from its digit string.
@@ -48,19 +49,18 @@ impl Codegen {
                         self.expr(value, emit)
                     ));
                 }
-                self.fail(
-                    emit,
-                    format!("Value::dict_from_pairs(vec![{}])", pairs.join(", ")),
-                )
+                let call = format!("Value::dict_from_pairs(vec![{}])", pairs.join(", "));
+                self.fail(emit, call, span)
             }
-            Expr::Binary { op, lhs, rhs, .. } => self.binary(*op, lhs, rhs, emit),
+            Expr::Binary { op, lhs, rhs, .. } => self.binary(*op, lhs, rhs, span, emit),
             Expr::Unary { op, operand, .. } => {
                 let inner = self.operand(operand, emit, false);
-                match op {
-                    UnOp::Neg => self.fail(emit, format!("neg({inner})")),
-                    UnOp::Not => self.fail(emit, format!("not_({inner})")),
-                    UnOp::BitNot => self.fail(emit, format!("bitnot({inner})")),
-                }
+                let call = match op {
+                    UnOp::Neg => format!("neg({inner})"),
+                    UnOp::Not => format!("not_({inner})"),
+                    UnOp::BitNot => format!("bitnot({inner})"),
+                };
+                self.fail(emit, call, span)
             }
             Expr::Index { obj, index, .. } => {
                 let call = format!(
@@ -68,7 +68,7 @@ impl Codegen {
                     self.operand(obj, emit, contains_call(index)),
                     self.operand(index, emit, false)
                 );
-                self.fail(emit, call)
+                self.fail(emit, call, span)
             }
             Expr::Slice {
                 obj,
@@ -87,7 +87,7 @@ impl Codegen {
                         None => "&Value::None".to_string(),
                     });
                 }
-                self.fail(emit, format!("slice_get({})", refs.join(", ")))
+                self.fail(emit, format!("slice_get({})", refs.join(", ")), span)
             }
             Expr::Ternary {
                 cond,
@@ -107,7 +107,7 @@ impl Codegen {
                 args,
                 kwargs,
                 ..
-            } => self.call(callee, args, kwargs, emit),
+            } => self.call(callee, (args, kwargs), span, emit),
             Expr::Attr { obj, name, .. } => {
                 // `module.member` as a value: a const calls its runtime fn, a function
                 // becomes a first-class function value.
@@ -152,9 +152,9 @@ impl Codegen {
                     self.operand(obj, emit, false),
                     escape_str(name)
                 );
-                self.fail(emit, call)
+                self.fail(emit, call, span)
             }
-            Expr::SuperCall { method, args, .. } => self.super_call(method, args, emit),
+            Expr::SuperCall { method, args, .. } => self.super_call(method, args, span, emit),
             Expr::StrInterp { parts, .. } => {
                 let pieces: Vec<String> = parts
                     .iter()
@@ -168,7 +168,14 @@ impl Codegen {
         }
     }
 
-    pub(super) fn binary(&self, op: BinOp, lhs: &Expr, rhs: &Expr, emit: &Emit) -> String {
+    pub(super) fn binary(
+        &self,
+        op: BinOp,
+        lhs: &Expr,
+        rhs: &Expr,
+        span: Span,
+        emit: &Emit,
+    ) -> String {
         // `and`/`or` are Rust block expressions with the right operand inside the
         // guard, so it is evaluated only when the left operand doesn't decide the
         // result. Both always yield a Bool (Doge rule, docs/SYNTAX.md §3).
@@ -186,7 +193,7 @@ impl Codegen {
         }
         let l = self.operand(lhs, emit, contains_call(rhs));
         let r = self.operand(rhs, emit, false);
-        self.fail(emit, format!("{}({l}, {r})", binop_call(op)))
+        self.fail(emit, format!("{}({l}, {r})", binop_call(op)), span)
     }
 
     /// A Rust `&Value` for an operator's operand. A variable is borrowed in place

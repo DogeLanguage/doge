@@ -3,7 +3,8 @@
 //! the exit code, failing programs included. A case is `<name>.doge`, or a
 //! directory `<name>/` whose entry is `main.doge` (for modules). Beside the
 //! entry, `<stem>.stdin` is fed to stdin and `<stem>.args` holds one script
-//! argument per line.
+//! argument per line, and `<stem>.stderr`, when present, is the stderr both
+//! engines must print (`DOGE_BLESS=1` writes it from the compiled engine).
 //!
 //! A known divergence carries a `# parity: diverges <audit id>: <why>` line at the
 //! top of its entry. Such a case passes while the engines differ and fails once
@@ -18,6 +19,7 @@ use engines::{first_difference, run, scratch_dir, Engine, Invocation, Outcome};
 use libtest_mimic::{Arguments, Failed, Trial};
 
 const DIVERGES_MARKER: &str = "# parity: diverges ";
+const BLESS_ENV: &str = "DOGE_BLESS";
 
 struct Case {
     name: String,
@@ -143,9 +145,34 @@ fn compare(compiled: &Outcome, interpreted: &Outcome) -> Option<String> {
     Some(parts.join("\n"))
 }
 
+/// The stderr a case pins, when it has a `.stderr` file; blessing rewrites it.
+fn expected_stderr(case: &Case, compiled: &Outcome) -> Result<(), Failed> {
+    let path = case.entry.with_extension("stderr");
+    if std::env::var_os(BLESS_ENV).is_some() && path.exists() {
+        std::fs::write(&path, &compiled.stderr)
+            .map_err(|err| format!("could not write {}: {err}", path.display()))?;
+    }
+    let Some(expected) = sidecar(&case.entry, "stderr")? else {
+        return Ok(());
+    };
+    match first_difference(
+        ("expected", &String::from_utf8_lossy(&expected)),
+        ("compiled", &compiled.stderr),
+    ) {
+        None => Ok(()),
+        Some(difference) => Err(format!(
+            "{}: stderr differs from {} ({BLESS_ENV}=1 rewrites it)\n{difference}",
+            case.name,
+            path.display()
+        )
+        .into()),
+    }
+}
+
 fn check(case: &Case) -> Result<(), Failed> {
     let compiled = outcome(Engine::Compiled, case)?;
     let interpreted = outcome(Engine::Interpreted, case)?;
+    expected_stderr(case, &compiled)?;
     match (compare(&compiled, &interpreted), &case.diverges) {
         (None, None) | (Some(_), Some(_)) => Ok(()),
         (Some(difference), None) => Err(format!(

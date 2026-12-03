@@ -9,18 +9,52 @@ mod modules;
 mod objects;
 mod stmt;
 
+/// The generated program without its site markers, for tests about shape; the
+/// golden tests read [`gen_with_sites`].
 fn gen(source: &str) -> String {
+    unsited(&gen_with_sites(source))
+}
+
+fn gen_with_sites(source: &str) -> String {
     let script = parse("examples/hello.doge", source).expect("parse should succeed");
     let program = crate::modules::single_file_program("examples/hello.doge", source, script)
         .expect("stdlib imports resolve");
-    gen_program(&program)
+    generate_checked(&program)
 }
 
 fn gen_program(program: &Program) -> String {
+    unsited(&generate_checked(program))
+}
+
+fn generate_checked(program: &Program) -> String {
     if let Err(diag) = crate::check_program(program) {
         panic!("test program should check clean:\n{}", diag.render());
     }
     generate_program(program)
+}
+
+/// `out` with every `.at(&SITES[n])` and `.at(SITES[n].clone())` removed.
+fn unsited(out: &str) -> String {
+    let mut kept = String::with_capacity(out.len());
+    let mut rest = out;
+    while let Some(at) = rest.find(".at(") {
+        kept.push_str(&rest[..at]);
+        let tail = &rest[at..];
+        if !(tail.starts_with(".at(&SITES[") || tail.starts_with(".at(SITES[")) {
+            kept.push_str(".at(");
+            rest = &tail[".at(".len()..];
+            continue;
+        }
+        let close = tail.find(']').expect("a site index closes") + 1;
+        let marker_end = [")", ".clone())"]
+            .iter()
+            .find(|end| tail[close..].starts_with(*end))
+            .map(|end| close + end.len())
+            .expect("a site marker closes");
+        rest = &tail[marker_end..];
+    }
+    kept.push_str(rest);
+    kept
 }
 
 /// A two-file program built by hand (no filesystem): `app.doge` (file 0) imports

@@ -88,11 +88,11 @@ fn run_file(path: &Path, totals: &mut Totals) {
     let prepared = interp.prepare(program.clone());
     let _ = doge_runtime::flush_stdout();
     if let Err(err) = prepared {
-        let (_, line) = interp.error_site();
         println!(
-            "  ✗ (setup): {}: {} ({display}:{line})",
+            "  ✗ (setup): {}: {} ({})",
             err.kind.as_str(),
-            err.message
+            err.message,
+            raise_site(&err, &interp)
         );
         totals.failed += 1;
         return;
@@ -108,15 +108,30 @@ fn run_file(path: &Path, totals: &mut Totals) {
                 totals.passed += 1;
             }
             Err(err) => {
-                let (_, line) = interp.error_site();
                 println!(
-                    "  ✗ {name}: {}: {} ({display}:{line})",
+                    "  ✗ {name}: {}: {} ({})",
                     err.kind.as_str(),
-                    err.message
+                    err.message,
+                    raise_site(&err, &interp)
                 );
                 totals.failed += 1;
             }
         }
+    }
+}
+
+/// `path:line:column` of the expression that raised `err`, in whichever file it
+/// is in: a module the test file imports, too.
+fn raise_site(err: &doge_runtime::DogeError, interp: &doge_interp::Interp) -> String {
+    use doge_runtime::SourceMap;
+    match err.trace().first() {
+        Some(frame) => format!(
+            "{}:{}:{}",
+            interp.sources().path(frame.file),
+            frame.line,
+            frame.col
+        ),
+        None => interp.sources().path(0).to_string(),
     }
 }
 

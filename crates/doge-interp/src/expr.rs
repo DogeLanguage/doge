@@ -12,14 +12,17 @@ use crate::Interp;
 use crate::{natives, Ctx, ModuleRef};
 
 impl Interp {
+    /// Each operation's own failure is located at its expression; a failure
+    /// from an operand already carries its site.
     pub(crate) fn eval(&mut self, expr: &dc::Expr, cx: Ctx) -> DogeResult<Value> {
+        let span = expr.span();
         match expr {
             dc::Expr::Int { value, .. } => Ok(Value::int(value)),
             dc::Expr::Float { value, .. } => Ok(Value::Float(*value)),
             dc::Expr::Str { value, .. } => Ok(Value::str(value)),
             dc::Expr::Bool { value, .. } => Ok(Value::Bool(*value)),
             dc::Expr::None { .. } => Ok(Value::None),
-            dc::Expr::Ident { name, .. } => self.eval_ident(name, cx),
+            dc::Expr::Ident { name, .. } => self.at(self.eval_ident(name, cx), cx, span),
             dc::Expr::List { items, .. } => {
                 let mut values = Vec::with_capacity(items.len());
                 for item in items {
@@ -34,27 +37,28 @@ impl Interp {
                     let value = self.eval(value, cx)?;
                     pairs.push((key, value));
                 }
-                Value::dict_from_pairs(pairs)
+                self.at(Value::dict_from_pairs(pairs), cx, span)
             }
-            dc::Expr::Binary { op, lhs, rhs, .. } => self.eval_binary(*op, lhs, rhs, cx),
+            dc::Expr::Binary { op, lhs, rhs, .. } => self.eval_binary(*op, lhs, rhs, span, cx),
             dc::Expr::Unary { op, operand, .. } => {
                 let value = self.eval(operand, cx)?;
-                match op {
+                let result = match op {
                     dc::UnOp::Not => not_(&value),
                     dc::UnOp::Neg => neg(&value),
                     dc::UnOp::BitNot => bitnot(&value),
-                }
+                };
+                self.at(result, cx, span)
             }
             dc::Expr::Call {
                 callee,
                 args,
                 kwargs,
                 ..
-            } => self.eval_call(callee, args, kwargs, cx),
+            } => self.eval_call(callee, (args, kwargs), span, cx),
             dc::Expr::Index { obj, index, .. } => {
                 let recv = self.eval(obj, cx)?;
                 let idx = self.eval(index, cx)?;
-                index_get(&recv, &idx)
+                self.at(index_get(&recv, &idx), cx, span)
             }
             dc::Expr::Slice {
                 obj,
@@ -67,7 +71,7 @@ impl Interp {
                 let start = self.eval_opt(start, cx)?;
                 let end = self.eval_opt(end, cx)?;
                 let step = self.eval_opt(step, cx)?;
-                slice_get(&recv, &start, &end, &step)
+                self.at(slice_get(&recv, &start, &end, &step), cx, span)
             }
             dc::Expr::Ternary {
                 cond,
@@ -81,8 +85,10 @@ impl Interp {
                     self.eval(otherwise, cx)
                 }
             }
-            dc::Expr::Attr { obj, name, .. } => self.eval_attr(obj, name, cx),
-            dc::Expr::SuperCall { method, args, .. } => self.eval_super_call(method, args, cx),
+            dc::Expr::Attr { obj, name, .. } => self.eval_attr(obj, name, span, cx),
+            dc::Expr::SuperCall { method, args, .. } => {
+                self.eval_super_call(method, args, span, cx)
+            }
             dc::Expr::StrInterp { parts, .. } => {
                 let mut rendered = Vec::with_capacity(parts.len());
                 for part in parts {
@@ -132,6 +138,7 @@ impl Interp {
         op: dc::BinOp,
         lhs: &dc::Expr,
         rhs: &dc::Expr,
+        span: dc::Span,
         cx: Ctx,
     ) -> DogeResult<Value> {
         match op {
@@ -154,7 +161,7 @@ impl Interp {
             _ => {
                 let left = self.eval(lhs, cx)?;
                 let right = self.eval(rhs, cx)?;
-                self.binop(op, &left, &right)
+                self.at(self.binop(op, &left, &right), cx, span)
             }
         }
     }
@@ -189,13 +196,21 @@ impl Interp {
         }
     }
 
-    fn eval_attr(&mut self, obj: &dc::Expr, name: &str, cx: Ctx) -> DogeResult<Value> {
+    fn eval_attr(
+        &mut self,
+        obj: &dc::Expr,
+        name: &str,
+        span: dc::Span,
+        cx: Ctx,
+    ) -> DogeResult<Value> {
         if let Some((module, base)) = self.module_base(obj, cx) {
-            return self.eval_module_member(module, base, name);
+            let member = self.eval_module_member(module, base, name);
+            return self.at(member, cx, span);
         }
         let recv = self.eval(obj, cx)?;
         // A bare `obj.name` read binds a method when there is no such field.
-        attr_get_or_bind(&recv, name, &|cid, n| self.resolve_method(cid, n).is_some())
+        let read = attr_get_or_bind(&recv, name, &|cid, n| self.resolve_method(cid, n).is_some());
+        self.at(read, cx, span)
     }
 
     /// `obj` names a module only when no local or global variable shadows it.

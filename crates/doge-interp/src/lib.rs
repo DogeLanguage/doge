@@ -12,7 +12,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use doge_compiler as dc;
-use doge_runtime::{DogeError, DogeResult, ErrorKind, Value};
+use doge_runtime::{DogeError, DogeResult, ErrorKind, Frame, SourceTable, Value};
 
 mod analyze;
 mod call;
@@ -28,6 +28,9 @@ pub use dc::{ClassInfo, FuncInfo, ReplParse, SessionScope};
 /// The compiled runtime's own binding cell, so closures capture by sharing
 /// exactly as in compiled code.
 type Cell = doge_runtime::Cell;
+
+/// The path of a REPL session's snippets until a session names them.
+const REPL_PATH: &str = "<repl>";
 
 /// A function call gets a fresh scope seeded with its captures and parameters; a
 /// file's top level keeps one persistent scope (the REPL session's globals).
@@ -77,6 +80,8 @@ impl<'a> Ctx<'a> {
 /// A user-defined function, method, or closure.
 struct Template {
     file_id: u32,
+    /// The name a stack frame shows: `Shibe.speak` for a method.
+    label: Rc<str>,
     params: dc::Params,
     body: Rc<[dc::Stmt]>,
     /// Names the captured cells a closure value carries, in the same order, so a
@@ -112,7 +117,6 @@ enum Callable {
 /// function value can run one without its receiver.
 struct ClassData {
     name: String,
-    file_id: u32,
     parent: Option<u32>,
     methods: HashMap<String, Rc<Template>>,
     ctor_fn_id: usize,
@@ -138,10 +142,12 @@ pub struct Interp {
     /// Stable for the session, so builtin function values keep working.
     builtin_ids: HashMap<String, usize>,
     module_fn_ids: HashMap<(String, String), usize>,
-    file_paths: Vec<Rc<str>>,
+    /// Each file's path and lines, for `err.file` and uncaught reports.
+    sources: SourceTable,
     depth: usize,
-    cur_fid: u32,
-    cur_line: u32,
+    /// Set while a parameter default is evaluated: its failure is located at the
+    /// call that needed it, as in the compiled program.
+    unsited: bool,
     /// A module constant initializer that failed during integration. It surfaces
     /// when the entry runs, matching the compiled program's initialization order.
     pending_module_error: Option<DogeError>,
@@ -183,10 +189,16 @@ impl Interp {
         self.init_module(&entry_consts, 0)
     }
 
-    /// The file id and line the interpreter last executed: the site of an uncaught
-    /// error.
-    pub fn error_site(&self) -> (usize, u32) {
-        (self.cur_fid as usize, self.cur_line)
+    /// The sources an uncaught error's report reads, by file id.
+    pub fn sources(&self) -> &SourceTable {
+        &self.sources
+    }
+
+    /// Registers the text of file `file_id` (a REPL session registers each
+    /// snippet), split with `doge_compiler::split_source_lines`.
+    pub fn set_source(&mut self, file_id: u32, path: &str, source: &str) {
+        self.sources
+            .set(file_id, path, dc::split_source_lines(source));
     }
 
     /// A fresh session with only the runtime natives (builtins + stdlib) registered.
@@ -199,14 +211,14 @@ impl Interp {
             file_class_ids: vec![HashMap::new()],
             builtin_ids: HashMap::new(),
             module_fn_ids: HashMap::new(),
-            file_paths: vec![Rc::from("<repl>")],
+            sources: SourceTable::default(),
             depth: 0,
-            cur_fid: 0,
-            cur_line: 0,
+            unsited: false,
             pending_module_error: None,
             session_consts: Vec::new(),
             program: None,
         };
+        interp.sources.set_path(0, REPL_PATH);
         interp.register_natives();
         interp
     }
@@ -238,18 +250,26 @@ impl Interp {
         self.file_class_ids[fid as usize].get(name).copied()
     }
 
-    /// Mirrors the compiled program's `cur_file`/`cur_line`, so an error reports
-    /// the line it was raised at.
-    fn mark(&mut self, fid: u32, span: dc::Span) {
-        self.cur_fid = fid;
-        self.cur_line = span.line;
+    /// Locates a failure of the operation at `span` in its error's stack, as
+    /// the compiled program's site table does.
+    fn at<T>(&self, result: DogeResult<T>, cx: Ctx, span: dc::Span) -> DogeResult<T> {
+        result.map_err(|err| self.locate(err, cx, span))
     }
 
-    fn cur_path(&self) -> Rc<str> {
-        self.file_paths
-            .get(self.cur_fid as usize)
-            .cloned()
-            .unwrap_or_else(|| Rc::from("<repl>"))
+    #[cold]
+    fn locate(&self, err: DogeError, cx: Ctx, span: dc::Span) -> DogeError {
+        if self.unsited {
+            return err;
+        }
+        let func = cx.func.map_or("", |func| &func.label);
+        err.at(Frame {
+            file: cx.fid,
+            line: span.line,
+            col: span.col,
+            end_line: span.end_line,
+            end_col: span.end_col,
+            func: func.to_string().into(),
+        })
     }
 
     fn integrate_program(&mut self, program: &dc::Program) {
@@ -260,9 +280,8 @@ impl Interp {
                 self.file_scopes.push(FileScope::default());
                 self.file_funcs.push(HashMap::new());
                 self.file_class_ids.push(HashMap::new());
-                self.file_paths.push(Rc::from("<repl>"));
             }
-            self.file_paths[fid] = Rc::from(file.path.as_str());
+            self.set_source(file.file_id, &file.path, &file.source);
             self.resolve_imports(file);
         }
         for file in &program.files {
@@ -401,24 +420,23 @@ impl Interp {
     /// run its statements, and return the value of a trailing bare expression for
     /// the prompt to echo (`None` when the last statement is not a bare expression).
     pub fn eval_snippet(&mut self, path: &str, script: &dc::Script) -> DogeResult<Option<Value>> {
-        self.file_paths[0] = Rc::from(path);
+        self.sources.set_path(0, path);
+        let globals = self.globals(0);
+        let cx = Ctx::top(&globals, 0);
         for stmt in &script.stmts {
             if let dc::Stmt::Import { module, span, .. } = stmt {
-                self.mark(0, *span);
-                self.register_repl_import(module)?;
+                let imported = self.register_repl_import(module);
+                self.at(imported, cx, *span)?;
             }
         }
         self.analyze_file(&script.stmts, 0);
         self.hoist_file(&script.stmts, 0);
 
-        let globals = self.globals(0);
-        let cx = Ctx::top(&globals, 0);
         let count = script.stmts.len();
         for (i, stmt) in script.stmts.iter().enumerate() {
             match stmt {
                 dc::Stmt::FuncDef { .. } | dc::Stmt::ObjDef { .. } | dc::Stmt::Import { .. } => {}
                 dc::Stmt::ExprStmt { expr } if i + 1 == count => {
-                    self.mark(0, expr.span());
                     return Ok(Some(self.eval(expr, cx)?));
                 }
                 dc::Stmt::ConstDecl { name, .. } => {

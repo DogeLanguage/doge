@@ -1,0 +1,5 @@
+very error. much broken. (ValueError)
+
+  main.doge:6:1
+  6 | int("dog")
+    | ^^^^^^^^^^ cannot turn "dog" into an Int

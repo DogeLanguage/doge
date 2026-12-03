@@ -1,22 +1,27 @@
-use super::gen;
+use super::gen_with_sites as gen;
 
 #[test]
 fn golden_hello_output() {
     let out = gen("such age = 7\nbark \"age is \" + str(age)\nwow\n");
-    let expected = "\
-#![allow(warnings)]
+    let expected = r#"#![allow(warnings)]
 #![forbid(unsafe_code)]
 use doge_runtime::*;
 
-static LINES: &[&str] = &[
-    \"such age = 7\",
-    \"bark \\\"age is \\\" + str(age)\",
-    \"wow\",
-    \"\",
+static SITES: [Frame; 2] = [
+    site(0, 2, 6, 2, 26, ""),
+    site(0, 2, 1, 2, 26, ""),
+];
+static L0: &[&str] = &[
+    "such age = 7",
+    "bark \"age is \" + str(age)",
+    "wow",
+    "",
+];
+static FILES: &[(&str, &[&str])] = &[
+    ("examples/hello.doge", L0),
 ];
 
 struct Env {
-    cur_line: u32,
     depth: usize,
     v_age: Value,
 }
@@ -24,62 +29,62 @@ struct Env {
 fn main() -> std::process::ExitCode {
     run_main(|| {
         let mut env = Env {
-            cur_line: 0,
             depth: 0,
             v_age: Value::None,
         };
         let result = run(&mut env);
-        finish_run(result, \"examples/hello.doge\", LINES, env.cur_line)
+        finish_run(result, FILES)
     })
 }
 
 fn run(env: &mut Env) -> DogeResult<()> {
-    env.cur_line = 1;
     env.v_age = Value::int(7i64);
-    env.cur_line = 2;
-    let _ = bark(&add(&Value::str(\"age is \"), &to_str(&env.v_age))?)?;
+    let _ = bark(&add(&Value::str("age is "), &to_str(&env.v_age)).at(&SITES[0])?).at(&SITES[1])?;
     Ok(())
 }
-";
+"#;
     assert_eq!(out, expected);
 }
 
 #[test]
 fn golden_function_shape() {
     let out = gen("such greet much name:\n    return name\nwow\nbark greet(\"kabosu\")\nwow\n");
-    let expected = "\
-#![allow(warnings)]
+    let expected = r#"#![allow(warnings)]
 #![forbid(unsafe_code)]
 use doge_runtime::*;
 
-static LINES: &[&str] = &[
-    \"such greet much name:\",
-    \"    return name\",
-    \"wow\",
-    \"bark greet(\\\"kabosu\\\")\",
-    \"wow\",
-    \"\",
+static SITES: [Frame; 2] = [
+    site(0, 4, 6, 4, 21, ""),
+    site(0, 4, 1, 4, 21, ""),
+];
+static L0: &[&str] = &[
+    "such greet much name:",
+    "    return name",
+    "wow",
+    "bark greet(\"kabosu\")",
+    "wow",
+    "",
+];
+static FILES: &[(&str, &[&str])] = &[
+    ("examples/hello.doge", L0),
 ];
 
 struct Env {
-    cur_line: u32,
     depth: usize,
 }
 
 fn main() -> std::process::ExitCode {
     run_main(|| {
         let mut env = Env {
-            cur_line: 0,
             depth: 0,
         };
         let result = run(&mut env);
-        finish_run(result, \"examples/hello.doge\", LINES, env.cur_line)
+        finish_run(result, FILES)
     })
 }
 
 fn run(env: &mut Env) -> DogeResult<()> {
-    env.cur_line = 4;
-    let _ = bark(&f_greet(Value::str(\"kabosu\"), &mut *env)?)?;
+    let _ = bark(&f_greet(Value::str("kabosu"), &mut *env).at(&SITES[0])?).at(&SITES[1])?;
     Ok(())
 }
 
@@ -91,11 +96,10 @@ fn f_greet(v_name: Value, env: &mut Env) -> DogeResult<Value> {
 }
 
 fn b_greet(mut v_name: Value, env: &mut Env) -> DogeResult<Value> {
-    env.cur_line = 2;
     return Ok(v_name.clone());
     Ok(Value::None)
 }
-";
+"#;
     assert_eq!(out, expected);
 }
 
@@ -107,7 +111,16 @@ fn object_golden_shape() {
 #![forbid(unsafe_code)]
 use doge_runtime::*;
 
-static LINES: &[&str] = &[
+static SITES: [Frame; 7] = [
+    site(0, 12, 15, 12, 34, ""),
+    site(0, 13, 1, 13, 15, ""),
+    site(0, 3, 9, 3, 18, "Shibe.init"),
+    site(0, 4, 9, 4, 17, "Shibe.init"),
+    site(0, 8, 14, 8, 23, "Shibe.speak"),
+    site(0, 8, 14, 8, 38, "Shibe.speak"),
+    site(0, 8, 9, 8, 38, "Shibe.speak"),
+];
+static L0: &[&str] = &[
     "many Shibe:",
     "    such init much name, age:",
     "        self.name = name",
@@ -124,9 +137,11 @@ static LINES: &[&str] = &[
     "wow",
     "",
 ];
+static FILES: &[(&str, &[&str])] = &[
+    ("examples/hello.doge", L0),
+];
 
 struct Env {
-    cur_line: u32,
     depth: usize,
     v_kabosu: Value,
 }
@@ -134,20 +149,17 @@ struct Env {
 fn main() -> std::process::ExitCode {
     run_main(|| {
         let mut env = Env {
-            cur_line: 0,
             depth: 0,
             v_kabosu: Value::None,
         };
         let result = run(&mut env);
-        finish_run(result, "examples/hello.doge", LINES, env.cur_line)
+        finish_run(result, FILES)
     })
 }
 
 fn run(env: &mut Env) -> DogeResult<()> {
-    env.cur_line = 12;
-    env.v_kabosu = n_0(Value::str("kabosu"), Value::int(18i64), &mut *env)?;
-    env.cur_line = 13;
-    let _ = call_method(env.v_kabosu.clone(), "speak", vec![], &mut *env)?;
+    env.v_kabosu = n_0(Value::str("kabosu"), Value::int(18i64), &mut *env).at(&SITES[0])?;
+    let _ = call_method(env.v_kabosu.clone(), "speak", vec![], &mut *env).at(&SITES[1])?;
     Ok(())
 }
 
@@ -165,10 +177,8 @@ fn mf_0_init(v_self: Value, v_name: Value, v_age: Value, env: &mut Env) -> DogeR
 }
 
 fn mb_0_init(mut v_self: Value, mut v_name: Value, mut v_age: Value, env: &mut Env) -> DogeResult<Value> {
-    env.cur_line = 3;
-    attr_set(&v_self.clone(), "name", v_name.clone())?;
-    env.cur_line = 4;
-    attr_set(&v_self.clone(), "age", v_age.clone())?;
+    attr_set(&v_self.clone(), "name", v_name.clone()).at(&SITES[2])?;
+    attr_set(&v_self.clone(), "age", v_age.clone()).at(&SITES[3])?;
     Ok(Value::None)
 }
 
@@ -180,8 +190,7 @@ fn mf_0_speak(v_self: Value, env: &mut Env) -> DogeResult<Value> {
 }
 
 fn mb_0_speak(mut v_self: Value, env: &mut Env) -> DogeResult<Value> {
-    env.cur_line = 8;
-    let _ = bark(&add(&attr_get_or_bind(&v_self, "name", &class_has_method)?, &Value::str(" says bork"))?)?;
+    let _ = bark(&add(&attr_get_or_bind(&v_self, "name", &class_has_method).at(&SITES[4])?, &Value::str(" says bork")).at(&SITES[5])?).at(&SITES[6])?;
     Ok(Value::None)
 }
 
@@ -216,6 +225,6 @@ fn ma_0_speak(recv: Value, args: Vec<Value>, env: &mut Env) -> DogeResult<Value>
 #[test]
 fn lines_static_escapes_quotes() {
     let out = gen("bark \"hi\"\nwow\n");
-    assert!(out.contains("static LINES: &[&str] = &["));
+    assert!(out.contains("static L0: &[&str] = &["));
     assert!(out.contains(r#"    "bark \"hi\"","#));
 }

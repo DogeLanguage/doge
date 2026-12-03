@@ -13,36 +13,37 @@ type EvaluatedArgs = (Vec<Value>, Vec<(String, Value)>);
 impl Interp {
     /// Resolves the callee the same way the compiler does: a known
     /// function/constructor/module member statically, anything else through its value.
+    /// A failing call is located at the call expression's `span`, once its
+    /// arguments are evaluated.
     pub(crate) fn eval_call(
         &mut self,
         callee: &dc::Expr,
-        args: &[dc::Expr],
-        kwargs: &[(String, dc::Expr)],
+        (args, kwargs): (&[dc::Expr], &[(String, dc::Expr)]),
+        span: dc::Span,
         cx: Ctx,
     ) -> DogeResult<Value> {
-        match callee {
+        let called = match callee {
             dc::Expr::Ident { name, .. } => {
                 // A bound name shadows a builtin or class of the same name.
                 if let Some(cell) = self.lookup(cx, name) {
                     let value = cell.borrow().clone();
                     let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
-                    return self.call_value(value, args, kwargs);
-                }
-                if let Some(id) = self.builtin_ids.get(name).copied() {
+                    self.call_value(value, args, kwargs)
+                } else if let Some(id) = self.builtin_ids.get(name).copied() {
                     let args = self.eval_positional(args, kwargs, cx)?;
-                    return self.call_id(id, Vec::new(), args, Vec::new(), name);
-                }
-                if let Some(class_id) = self.class_id_in(cx.fid, name) {
+                    self.call_id(id, Vec::new(), args, Vec::new(), name)
+                } else if let Some(class_id) = self.class_id_in(cx.fid, name) {
                     let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
-                    return self.construct(class_id, args, kwargs, name);
+                    self.construct(class_id, args, kwargs, name)
+                } else {
+                    Err(DogeError::type_error(format!(
+                        "cannot call {name}: it is not a function"
+                    )))
                 }
-                Err(DogeError::type_error(format!(
-                    "cannot call {name}: it is not a function"
-                )))
             }
             dc::Expr::Attr { obj, name, .. } => match self.module_base(obj, cx) {
                 Some((module, base)) => {
-                    self.call_module_member(module, base, name, args, kwargs, cx)
+                    return self.call_module_member(module, (base, name), (args, kwargs), span, cx)
                 }
                 None => {
                     let recv = self.eval(obj, cx)?;
@@ -55,7 +56,8 @@ impl Interp {
                 let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
                 self.call_value(value, args, kwargs)
             }
-        }
+        };
+        self.at(called, cx, span)
     }
 
     /// Call a top-level function of the entry file by name with no arguments. The
@@ -165,7 +167,7 @@ impl Interp {
         self_value: Option<Value>,
         label: &str,
     ) -> DogeResult<Value> {
-        let bound = self.bind_args(&template.params, args, kwargs, label, template.file_id)?;
+        let bound = self.bind_args(&template.params, args, kwargs, label)?;
         enter_call(&mut self.depth)?;
         let result = self.user_body(template, captures, bound, self_value);
         exit_call(&mut self.depth);
@@ -221,7 +223,6 @@ impl Interp {
         args: Vec<Value>,
         kwargs: Vec<(String, Value)>,
         label: &str,
-        fid: u32,
     ) -> DogeResult<Vec<Value>> {
         let names: Vec<&str> = kwargs.iter().map(|(name, _)| name.as_str()).collect();
         let plan = params
@@ -232,13 +233,22 @@ impl Interp {
             bound.push(match slot {
                 dc::Slot::Arg(i) => args[i].clone(),
                 dc::Slot::Kw(j) => kwargs[j].1.clone(),
-                dc::Slot::Default(default) => self.eval(default, Ctx::top(&scope(), fid))?,
+                dc::Slot::Default(default) => self.eval_default(default)?,
             });
         }
         if let Some(rest) = plan.rest {
             bound.push(Value::list(args[rest].to_vec()));
         }
         Ok(bound)
+    }
+
+    /// A default is a literal: it reads no names, and a failure is located at the
+    /// call that needed it.
+    fn eval_default(&mut self, default: &dc::Expr) -> DogeResult<Value> {
+        let sited = std::mem::replace(&mut self.unsited, true);
+        let value = self.eval(default, Ctx::top(&scope(), 0));
+        self.unsited = sited;
+        value
     }
 
     fn call_method(&mut self, recv: Value, name: &str, args: Vec<Value>) -> DogeResult<Value> {
@@ -261,6 +271,7 @@ impl Interp {
         &mut self,
         method: &str,
         args: &[dc::Expr],
+        span: dc::Span,
         cx: Ctx,
     ) -> DogeResult<Value> {
         let (template, def_class, self_value) = self.super_target(method, cx).expect(
@@ -268,7 +279,8 @@ impl Interp {
         );
         let args = self.eval_positional(args, &[], cx)?;
         let label = format!("{}.{method}", self.classes[def_class as usize].name);
-        self.call_user(&template, &[], args, Vec::new(), Some(self_value), &label)
+        let called = self.call_user(&template, &[], args, Vec::new(), Some(self_value), &label);
+        self.at(called, cx, span)
     }
 
     /// The method, the class defining it, and the receiver.
@@ -301,22 +313,24 @@ impl Interp {
             }
             None => {
                 // No `init` anywhere in the chain: construction takes no arguments.
-                self.bind_args(&dc::Params::default(), args, kwargs, label, class.file_id)?;
+                self.bind_args(&dc::Params::default(), args, kwargs, label)?;
             }
         }
         Ok(object)
     }
 
+    /// `base.member(args)` on a module, located at the call's `span` once its
+    /// arguments are evaluated.
     fn call_module_member(
         &mut self,
         module: ModuleRef,
-        base: &str,
-        member: &str,
-        args: &[dc::Expr],
-        kwargs: &[(String, dc::Expr)],
+        (base, member): (&str, &str),
+        (args, kwargs): (&[dc::Expr], &[(String, dc::Expr)]),
+        span: dc::Span,
         cx: Ctx,
     ) -> DogeResult<Value> {
-        match module {
+        let no_member = || DogeError::attr_error(format!("{base} has no member {member}"));
+        let called = match module {
             ModuleRef::Stdlib(m) => {
                 let args = self.eval_positional(args, kwargs, cx)?;
                 match self
@@ -324,26 +338,23 @@ impl Interp {
                     .get(&(m.name.to_string(), member.to_string()))
                 {
                     Some(id) => self.call_id(*id, Vec::new(), args, Vec::new(), member),
-                    None => Err(DogeError::attr_error(format!(
-                        "{base} has no member {member}"
-                    ))),
+                    None => Err(no_member()),
                 }
             }
             ModuleRef::User(mfid) => {
                 let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
                 if let Some(class_id) = self.class_id_in(mfid, member) {
                     let label = format!("{base}.{member}");
-                    return self.construct(class_id, args, kwargs, &label);
+                    self.construct(class_id, args, kwargs, &label)
+                } else {
+                    match self.global(mfid, member).map(|c| c.borrow().clone()) {
+                        Some(value) => self.call_value(value, args, kwargs),
+                        None => Err(no_member()),
+                    }
                 }
-                let value = self
-                    .global(mfid, member)
-                    .map(|c| c.borrow().clone())
-                    .ok_or_else(|| {
-                        DogeError::attr_error(format!("{base} has no member {member}"))
-                    })?;
-                self.call_value(value, args, kwargs)
             }
-        }
+        };
+        self.at(called, cx, span)
     }
 }
 

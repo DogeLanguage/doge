@@ -1,0 +1,13 @@
+such ratio much a, b:
+    return a // b
+wow
+
+such scaled much n:
+    such base = 10
+    return ratio(base, n) * 2
+wow
+
+bark scaled(5)
+such total = scaled(0) + 1
+bark total
+wow

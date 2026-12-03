@@ -94,19 +94,12 @@ fn run_checked(interp: &mut Interp, source: &str, script: &doge_compiler::Script
         crate::eprint_diagnostic(&diag);
         return;
     }
+    interp.set_source(0, REPL_PATH, source);
     let outcome = interp.eval_snippet(REPL_PATH, script);
     let _ = doge_runtime::flush_stdout();
     match outcome {
         Ok(Some(Value::None)) | Ok(None) => {}
         Ok(Some(value)) => println!("{value}"),
-        Err(err) => {
-            let (_, line) = interp.error_site();
-            let lines = doge_compiler::split_source_lines(source);
-            let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
-            eprintln!(
-                "{}",
-                doge_runtime::uncaught_report(&err, REPL_PATH, &lines, line)
-            );
-        }
+        Err(err) => doge_runtime::eprint_uncaught(&err, interp.sources()),
     }
 }

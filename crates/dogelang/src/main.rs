@@ -365,12 +365,8 @@ fn run_interpreted(located: Located, args: Vec<OsString>) -> ExitCode {
     };
     let program = std::sync::Arc::new(program);
     let mut interp = doge_interp::Interp::new();
-    let result = interp.run(program.clone());
-    let (fid, line) = interp.error_site();
-    let file = &program.files[fid];
-    let lines = doge_compiler::split_source_lines(&file.source);
-    let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
-    doge_runtime::finish_run(result, &file.path, &lines, line)
+    let result = interp.run(program);
+    doge_runtime::finish_run(result, interp.sources())
 }
 
 fn build_binary(located: Located, target: Option<&str>) -> Result<PathBuf, ExitCode> {

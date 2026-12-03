@@ -1,8 +1,9 @@
+use std::borrow::Cow;
 use std::fmt;
 use std::io;
-use std::process::ExitCode;
 use std::rc::Rc;
 
+use crate::report::SourceMap;
 use crate::value::Value;
 
 /// Past this call depth the runtime raises a catchable
@@ -53,20 +54,56 @@ impl ErrorKind {
     }
 }
 
+/// One step of an error's call stack: a source range in a program file and the
+/// function it is in. A trace starts where the error was raised; each later
+/// frame is the call that led there, innermost first.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ErrorLocation {
-    pub file: Rc<str>,
+pub struct Frame {
+    /// The program file, by its file id (`0` is the entry).
+    pub file: u32,
     pub line: u32,
+    /// 1-based, counting characters.
+    pub col: u32,
+    pub end_line: u32,
+    pub end_col: u32,
+    /// The function the range is in, such as `Shibe.speak` for a method; empty
+    /// at a file's top level.
+    pub func: Cow<'static, str>,
+}
+
+/// A [`Frame`] fixed at compile time: one entry of a generated program's site
+/// table.
+pub const fn site(
+    file: u32,
+    line: u32,
+    col: u32,
+    end_line: u32,
+    end_col: u32,
+    func: &'static str,
+) -> Frame {
+    Frame {
+        file,
+        line,
+        col,
+        end_line,
+        end_col,
+        func: Cow::Borrowed(func),
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DogeError {
     pub kind: ErrorKind,
     pub message: String,
-    /// Set only by `bonk err`, so a re-raised error keeps its original location.
-    /// A fresh error has `None`; the catch site supplies the location in
-    /// [`error_value`].
-    pub location: Option<ErrorLocation>,
+    detail: Option<Box<ErrorDetail>>,
+}
+
+/// What only some errors carry, boxed so a `DogeResult` stays small on the path
+/// that does not fail: a fix hint and the call stack.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ErrorDetail {
+    hint: Option<Cow<'static, str>>,
+    trace: Vec<Frame>,
 }
 
 impl DogeError {
@@ -74,7 +111,7 @@ impl DogeError {
         DogeError {
             kind,
             message: message.into(),
-            location: None,
+            detail: None,
         }
     }
 
@@ -109,6 +146,48 @@ impl DogeError {
     pub fn io_error(message: impl Into<String>) -> Self {
         DogeError::new(ErrorKind::IOError, message)
     }
+
+    /// The concrete fix an uncaught report shows as `such fix: …`.
+    pub fn with_hint(mut self, hint: impl Into<Cow<'static, str>>) -> Self {
+        self.detail.get_or_insert_with(Box::default).hint = Some(hint.into());
+        self
+    }
+
+    pub fn hint(&self) -> Option<&str> {
+        self.detail.as_ref()?.hint.as_deref()
+    }
+
+    /// Where the error was raised, then each call that led there.
+    pub fn trace(&self) -> &[Frame] {
+        self.detail.as_ref().map_or(&[], |detail| &detail.trace)
+    }
+
+    /// Records the next frame outward: the raise site first, then each call the
+    /// error leaves through.
+    #[cold]
+    #[inline(never)]
+    pub fn at(mut self, frame: Frame) -> Self {
+        self.detail
+            .get_or_insert_with(Box::default)
+            .trace
+            .push(frame);
+        self
+    }
+}
+
+/// Locates a generated program's failed call at its site.
+pub trait AtSite {
+    fn at(self, site: &Frame) -> Self;
+}
+
+impl<T> AtSite for DogeResult<T> {
+    #[inline(always)]
+    fn at(self, site: &Frame) -> Self {
+        match self {
+            Ok(value) => Ok(value),
+            Err(err) => Err(err.at(site.clone())),
+        }
+    }
 }
 
 impl fmt::Display for DogeError {
@@ -125,20 +204,19 @@ pub struct ErrorData {
     pub message: Rc<str>,
     pub file: Rc<str>,
     pub line: u32,
+    /// Kept for `bonk err`, which re-raises with the original hint and stack.
+    pub(crate) detail: Option<Box<ErrorDetail>>,
 }
 
-/// `bonk err` re-raises a caught `Error` with its type, message, and original
-/// location; any other value raises a `Bonk` whose message is what `bark` would
-/// print.
+/// `bonk err` re-raises a caught `Error` with its type, message, hint, and
+/// original stack, to which the `bonk` adds its own site; any other value raises
+/// a `Bonk` whose message is what `bark` would print.
 pub fn bonk_error(value: &Value) -> DogeError {
     match value {
         Value::Error(e) => DogeError {
             kind: e.kind,
             message: e.message.to_string(),
-            location: Some(ErrorLocation {
-                file: e.file.clone(),
-                line: e.line,
-            }),
+            detail: e.detail.clone(),
         },
         _ => DogeError::new(ErrorKind::Bonk, value.to_string()),
     }
@@ -154,14 +232,20 @@ pub fn assert_error(message: Option<&Value>) -> DogeError {
     DogeError::new(ErrorKind::AssertError, text)
 }
 
-/// The value bound by `oh no err!`. A re-raised error keeps its embedded
-/// location; a fresh one takes the catch site's `file`/`line`.
-pub fn error_value(err: &DogeError, file: &str, line: u32) -> Value {
-    let (file, line) = match &err.location {
-        Some(loc) => (loc.file.clone(), loc.line),
-        None => (Rc::from(file), line),
+/// The value bound by `oh no err!`: its `file` and `line` are where the error
+/// was raised, the first frame of its trace.
+pub fn error_value<S: SourceMap + ?Sized>(err: &DogeError, sources: &S) -> Value {
+    let (file, line) = match err.trace().first() {
+        Some(frame) => (Rc::from(sources.path(frame.file)), frame.line),
+        None => (Rc::from(""), 0),
     };
-    Value::error(err.kind, &err.message, file, line)
+    Value::Error(Rc::new(ErrorData {
+        kind: err.kind,
+        message: Rc::from(err.message.as_str()),
+        file,
+        line,
+        detail: err.detail.clone(),
+    }))
 }
 
 /// A field other than `type`, `message`, `file`, or `line` is a catchable
@@ -225,44 +309,14 @@ pub(crate) fn os_problem(err: &io::Error) -> String {
     .to_string()
 }
 
-const UNCAUGHT_HEADLINE: &str = "very error. much broken.";
-
-/// `lines` is the source of the file the error was raised in.
-pub fn uncaught_report(err: &DogeError, path: &str, lines: &[&str], line: u32) -> String {
-    let source = lines
-        .get((line as usize).saturating_sub(1))
-        .copied()
-        .unwrap_or("");
-    format!("{UNCAUGHT_HEADLINE}\n\n  {path}:{line}\n    {source}\n  {err}")
-}
-
-/// Ends a program: writes out its buffered output, then reports an uncaught
-/// error (or a failure to write that output) on stderr.
-pub fn finish_run(result: DogeResult<()>, path: &str, lines: &[&str], line: u32) -> ExitCode {
-    let result = result.and_then(|()| crate::stdout::flush_stdout());
-    match result {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(err) => {
-            let _ = crate::stdout::flush_stdout();
-            eprintln!("{}", uncaught_report(&err, path, lines, line));
-            ExitCode::FAILURE
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn uncaught_report_points_at_the_line() {
-        let err = DogeError::type_error("much wrong");
-        let lines = ["such x = 1", "bark x + \"a\""];
-        assert_eq!(
-            uncaught_report(&err, "main.doge", &lines, 2),
-            "very error. much broken.\n\n  main.doge:2\n    bark x + \"a\"\n  much wrong"
-        );
-        assert!(uncaught_report(&err, "main.doge", &lines, 9).contains("main.doge:9\n    \n"));
+    const SOURCES: &[(&str, &[&str])] = &[("main.doge", &[]), ("raise.doge", &[])];
+
+    fn raised_at(err: DogeError, file: u32, line: u32) -> DogeError {
+        err.at(site(file, line, 1, line, 2, ""))
     }
 
     #[test]
@@ -284,38 +338,23 @@ mod tests {
     }
 
     #[test]
-    fn re_bonking_an_error_preserves_type_and_location() {
-        let caught = error_value(&DogeError::key_error("no such key"), "main.doge", 7);
+    fn re_bonking_an_error_keeps_its_type_hint_and_stack() {
+        let raised = raised_at(DogeError::key_error("no such key").with_hint("look"), 0, 7);
+        let caught = error_value(&raised, SOURCES);
         let re_raised = bonk_error(&caught);
         assert_eq!(re_raised.kind, ErrorKind::KeyError);
         assert_eq!(re_raised.message, "no such key");
-        let loc = re_raised
-            .location
-            .expect("re-raised error keeps its location");
-        assert_eq!(&*loc.file, "main.doge");
-        assert_eq!(loc.line, 7);
+        assert_eq!(re_raised.hint(), Some("look"));
+        assert_eq!(re_raised.trace(), raised.trace());
     }
 
     #[test]
-    fn error_value_carries_type_message_and_catch_site() {
-        let err = DogeError::type_error("nope");
-        match error_value(&err, "script.doge", 3) {
+    fn error_value_reads_file_and_line_from_the_raise_site() {
+        let raised = raised_at(DogeError::type_error("nope"), 1, 2);
+        match error_value(&raised.at(site(0, 9, 1, 9, 2, "")), SOURCES) {
             Value::Error(e) => {
                 assert_eq!(e.kind, ErrorKind::TypeError);
                 assert_eq!(&*e.message, "nope");
-                assert_eq!(&*e.file, "script.doge");
-                assert_eq!(e.line, 3);
-            }
-            other => panic!("expected an Error, got {other:?}"),
-        }
-    }
-
-    #[test]
-    fn error_value_prefers_an_embedded_location_over_the_catch_site() {
-        let raised = error_value(&DogeError::overflow("too big"), "raise.doge", 2);
-        let re_raised = error_value(&bonk_error(&raised), "catch.doge", 99);
-        match re_raised {
-            Value::Error(e) => {
                 assert_eq!(&*e.file, "raise.doge");
                 assert_eq!(e.line, 2);
             }
@@ -324,14 +363,29 @@ mod tests {
     }
 
     #[test]
+    fn a_trace_grows_outward_and_a_fresh_error_has_none() {
+        let fresh = DogeError::overflow("too big");
+        assert!(fresh.trace().is_empty());
+        assert_eq!(fresh.hint(), None);
+        let traced = raised_at(fresh, 0, 3).at(site(0, 8, 1, 8, 4, "f"));
+        let lines: Vec<u32> = traced.trace().iter().map(|frame| frame.line).collect();
+        assert_eq!(lines, [3, 8]);
+        let located: DogeResult<()> = Err(DogeError::overflow("x"));
+        assert_eq!(
+            located.at(&site(0, 4, 2, 4, 5, "")).unwrap_err().trace()[0].col,
+            2
+        );
+    }
+
+    #[test]
     fn error_field_reads_the_four_fields_and_rejects_others() {
-        let value = error_value(&DogeError::value_error("bad"), "f.doge", 4);
+        let value = error_value(&raised_at(DogeError::value_error("bad"), 1, 4), SOURCES);
         let Value::Error(e) = value else {
             panic!("expected an Error");
         };
         assert!(matches!(error_field(&e, "type").unwrap(), Value::Str(s) if &*s == "ValueError"));
         assert!(matches!(error_field(&e, "message").unwrap(), Value::Str(s) if &*s == "bad"));
-        assert!(matches!(error_field(&e, "file").unwrap(), Value::Str(s) if &*s == "f.doge"));
+        assert!(matches!(error_field(&e, "file").unwrap(), Value::Str(s) if &*s == "raise.doge"));
         assert!(crate::values_equal(
             &error_field(&e, "line").unwrap(),
             &Value::int(4)

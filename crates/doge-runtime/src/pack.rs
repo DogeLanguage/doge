@@ -13,7 +13,7 @@ use std::rc::Rc;
 use bigdecimal::BigDecimal;
 use num_bigint::BigInt;
 
-use crate::error::{DogeError, DogeResult, ErrorKind, ErrorLocation};
+use crate::error::{DogeError, DogeResult, ErrorData, ErrorDetail, ErrorKind};
 use crate::ordered_map::OrderedMap;
 use crate::value::{ObjectData, Shared, SocketData, SocketState, Value};
 
@@ -66,6 +66,7 @@ pub enum Packed {
         message: String,
         file: String,
         line: u32,
+        detail: Option<Box<ErrorDetail>>,
     },
     Socket(SocketState),
     Bowl(BowlHandle),
@@ -73,33 +74,18 @@ pub enum Packed {
 
 pub use crate::stdlib::pack::BowlHandle;
 
-/// A [`DogeError`] without `Rc`, so it can travel back from a pup. It keeps the
-/// raise site, so `oh no` on the fetching side sees the original file/line.
+/// A [`DogeError`] travelling back from a pup. It keeps the pup's stack, so the
+/// fetching side reports and catches the original raise site.
 #[derive(Debug)]
-pub struct PackedError {
-    kind: ErrorKind,
-    message: String,
-    location: Option<(String, u32)>,
-}
+pub struct PackedError(DogeError);
 
 impl PackedError {
     pub fn from_error(err: DogeError) -> PackedError {
-        PackedError {
-            kind: err.kind,
-            message: err.message,
-            location: err.location.map(|loc| (loc.file.to_string(), loc.line)),
-        }
+        PackedError(err)
     }
 
     pub fn into_error(self) -> DogeError {
-        DogeError {
-            kind: self.kind,
-            message: self.message,
-            location: self.location.map(|(file, line)| ErrorLocation {
-                file: Rc::from(file),
-                line,
-            }),
-        }
+        self.0
     }
 }
 
@@ -186,6 +172,7 @@ fn pack_at(value: &Value, mode: PackMode, depth: usize) -> DogeResult<Packed> {
             message: err.message.to_string(),
             file: err.file.to_string(),
             line: err.line,
+            detail: err.detail.clone(),
         },
         Value::Socket(socket) => Packed::Socket(pack_socket(socket, mode)),
         Value::Bowl(bowl) => Packed::Bowl(bowl.handle.clone()),
@@ -255,7 +242,14 @@ pub fn unpack_packed(packed: Packed) -> Value {
             message,
             file,
             line,
-        } => Value::error(kind, &message, Rc::from(file.as_str()), line),
+            detail,
+        } => Value::Error(Rc::new(ErrorData {
+            kind,
+            message: Rc::from(message),
+            file: Rc::from(file),
+            line,
+            detail,
+        })),
         Packed::Socket(state) => Value::socket(state),
         Packed::Bowl(handle) => Value::bowl(handle.adopt()),
     }

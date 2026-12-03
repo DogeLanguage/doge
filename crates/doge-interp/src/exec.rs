@@ -18,13 +18,14 @@ impl Interp {
     }
 
     pub(crate) fn exec_stmt(&mut self, stmt: &dc::Stmt, cx: Ctx) -> DogeResult<Flow> {
-        self.mark(cx.fid, stmt.span());
+        let whole = stmt.error_span();
         match stmt {
             dc::Stmt::Decl {
                 names, rest, expr, ..
             } => {
                 let value = self.eval(expr, cx)?;
-                self.bind_destructure(names, rest.as_deref(), value, cx)?;
+                let bound = self.bind_destructure(names, rest.as_deref(), value, cx);
+                self.at(bound, cx, whole)?;
                 Ok(Flow::Normal)
             }
             dc::Stmt::ConstDecl { name, expr, .. } => {
@@ -41,12 +42,12 @@ impl Interp {
                 op,
                 ..
             } => {
-                self.exec_assign(targets, rest.as_ref(), expr, *op, cx)?;
+                self.exec_assign(targets, rest.as_ref(), (expr, *op), whole, cx)?;
                 Ok(Flow::Normal)
             }
             dc::Stmt::Bark { expr, .. } => {
                 let value = self.eval(expr, cx)?;
-                doge_runtime::bark(&value)?;
+                self.at(doge_runtime::bark(&value), cx, whole)?;
                 Ok(Flow::Normal)
             }
             dc::Stmt::If {
@@ -70,10 +71,9 @@ impl Interp {
                 iter,
                 body,
                 ..
-            } => self.exec_for(vars, rest.as_deref(), iter, body, cx),
+            } => self.exec_for((vars, rest.as_deref()), iter, body, whole, cx),
             dc::Stmt::While { cond, body, .. } => {
                 loop {
-                    self.mark(cx.fid, cond.span());
                     if !self.eval(cond, cx)?.truthy() {
                         break;
                     }
@@ -100,7 +100,7 @@ impl Interp {
             } => match self.exec_stmts(body, cx) {
                 Ok(flow) => Ok(flow),
                 Err(err) => {
-                    let value = error_value(&err, &self.cur_path(), self.cur_line);
+                    let value = error_value(&err, &self.sources);
                     self.bind_name(cx.frame, err_name, value);
                     self.exec_stmts(handler, cx)
                 }
@@ -114,7 +114,7 @@ impl Interp {
             }
             dc::Stmt::Bonk { expr, .. } => {
                 let value = self.eval(expr, cx)?;
-                Err(bonk_error(&value))
+                Err(self.locate(bonk_error(&value), cx, whole))
             }
             dc::Stmt::Amaze { cond, message, .. } => {
                 if self.eval(cond, cx)?.truthy() {
@@ -125,7 +125,7 @@ impl Interp {
                     Some(message) => Some(self.eval(message, cx)?),
                     None => None,
                 };
-                Err(assert_error(message.as_ref()))
+                Err(self.locate(assert_error(message.as_ref()), cx, whole))
             }
             dc::Stmt::Bork { .. } => Ok(Flow::Break),
             dc::Stmt::Continue { .. } => Ok(Flow::Continue),
@@ -136,17 +136,19 @@ impl Interp {
         }
     }
 
+    /// `head` is the `for … in …` line an unpacking failure underlines.
     fn exec_for(
         &mut self,
-        vars: &[String],
-        rest: Option<&str>,
+        (vars, rest): (&[String], Option<&str>),
         iter: &dc::Expr,
         body: &[dc::Stmt],
+        head: dc::Span,
         cx: Ctx,
     ) -> DogeResult<Flow> {
         let iterable = self.eval(iter, cx)?;
-        for item in iter_value(iterable)? {
-            self.bind_destructure(vars, rest, item, cx)?;
+        for item in self.at(iter_value(iterable), cx, iter.span())? {
+            let bound = self.bind_destructure(vars, rest, item, cx);
+            self.at(bound, cx, head)?;
             match self.exec_stmts(body, cx)? {
                 Flow::Normal | Flow::Continue => {}
                 Flow::Break => break,
@@ -180,30 +182,34 @@ impl Interp {
         Ok(())
     }
 
+    /// `whole` is the statement, where an unpacking or operator failure is
+    /// located; storing into an item or field fails at its target.
     fn exec_assign(
         &mut self,
         targets: &[dc::Expr],
         rest: Option<&dc::Expr>,
-        expr: &dc::Expr,
-        op: Option<dc::BinOp>,
+        (expr, op): (&dc::Expr, Option<dc::BinOp>),
+        whole: dc::Span,
         cx: Ctx,
     ) -> DogeResult<()> {
         if let Some(op) = op {
             // Augmented assignment is single-target (parser-guaranteed).
-            return self.exec_augmented(&targets[0], op, expr, cx);
+            return self.exec_augmented(&targets[0], (op, expr), whole, cx);
         }
         if let ([target], None) = (targets, rest) {
             if let Some((name, tail)) = dc::self_append(target, expr) {
                 let old = self.read_name(cx, name)?;
                 let tail = self.eval(tail, cx)?;
-                return self.append_to(cx, name, old, &tail);
+                let appended = self.append_to(cx, name, old, &tail);
+                return self.at(appended, cx, whole);
             }
         }
         let value = self.eval(expr, cx)?;
         if targets.len() == 1 && rest.is_none() {
             return self.assign_target(&targets[0], value, cx);
         }
-        let mut values = unpack_value(value, targets.len(), rest.is_some())?;
+        let unpacked = unpack_value(value, targets.len(), rest.is_some());
+        let mut values = self.at(unpacked, cx, whole)?;
         if let Some(rest) = rest {
             let collector = values
                 .pop()
@@ -216,37 +222,40 @@ impl Interp {
         Ok(())
     }
 
-    /// Index/field receivers are evaluated once.
+    /// Index/field receivers are evaluated once. Reading and storing fail at
+    /// the target, the operator at the `whole` statement.
     fn exec_augmented(
         &mut self,
         target: &dc::Expr,
-        op: dc::BinOp,
-        rhs: &dc::Expr,
+        (op, rhs): (dc::BinOp, &dc::Expr),
+        whole: dc::Span,
         cx: Ctx,
     ) -> DogeResult<()> {
         let rhs = self.eval(rhs, cx)?;
+        let at = target.span();
         match target {
             dc::Expr::Ident { name, .. } => {
                 let current = self.read_name(cx, name)?;
                 if op == dc::BinOp::Add {
-                    return self.append_to(cx, name, current, &rhs);
+                    let appended = self.append_to(cx, name, current, &rhs);
+                    return self.at(appended, cx, whole);
                 }
-                let updated = self.binop(op, &current, &rhs)?;
+                let updated = self.at(self.binop(op, &current, &rhs), cx, whole)?;
                 self.store_name(cx, name, updated);
                 Ok(())
             }
             dc::Expr::Index { obj, index, .. } => {
                 let recv = self.eval(obj, cx)?;
                 let idx = self.eval(index, cx)?;
-                let current = doge_runtime::index_get(&recv, &idx)?;
-                let updated = self.binop(op, &current, &rhs)?;
-                index_set(&recv, &idx, updated)
+                let current = self.at(doge_runtime::index_get(&recv, &idx), cx, at)?;
+                let updated = self.at(self.binop(op, &current, &rhs), cx, whole)?;
+                self.at(index_set(&recv, &idx, updated), cx, at)
             }
             dc::Expr::Attr { obj, name, .. } => {
                 let recv = self.eval(obj, cx)?;
-                let current = doge_runtime::attr_get(&recv, name)?;
-                let updated = self.binop(op, &current, &rhs)?;
-                doge_runtime::attr_set(&recv, name, updated)
+                let current = self.at(doge_runtime::attr_get(&recv, name), cx, at)?;
+                let updated = self.at(self.binop(op, &current, &rhs), cx, whole)?;
+                self.at(doge_runtime::attr_set(&recv, name, updated), cx, at)
             }
             // The parser guarantees a valid augmented target.
             _ => Ok(()),
@@ -275,11 +284,15 @@ impl Interp {
             dc::Expr::Index { obj, index, .. } => {
                 let recv = self.eval(obj, cx)?;
                 let idx = self.eval(index, cx)?;
-                index_set(&recv, &idx, value)
+                self.at(index_set(&recv, &idx, value), cx, target.span())
             }
             dc::Expr::Attr { obj, name, .. } => {
                 let recv = self.eval(obj, cx)?;
-                doge_runtime::attr_set(&recv, name, value)
+                self.at(
+                    doge_runtime::attr_set(&recv, name, value),
+                    cx,
+                    target.span(),
+                )
             }
             _ => Ok(()),
         }

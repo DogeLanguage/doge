@@ -1,0 +1,4 @@
+such xs = [1, 2, 3]
+bark xs[0]
+xs[5] = 9
+wow

@@ -1,0 +1,409 @@
+//! The report of an uncaught runtime error, the same bytes from both engines: the
+//! error type, the failing expression under a caret with the message, the calls
+//! that led there (most recent first), and the fix hint.
+
+use std::ffi::OsString;
+use std::fmt::Write as _;
+use std::io::IsTerminal;
+use std::process::ExitCode;
+
+use unicode_width::UnicodeWidthChar;
+
+use crate::error::{DogeError, DogeResult, Frame};
+
+const UNCAUGHT_HEADLINE: &str = "very error. much broken.";
+
+/// A tab in a shown source line prints as this many spaces, so the caret below
+/// it lines up whatever the terminal's tab stops are.
+const TAB_SPACES: &str = "    ";
+
+/// A longer stack shows this many of its innermost calls and of its outermost,
+/// and counts the calls between.
+const SHOWN_INNER_CALLS: usize = 10;
+const SHOWN_OUTER_CALLS: usize = 3;
+
+const RED: &str = "\x1b[1;31m";
+const BLUE: &str = "\x1b[1;34m";
+const GREEN: &str = "\x1b[1;32m";
+const RESET: &str = "\x1b[0m";
+
+/// Where a report reads each program file's path and source lines, by file id.
+pub trait SourceMap {
+    fn path(&self, file: u32) -> &str;
+    /// The 1-based `line` of `file`, empty past its end.
+    fn line(&self, file: u32, line: u32) -> &str;
+}
+
+/// A compiled program's embedded table: `(path, lines)` per file id.
+impl SourceMap for [(&str, &[&str])] {
+    fn path(&self, file: u32) -> &str {
+        self.get(file as usize).map_or("", |(path, _)| path)
+    }
+
+    fn line(&self, file: u32, line: u32) -> &str {
+        self.get(file as usize)
+            .and_then(|(_, lines)| lines.get((line as usize).wrapping_sub(1)))
+            .copied()
+            .unwrap_or("")
+    }
+}
+
+/// The sources an interpreter session reports against, registered per file id:
+/// a loaded program's files, or a REPL snippet.
+#[derive(Debug, Default)]
+pub struct SourceTable {
+    files: Vec<(String, Vec<String>)>,
+}
+
+impl SourceTable {
+    /// `lines` split as the compiler splits a file (`split_source_lines`), so the
+    /// engines show the same text.
+    pub fn set(&mut self, file: u32, path: &str, lines: Vec<String>) {
+        *self.slot(file) = (path.to_string(), lines);
+    }
+
+    /// Renames `file`, keeping its lines.
+    pub fn set_path(&mut self, file: u32, path: &str) {
+        self.slot(file).0 = path.to_string();
+    }
+
+    fn slot(&mut self, file: u32) -> &mut (String, Vec<String>) {
+        let at = file as usize;
+        if self.files.len() <= at {
+            self.files.resize_with(at + 1, Default::default);
+        }
+        &mut self.files[at]
+    }
+}
+
+impl SourceMap for SourceTable {
+    fn path(&self, file: u32) -> &str {
+        self.files.get(file as usize).map_or("", |(path, _)| path)
+    }
+
+    fn line(&self, file: u32, line: u32) -> &str {
+        self.files
+            .get(file as usize)
+            .and_then(|(_, lines)| lines.get((line as usize).wrapping_sub(1)))
+            .map_or("", String::as_str)
+    }
+}
+
+/// Whether a report written to a stream should be coloured: never when
+/// `NO_COLOR` is set to anything non-empty, always when `CLICOLOR_FORCE` is set
+/// to anything but `0`, and otherwise only when the stream is a terminal. The
+/// same rule as compile diagnostics (guard `runtime_report_matches_diagnostics`).
+pub fn use_color(stream_is_terminal: bool) -> bool {
+    let set = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
+    if set("NO_COLOR").is_some() {
+        return false;
+    }
+    set("CLICOLOR_FORCE").map_or(stream_is_terminal, |value| value != OsString::from("0"))
+}
+
+/// Ends a program: writes out its buffered output, then reports an uncaught
+/// error (or a failure to write that output) on stderr.
+pub fn finish_run<S: SourceMap + ?Sized>(result: DogeResult<()>, sources: &S) -> ExitCode {
+    match result.and_then(|()| crate::stdout::flush_stdout()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            let _ = crate::stdout::flush_stdout();
+            eprint_uncaught(&err, sources);
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Writes [`uncaught_report`] to stderr, coloured as [`use_color`] decides.
+pub fn eprint_uncaught<S: SourceMap + ?Sized>(err: &DogeError, sources: &S) {
+    let color = use_color(std::io::stderr().is_terminal());
+    eprint!("{}", uncaught_report(err, sources, color));
+}
+
+/// The report as text, ANSI-coloured when `color` is set:
+///
+/// ```text
+/// very error. much broken. (DivisionByZero)
+///
+///   helper.doge:2:12 in boom
+///   2 |     return x // 0
+///     |            ^^^^^^ cannot // by zero
+///
+///   from main.doge:4:6
+///   4 | bark helper.boom(3)
+///     |      --------------
+/// ```
+pub fn uncaught_report<S: SourceMap + ?Sized>(err: &DogeError, sources: &S, color: bool) -> String {
+    let painter = Painter { color };
+    let headline = format!("{UNCAUGHT_HEADLINE} ({})", err.kind.as_str());
+    let mut out = painter.paint(RED, &headline);
+    out.push_str("\n\n");
+    match err.trace().split_first() {
+        None => {
+            let _ = writeln!(out, "  {}", err.message);
+        }
+        Some((raised, callers)) => {
+            let mark = Mark {
+                frame: raised,
+                symbol: "^",
+                style: RED,
+                message: Some(&err.message),
+            };
+            painter.frame(&mut out, sources, "", &mark);
+            if !callers.is_empty() {
+                out.push('\n');
+            }
+            for entry in stack_entries(callers) {
+                match entry {
+                    Entry::Call(frame) => {
+                        let mark = Mark {
+                            frame,
+                            symbol: "-",
+                            style: BLUE,
+                            message: None,
+                        };
+                        painter.frame(&mut out, sources, "from ", &mark);
+                    }
+                    Entry::Repeated(times) => {
+                        let _ = writeln!(
+                            out,
+                            "  [the call above repeated {times} more {}]",
+                            plural(times, "time")
+                        );
+                    }
+                    Entry::Hidden(calls) => {
+                        let _ = writeln!(out, "  [... {calls} more {} ...]", plural(calls, "call"));
+                    }
+                }
+            }
+        }
+    }
+    if let Some(hint) = err.hint() {
+        let _ = writeln!(out, "\n{} {hint}", painter.paint(GREEN, "such fix:"));
+    }
+    out
+}
+
+fn plural(count: usize, noun: &str) -> String {
+    if count == 1 {
+        noun.to_string()
+    } else {
+        format!("{noun}s")
+    }
+}
+
+/// One shown frame: its range underlined with `symbol` in `style`, and the
+/// error's message after the raise site's underline.
+struct Mark<'a> {
+    frame: &'a Frame,
+    symbol: &'static str,
+    style: &'static str,
+    message: Option<&'a str>,
+}
+
+struct Painter {
+    color: bool,
+}
+
+impl Painter {
+    fn paint(&self, style: &str, text: &str) -> String {
+        if self.color {
+            format!("{style}{text}{RESET}")
+        } else {
+            text.to_string()
+        }
+    }
+
+    fn frame<S: SourceMap + ?Sized>(&self, out: &mut String, sources: &S, lead: &str, mark: &Mark) {
+        let frame = mark.frame;
+        let _ = write!(
+            out,
+            "  {lead}{}:{}:{}",
+            sources.path(frame.file),
+            frame.line,
+            frame.col
+        );
+        if !frame.func.is_empty() {
+            let _ = write!(out, " in {}", frame.func);
+        }
+        out.push('\n');
+        let source = sources.line(frame.file, frame.line);
+        let gutter = frame.line.to_string().len();
+        let shown = format!("  {} | {}", frame.line, source.replace('\t', TAB_SPACES));
+        out.push_str(shown.trim_end());
+        out.push('\n');
+        let (pad, width) = underline(source, frame);
+        let marked = match mark.message {
+            Some(message) => format!("{} {message}", mark.symbol.repeat(width)),
+            None => mark.symbol.repeat(width),
+        };
+        let _ = writeln!(
+            out,
+            "  {:gutter$} | {}{}",
+            "",
+            " ".repeat(pad),
+            self.paint(mark.style, &marked)
+        );
+    }
+}
+
+/// The display columns before `frame`'s range on its line and the width of its
+/// underline: at least one column, and only to the end of the line when the
+/// range runs on. Wide characters count two columns and a tab counts four.
+fn underline(source: &str, frame: &Frame) -> (usize, usize) {
+    let first = frame.col.saturating_sub(1) as usize;
+    let end = if frame.end_line == frame.line {
+        (frame.end_col.saturating_sub(1) as usize).max(first)
+    } else {
+        usize::MAX
+    };
+    let (mut pad, mut width) = (0, 0);
+    for (at, c) in source.chars().enumerate() {
+        let columns = match c {
+            '\t' => TAB_SPACES.len(),
+            c => c.width().unwrap_or(0),
+        };
+        if at < first {
+            pad += columns;
+        } else if at < end {
+            width += columns;
+        }
+    }
+    (pad, width.max(1))
+}
+
+enum Entry<'a> {
+    Call(&'a Frame),
+    /// The call before it, made this many more times in a row: recursion.
+    Repeated(usize),
+    /// Calls left out of a long stack.
+    Hidden(usize),
+}
+
+/// The calls a report shows, innermost first: a run of identical calls collapses
+/// to one and a count, and past `SHOWN_INNER_CALLS + SHOWN_OUTER_CALLS` runs the
+/// middle ones are counted instead of shown.
+fn stack_entries(callers: &[Frame]) -> Vec<Entry<'_>> {
+    let mut runs: Vec<(&Frame, usize)> = Vec::new();
+    for frame in callers {
+        match runs.last_mut() {
+            Some((last, count)) if *last == frame => *count += 1,
+            _ => runs.push((frame, 1)),
+        }
+    }
+    let hidden = runs
+        .len()
+        .saturating_sub(SHOWN_INNER_CALLS + SHOWN_OUTER_CALLS);
+    let mut entries = Vec::new();
+    for (at, &(frame, count)) in runs.iter().enumerate() {
+        if hidden > 0 && (SHOWN_INNER_CALLS..SHOWN_INNER_CALLS + hidden).contains(&at) {
+            if at == SHOWN_INNER_CALLS {
+                let calls = runs[at..at + hidden].iter().map(|run| run.1).sum();
+                entries.push(Entry::Hidden(calls));
+            }
+            continue;
+        }
+        entries.push(Entry::Call(frame));
+        if count > 1 {
+            entries.push(Entry::Repeated(count - 1));
+        }
+    }
+    entries
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::error::site;
+
+    const MAIN: &[&str] = &["such f much x:", "    return x // 0", "wow", "bark f(3)"];
+    const SOURCES: &[(&str, &[&str])] = &[("main.doge", MAIN)];
+
+    fn report(err: &DogeError) -> String {
+        uncaught_report(err, SOURCES, false)
+    }
+
+    #[test]
+    fn a_report_names_the_type_points_at_the_range_and_lists_the_calls() {
+        let err = DogeError::division_by_zero("cannot // by zero")
+            .with_hint("check the divisor first")
+            .at(site(0, 2, 12, 2, 18, "f"))
+            .at(site(0, 4, 6, 4, 10, ""));
+        assert_eq!(
+            report(&err),
+            "very error. much broken. (DivisionByZero)\n\n  \
+             main.doge:2:12 in f\n  2 |     return x // 0\n    |            ^^^^^^ cannot // by zero\n\n  \
+             from main.doge:4:6\n  4 | bark f(3)\n    |      ----\n\n\
+             such fix: check the divisor first\n"
+        );
+    }
+
+    #[test]
+    fn an_error_with_no_site_shows_its_message() {
+        let err = DogeError::io_error("the connection was cut off");
+        assert_eq!(
+            report(&err),
+            "very error. much broken. (IOError)\n\n  the connection was cut off\n"
+        );
+    }
+
+    #[test]
+    fn recursion_collapses_and_a_long_stack_is_cut_in_the_middle() {
+        let mut err = DogeError::new(crate::ErrorKind::RecursionLimit, "deep");
+        for _ in 0..1000 {
+            err = err.at(site(0, 2, 12, 2, 16, "f"));
+        }
+        let text = report(&err.at(site(0, 4, 6, 4, 10, "")));
+        assert_eq!(text.matches("\n  from ").count(), 2, "{text}");
+        assert!(
+            text.contains("  [the call above repeated 998 more times]\n"),
+            "{text}"
+        );
+
+        let mut err = DogeError::type_error("x");
+        for line in 1..=20 {
+            err = err.at(site(0, line, 1, line, 2, "f"));
+        }
+        let text = report(&err);
+        assert_eq!(text.matches("\n  from ").count(), 13, "{text}");
+        assert!(text.contains("  [... 6 more calls ...]\n"), "{text}");
+    }
+
+    #[test]
+    fn colour_marks_the_headline_the_carets_and_the_hint() {
+        let err = DogeError::type_error("bad")
+            .with_hint("fix")
+            .at(site(0, 4, 1, 4, 5, ""));
+        let text = uncaught_report(&err, SOURCES, true);
+        assert!(text.starts_with(&format!("{RED}very error.")), "{text:?}");
+        assert!(text.contains(&format!("{RED}^^^^ bad{RESET}")), "{text:?}");
+        assert!(
+            text.contains(&format!("{GREEN}such fix:{RESET}")),
+            "{text:?}"
+        );
+    }
+
+    #[test]
+    fn the_underline_counts_display_columns() {
+        let frame = |col, end_col| site(0, 1, col, 1, end_col, "");
+        assert_eq!(underline("bark \"🐶🐶\" + nope", &frame(13, 17)), (14, 4));
+        assert_eq!(underline("\tx", &frame(2, 3)), (4, 1));
+        assert_eq!(underline("wow", &frame(4, 4)), (3, 1));
+        let mut runaway = frame(2, 3);
+        runaway.end_line = 3;
+        assert_eq!(underline("f(a,", &runaway), (1, 3));
+    }
+
+    #[test]
+    fn sources_answer_empty_past_their_end() {
+        let mut table = SourceTable::default();
+        table.set(2, "m.doge", vec!["x".to_string()]);
+        table.set_path(2, "n.doge");
+        assert_eq!(
+            (table.path(2), table.line(2, 1), table.line(2, 2)),
+            ("n.doge", "x", "")
+        );
+        assert_eq!((table.path(0), table.line(9, 1)), ("", ""));
+        assert_eq!((SOURCES.path(5), SOURCES.line(0, 0)), ("", ""));
+    }
+}

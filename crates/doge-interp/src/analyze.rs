@@ -38,7 +38,6 @@ impl Interp {
                 let class_id = self.classes.len() as u32;
                 self.classes.push(Rc::new(ClassData {
                     name: name.clone(),
-                    file_id: fid,
                     parent: None,
                     methods: HashMap::new(),
                     ctor_fn_id: 0,
@@ -50,16 +49,17 @@ impl Interp {
         for (class_id, parent, methods) in new_classes {
             let parent_id = parent.and_then(|p| self.class_id_in(fid, &p));
             let owner = Owner::Method { parent: parent_id };
+            let class_name = self.classes[class_id as usize].name.clone();
             let mut method_templates = HashMap::new();
             for def in methods.iter().filter_map(dc::FuncDefRef::of) {
-                let template = self.template(def, fid, owner, &empty);
+                let label = format!("{class_name}.{}", def.name);
+                let template = self.template(def, fid, (owner, &label), &empty);
                 method_templates.insert(def.name.to_string(), Rc::new(template));
             }
             let ctor_fn_id = self.callables.len();
             self.callables.push(Rc::new(Callable::Ctor(class_id)));
             self.classes[class_id as usize] = Rc::new(ClassData {
                 name: self.classes[class_id as usize].name.clone(),
-                file_id: fid,
                 parent: parent_id,
                 methods: method_templates,
                 ctor_fn_id,
@@ -92,16 +92,17 @@ impl Interp {
         fid: u32,
         enclosing_cells: &HashSet<String>,
     ) -> usize {
-        let template = self.template(def, fid, Owner::Function, enclosing_cells);
+        let template = self.template(def, fid, (Owner::Function, def.name), enclosing_cells);
         self.callables.push(Rc::new(Callable::User(template)));
         self.callables.len() - 1
     }
 
+    /// `label` names the function in a stack frame, as codegen names it.
     fn template(
         &mut self,
         def: dc::FuncDefRef,
         fid: u32,
-        owner: Owner,
+        (owner, label): (Owner, &str),
         enclosing_cells: &HashSet<String>,
     ) -> Template {
         let (is_method, super_class) = match owner {
@@ -118,6 +119,7 @@ impl Interp {
             .collect();
         Template {
             file_id: fid,
+            label: Rc::from(label),
             params: def.params.clone(),
             body: Rc::from(def.body.to_vec().into_boxed_slice()),
             capture_names: layout.captures,

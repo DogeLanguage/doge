@@ -62,12 +62,10 @@ fn module_names_are_mangled_by_file_id() {
         out.contains("static FILES"),
         "multi-file uses a FILES table"
     );
-    assert!(out.contains("env.cur_file ="), "multi-file tracks cur_file");
 }
 
-/// A caught error binds a structured value whose location is the raise site. A
-/// single-file program embeds its one path; a multi-file program reads the path
-/// from the `FILES` table by the runtime `cur_file`.
+/// A caught error binds a structured value whose location is the raise site,
+/// read from the error's own stack against the `FILES` table.
 #[test]
 fn try_in_multifile_reads_the_file_from_the_files_table() {
     let e_src = "so m\npls\n    such x = 1 // 0\noh no err!\n    bark err\nwow\n";
@@ -76,7 +74,7 @@ fn try_in_multifile_reads_the_file_from_the_files_table() {
 
     let out = gen_program(&program);
     assert!(
-        out.contains("error_value(&e, FILES[env.cur_file as usize].0, env.cur_line)"),
+        out.contains("error_value(&e, FILES)"),
         "multi-file catch reads the file from the FILES table:\n{out}"
     );
 }

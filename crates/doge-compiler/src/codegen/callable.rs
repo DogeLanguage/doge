@@ -1,11 +1,12 @@
 use super::*;
 
-/// One wrapper + body pair to emit: the two function names, then the leading
-/// captured cells, the value parameters, the body, and which of its names are
-/// `Cell`s.
+/// One wrapper + body pair to emit: the two function names, the name a stack
+/// frame shows, then the leading captured cells, the value parameters, the
+/// body, and which of its names are `Cell`s.
 struct CallableSpec<'a> {
     wrapper_name: String,
     body_name: String,
+    label: String,
     captures: &'a [String],
     params: &'a [String],
     body: &'a [Stmt],
@@ -19,6 +20,7 @@ impl Codegen {
         let spec = CallableSpec {
             wrapper_name: func_wrapper(emit.file_id, &info.name),
             body_name: func_body(emit.file_id, &info.name),
+            label: info.name.clone(),
             captures: &[],
             params: &info.params,
             body: &info.body,
@@ -34,6 +36,7 @@ impl Codegen {
         let spec = CallableSpec {
             wrapper_name: format!("{METHOD_PREFIX}{}_{}", class.id, info.name),
             body_name: format!("{METHOD_BODY_PREFIX}{}_{}", class.id, info.name),
+            label: format!("{}.{}", class.name, info.name),
             captures: &[],
             params: &info.params,
             body: &info.body,
@@ -49,6 +52,7 @@ impl Codegen {
         let spec = CallableSpec {
             wrapper_name: format!("{CLOSURE_PREFIX}{id}"),
             body_name: format!("{CLOSURE_BODY_PREFIX}{id}"),
+            label: info.name.clone(),
             captures: &info.captures,
             params: &info.params,
             body: &info.body,
@@ -65,6 +69,7 @@ impl Codegen {
         let CallableSpec {
             wrapper_name,
             body_name,
+            label,
             captures,
             params,
             body,
@@ -130,6 +135,7 @@ impl Codegen {
         }
 
         emit.locals = locals;
+        emit.func_label = label;
         emit.try_stack.clear();
         emit.loop_stack.clear();
         for stmt in body {

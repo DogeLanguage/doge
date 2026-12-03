@@ -58,6 +58,10 @@ getrandom = "0.2" # crypto.token, password salts, roll seeding: the OS secure RN
 # default features off it brings only `blake2` (same `digest` as `sha2`) and
 # `base64ct`, and the PHC string is read and written here.
 argon2 = { version = "0.5", default-features = false }
+# The caret under an uncaught error's failing expression lines up under emoji and
+# CJK text, exactly as compile diagnostics measure it; already in the workspace
+# through doge-compiler.
+unicode-width = { version = "0.2", default-features = false }
 # Time zones for `nap.stamp(secs, zone)` / `nap.offset`. The IANA tz rules and DST
 # transitions change several times a year, so a hand-rolled table would be wrong
 # within months. jiff is pure-Rust, by the author of `regex`; `tzdb-zoneinfo` reads

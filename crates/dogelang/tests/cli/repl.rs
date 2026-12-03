@@ -56,7 +56,7 @@ fn repl_reports_a_runtime_error_like_an_uncaught_one() {
     let (_, stderr) = repl_output("bark 1\nbark 1 // 0\nwow\n");
     assert!(
         stderr.contains(
-            "very error. much broken.\n\n  <repl>:1\n    bark 1 // 0\n  cannot // by zero\n"
+            "very error. much broken. (DivisionByZero)\n\n  <repl>:1:6\n  1 | bark 1 // 0\n    |      ^^^^^^ cannot // by zero\n"
         ),
         "a runtime error should use the uncaught report from docs/ERRORS.md, got:\n{stderr}"
     );
@@ -80,8 +80,8 @@ fn repl_names_the_import_line_and_how_to_run_a_user_module() {
     let (_, stderr) = repl_output("if true:\n    bark 1 // 0\n\nso mylib\nwow\n");
     assert!(
         stderr.contains(
-            "  <repl>:1\n    so mylib\n  the repl can import only stdlib modules, not mylib: run the \
-             file with doge bark <script>.doge to use it\n"
+            "  <repl>:1:1\n  1 | so mylib\n    | ^^^^^^^^ the repl can import only stdlib modules, \
+             not mylib: run the file with doge bark <script>.doge to use it\n"
         ),
         "a user-module import should point at its own line, got:\n{stderr}"
     );
