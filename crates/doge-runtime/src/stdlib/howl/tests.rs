@@ -713,3 +713,60 @@ fn http_get_response_includes_headers() {
         other => panic!("expected a Dict, got {}", other.type_name()),
     }
 }
+
+#[test]
+fn a_bad_url_is_reported_in_plain_words() {
+    let full = "it needs a scheme and host, like https://example.com";
+    let cases = [
+        ("x", format!("\"x\" is not a full URL: {full}")),
+        (
+            "mailto:a@b.c",
+            format!("\"mailto:a@b.c\" is not a full URL: {full}"),
+        ),
+        (
+            "ftp://x",
+            "cannot fetch ftp://x: howl speaks only http:// and https://".into(),
+        ),
+        (
+            "http://",
+            "cannot fetch http://: the URL is not valid (empty host)".into(),
+        ),
+        (
+            "http://x:99999",
+            "cannot fetch http://x:99999: the URL is not valid (invalid port number)".into(),
+        ),
+    ];
+    for (url, message) in cases {
+        let err = howl_get(&Value::str(url)).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::IOError);
+        assert_eq!(err.message, message);
+    }
+    let (port, _held) = dead_port();
+    let url = format!("http://127.0.0.1:{port}/");
+    let err = howl_get(&Value::str(url.as_str())).unwrap_err();
+    assert!(err
+        .message
+        .starts_with(&format!("cannot fetch {url}: could not connect: ")));
+}
+
+#[test]
+fn a_response_body_past_the_cap_is_an_io_error() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let handle = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let _ = stream.read(&mut [0u8; 1024]);
+        let body = vec![b'w'; 10 * 1024 * 1024 + 1];
+        let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", body.len());
+        let _ = stream.write_all(head.as_bytes());
+        let _ = stream.write_all(&body);
+    });
+    let url = format!("http://127.0.0.1:{port}/");
+    let err = howl_get(&Value::str(url.as_str())).unwrap_err();
+    handle.join().unwrap();
+    assert_eq!(err.kind, ErrorKind::IOError);
+    assert_eq!(
+        err.message,
+        format!("cannot read the response from {url}: the body is larger than 10 MiB, the most howl reads")
+    );
+}

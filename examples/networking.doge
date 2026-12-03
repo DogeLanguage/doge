@@ -41,4 +41,10 @@ pls
     howl.connect("127.0.0.1", dead_port)
 oh no err!
     bark err.type
+
+# A URL needs its scheme and host; the error says so in plain words.
+pls
+    howl.get("example.com/treats")
+oh no err!
+    bark err.type + ": " + err.message
 wow

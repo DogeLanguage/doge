@@ -5,3 +5,4 @@ wow pong
 TypeError
 none
 IOError
+IOError: "example.com/treats" is not a full URL: it needs a scheme and host, like https://example.com
