@@ -338,7 +338,7 @@ fn run_fmt(path: &str, check: bool) -> Result<ExitCode, ExitCode> {
 }
 
 fn run_lsp() -> ExitCode {
-    match doge_lsp::run_stdio() {
+    match doge_lsp::run_stdio(std::sync::Arc::new(deps::EditorDependencies)) {
         Ok(()) => ExitCode::from(EXIT_OK),
         Err(err) => {
             eprintln!("{LSP_ERROR_HEADLINE}\n\n  the doge language server stopped: {err}");

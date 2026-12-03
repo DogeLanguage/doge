@@ -1,198 +1,151 @@
-use doge_compiler::{Completion, CompletionKind, Severity};
+//! Positions, ranges, and diagnostics between the compiler's byte offsets and
+//! the protocol's lines and columns, in whichever encoding was negotiated.
+
+use doge_compiler::{Code, Severity, Span};
 use lsp_types::{
-    CompletionItem, CompletionItemKind, CompletionParams, Diagnostic, DiagnosticRelatedInformation,
-    DiagnosticSeverity, Location, NumberOrString, Position, Range, Url,
+    Diagnostic, DiagnosticRelatedInformation, DiagnosticSeverity, DiagnosticTag, Location,
+    NumberOrString, Position, PositionEncodingKind, Range, Url,
 };
 
-use std::sync::{Mutex, PoisonError};
-
-use crate::Documents;
-
-/// At most one: the compiler stops at the first problem.
-pub fn diagnostics_for(uri: &Url, text: &str) -> Vec<Diagnostic> {
-    let path = document_path(uri);
-    let outcome = on_front_end_stack(|| match load_document(&path, text) {
-        Ok(program) => doge_compiler::check_program(&program),
-        Err(diag) => Err(diag),
-    });
-    match outcome {
-        Ok(()) => Vec::new(),
-        Err(diag) => vec![to_lsp_diagnostic(uri, &path, text, &diag)],
-    }
+/// What a protocol column counts. UTF-8 when the client offers it, since the
+/// compiler's offsets are bytes; otherwise the protocol's default, UTF-16.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Encoding {
+    Utf8,
+    Utf16,
 }
 
-/// Runs `analyze` on a thread with the stack the front end needs, so a deeply
-/// nested buffer gets its diagnostic instead of overflowing the server's stack.
-/// Falls back to the current thread when no thread can be started.
-fn on_front_end_stack<T: Send>(analyze: impl FnOnce() -> T + Send) -> T {
-    let slot = Mutex::new(Some(analyze));
-    let outcome = std::thread::scope(|scope| {
-        std::thread::Builder::new()
-            .stack_size(doge_compiler::FRONT_END_STACK_BYTES)
-            .spawn_scoped(scope, || {
-                let run = slot.lock().ok().and_then(|mut slot| slot.take());
-                run.map(|run| run())
-            })
-            .map(|worker| worker.join())
-    });
-    match outcome {
-        Ok(Ok(Some(result))) => result,
-        Ok(Err(panic)) => std::panic::resume_unwind(panic),
-        Ok(Ok(None)) | Err(_) => {
-            let run = slot
-                .into_inner()
-                .unwrap_or_else(PoisonError::into_inner)
-                .expect("compiler bug: the analysis neither ran nor stayed behind");
-            run()
+impl Encoding {
+    pub fn negotiate(offered: Option<&[PositionEncodingKind]>) -> Encoding {
+        match offered {
+            Some(kinds) if kinds.contains(&PositionEncodingKind::UTF8) => Encoding::Utf8,
+            _ => Encoding::Utf16,
+        }
+    }
+
+    pub fn kind(self) -> PositionEncodingKind {
+        match self {
+            Encoding::Utf8 => PositionEncodingKind::UTF8,
+            Encoding::Utf16 => PositionEncodingKind::UTF16,
+        }
+    }
+
+    fn width(self, c: char) -> u32 {
+        match self {
+            Encoding::Utf8 => c.len_utf8() as u32,
+            Encoding::Utf16 => c.len_utf16() as u32,
         }
     }
 }
 
-/// The server never fetches: path dependencies resolve from disk, and an unfetched
-/// git dependency surfaces as one honest diagnostic pointing at `doge bark` rather
-/// than a false "unknown module".
-fn load_document(
-    path: &str,
-    text: &str,
-) -> Result<doge_compiler::Program, doge_compiler::Diagnostic> {
-    let start = std::path::Path::new(path)
-        .parent()
-        .map(std::path::Path::to_path_buf)
-        .unwrap_or_else(|| std::path::PathBuf::from("."));
-    match doge_compiler::discover_root(&start) {
-        Some(root) => {
-            let mut git = |_url: &str, _rev: &doge_compiler::GitRev| {
-                Err("this git dependency isn't fetched yet".to_string())
-            };
-            let deps = doge_compiler::resolve_project(&root, &mut git)?;
-            doge_compiler::load_program_with_deps(path, text, deps)
+/// One text, ready to turn byte offsets into positions and back.
+pub struct LineIndex<'t> {
+    text: &'t str,
+    line_starts: Vec<usize>,
+    encoding: Encoding,
+}
+
+impl<'t> LineIndex<'t> {
+    pub fn new(text: &'t str, encoding: Encoding) -> LineIndex<'t> {
+        let line_starts = std::iter::once(0)
+            .chain(text.match_indices('\n').map(|(at, _)| at + 1))
+            .collect();
+        LineIndex {
+            text,
+            line_starts,
+            encoding,
         }
-        None => doge_compiler::load(path, text),
     }
-}
 
-pub fn completions_for(docs: &Documents, params: &CompletionParams) -> Vec<CompletionItem> {
-    let uri = &params.text_document_position.text_document.uri;
-    let position = params.text_document_position.position;
-    let Some(text) = docs.text(uri) else {
-        return Vec::new();
-    };
-    let path = document_path(uri);
-    let line = text
-        .split('\n')
-        .nth(position.line as usize)
-        .unwrap_or_default();
-    let col = char_column(line, position.character);
-    // LSP positions are 0-based; the compiler's lines and columns are 1-based.
-    on_front_end_stack(|| doge_compiler::complete(&path, text, position.line + 1, col + 1))
-        .into_iter()
-        .map(to_completion_item)
-        .collect()
-}
-
-/// LSP columns count UTF-16 code units (the protocol's default encoding, which
-/// every client supports); the compiler counts characters.
-fn char_column(line: &str, utf16_col: u32) -> u32 {
-    let mut units = 0;
-    let mut chars = 0;
-    for c in line.chars() {
-        if units >= utf16_col {
-            break;
+    pub fn position(&self, offset: u32) -> Position {
+        let mut offset = (offset as usize).min(self.text.len());
+        while !self.text.is_char_boundary(offset) {
+            offset -= 1;
         }
-        units += c.len_utf16() as u32;
-        chars += 1;
+        let line = self.line_starts.partition_point(|start| *start <= offset) - 1;
+        let character = self.text[self.line_starts[line]..offset]
+            .chars()
+            .map(|c| self.encoding.width(c))
+            .sum();
+        Position::new(line as u32, character)
     }
-    chars
-}
 
-/// The LSP position of byte `offset` in `text`, its column in UTF-16 code units.
-fn position(text: &str, offset: u32) -> Position {
-    let mut offset = (offset as usize).min(text.len());
-    while !text.is_char_boundary(offset) {
-        offset -= 1;
+    /// The byte offset of `position`; a column past the end of its line is the
+    /// line's end, and a line past the end of the text is the text's end.
+    pub fn offset(&self, position: Position) -> usize {
+        let Some(&start) = self.line_starts.get(position.line as usize) else {
+            return self.text.len();
+        };
+        let line = self.text[start..].split('\n').next().unwrap_or_default();
+        let mut units = 0;
+        for (at, c) in line.char_indices() {
+            if units >= position.character {
+                return start + at;
+            }
+            units += self.encoding.width(c);
+        }
+        start + line.len()
     }
-    let before = &text[..offset];
-    let line_start = before.rfind('\n').map_or(0, |newline| newline + 1);
-    let line = before.matches('\n').count() as u32;
-    let character = before[line_start..].encode_utf16().count() as u32;
-    Position::new(line, character)
+
+    pub fn range(&self, span: Span) -> Range {
+        Range::new(self.position(span.start), self.position(span.end))
+    }
+
+    /// The whole text.
+    pub fn full_range(&self) -> Range {
+        Range::new(Position::new(0, 0), self.position(self.text.len() as u32))
+    }
 }
 
-fn range(text: &str, span: doge_compiler::Span) -> Range {
-    Range::new(position(text, span.start), position(text, span.end))
-}
+/// Warning codes for code that does nothing, which editors fade out.
+const UNNECESSARY_CODES: &[&str] = &[];
 
-/// A filesystem path, so imports resolve from disk; the raw URI for a non-file
-/// document.
-fn document_path(uri: &Url) -> String {
-    uri.to_file_path()
-        .ok()
-        .and_then(|path| path.to_str().map(str::to_string))
-        .unwrap_or_else(|| uri.to_string())
-}
-
-/// Keeps the meme headline, the code, and the `such fix` hint; labels become
-/// related information. An error in another file (an import or `doge.toml`) is
-/// anchored at the top of the active one, with its real location in the message.
-fn to_lsp_diagnostic(
+/// A compiler diagnostic in the protocol's terms, on `uri` whose text is
+/// `index`: the meme headline, the message, and the `such fix` hint, with its
+/// labels as related information.
+pub fn to_lsp_diagnostic(
     uri: &Url,
-    doc_path: &str,
-    text: &str,
+    index: &LineIndex<'_>,
     diag: &doge_compiler::Diagnostic,
 ) -> Diagnostic {
-    let same_file = diag.path == doc_path && !diag.is_file_level();
     let mut message = format!("{}\n\n{}", diag.headline(), diag.message);
-    if !same_file {
-        message.push_str(&format!("\n\nin {}", diag.path));
-        if !diag.is_file_level() {
-            message.push_str(&format!(":{}:{}", diag.span.line, diag.span.col));
-        }
-    }
     if let Some(hint) = &diag.hint {
         message.push_str(&format!("\n\nsuch fix: {hint}"));
     }
     let related: Vec<DiagnosticRelatedInformation> = diag
         .labels
         .iter()
-        .filter(|_| same_file)
         .map(|label| DiagnosticRelatedInformation {
-            location: Location::new(uri.clone(), range(text, label.span)),
+            location: Location::new(uri.clone(), index.range(label.span)),
             message: label.message.clone(),
         })
         .collect();
-
+    let range = if diag.is_file_level() {
+        Range::new(Position::new(0, 0), Position::new(0, 0))
+    } else {
+        index.range(diag.span)
+    };
     Diagnostic {
-        range: if same_file {
-            range(text, diag.span)
-        } else {
-            Range::new(Position::new(0, 0), Position::new(0, 1))
-        },
-        severity: Some(match diag.severity() {
-            Severity::Error => DiagnosticSeverity::ERROR,
-            Severity::Warning => DiagnosticSeverity::WARNING,
-        }),
+        range,
+        severity: Some(severity(diag.severity())),
         code: Some(NumberOrString::String(diag.code.id.to_string())),
         source: Some("doge".to_string()),
         message,
         related_information: (!related.is_empty()).then_some(related),
+        tags: tags(diag.code),
         ..Default::default()
     }
 }
 
-fn to_completion_item(completion: Completion) -> CompletionItem {
-    CompletionItem {
-        label: completion.label,
-        kind: Some(to_completion_kind(completion.kind)),
-        ..Default::default()
+fn severity(severity: Severity) -> DiagnosticSeverity {
+    match severity {
+        Severity::Error => DiagnosticSeverity::ERROR,
+        Severity::Warning => DiagnosticSeverity::WARNING,
     }
 }
 
-fn to_completion_kind(kind: CompletionKind) -> CompletionItemKind {
-    match kind {
-        CompletionKind::Keyword => CompletionItemKind::KEYWORD,
-        CompletionKind::Builtin | CompletionKind::Function => CompletionItemKind::FUNCTION,
-        CompletionKind::Variable => CompletionItemKind::VARIABLE,
-        CompletionKind::Module => CompletionItemKind::MODULE,
-        CompletionKind::Member => CompletionItemKind::METHOD,
-    }
+fn tags(code: Code) -> Option<Vec<DiagnosticTag>> {
+    UNNECESSARY_CODES
+        .contains(&code.id)
+        .then(|| vec![DiagnosticTag::UNNECESSARY])
 }

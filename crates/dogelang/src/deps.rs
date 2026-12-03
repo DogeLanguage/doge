@@ -130,15 +130,8 @@ fn resolve_at(
     let manifest = doge_compiler::read_manifest(root).map_err(|diag| diag.render())?;
     let entry = explicit_entry.unwrap_or_else(|| paths::display_path(&root.join(&manifest.entry)));
     let locked = LOCKED.load(Ordering::Relaxed);
-    let before = Lock::load(root);
-    let mut session = Session {
-        deps_dir: None,
-        lock: before.clone(),
-        used: BTreeSet::new(),
-        locked,
-        refresh,
-        changes: Vec::new(),
-    };
+    let mut session = Session::new(root, refresh, locked, false);
+    let before = session.lock.clone();
     let deps = doge_compiler::resolve_project(root, &mut |url: &str, rev: &GitRev| {
         session.ensure(url, rev)
     })
@@ -176,11 +169,28 @@ struct Session<'a> {
     lock: Lock,
     used: BTreeSet<(String, String)>,
     locked: bool,
+    /// The language server resolving as the user types: never touch the network,
+    /// and note a checkout the cache lacks instead.
+    offline: bool,
+    missing: bool,
     refresh: &'a Refresh,
     changes: Vec<String>,
 }
 
-impl Session<'_> {
+impl<'a> Session<'a> {
+    fn new(root: &Path, refresh: &'a Refresh, locked: bool, offline: bool) -> Session<'a> {
+        Session {
+            deps_dir: None,
+            lock: Lock::load(root),
+            used: BTreeSet::new(),
+            locked,
+            offline,
+            missing: false,
+            refresh,
+            changes: Vec::new(),
+        }
+    }
+
     /// The checkout of the pinned commit, or of a fresh resolution when there is no
     /// pin (or `doge update` asked for one).
     fn ensure(&mut self, url: &str, rev: &GitRev) -> Result<PathBuf, FetchError> {
@@ -206,6 +216,14 @@ impl Session<'_> {
             if cached.is_dir() {
                 return Ok(cached);
             }
+        }
+        if self.offline {
+            self.missing = true;
+            return Err(FetchError {
+                code: codes::DEPENDENCY_UNRESOLVED,
+                message: format!("{url} ({spec}) is not fetched yet"),
+                hint: "doge fetches it in the background".to_string(),
+            });
         }
         if !git::available() {
             return Err(git::missing());
@@ -275,4 +293,44 @@ impl Session<'_> {
 /// The lock's key for a revision: the ref name, or `default`.
 fn spec_name(rev: &GitRev) -> &str {
     rev.as_ref_name().unwrap_or("default")
+}
+
+/// The language server's dependency resolution: the pins and cache `doge build`
+/// uses. A resolve never touches the network; a fetch then does what a build
+/// would, `doge.lock` included.
+pub struct EditorDependencies;
+
+impl doge_lsp::Dependencies for EditorDependencies {
+    fn resolve(&self, root: &Path) -> doge_lsp::Resolution {
+        let mut session = Session::new(root, &Refresh::Nothing, false, true);
+        let resolved = doge_compiler::resolve_project(root, &mut |url: &str, rev: &GitRev| {
+            session.ensure(url, rev)
+        });
+        match resolved {
+            Ok(deps) => doge_lsp::Resolution::Ready(deps),
+            Err(_) if session.missing => doge_lsp::Resolution::NotFetched,
+            Err(diag) => doge_lsp::Resolution::Failed(diag),
+        }
+    }
+
+    fn fetch(&self, root: &Path) -> Result<DependencyMap, doge_compiler::Diagnostic> {
+        let mut session = Session::new(root, &Refresh::Nothing, false, false);
+        let before = session.lock.clone();
+        let deps = doge_compiler::resolve_project(root, &mut |url: &str, rev: &GitRev| {
+            session.ensure(url, rev)
+        })?;
+        session.lock.prune(&session.used);
+        if !session.lock.same_pins(&before) {
+            session.lock.save(root).map_err(|message| {
+                doge_compiler::Diagnostic::new(
+                    codes::DEPENDENCY_CACHE_UNWRITABLE,
+                    root.join(LOCK_NAME).to_string_lossy(),
+                    Default::default(),
+                    "",
+                    message,
+                )
+            })?;
+        }
+        Ok(deps)
+    }
 }

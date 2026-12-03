@@ -23,6 +23,13 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - A crash report names the doge version and platform on its first log line.
 - `SECURITY.md` with private vulnerability reporting, `CONTRIBUTING.md`, a code of conduct, and
   issue forms.
+- The language server answers hover (headers, `#` doc comments, and STDLIB.md text for builtins
+  and stdlib members), go to definition, find references across the workspace, rename (keyword
+  arguments and other files included, refusing builtins, stdlib members, imports, and methods),
+  the document outline, and whole-document formatting.
+- The language server shows every diagnostic on the file it is in, clears it once fixed, and
+  checks the open files importing a module again when it changes. It negotiates UTF-8 positions
+  and syncs edits incrementally.
 
 ### Changed
 
@@ -62,6 +69,12 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Fixed
 
+- The language server resolves a project's git dependencies as `doge build` does (`doge.lock` and
+  the shared cache), fetching a missing one in the background with progress, instead of reporting
+  every git dependency as not fetched.
+- A malformed request to the language server gets an `InvalidParams` error, and a doge bug while
+  answering one is an internal error with the bug report in the log; the server keeps running.
+- Language server columns are right after emoji and other text outside the Basic Multilingual Plane.
 - A panic anywhere in `doge` or a program it built is reported as a doge bug, never as raw Rust.
 - `howl.recv` respects `max_bytes` for text it already buffered.
 - Repeating an empty Str or List by a huge count returns at once instead of hanging.
