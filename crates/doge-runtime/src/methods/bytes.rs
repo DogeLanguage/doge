@@ -4,7 +4,9 @@ use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
 
 /// Kept in step with the `match` below by a unit test.
-pub(super) const BYTES_METHODS: &[&str] = &["hex", "b64", "decode", "find", "split", "contains"];
+pub(super) const BYTES_METHODS: &[&str] = &[
+    "hex", "b64", "b64url", "decode", "find", "split", "contains",
+];
 
 /// `decode` of invalid UTF-8 is a catchable `ValueError`.
 pub(super) fn bytes_method(recv: &Value, name: &str, args: Vec<Value>) -> DogeResult {
@@ -23,6 +25,10 @@ pub(super) fn bytes_method(recv: &Value, name: &str, args: Vec<Value>) -> DogeRe
         "b64" => {
             let [] = take("Bytes", name, args)?;
             Ok(Value::str(codec::b64_encode(bytes)))
+        }
+        "b64url" => {
+            let [] = take("Bytes", name, args)?;
+            Ok(Value::str(codec::b64url_encode(bytes)))
         }
         "decode" => {
             let [] = take("Bytes", name, args)?;
@@ -104,6 +110,14 @@ mod tests {
         let b = Value::bytes([0x00, 0xff, 0x68, 0x69]);
         assert!(
             matches!(bytes_method(&b, "hex", vec![]).unwrap(), Value::Str(s) if &*s == "00ff6869")
+        );
+    }
+
+    #[test]
+    fn b64url_renders_url_safe_unpadded() {
+        let b = Value::bytes([0xfb, 0xff]);
+        assert!(
+            matches!(bytes_method(&b, "b64url", vec![]).unwrap(), Value::Str(s) if &*s == "-_8")
         );
     }
 

@@ -140,7 +140,7 @@ dependency needs a stated reason (root rule 10) next to it in `Cargo.toml`.
 | Crate | Internal dependencies | Third-party dependencies | Why |
 | --- | --- | --- | --- |
 | `doge-compiler` | none | `num-bigint` | integer literals of any size are carried at full width |
-| `doge-runtime` | none | `regex`, `regex-syntax`, `ureq`, `num-bigint`, `bigdecimal`, `sha2`, `hmac`, `subtle`, `getrandom`, `jiff` | linear-time regex for `hunt` (and its parser, to describe a bad pattern), HTTP(S) for `howl`, the Int and Decimal types, the `crypto` primitives, IANA time zones for `nap` |
+| `doge-runtime` | none | `regex`, `regex-syntax`, `ureq`, `num-bigint`, `bigdecimal`, `sha2`, `hmac`, `subtle`, `getrandom`, `argon2`, `jiff` | linear-time regex for `hunt` (and its parser, to describe a bad pattern), HTTP(S) for `howl`, the Int and Decimal types, the `crypto` primitives and password hashing, IANA time zones for `nap` |
 | `doge-interp` | `doge-compiler`, `doge-runtime` | none | |
 | `doge-lsp` | `doge-compiler` | `lsp-server`, `lsp-types`, `serde_json` | the LSP JSON-RPC transport and its types, synchronous and small |
 | `dogelang` | `doge-compiler`, `doge-interp`, `doge-lsp`, `doge-runtime` | none | |

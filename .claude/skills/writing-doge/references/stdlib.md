@@ -49,6 +49,7 @@ first-class and mutates `xs` when called.
 ## Bytes methods
 
 `hex()` → lowercase hex Str · `b64()` → standard base64 Str (RFC 4648, padded) ·
+`b64url()` → URL-safe base64 Str (`-_`, unpadded) ·
 `decode()` → UTF-8 Str (invalid UTF-8 is a `ValueError`).
 `find(needle[, start])` → Int byte offset or `-1` · `split(sep)` → List of Bytes
 (empty `sep` is a `ValueError`) · `contains(needle)` → Bool. `needle`/`sep` are Bytes.
@@ -56,9 +57,10 @@ first-class and mutates `xs` when called.
 
 ## Str methods
 
-`from_b64()` / `from_hex()` → Bytes, decoding the Str (the inverse of Bytes
-`b64()` / `hex()`); malformed input is a catchable `ValueError`. These are the only
-Str methods — every other string transform lives in the `strings` module.
+`from_b64()` / `from_b64url()` / `from_hex()` → Bytes, decoding the Str (the inverse of Bytes
+`b64()` / `b64url()` / `hex()`; `from_b64url` takes it with or without padding); malformed or
+non-canonical input is a catchable `ValueError`. These are the only Str methods — every other
+string transform lives in the `strings` module.
 
 ## Modules (import with `so <name>`)
 
@@ -135,6 +137,8 @@ Seeding is per-pup; `shuffle`/`sample` return new lists (don't mutate). Not for 
 `stdin` a Str or `none`. Both output streams captured; launch failure is `IOError`.
 
 ### `crypto` — hashing, HMAC, secure random, constant-time compare
-`sha256(data)`→Bytes (32) · `hmac_sha256(key, data)`→Bytes (32) · `token(n)`→Bytes (n secure random) ·
-`same(a, b)`→Bool (constant-time). `data`/`key`/`a`/`b` are Str (hashed as UTF-8) or Bytes.
+`sha256(data)`→Bytes (32) · `sha512(data)`→Bytes (64) · `hmac_sha256(key, data)`→Bytes (32) ·
+`token(n)`→Bytes (n secure random) · `same(a, b)`→Bool (constant-time) ·
+`hash_password(pw)`→Str (Argon2id PHC string, salted, slow on purpose; store this, never a sha256) ·
+`verify_password(pw, hash)`→Bool (bad hash string → `ValueError`). `data`/`key`/`a`/`b` are Str (hashed as UTF-8) or Bytes.
 Render a digest with `.hex()`. `token(n)` uses the OS CSPRNG (not `roll`); `n <= 0` or `n > 1048576` (1 MiB) → `ValueError`. Wrong types → `TypeError`.

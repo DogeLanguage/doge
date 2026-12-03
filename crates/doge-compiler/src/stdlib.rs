@@ -271,9 +271,12 @@ pub const MODULES: &[Module] = &[
         name: "crypto",
         funcs: &[
             member!(crypto.sha256(data)),
+            member!(crypto.sha512(data)),
             member!(crypto.hmac_sha256(key, data)),
             member!(crypto.token(n)),
             member!(crypto.same(a, b)),
+            member!(crypto.hash_password(password)),
+            member!(crypto.verify_password(password, hash)),
         ],
         consts: &[],
     },

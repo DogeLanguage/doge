@@ -172,9 +172,12 @@ natives! {
         roll_shuffle(list);
         roll_sample(list, k);
         crypto_sha256(data);
+        crypto_sha512(data);
         crypto_hmac_sha256(key, data);
         crypto_token(n);
         crypto_same(a, b);
+        crypto_hash_password(password);
+        crypto_verify_password(password, hash);
     }
     custom {
         to_str;

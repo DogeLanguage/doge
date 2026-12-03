@@ -131,6 +131,7 @@ literally, other bytes as `\xNN`.
 |---|---|---|
 | `hex()` | `Str` | the bytes as lowercase hexadecimal (`bytes("hi").hex()` is `"6869"`) |
 | `b64()` | `Str` | the bytes as standard base64 (RFC 4648, with padding — `bytes("hi").b64()` is `"aGk="`) |
+| `b64url()` | `Str` | the bytes as URL-safe base64 (RFC 4648 §5: `-` and `_` for `+` and `/`, no padding), the form tokens in URLs and JWTs use (`bytes([251, 255]).b64url()` is `"-_8"`) |
 | `decode()` | `Str` | the bytes decoded as UTF-8 text; invalid UTF-8 is a catchable `ValueError` |
 | `find(needle[, start])` | `Int` | byte offset of the first `needle` (a `Bytes`) at or after `start` (default 0), or `-1` when absent — for locating a boundary in a raw byte stream without decoding it |
 | `split(sep)` | `List` | the pieces (each a `Bytes`) between every non-overlapping `sep`, empty pieces kept; splitting on an empty `sep` is a catchable `ValueError` |
@@ -155,12 +156,16 @@ bark len(body.split(bytes("--X--"))) # 3
 
 ### Str methods
 
-A `Str` has two methods, both decoding text into `Bytes`; every other string
-transform lives in the [`strings`](#strings-text-helpers) module.
+A `Str` has three methods, all decoding text into `Bytes`; every other string
+transform lives in the [`strings`](#strings-text-helpers) module. The base64
+decoders accept only the canonical encoding (RFC 4648 §3.5): a stray character,
+wrong padding, or nonzero bits past the last byte (`"aGl="` for `"aGk="`) is a
+catchable `ValueError`, so every Bytes has exactly one encoding that decodes to it.
 
 | Method | Returns | Meaning |
 |---|---|---|
-| `from_b64()` | `Bytes` | decode a standard base64 `Str`; malformed input is a catchable `ValueError` |
+| `from_b64()` | `Bytes` | decode a standard base64 `Str`, padding included; malformed input is a catchable `ValueError` |
+| `from_b64url()` | `Bytes` | decode a URL-safe base64 `Str`, with or without its padding; malformed input is a catchable `ValueError` |
 | `from_hex()` | `Bytes` | decode a hex `Str` (upper- or lowercase); malformed input is a catchable `ValueError` |
 
 ### Decimal
@@ -219,7 +224,7 @@ catchable `TypeError`, like any other unserializable value.
 | `pack` | `zoom`, `fetch`, `bowl`, `drop`, `sniff` — threads (pups) and channels (bowls) |
 | `chase` | `run` — run an external program and capture its output |
 | `roll` | `seed`, `int`, `float`, `choice`, `shuffle`, `sample` — random numbers and sampling |
-| `crypto` | `sha256`, `hmac_sha256`, `token`, `same` — hashing, HMAC, secure random bytes, and constant-time compare |
+| `crypto` | `sha256`, `sha512`, `hmac_sha256`, `token`, `same`, `hash_password`, `verify_password` — hashing, HMAC, secure random bytes, constant-time compare, and password storage |
 
 A member is either a function, like `nerd.sqrt(16)` or `strings.beeg("wow")`, or a
 constant (`nerd.pi`). Arity and unknown-member errors are caught at compile time
@@ -872,9 +877,12 @@ and a `Bytes` renders for storage or display with its `.hex()` method. `sha256` 
 | Member | Returns | Meaning |
 |---|---|---|
 | `sha256(data)` | `Bytes` | the 32-byte SHA-256 digest of a `Str` or `Bytes` |
+| `sha512(data)` | `Bytes` | the 64-byte SHA-512 digest of a `Str` or `Bytes` |
 | `hmac_sha256(key, data)` | `Bytes` | the 32-byte HMAC-SHA-256 of `data` under `key`; each is a `Str` or `Bytes` |
 | `token(n)` | `Bytes` | `n` cryptographically secure random bytes from the operating system, at most 1 MiB (1048576) per call |
 | `same(a, b)` | `Bool` | whether two `Str`/`Bytes` are equal, compared in constant time |
+| `hash_password(password)` | `Str` | a salted, deliberately slow Argon2id hash of a `Str`/`Bytes` password, to store |
+| `verify_password(password, hash)` | `Bool` | whether `password` is the one a stored `hash` was made from |
 
 `token` draws from the operating system's cryptographically secure random source,
 so its bytes are unpredictable and independent of `roll` (which is a fast,
@@ -882,6 +890,21 @@ predictable generator meant for dice and shuffles, **not** for secrets). A lengt
 `n` that is zero or negative, or above 1 MiB (1048576 bytes), is a catchable
 `ValueError` — a key or nonce is tens of bytes, so for more, draw several tokens and
 join them with `+`. A wrong type for any argument is a catchable `TypeError`.
+
+Store passwords with `hash_password`, never with `sha256`: a fast digest lets an
+attacker who steals the stored hashes test billions of guesses a second.
+`hash_password` uses Argon2id (RFC 9106, the first choice of the OWASP password
+storage guidance) with OWASP's baseline cost, 19 MiB of memory and 2 passes, so
+each guess costs real memory and time; it takes a fraction of a second, by design.
+Each call draws a fresh 16-byte salt from the operating system, so hashing the
+same password twice gives two different strings. The result is a standard PHC
+string, `$argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>`, that records the
+algorithm, cost, and salt, and other Argon2 libraries read and write the same
+format. `verify_password` reads all of that back from the stored string, so a hash
+made at another cost, or as Argon2i or Argon2d by another library, still verifies;
+it compares in constant time. A `hash` that is not such a string is a catchable
+`ValueError`, and one asking for more memory than the machine has is a catchable
+`Overflow`.
 
 `same` returns a `Bool` like `==`, but its running time does not depend on *where*
 two equal-length secrets first differ, so it does not leak a secret one byte at a
@@ -891,8 +914,13 @@ cookie or an API key; two values of different length are simply unequal.
 ```doge
 so crypto
 
-# A password hash for storage, and an HMAC that signs a session id.
-bark crypto.sha256("hunter2").hex()
+# Store a password as a slow, salted hash; check a login against it.
+such stored = crypto.hash_password("hunter2")
+bark crypto.verify_password("hunter2", stored)   # true
+bark crypto.verify_password("hunter3", stored)   # false
+
+# A digest, and an HMAC that signs a session id.
+bark crypto.sha256("much data").hex()
 such cookie = crypto.hmac_sha256("server-key", "user=42")
 bark cookie.hex()
 
