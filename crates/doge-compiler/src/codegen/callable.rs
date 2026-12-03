@@ -1,69 +1,75 @@
 use super::*;
 
+/// One wrapper + body pair to emit: the two function names, then the leading
+/// captured cells, the value parameters, the body, and which of its names are
+/// `Cell`s.
+struct CallableSpec<'a> {
+    wrapper_name: String,
+    body_name: String,
+    captures: &'a [String],
+    params: &'a [String],
+    body: &'a [Stmt],
+    cell_names: &'a HashSet<String>,
+}
+
 impl Codegen {
     /// Emit a top-level function as a wrapper + body pair, mangled by its file id.
     pub(super) fn function(&self, span: Span, emit: &mut Emit, out: &mut String) {
         let info = self.fn_info(emit, span);
-        self.emit_callable(
-            &func_wrapper(emit.file_id, &info.name),
-            &func_body(emit.file_id, &info.name),
-            &[],
-            &info.params,
-            &info.body,
-            &info.cell_names,
-            emit,
-            out,
-        )
+        let spec = CallableSpec {
+            wrapper_name: func_wrapper(emit.file_id, &info.name),
+            body_name: func_body(emit.file_id, &info.name),
+            captures: &[],
+            params: &info.params,
+            body: &info.body,
+            cell_names: &info.cell_names,
+        };
+        self.emit_callable(spec, emit, out)
     }
 
     /// Emit an object method as an `mf_`/`mb_` pair. A method is an ordinary
     /// callable whose first parameter is the implicit `self` receiver.
     pub(super) fn method(&self, class: &Class, span: Span, emit: &mut Emit, out: &mut String) {
         let info = self.fn_info(emit, span);
-        self.emit_callable(
-            &format!("{METHOD_PREFIX}{}_{}", class.id, info.name),
-            &format!("{METHOD_BODY_PREFIX}{}_{}", class.id, info.name),
-            &[],
-            &info.params,
-            &info.body,
-            &info.cell_names,
-            emit,
-            out,
-        )
+        let spec = CallableSpec {
+            wrapper_name: format!("{METHOD_PREFIX}{}_{}", class.id, info.name),
+            body_name: format!("{METHOD_BODY_PREFIX}{}_{}", class.id, info.name),
+            captures: &[],
+            params: &info.params,
+            body: &info.body,
+            cell_names: &info.cell_names,
+        };
+        self.emit_callable(spec, emit, out)
     }
 
     /// Emit a nested function as a `c_`/`cb_` pair, taking its captured cells as
     /// leading parameters.
     pub(super) fn closure(&self, info: &FnInfo, emit: &mut Emit, out: &mut String) {
         let id = info.fn_id.expect("compiler bug: closure without an id");
-        self.emit_callable(
-            &format!("{CLOSURE_PREFIX}{id}"),
-            &format!("{CLOSURE_BODY_PREFIX}{id}"),
-            &info.captures,
-            &info.params,
-            &info.body,
-            &info.cell_names,
-            emit,
-            out,
-        )
+        let spec = CallableSpec {
+            wrapper_name: format!("{CLOSURE_PREFIX}{id}"),
+            body_name: format!("{CLOSURE_BODY_PREFIX}{id}"),
+            captures: &info.captures,
+            params: &info.params,
+            body: &info.body,
+            cell_names: &info.cell_names,
+        };
+        self.emit_callable(spec, emit, out)
     }
 
     /// Emit a wrapper + body pair. The wrapper counts the call against the
-    /// recursion limit and undoes it on every exit path — even a `?` inside the
-    /// body — because `exit_call` runs after the body returns. Captured cells lead
+    /// recursion limit and undoes it on every exit path, even a `?` inside the
+    /// body, because `exit_call` runs after the body returns. Captured cells lead
     /// the parameter list; any local a nested closure captures becomes a `Cell`.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn emit_callable(
-        &self,
-        wrapper_name: &str,
-        body_name: &str,
-        captures: &[String],
-        params: &[String],
-        body: &[Stmt],
-        cell_names: &HashSet<String>,
-        emit: &mut Emit,
-        out: &mut String,
-    ) {
+    fn emit_callable(&self, spec: CallableSpec, emit: &mut Emit, out: &mut String) {
+        let CallableSpec {
+            wrapper_name,
+            body_name,
+            captures,
+            params,
+            body,
+            cell_names,
+        } = spec;
         let wrapper_params = signature(captures, params, false);
         out.push_str(&format!(
             "\nfn {wrapper_name}({wrapper_params}) -> DogeResult<Value> {{\n"
