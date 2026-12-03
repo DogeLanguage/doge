@@ -70,6 +70,18 @@ fn strings_and_lists_repeat_in_both_operand_orders() {
 }
 
 #[test]
+fn an_empty_sequence_repeated_any_number_of_times_is_empty_at_once() {
+    for count in [Value::int(1u64 << 40), Value::int(BigInt::from(2).pow(70))] {
+        assert!(
+            matches!(mul(Value::str(""), count.clone()).unwrap(), Value::Str(s) if s.is_empty())
+        );
+        assert!(
+            matches!(mul(count, Value::list(Vec::new())).unwrap(), Value::List(items) if items.borrow().is_empty())
+        );
+    }
+}
+
+#[test]
 fn non_positive_sequence_repetition_is_empty() {
     assert!(matches!(mul(Value::str("doge"), int(0)).unwrap(), Value::Str(s) if s.is_empty()));
     assert!(matches!(mul(int(-2), Value::str("doge")).unwrap(), Value::Str(s) if s.is_empty()));

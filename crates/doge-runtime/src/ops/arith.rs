@@ -44,12 +44,13 @@ pub(crate) fn try_vec_with_capacity<T>(
     Ok(items)
 }
 
+/// An empty unit repeats to nothing whatever the count, so it never loops over
+/// the count.
 fn repetition_shape(unit_len: usize, count: &BigInt) -> DogeResult<(usize, usize)> {
-    let copies = if count.is_negative() {
-        0
-    } else {
-        count.to_usize().ok_or_else(|| repetition_overflow(count))?
-    };
+    if unit_len == 0 || count.is_negative() {
+        return Ok((0, 0));
+    }
+    let copies = count.to_usize().ok_or_else(|| repetition_overflow(count))?;
     let total_len = unit_len
         .checked_mul(copies)
         .ok_or_else(|| repetition_overflow(count))?;

@@ -106,7 +106,8 @@ Python (empty string/list/dict, `0`, `none`, `false` are falsy).
 
 `*` repeats a Str or List when its other operand is an Int, in either order:
 `"ab" * 3` and `3 * "ab"` are both `"ababab"`, while `[0] * 3` is
-`[0, 0, 0]`. A zero or negative count produces an empty sequence. List repetition
+`[0, 0, 0]`. A zero or negative count produces an empty sequence, and so does an
+empty Str or List with any count (`"" * 10 ** 30` is `""`). List repetition
 is shallow: repeated nested Lists and Objects still refer to the same values.
 An Int too large to use as a repetition count, or a result too large to allocate,
 raises a catchable `Overflow` instead of panicking.
