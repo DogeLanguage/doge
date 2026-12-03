@@ -7,6 +7,7 @@
 use super::headlines::*;
 use super::resolve::{Resolver, Scope};
 use super::*;
+use crate::ast::BindError;
 use crate::diagnostics::arity_phrase;
 use crate::stdlib::Module;
 
@@ -64,11 +65,7 @@ impl Resolver<'_> {
             match scope.nested.get(name) {
                 Some(params) => {
                     self.positional_only(site, &format!("call {name} without keyword arguments"))?;
-                    let got = site.args.len();
-                    let too_many = params.max_positional().is_some_and(|max| got > max);
-                    if got < params.required() || too_many {
-                        return Err(self.arity_error(name, params, got, site.span));
-                    }
+                    return self.bind(name, params, site, scope);
                 }
                 None => self.positional_only(site, DYNAMIC_CALLEE_HINT)?,
             }
@@ -198,9 +195,11 @@ impl Resolver<'_> {
         self.bind(&format!("{}.{method}", def.name), params, site, scope)
     }
 
-    /// Bind a call's arguments to a known header the way the call will run: each
-    /// parameter from a positional, a keyword, or its default, surplus positionals
-    /// into the variadic. Arguments are checked in the order they evaluate.
+    /// Bind a call's arguments to a known header the way the call will run
+    /// ([`Params::bind_plan`]). A binding error is reported once the arguments
+    /// written before the failing one are checked: none for a count error a
+    /// positional-only call shows, the positionals and earlier keywords for a
+    /// keyword error, and all of them for a parameter no keyword reached.
     fn bind<'s>(
         &self,
         label: &str,
@@ -208,47 +207,38 @@ impl Resolver<'_> {
         site: CallSite<'s>,
         scope: &Scope<'s>,
     ) -> Result<(), Diagnostic> {
-        let n = params.params.len();
-        let given = site.args.len() + site.kwargs.len();
-        if !params.has_vararg() && site.args.len() > n {
-            return Err(self.arity_error(label, params, given, site.span));
-        }
-        if site.kwargs.is_empty() && site.args.len() < params.required() {
-            return Err(self.arity_error(label, params, given, site.span));
-        }
-        self.exprs(site.args, scope)?;
-
-        let mut filled: Vec<bool> = (0..n).map(|i| i < site.args.len()).collect();
-        for (kname, kexpr) in site.kwargs {
-            let Some(idx) = params.params.iter().position(|p| &p.name == kname) else {
-                let detail = if params.vararg.as_deref() == Some(kname.as_str()) {
-                    format!("{kname} is the many parameter and cannot be given by keyword")
-                } else {
-                    format!("{label} has no parameter {kname}")
-                };
-                return Err(self
-                    .diag(site.span, detail)
-                    .with_headline("very keyword. much unknown.")
-                    .with_hint(params.render(label)));
-            };
-            if filled[idx] {
-                return Err(self
-                    .diag(site.span, format!("{label} got parameter {kname} twice"))
-                    .with_headline("very keyword. much repeat.")
-                    .with_hint(params.render(label)));
+        let names: Vec<&str> = site.kwargs.iter().map(|(name, _)| name.as_str()).collect();
+        let (err, checked_kwargs) = match params.bind_plan(site.args.len(), &names) {
+            Ok(_) => (None, Some(site.kwargs.len())),
+            Err(err @ BindError::TooMany { .. }) => (Some(err), None),
+            Err(err @ BindError::TooFew { .. }) if site.kwargs.is_empty() => (Some(err), None),
+            Err(err @ BindError::TooFew { .. }) => (Some(err), Some(site.kwargs.len())),
+            Err(
+                err @ (BindError::UnknownKw { index, .. }
+                | BindError::VarargKw { index, .. }
+                | BindError::Repeated { index, .. }),
+            ) => (Some(err), Some(index)),
+        };
+        if let Some(checked) = checked_kwargs {
+            self.exprs(site.args, scope)?;
+            for (_, kexpr) in &site.kwargs[..checked] {
+                self.expr(kexpr, scope)?;
             }
-            filled[idx] = true;
-            self.expr(kexpr, scope)?;
         }
-        let unfilled = params
-            .params
-            .iter()
-            .zip(&filled)
-            .any(|(param, filled)| !filled && param.default.is_none());
-        if unfilled {
-            return Err(self.arity_error(label, params, given, site.span));
-        }
-        Ok(())
+        let Some(err) = err else {
+            return Ok(());
+        };
+        let headline = match err {
+            BindError::TooMany { .. } | BindError::TooFew { .. } => ARITY,
+            BindError::UnknownKw { .. } | BindError::VarargKw { .. } => {
+                "very keyword. much unknown."
+            }
+            BindError::Repeated { .. } => "very keyword. much repeat.",
+        };
+        Err(self
+            .diag(site.span, err.message(label, params))
+            .with_headline(headline)
+            .with_hint(params.render(label)))
     }
 
     /// Keyword arguments need a callee known at compile time; `hint` says what to
@@ -264,13 +254,6 @@ impl Resolver<'_> {
             )
             .with_headline(KEYWORD_DYNAMIC)
             .with_hint(hint))
-    }
-
-    fn arity_error(&self, label: &str, params: &Params, got: usize, span: Span) -> Diagnostic {
-        let takes = arity_phrase(params.required(), params.max_positional());
-        self.diag(span, format!("{label} takes {takes}, got {got}"))
-            .with_headline(ARITY)
-            .with_hint(params.render(label))
     }
 
     fn constant_called(&self, module_name: &str, member: &str, span: Span) -> Diagnostic {

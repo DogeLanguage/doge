@@ -6,7 +6,7 @@ pub(super) use std::cell::{Cell, RefCell};
 pub(super) use std::collections::{HashMap, HashSet};
 
 pub(super) use crate::ast::{
-    hoisted_names, toplevel_hoisted, BinOp, Expr, InterpPart, Params, Stmt, UnOp,
+    hoisted_names, toplevel_hoisted, BinOp, Expr, InterpPart, Params, Slot, Stmt, UnOp,
 };
 pub(super) use crate::builtins::BuiltinShape;
 pub(super) use crate::modules::Program;

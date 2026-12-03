@@ -12,6 +12,7 @@ pub use analysis::{
     capture_layout, celled_locals, child_funcdefs, free_names, CaptureLayout, FuncDefRef,
 };
 pub use dump::dump;
+pub use params::{BindError, BindPlan, Slot};
 
 /// A whole parsed script: a sequence of top-level statements (the terminating
 /// `wow` is consumed by the parser and not stored).

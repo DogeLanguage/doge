@@ -237,11 +237,10 @@ impl Codegen {
         }
     }
 
-    /// Map a call's positional and keyword arguments onto a header's binding slots:
-    /// fill each parameter from a positional argument, a keyword argument, or its
-    /// default; collect any surplus positionals into the variadic. Returns a
-    /// `let`-binding prelude (non-empty only when keyword arguments force an
-    /// evaluation-order rewrite) and the argument expressions in binding order.
+    /// Emit a call's arguments in binding order, as [`Params::bind_plan`] binds
+    /// them. Keyword arguments may reorder the slots, so each argument is then
+    /// evaluated into a temporary in written order; the returned `let` prelude
+    /// is empty otherwise.
     pub(super) fn resolve_args(
         &self,
         params: &Params,
@@ -249,72 +248,39 @@ impl Codegen {
         kwargs: &[(String, Expr)],
         emit: &Emit,
     ) -> (String, Vec<String>) {
-        let n = params.params.len();
-        let has_vararg = params.has_vararg();
-
-        if !has_vararg && args.len() > n {
-            unreachable!("compiler bug: the checker rejects surplus positional arguments");
-        }
-
-        if kwargs.is_empty() {
-            let mut out = Vec::with_capacity(n + has_vararg as usize);
-            for (i, param) in params.params.iter().enumerate() {
-                match args.get(i) {
-                    Some(arg) => out.push(self.expr(arg, emit)),
-                    None => out.push(self.expr(required_default(param), emit)),
-                }
-            }
-            if has_vararg {
-                let extras = self.exprs(args.get(n..).unwrap_or_default(), emit);
-                out.push(format!("Value::list(vec![{}])", extras.join(", ")));
-            }
-            return (String::new(), out);
-        }
-
-        // Keyword arguments present: evaluate every provided argument (positional
-        // then keyword) into a temporary in written order, then arrange the
-        // temporaries into binding order so evaluation stays left-to-right.
-        let mut temps: Vec<String> = Vec::new();
-        let mut slot: Vec<Option<usize>> = vec![None; n];
-        let mut vararg_temps: Vec<usize> = Vec::new();
-        for (i, arg) in args.iter().enumerate() {
-            let ti = temps.len();
-            temps.push(self.expr(arg, emit));
-            if i < n {
-                slot[i] = Some(ti);
-            } else {
-                vararg_temps.push(ti);
-            }
-        }
-        for (kname, kexpr) in kwargs {
-            let idx = params
-                .params
+        let names: Vec<&str> = kwargs.iter().map(|(name, _)| name.as_str()).collect();
+        let plan = params
+            .bind_plan(args.len(), &names)
+            .expect("compiler bug: the checker rejects a call whose arguments do not bind");
+        let written: Vec<String> = args
+            .iter()
+            .chain(kwargs.iter().map(|(_, value)| value))
+            .map(|arg| self.expr(arg, emit))
+            .collect();
+        let (prelude, values) = if kwargs.is_empty() {
+            (String::new(), written)
+        } else {
+            let prelude = written
                 .iter()
-                .position(|p| &p.name == kname)
-                .expect("compiler bug: the checker rejects an unknown keyword argument");
-            if slot[idx].is_some() {
-                unreachable!("compiler bug: the checker rejects a repeated keyword argument");
-            }
-            let ti = temps.len();
-            temps.push(self.expr(kexpr, emit));
-            slot[idx] = Some(ti);
-        }
-
-        let mut out = Vec::with_capacity(n + has_vararg as usize);
-        for (filled, param) in slot.iter().zip(&params.params) {
-            match filled {
-                Some(ti) => out.push(format!("__a{ti}")),
-                None => out.push(self.expr(required_default(param), emit)),
-            }
-        }
-        if has_vararg {
-            let items: Vec<String> = vararg_temps.iter().map(|ti| format!("__a{ti}")).collect();
-            out.push(format!("Value::list(vec![{}])", items.join(", ")));
-        }
-
-        let mut prelude = String::new();
-        for (ti, expr) in temps.iter().enumerate() {
-            prelude.push_str(&format!("let __a{ti} = {expr}; "));
+                .enumerate()
+                .map(|(i, value)| format!("let __a{i} = {value}; "))
+                .collect();
+            (
+                prelude,
+                (0..written.len()).map(|i| format!("__a{i}")).collect(),
+            )
+        };
+        let mut out: Vec<String> = plan
+            .slots
+            .iter()
+            .map(|slot| match *slot {
+                Slot::Arg(i) => values[i].clone(),
+                Slot::Kw(j) => values[args.len() + j].clone(),
+                Slot::Default(default) => self.expr(default, emit),
+            })
+            .collect();
+        if let Some(rest) = plan.rest {
+            out.push(format!("Value::list(vec![{}])", values[rest].join(", ")));
         }
         (prelude, out)
     }
@@ -336,14 +302,6 @@ impl Codegen {
             format!("{{ {prelude}{call} }}")
         }
     }
-}
-
-/// The default that fills a parameter no argument reached.
-fn required_default(param: &crate::ast::Param) -> &Expr {
-    param
-        .default
-        .as_ref()
-        .expect("compiler bug: the checker rejects a call missing a required argument")
 }
 
 /// Keyword arguments only reach a callee known at compile time; the checker
