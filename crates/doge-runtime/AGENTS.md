@@ -8,8 +8,8 @@ in codegen. Generated Rust is thin glue over this crate (root rule 5).
 - `value.rs`: the `Value` enum, its constructors and type names; `ordered_map.rs`: the
   insertion-ordered map behind Dict; `display.rs`: how every value prints.
 - `ops/`: `mod` + `arith` + `bits` + `compare` + `index` (indexing, slicing, `iter_value`, unpacking)
-  + `size` (the 32 MiB per-number limit every Int/Decimal result is checked against before it is
-  computed).
+  + `float` (Int meets Float: exact rounding, or `Overflow`) + `size` (the 32 MiB per-number limit,
+  checked before computing).
 - `builtins.rs`: the runtime side of every builtin, plus `bark` and string interpolation.
 - `functions.rs`: closure cells, callee resolution, `bind_positional`, the indirect-call arity
   error, and `Dispatch`, which routes compiled method calls and calls through a value.
@@ -47,10 +47,10 @@ The user must never meet Rust's rough edges. Each row has integration tests:
 
 | Rust pain | Doge instead |
 | --- | --- |
-| Borrow checker, moves, lifetimes | Don't exist for the user — `Rc`/`RefCell`; assigning/passing never invalidates anything |
+| Borrow checker, moves, lifetimes | Don't exist for the user: `Rc`/`RefCell`; assigning/passing never invalidates |
 | `String` vs `&str`, byte slicing mid-UTF-8 | One `Str`; indexing and `len()` are character-based — `"héllo"[1]` is `"é"` |
 | Integer division truncates | `/` always returns Float; `//` is explicit integer division |
-| Mixed-type math needs casts | Int, Float, exact Decimal mix with auto-promotion (Int↔Decimal exact; Float↔Decimal is a catchable `TypeError`) |
+| Mixed-type math needs casts | Int, Float, Decimal auto-promote (Int↔Decimal exact; Int↔Float exact or `Overflow`, never inf; Float↔Decimal a `TypeError`) |
 | Overflow panics/wraps | `Int` is arbitrary precision and never overflows silently. Past 32 MiB per Int or Decimal (`ops/size.rs`), a catchable `Overflow` is raised before computing. Spots needing a machine int (index, `range` bound) raise a catchable error, never wrap |
 | `unwrap()`/`Option`/`Result` ceremony | `none` is an ordinary value; every runtime error is catchable — no unwrap to forget |
 | Out-of-bounds indexing kills the program | Catchable runtime error with file/line/caret |

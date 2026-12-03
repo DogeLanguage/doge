@@ -1,0 +1,42 @@
+# An Int has no size limit short of 32 MiB, a Float tops out near 1.8e308.
+# Where they meet, the answer is exact or a catchable Overflow, never a silent
+# infinity or NaN.
+
+# Int / Int divides the exact numbers, then rounds once.
+bark 10 ** 400 / 10 ** 399
+bark (2 ** 1100 + 1) / 2 ** 1000
+bark 1 / 3
+bark 1 / 10 ** 400
+
+# So does an Int to a negative Int power: it is 1 / (base ** n).
+bark 2 ** -1
+bark (2 ** 1024) ** -1 > 0
+bark 10 ** -400
+
+pls
+    bark 10 ** 400 / 3
+oh no err!
+    bark err.type + ": " + err.message
+
+# Mixing an Int that no Float can hold into Float math is refused.
+pls
+    bark 10 ** 400 + 0.5
+oh no err!
+    bark err.type + ": " + err.message
+
+pls
+    bark 0.5 * 10 ** 400
+oh no err!
+    bark err.type + ": " + err.message
+
+pls
+    bark 2.0 ** (10 ** 400)
+oh no err!
+    bark err.type + ": " + err.message
+
+# A Decimal keeps such math exact.
+bark 10 ** 400 + dec("0.5") > 10 ** 400
+
+# Comparisons were always exact.
+bark 10 ** 400 > 10.0 ** 300
+wow

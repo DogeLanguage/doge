@@ -5,6 +5,7 @@ use crate::value::Value;
 mod arith;
 mod bits;
 mod compare;
+mod float;
 mod index;
 mod size;
 #[cfg(test)]
@@ -39,6 +40,10 @@ pub(super) fn as_decimal(v: &Value) -> Option<BigDecimal> {
 
 pub(super) fn is_decimal(v: &Value) -> bool {
     matches!(v, Value::Decimal(_))
+}
+
+pub(super) fn is_numeric(v: &Value) -> bool {
+    matches!(v, Value::Int(_) | Value::Float(_) | Value::Decimal(_))
 }
 
 pub(super) fn is_float(v: &Value) -> bool {

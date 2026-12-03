@@ -116,7 +116,8 @@ raises a catchable `Overflow` instead of panicking.
 `-2 ** 2` is `-(2 ** 2)` — but its exponent may be a unary expression, so
 `2 ** -1` is `0.5`. `Int ** <non-negative Int>` stays an Int (arbitrary precision,
 so it never wraps); a negative exponent or any Float operand yields a Float, and
-`0 ** <negative>` is a catchable division by zero. A power past the size limit for
+`0 ** <negative>` is a catchable division by zero. An Int to a negative Int power is
+the exact value `1 / (base ** n)` rounded once, so `10 ** -400` is `0.0`. A power past the size limit for
 one number (see §3, numeric semantics) is a catchable `Overflow`.
 
 The bitwise operators `& | ^ << >>` and unary `~` work on Ints only (anything
@@ -224,6 +225,14 @@ a `range` bound — and a value too large there is a **catchable** error (`Index
 or `ValueError`), never a crash. Likewise `float()` of an Int or Decimal past the largest
 Float (about 1.8e308), or such a number passed to a library member that needs a Float
 (such as `nerd.sqrt` or `nap.rest`), is a catchable `Overflow`, never infinity.
+
+Where an Int meets Float math the answer is exact or a catchable `Overflow`, never a
+silent infinity or NaN. `/` on two Ints divides the exact numbers and rounds once, so
+`10 ** 400 / 10 ** 399` is `10.0`; a quotient past the largest Float
+(`10 ** 400 / 3`) is an `Overflow`. Any other operator that mixes an Int with a Float
+(`+ - * / // % **`) raises an `Overflow` when that Int is past the largest Float
+(`10 ** 400 + 0.5`); make the Float a Decimal to keep such math exact
+(`10 ** 400 + dec("0.5")`).
 
 **Size limit.** One Int or Decimal holds at most 32 MiB: 2^28 bits for an Int, about
 80 million digits for a Decimal. A Decimal counts every digit it takes to write it out
