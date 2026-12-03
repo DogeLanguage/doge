@@ -94,8 +94,8 @@ pub fn chase_run(cmd: &Value, args: &Value, stdin: &Value, opts: &Value) -> Doge
         }
         String::from_utf8(bytes).map(Value::str).map_err(|err| {
             DogeError::io_error(format!(
-                "chase.run: {cmd} wrote {stream} that {}; pass {{\"bytes\": true}} to get its output as Bytes",
-                not_utf8(err.as_bytes()).trim_start_matches("it ")
+                "chase.run: {cmd} wrote {stream} that is {}; pass {{\"bytes\": true}} to get its output as Bytes",
+                not_utf8(err.as_bytes())
             ))
         })
     };

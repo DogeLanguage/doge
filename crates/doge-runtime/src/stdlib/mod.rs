@@ -66,7 +66,7 @@ pub(crate) fn not_utf8(bytes: &[u8]) -> String {
     let at = std::str::from_utf8(bytes)
         .err()
         .map_or(bytes.len(), |err| err.valid_up_to());
-    format!("it is not valid UTF-8 text (byte {at} is not part of a character)")
+    format!("not valid UTF-8 text (byte {at} is not part of a character)")
 }
 
 /// `bytes` with every byte that is not part of a UTF-8 character written as
@@ -114,7 +114,7 @@ mod tests {
     fn utf8_helpers_point_at_and_escape_the_bad_bytes() {
         assert_eq!(
             not_utf8(b"ab\xffc"),
-            "it is not valid UTF-8 text (byte 2 is not part of a character)"
+            "not valid UTF-8 text (byte 2 is not part of a character)"
         );
         assert_eq!(escaped_lossless(b"caf\xe9.txt"), "caf\\xe9.txt");
         assert_eq!(escaped_lossless("caf\u{e9}".as_bytes()), "caf\u{e9}");

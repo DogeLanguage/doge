@@ -32,7 +32,7 @@ pub fn fetch_read(path: &Value) -> DogeResult {
     let bytes = fs::read(path).map_err(|err| failed("read", path, &err))?;
     String::from_utf8(bytes).map(Value::str).map_err(|err| {
         DogeError::io_error(format!(
-            "cannot read {path}: {}; use fetch.read_bytes for binary data",
+            "cannot read {path}: it is {}; use fetch.read_bytes for binary data",
             not_utf8(err.as_bytes())
         ))
     })
