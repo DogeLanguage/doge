@@ -326,6 +326,15 @@ impl fmt::Debug for Value {
 mod tests {
     use super::*;
 
+    /// Every List slot, variable, and argument holds one, so it stays three words.
+    #[test]
+    fn a_value_is_three_words() {
+        assert_eq!(
+            std::mem::size_of::<Value>(),
+            3 * std::mem::size_of::<usize>()
+        );
+    }
+
     #[test]
     fn truthiness_follows_python() {
         assert!(!Value::int(0).truthy());

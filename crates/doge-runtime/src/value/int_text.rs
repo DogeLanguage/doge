@@ -9,9 +9,9 @@ use num_bigint::{BigInt, BigUint, Sign};
 /// Digit runs up to this length parse through `num-bigint` directly.
 const LEAF_PARSE_DIGITS: usize = 4096;
 
-/// The value of `digits` (each already below `radix`, most significant first),
-/// or `None` for an empty run.
-pub(crate) fn from_digit_values(digits: &[u8], radix: u32) -> Option<BigUint> {
+/// The value of `digits` (most significant first), or `None` when one is not
+/// below `radix`.
+fn from_digit_values(digits: &[u8], radix: u32) -> Option<BigUint> {
     if digits.len() <= LEAF_PARSE_DIGITS || radix.is_power_of_two() {
         return BigUint::from_radix_be(digits, radix);
     }
