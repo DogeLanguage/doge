@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 use doge_compiler::{BUILTINS, MODULES};
 use doge_guards::repo::{path, read};
@@ -157,16 +158,31 @@ fn describe(callable: &str, args: &[Sample]) -> String {
     format!("{callable}({})", names.join(", "))
 }
 
+/// Every text this platform's OS gives for an error code, as the runtime shows it
+/// (without the `(os error N)` tag). Windows system error codes stay below 16000.
+fn os_texts() -> &'static BTreeSet<String> {
+    static TEXTS: OnceLock<BTreeSet<String>> = OnceLock::new();
+    TEXTS.get_or_init(|| {
+        (0..16_000)
+            .map(|code| {
+                let text = std::io::Error::from_raw_os_error(code).to_string();
+                match text.rfind(OS_ERROR) {
+                    Some(tag) => text[..tag].to_string(),
+                    None => text,
+                }
+            })
+            .collect()
+    })
+}
+
 /// The OS's own wording, after the message's last `": "`, varies by platform and libc.
 fn portable(message: &str) -> String {
-    let Some(os_at) = message.find(OS_ERROR) else {
-        return message.to_string();
-    };
-    let start = message[..os_at].rfind(": ").map_or(0, |at| at + 2);
-    let end = message[os_at..]
-        .find(')')
-        .map_or(message.len(), |at| os_at + at + 1);
-    format!("{}<os error>{}", &message[..start], &message[end..])
+    match message.rfind(": ") {
+        Some(at) if os_texts().contains(&message[at + 2..]) => {
+            format!("{}<os error>", &message[..at + 2])
+        }
+        _ => message.to_string(),
+    }
 }
 
 type Fill = fn(&mut Shard);

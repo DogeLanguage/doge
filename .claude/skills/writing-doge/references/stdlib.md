@@ -84,10 +84,10 @@ Write `\\d`/`\\w` in Doge string literals. Bad pattern → `ValueError` naming t
 `write_bytes(path, bytes)` · `exists(path)`→Bool · `delete(path)` · `list(path)`→List (sorted) ·
 `make_dir(path)` · `remove_dir(path)` · `rename(from, to)` · `copy(from, to)` ·
 `stat(path)`→Dict `{size, modified, is_dir}` · `join(a, b)`→Str · `basename(path)`→Str · `ext(path)`→Str.
-OS failures are `IOError`; `join`/`basename`/`ext` are pure string ops.
+OS failures are `IOError`; `join`/`basename`/`ext` are pure string ops. `write`/`write_bytes` replace atomically.
 
 ### `env`
-`args()`→List of Str (script args, program name excluded) · `get(name)`→Str|none.
+`args()`→List of Str (script args, program name excluded) · `get(name)`→Str|none (unset → none).
 
 ### `howl` — TCP sockets + HTTP client
 `listen(host, port)`→Socket (port 0 = OS-chosen) · `connect(host, port)`→Socket ·

@@ -1,7 +1,7 @@
 use std::sync::OnceLock;
 
-use crate::args::str_arg;
-use crate::error::DogeResult;
+use crate::error::{DogeError, DogeResult};
+use crate::stdlib::os_str_arg;
 use crate::value::Value;
 
 /// Excludes the program name. Unset reads back as no arguments.
@@ -21,12 +21,22 @@ pub fn env_args() -> DogeResult {
     Ok(Value::list(args))
 }
 
-/// `none` when the variable is unset or not valid text.
+/// `none` when the variable is unset. A name no variable can have, or a value
+/// that is not UTF-8 text, is a `ValueError` rather than a `none` that would read
+/// as unset.
 pub fn env_get(name: &Value) -> DogeResult {
-    let name = str_arg("env.get", name)?;
-    match std::env::var(name) {
-        Ok(value) => Ok(Value::str(value)),
-        Err(_) => Ok(Value::None),
+    let name = os_str_arg("env.get", "the name", name)?;
+    if name.is_empty() || name.contains('=') {
+        return Err(DogeError::value_error(format!(
+            "env.get needs a variable name that is not empty and has no =, got \"{name}\""
+        )));
+    }
+    match std::env::var_os(name).map(|value| value.into_string()) {
+        None => Ok(Value::None),
+        Some(Ok(value)) => Ok(Value::str(value)),
+        Some(Err(_)) => Err(DogeError::value_error(format!(
+            "env.get: {name} is set, but its value is not valid UTF-8 text, so no Str can hold it"
+        ))),
     }
 }
 
@@ -39,6 +49,14 @@ mod tests {
         match env_args().unwrap() {
             Value::List(items) => assert!(items.borrow().is_empty()),
             _ => panic!("expected a list"),
+        }
+    }
+
+    #[test]
+    fn a_name_no_variable_can_have_is_a_value_error() {
+        for bad in ["", "A=B", "A\0B"] {
+            let err = env_get(&Value::str(bad)).unwrap_err();
+            assert_eq!(err.kind, crate::error::ErrorKind::ValueError, "{bad:?}");
         }
     }
 

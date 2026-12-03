@@ -355,10 +355,10 @@ text with `read` and it is an `IOError`; use `read_bytes` for binary files.
 | Member | Returns | Meaning |
 |---|---|---|
 | `read(path)` | `Str` | the whole file as text (missing file or non-text bytes are an `IOError`) |
-| `write(path, text)` | `none` | replace the file's contents with `text`, creating it if needed |
+| `write(path, text)` | `none` | replace the file's contents with `text` atomically, creating it if needed |
 | `append(path, text)` | `none` | add `text` to the end of the file, creating it if needed |
 | `read_bytes(path)` | `Bytes` | the whole file as raw bytes, for binary data (a missing file is an `IOError`) |
-| `write_bytes(path, bytes)` | `none` | replace the file's contents with raw `bytes`, creating it if needed |
+| `write_bytes(path, bytes)` | `none` | replace the file's contents with raw `bytes` atomically, creating it if needed |
 | `exists(path)` | `Bool` | whether anything exists at `path` |
 | `delete(path)` | `none` | remove the file (a missing file is an `IOError`) |
 | `list(path)` | `List` of `Str` | the entry names in a directory, sorted (a missing path or non-directory is an `IOError`) |
@@ -370,6 +370,18 @@ text with `read` and it is an `IOError`; use `read_bytes` for binary files.
 | `join(a, b)` | `Str` | join two path segments with `/` (an absolute `b` replaces `a`) |
 | `basename(path)` | `Str` | the final component of a path (`"a/b/c.txt"` → `"c.txt"`) |
 | `ext(path)` | `Str` | the extension including the leading dot (`"c.txt"` → `".txt"`), or `""` when none |
+
+`write` and `write_bytes` are atomic: the data goes to a new file in the same
+directory, is flushed to disk, then renamed over the target, so a reader or a crash
+sees the old contents or the new, never half a file. A symlink is followed (the
+file it names is replaced), an existing file keeps its permissions, and a
+read-only file is an `IOError`, as with a plain write; the directory must let you
+create files. `append` adds in place. A path holding a NUL character is a
+catchable `ValueError`. An `IOError` message carries the operating system's own
+words (`cannot read notes.txt: No such file or directory`); a non-text file read
+with `read` names the first bad byte. `list` raises an `IOError` naming an entry
+whose name is not UTF-8 (shown with `\xNN` escapes), since no Str could name it to
+open it.
 
 `stat` returns a Dict with three keys: `size` (an `Int` byte count), `modified`
 (a `Float` of Unix seconds, negative before the epoch), and `is_dir` (a `Bool`).
@@ -397,8 +409,10 @@ fetch.remove_dir("logs")
 
 `env.args()` reflects the arguments after the script when run with
 `doge bark script.doge alpha beta` (`["alpha", "beta"]`), or the arguments to a
-standalone `doge build` binary. `env.get(name)` needs a Str name; a missing or
-non-text variable reads back as `none`.
+standalone `doge build` binary. `env.get(name)` needs a Str name; an unset
+variable reads back as `none`. A name no variable can have (empty, or holding `=`
+or a NUL) and a value that is not UTF-8 text are catchable `ValueError`s, never a
+`none` that would read as unset.
 
 ### `howl` — TCP sockets and HTTP
 

@@ -862,6 +862,7 @@ env.get(Shibe) TypeError: env.get needs a Str, got a Class
 env.get(Shibe().wag) TypeError: env.get needs a Str, got a Method
 env.get(err) TypeError: env.get needs a Str, got an Error
 env.get(pack.bowl()) TypeError: env.get needs a Str, got a Bowl
+env.get("") ValueError: env.get needs a variable name that is not empty and has no =, got ""
 howl.listen(none) TypeError: howl.listen takes 2 arguments, got 1
 howl.listen(none, none, none) TypeError: howl.listen takes 2 arguments, got 3
 howl.listen(none, none) TypeError: howl.listen needs a Str, got a None

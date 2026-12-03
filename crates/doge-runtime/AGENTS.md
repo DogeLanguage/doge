@@ -21,7 +21,7 @@ in codegen. Generated Rust is thin glue over this crate (root rule 5).
 - `methods/`: `mod` (dispatch and `METHOD_TABLES`) + `list` + `dict` + `bytes` + `str` + `sort`
   (`List.sort`).
 - `codec.rs`: hand-written base64 and hex for the Bytes and Str methods.
-- `stdlib/`: `mod` + one `stdlib/<module>.rs` per [stdlib module](../../docs/STDLIB.md#modules), each
+- `stdlib/`: `mod` (plus the OS-error wording every module shares) + one `stdlib/<module>.rs` per [stdlib module](../../docs/STDLIB.md#modules), each
   member a `{module}_{member}` function, + `serialize` (helpers shared by the JSON and DSON codecs).
   Two modules are directories: `stdlib/howl/` (`mod` raw TCP, `http` the HTTP(S) client, `tests`) and
   `stdlib/dson/` (`mod` the API and emitter, `parse` the lexer and parser, `tests`).
