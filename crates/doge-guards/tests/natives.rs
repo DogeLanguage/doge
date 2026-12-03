@@ -1,9 +1,41 @@
+use std::cell::Cell;
+use std::panic::{self, AssertUnwindSafe};
+use std::sync::Once;
+
 use doge_compiler::{BUILTINS, MODULES, PACK_ZOOM_RUNTIME_FN};
 use doge_guards::contract::fail_unless;
-use doge_runtime::natives::{module_const, native};
+use doge_runtime::natives::{module_const, native, NativeFn};
 use doge_runtime::Value;
 
-const MISCOUNTED: &str = "doge bug:";
+const MISCOUNTED: &str = "compiler bug: the native ";
+
+thread_local! {
+    static QUIET: Cell<bool> = const { Cell::new(false) };
+}
+
+/// The panic message of `wrapper(args)`, if it panics. Only this thread's
+/// expected panics are silenced; the other tests keep the default report.
+fn panic_message(wrapper: NativeFn, args: &[Value]) -> Option<String> {
+    static HOOK: Once = Once::new();
+    HOOK.call_once(|| {
+        let default = panic::take_hook();
+        panic::set_hook(Box::new(move |info| {
+            if !QUIET.with(Cell::get) {
+                default(info);
+            }
+        }));
+    });
+    QUIET.with(|quiet| quiet.set(true));
+    let outcome = panic::catch_unwind(AssertUnwindSafe(|| wrapper(args)));
+    QUIET.with(|quiet| quiet.set(false));
+    let payload = outcome.err()?;
+    let message = payload
+        .downcast_ref::<String>()
+        .cloned()
+        .or_else(|| payload.downcast_ref::<&str>().map(|s| s.to_string()))
+        .unwrap_or_default();
+    Some(message)
+}
 
 /// Every builtin and stdlib function in the compiler tables, as
 /// `(name, runtime_fn, min, max)`.
@@ -53,7 +85,8 @@ fn every_module_constant_has_a_value() {
 }
 
 /// `none` arguments make each in-range call a quick type error (or a harmless
-/// result), so no native sleeps, touches files, or opens sockets here.
+/// result), so no native sleeps, touches files, or opens sockets here. An
+/// out-of-range count is a `compiler bug:` panic.
 #[test]
 fn every_native_accepts_exactly_its_table_range() {
     let mut problems = Vec::new();
@@ -66,10 +99,16 @@ fn every_native_accepts_exactly_its_table_range() {
             if reads_stdin {
                 continue;
             }
-            let miscounted = match wrapper(&vec![Value::None; argc]) {
-                Ok(_) => false,
-                Err(err) => err.message.starts_with(MISCOUNTED),
-            };
+            let panicked = panic_message(wrapper, &vec![Value::None; argc]);
+            let miscounted = panicked
+                .as_deref()
+                .is_some_and(|message| message.starts_with(MISCOUNTED));
+            if let Some(message) = panicked.filter(|_| !miscounted) {
+                problems.push(format!(
+                    "{name}: `{runtime_fn}` panics on {argc} `none` arguments: {message}"
+                ));
+                continue;
+            }
             let in_range = (min..=max).contains(&argc);
             if miscounted == in_range {
                 let verdict = if in_range { "rejects" } else { "accepts" };

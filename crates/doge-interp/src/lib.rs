@@ -87,10 +87,14 @@ struct Template {
 /// A builtin or stdlib module function, as the compiler table wires it.
 struct Native {
     name: String,
-    runtime_fn: &'static str,
     arity: (usize, usize),
-    /// `None` only for `pack.zoom`, which `call_id` handles.
-    wrapper: Option<doge_runtime::NativeFn>,
+    target: NativeTarget,
+}
+
+enum NativeTarget {
+    Runtime(doge_runtime::NativeFn),
+    /// The one native that needs interpreter state.
+    PackZoom,
 }
 
 enum Callable {

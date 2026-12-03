@@ -6,8 +6,7 @@ use doge_runtime::{
     ErrorKind, Value,
 };
 
-use crate::natives::call_native;
-use crate::{cell, scope, Callable, Ctx, Flow, Interp, ModuleRef, Template};
+use crate::{cell, scope, Callable, Ctx, Flow, Interp, ModuleRef, NativeTarget, Template};
 
 type EvaluatedArgs = (Vec<Value>, Vec<(String, Value)>);
 
@@ -134,14 +133,19 @@ impl Interp {
     ) -> DogeResult<Value> {
         let callable = self.callables[id].clone();
         match callable.as_ref() {
-            // The one native that needs interpreter state.
-            Callable::Native(native) if native.runtime_fn == dc::PACK_ZOOM_RUNTIME_FN => {
+            Callable::Native(native) => {
                 let (min, max) = native.arity;
-                doge_runtime::call_native(&native.name, min, max, &args, |args| {
-                    self.interp_zoom(args)
-                })
+                match native.target {
+                    NativeTarget::Runtime(wrapper) => {
+                        doge_runtime::call_native(&native.name, min, max, &args, wrapper)
+                    }
+                    NativeTarget::PackZoom => {
+                        doge_runtime::call_native(&native.name, min, max, &args, |args| {
+                            self.interp_zoom(args)
+                        })
+                    }
+                }
             }
-            Callable::Native(native) => call_native(native, args),
             Callable::User(template) => {
                 self.call_user(template, &captures, args, kwargs, None, label)
             }
