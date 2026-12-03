@@ -1,0 +1,6 @@
+so ITEMS = []
+
+such count much n:
+    return len(ITEMS) + n
+wow
+wow

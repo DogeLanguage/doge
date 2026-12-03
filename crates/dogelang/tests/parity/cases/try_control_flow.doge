@@ -1,0 +1,40 @@
+such f:
+    for i in range(5):
+        pls
+            if i == 1:
+                continue
+            if i == 3:
+                bork
+            bark "try {i}"
+        oh no e!
+            bark "never"
+    for j in range(5):
+        pls
+            bonk "x{j}"
+        oh no e!
+            if j == 0:
+                continue
+            if j == 2:
+                return "ret {e}"
+            bark "caught {e}"
+    return "end"
+wow
+bark f()
+such g:
+    pls
+        return 1
+    oh no e!
+        return 2
+wow
+bark g()
+such h:
+    pls
+        such z = 1 // 0
+    oh no e!
+        pls
+            bonk e
+        oh no e2!
+            return "{e2.type} {e2.line}"
+wow
+bark h()
+wow

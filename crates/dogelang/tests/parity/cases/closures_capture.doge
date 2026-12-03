@@ -1,0 +1,37 @@
+such make:
+    such out = []
+    for j in range(3):
+        such h:
+            return j
+        wow
+        out.append(h)
+    return out
+wow
+for f in make():
+    bark f()
+
+such counter:
+    such n = 0
+    such inc:
+        n += 1
+        return n
+    wow
+    return inc
+wow
+such c = counter()
+c()
+bark c()
+
+such outer:
+    such x = 1
+    such mid:
+        such inner:
+            return x
+        wow
+        return inner
+    wow
+    x = 5
+    return mid()
+wow
+bark outer()()
+wow

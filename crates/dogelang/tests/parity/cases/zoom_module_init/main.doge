@@ -1,0 +1,6 @@
+# parity: diverges D4: a pup re-runs module initializers and misses module state in the interpreter
+so noisy
+so pack
+such p = pack.zoom(noisy.work, [1])
+bark pack.fetch(p)
+wow

@@ -1,0 +1,8 @@
+such risky much n:
+    if n > 2:
+        bonk "too many shibes: {n}"
+    return n
+wow
+for i in range(5):
+    bark risky(i)
+wow

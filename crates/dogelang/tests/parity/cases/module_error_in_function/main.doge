@@ -1,0 +1,9 @@
+so helper
+bark helper.LIMIT
+such t = helper.Thing(2)
+pls
+    t.bad()
+oh no err!
+    bark "{err.type} at {err.file}:{err.line}"
+helper.boom(1)
+wow

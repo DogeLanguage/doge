@@ -1,0 +1,37 @@
+such f:
+    for i in range(5):
+        pls
+            if i == 2:
+                return i
+        oh no e!
+            bark "no"
+    return -1
+wow
+bark f()
+such g:
+    such n = 0
+    while true:
+        pls
+            n += 1
+            if n == 3:
+                bork
+        oh no e!
+            bark "no"
+    return n
+wow
+bark g()
+pls
+    bonk none
+oh no e!
+    bark "[" + e.message + "]"
+such e2 = 5
+pls
+    bonk "x"
+oh no e2!
+    bark e2
+bark e2
+pls
+    amaze 1 == 2
+oh no e!
+    bark e.type + ": " + e.message
+wow

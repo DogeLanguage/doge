@@ -1,0 +1,54 @@
+many Animal:
+    such init much name:
+        self.name = name
+    wow
+    such speak:
+        return self.name + " ..."
+    wow
+    such describe:
+        return "I am " + self.speak()
+    wow
+wow
+many Dog much Animal:
+    such speak:
+        return self.name + " bork"
+    wow
+wow
+many Pup much Dog:
+    such init much name, age = 1:
+        super.init(name)
+        self.age = age
+    wow
+    such speak:
+        return super.speak() + "!"
+    wow
+wow
+such p = Pup("kabosu")
+bark p.describe()
+bark p
+bark str(p)
+bark "{p}"
+bark p == Pup("kabosu")
+bark p.age
+p.extra = 5
+bark p.extra
+such q = Pup(name = "a", age = 3)
+bark q.age
+pls
+    bark q.nope
+oh no e!
+    bark e.type + ": " + e.message
+pls
+    q.nope()
+oh no e!
+    bark e.type + ": " + e.message
+such Cls = Pup
+bark Cls("x").speak()
+bark [p, Dog]
+pls
+    bark p < q
+oh no e!
+    bark e.type + ": " + e.message
+such ds = {"a": p}
+bark ds
+wow

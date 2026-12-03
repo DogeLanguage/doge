@@ -1,0 +1,44 @@
+such deepest = 0
+such down much n:
+    deepest = n
+    return down(n + 1)
+wow
+
+many Node:
+    such go much n:
+        deepest = n
+        return self.go(n + 1)
+    wow
+wow
+
+such viasort much n:
+    deepest = n
+    such xs = [2, 1]
+    xs.sort(such_key)
+    return 0
+wow
+
+such such_key much x:
+    deepest = deepest + 1
+    return down(deepest)
+wow
+
+pls
+    down(1)
+oh no err!
+    bark "fn {deepest} {err.type}"
+pls
+    Node().go(1)
+oh no err!
+    bark "method {deepest} {err.type}"
+such f = down
+pls
+    f(1)
+oh no err!
+    bark "value {deepest} {err.type}"
+such xs = [3, 2, 1]
+pls
+    xs.sort(down)
+oh no err!
+    bark "sortkey {deepest} {err.type}"
+wow

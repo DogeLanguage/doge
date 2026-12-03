@@ -1,0 +1,6 @@
+such boom much n:
+    return boom(n + 1)
+wow
+bark "start"
+boom(0)
+wow

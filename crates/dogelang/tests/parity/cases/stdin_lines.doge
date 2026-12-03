@@ -1,0 +1,10 @@
+such name = gib("name? ")
+bark "much hello {name}"
+such total = 0
+such line = gib()
+while line != none:
+    total += int(line)
+    line = gib()
+bark "sum {total}"
+bark gib()
+wow

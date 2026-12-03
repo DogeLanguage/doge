@@ -1,0 +1,12 @@
+# parity: diverges D2: a function reads a builtin-named global
+such f:
+    such len = 5
+    return len
+wow
+bark f()
+such str = 1
+such g:
+    return str
+wow
+bark g()
+wow

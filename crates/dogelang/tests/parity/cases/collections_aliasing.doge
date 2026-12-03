@@ -1,0 +1,56 @@
+bark ["a\nb", "q\"", "\\"]
+bark {"k\"": "v"}
+such a = [1, 2, 3]
+such b = a
+b.append(4)
+bark a
+such c = a[:]
+c.append(5)
+bark a
+such m = [[0] * 2] * 2
+m[0][0] = 9
+bark m
+such xs = [1, 2, 3, 4]
+for x in xs:
+    xs.append(x)
+bark len(xs)
+such d = {"a": 1, "b": 2}
+for k in d:
+    d["z" + k] = 0
+bark d
+pls
+    d[1] = 2
+oh no e!
+    bark e.type + ": " + e.message
+pls
+    bark d["missing"]
+oh no e!
+    bark e.type + ": " + e.message
+pls
+    such dd = {1: 2}
+oh no e!
+    bark e.type + ": " + e.message
+bark xs[-1]
+bark xs[1:-1]
+bark xs[::2]
+bark 3 in xs
+bark [1, 2] + [3]
+such e = []
+e += [1]
+bark e
+bark range(5)
+bark range(2, 5)
+pls
+    bark range(0, 10)
+oh no e!
+    bark e.type + ": " + e.message
+such dl = {"x": [1]}
+such copy = dl
+copy["x"].append(2)
+bark dl
+bark d.has("a")
+pls
+    bark d.get("a")
+oh no err!
+    bark err.type + ": " + err.message
+wow

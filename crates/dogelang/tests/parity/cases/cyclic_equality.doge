@@ -1,0 +1,10 @@
+# parity: diverges A1: comparing two self-containing Lists overflows the stack differently
+such xs = [1]
+xs.append(xs)
+such ys = [1]
+ys.append(ys)
+pls
+    bark xs == ys
+oh no err!
+    bark "caught {err.type}"
+wow

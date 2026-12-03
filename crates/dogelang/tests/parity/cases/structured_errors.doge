@@ -1,0 +1,59 @@
+such risky much n:
+    if n == 0:
+        bonk "zero"
+    return 10 // n
+wow
+pls
+    risky(0)
+oh no e!
+    bark e.type + "|" + e.message + "|" + str(e.line) + "|" + e.file
+pls
+    bonk {"code": 5}
+oh no e!
+    bark e.type + "|" + e.message
+    bark e
+pls
+    pls
+        bark 1 // 0
+    oh no inner!
+        bonk inner
+oh no outer!
+    bark outer.type + " line " + str(outer.line)
+such f:
+    for i in range(5):
+        pls
+            if i == 2:
+                return i
+            if i == 1:
+                bork
+        oh no e!
+            bark "no"
+    return -1
+wow
+bark f()
+pls
+    such boom = [1][5]
+oh no e!
+    bark e.type
+pls
+    such x = int("abc")
+oh no e!
+    bark e.type + ": " + e.message
+pls
+    such x = int(" 42 ")
+    bark x
+oh no e!
+    bark e.type + ": " + e.message
+pls
+    such x = float("1_000")
+    bark x
+oh no e!
+    bark e.type + ": " + e.message
+such deep much n:
+    return deep(n + 1)
+wow
+pls
+    deep(0)
+oh no e!
+    bark e.type + ": " + e.message
+wow
