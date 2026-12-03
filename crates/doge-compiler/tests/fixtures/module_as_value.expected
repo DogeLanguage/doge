@@ -4,4 +4,4 @@ very module. much confuse.
     such m = nerd
              ^ nerd is a module, not a value
 
-such fix: use a member — nerd.abs(…)
+such fix: use a member: nerd.abs(…)

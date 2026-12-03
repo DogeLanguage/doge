@@ -37,7 +37,7 @@ impl Interp {
                     return self.construct(class_id, args, kwargs, name);
                 }
                 Err(DogeError::type_error(format!(
-                    "cannot call {name} — it is not a function"
+                    "cannot call {name}: it is not a function"
                 )))
             }
             dc::Expr::Attr { obj, name, .. } => match self.module_base(obj, cx) {

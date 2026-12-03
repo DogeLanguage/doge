@@ -4,4 +4,4 @@ very super. much orphan.
             return super.go()
                    ^ A has no parent to call super on
 
-such fix: give it a parent — many A much Parent:
+such fix: give it a parent: many A much Parent:

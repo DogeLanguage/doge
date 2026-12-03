@@ -70,7 +70,8 @@ fn check_module_defs_only(path: &str, lines: &[String], script: &Script) -> Resu
             other => {
                 return Err(make(
                     other.span(),
-                    "a module only defines things — this statement would have to run".to_string(),
+                    "a module only defines things, but this statement would have to run"
+                        .to_string(),
                 )
                 .with_headline("very loose. much module.")
                 .with_hint("wrap it in a such …: function, or move it to your main script"));
@@ -284,7 +285,7 @@ impl Checker<'_> {
                         ),
                     )
                     .with_headline("very loop. much family.")
-                    .with_hint("break the cycle — a class cannot be its own ancestor"));
+                    .with_hint("break the cycle: a class cannot be its own ancestor"));
             }
         }
         Ok(())
@@ -304,7 +305,7 @@ impl Checker<'_> {
             format!("cannot assign to {name} before it is declared"),
         )
         .with_headline("very undeclared. much assign.")
-        .with_hint(format!("declare it first — such {name} = …"))
+        .with_hint(format!("declare it first: such {name} = …"))
     }
 
     fn diag(&self, span: Span, message: impl Into<String>) -> Diagnostic {

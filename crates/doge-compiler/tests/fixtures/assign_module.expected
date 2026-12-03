@@ -2,6 +2,6 @@ very module. much fixed.
 
   tests/fixtures/assign_module.doge:2
     nerd = 1
-    ^ nerd is a module — it cannot be reassigned
+    ^ nerd is a module, so it cannot be reassigned
 
 such fix: pick a different variable name

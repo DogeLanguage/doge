@@ -14,7 +14,8 @@ manifests, workflows — and fail with the exact fix. No language behaviour here
 - `src/ratchet.rs`: allowlists and counters that only shrink; failures print the regenerated constant.
 - `src/contract.rs`: list comparison and failure reporting shared by the contract tests.
 - `tests/architecture.rs`: file sizes, comment blocks, crate dependency matrix, check/codegen
-  isolation, panic messages, codegen diagnostics and emitted control flow, dependency reasons.
+  isolation, panic messages, em dashes in messages, codegen diagnostics and emitted control
+  flow, dependency reasons.
 - `tests/workspace.rs`: version/MSRV invariants, release publish set and order, the CI package
   job running `scripts/package-dry-run.sh`, the CI aggregate job, CI ↔ `scripts/verify.sh` parity.
 - `tests/docs_contract.rs`: docs and editor files against the code: stdlib modules, builtins,

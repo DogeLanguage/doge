@@ -27,13 +27,13 @@ impl Ratchet<'_> {
         let allowed_map: BTreeMap<&str, usize> = allowed.iter().copied().collect();
         for (key, &value) in measured {
             match allowed_map.get(key.as_str()) {
-                None => problems.push(format!("{key}: {value} {unit} — {}", self.fix)),
+                None => problems.push(format!("{key} ({value} {unit}): {}", self.fix)),
                 Some(&ceiling) if value > ceiling => problems.push(format!(
-                    "{key}: grew from {ceiling} to {value} {unit} — {}; listed files may only shrink",
+                    "{key}: grew from {ceiling} to {value} {unit}, and listed files may only shrink: {}",
                     self.fix
                 )),
                 Some(&ceiling) if value < ceiling => problems.push(format!(
-                    "{key}: shrank to {value} {unit} — lower its {} ceiling from {ceiling} to {value}",
+                    "{key}: shrank to {value} {unit}, so lower its {} ceiling from {ceiling} to {value}",
                     self.constant
                 )),
                 Some(_) => {}
@@ -42,7 +42,7 @@ impl Ratchet<'_> {
         for (key, _) in allowed {
             if !measured.contains_key(*key) {
                 problems.push(format!(
-                    "{key}: no longer an offender — remove its {} entry",
+                    "{key}: no longer an offender, so remove its {} entry",
                     self.constant
                 ));
             }
@@ -68,10 +68,10 @@ impl Ratchet<'_> {
         }
         for (entry, count) in remaining {
             if count < 0 {
-                problems.push(format!("{entry:?} — {}", self.fix));
+                problems.push(format!("{entry:?}: {}", self.fix));
             } else if count > 0 {
                 problems.push(format!(
-                    "{entry:?} no longer occurs — remove it from {}",
+                    "{entry:?} no longer occurs, so remove it from {}",
                     self.constant
                 ));
             }
@@ -91,12 +91,12 @@ impl Ratchet<'_> {
         let problems = match measured.cmp(&allowed) {
             std::cmp::Ordering::Greater => {
                 vec![format!(
-                    "{what} rose from {allowed} to {measured} — {}",
+                    "{what} rose from {allowed} to {measured}: {}",
                     self.fix
                 )]
             }
             std::cmp::Ordering::Less => vec![format!(
-                "{what} fell from {allowed} to {measured} — lower {} to {measured}",
+                "{what} fell from {allowed} to {measured}, so lower {} to {measured}",
                 self.constant
             )],
             std::cmp::Ordering::Equal => Vec::new(),
@@ -112,7 +112,7 @@ impl Ratchet<'_> {
         let mut problems = Vec::new();
         if keys.windows(2).any(|pair| pair[0] > pair[1]) {
             problems.push(format!(
-                "{} is not sorted — keep it sorted, one entry per line",
+                "{} is not sorted: keep it sorted, one entry per line",
                 self.constant
             ));
         }
@@ -168,10 +168,12 @@ mod tests {
             )
             .expect_err("drift must fail");
         assert!(error.contains("not sorted"));
-        assert!(error.contains("a: grew from 5 to 6 lines — fix it"));
-        assert!(error.contains("b: shrank to 8 lines — lower its LIST ceiling from 9 to 8"));
-        assert!(error.contains("c: no longer an offender — remove its LIST entry"));
-        assert!(error.contains("d: 1 lines — fix it"));
+        assert!(
+            error.contains("a: grew from 5 to 6 lines, and listed files may only shrink: fix it")
+        );
+        assert!(error.contains("b: shrank to 8 lines, so lower its LIST ceiling from 9 to 8"));
+        assert!(error.contains("c: no longer an offender, so remove its LIST entry"));
+        assert!(error.contains("d (1 lines): fix it"));
         assert!(error.contains("const LIST: &[(&str, usize)] = &[\n    (\"a\", 6),\n    (\"b\", 8),\n    (\"d\", 1),\n];"));
     }
 
@@ -182,8 +184,8 @@ mod tests {
         let error = RATCHET
             .entries(&["x", "y"], &found)
             .expect_err("drift must fail");
-        assert!(error.contains("\"x\" — fix it"));
-        assert!(error.contains("\"y\" no longer occurs — remove it from LIST"));
+        assert!(error.contains("\"x\": fix it"));
+        assert!(error.contains("\"y\" no longer occurs, so remove it from LIST"));
     }
 
     #[test]

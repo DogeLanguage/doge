@@ -308,7 +308,7 @@ mod tests {
     #[test]
     fn slugs_match_github_anchors() {
         assert_eq!(
-            slug("`pack` — threads and channels"),
+            slug("`pack` / threads and channels"),
             "pack--threads-and-channels"
         );
         assert_eq!(slug("1. Keywords"), "1-keywords");

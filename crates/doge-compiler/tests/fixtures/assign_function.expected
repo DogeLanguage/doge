@@ -2,6 +2,6 @@ very function. much fixed.
 
   tests/fixtures/assign_function.doge:4
     f = 2
-    ^ f is a function — it cannot be reassigned
+    ^ f is a function, so it cannot be reassigned
 
 such fix: pick a different variable name
