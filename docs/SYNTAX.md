@@ -344,6 +344,12 @@ error (catches typos, unlike Python). Augmented assignment (`age += 1`, and ever
 other `op=` from §3) is reassignment too, so the name must already be declared
 and a `so` constant cannot be its target.
 
+Evaluation runs left to right, and an assignment evaluates its target before
+its right side: in `xs[i] = f()` the list `xs` and the index `i` are evaluated
+first, then `f()`, then the store. An augmented assignment reads the current
+value before the right side, so in `x += f()` a change `f` makes to `x` is
+overwritten, and `xs[i] += f()` evaluates `xs`, `i`, `xs[i]`, then `f()`.
+
 ### 4.1 Multiple assignment (destructuring)
 
 Both `such` declarations and reassignment accept several targets at once,
@@ -363,9 +369,9 @@ p, q[0], dog.age = values             # any assignable target: name, item, field
 - A trailing `many name` collector gathers every surplus value into a List (it
   must be the last target and needs at least one fixed target before it). With a
   collector the value only needs at least as many elements as the fixed targets.
-- The whole right side is evaluated before any target is stored, which is what
-  makes the swap `a, b = b, a` work. In a reassignment every target is stored
-  left to right.
+- Every target's object and index are evaluated first, left to right, then
+  the whole right side, and only then is any target stored, which is what makes
+  the swap `a, b = b, a` work. Targets are stored left to right.
 - A comma-separated *right* side builds an implicit List, but only opposite two
   or more targets: `a, b = b, a` works, while `such z = 1, 2` is an error (write
   `such z = [1, 2]`). Augmented assignment (`+=` …) stays single-target, and `so`

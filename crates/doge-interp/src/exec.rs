@@ -236,7 +236,9 @@ impl Interp {
     }
 
     /// `whole` is the statement, where an unpacking or operator failure is
-    /// located; storing into an item or field fails at its target.
+    /// located; storing into an item or field fails at its target. Every
+    /// target's object and index evaluate first, left to right, then the right
+    /// side, then the stores, left to right.
     #[inline(never)]
     fn exec_assign(
         &mut self,
@@ -258,26 +260,25 @@ impl Interp {
                 return self.at_stmt(appended, cx, whole);
             }
         }
+        let mut places = Vec::with_capacity(targets.len() + usize::from(rest.is_some()));
+        for target in targets.iter().chain(rest) {
+            places.push(self.place(target, cx)?);
+        }
         let value = self.eval(expr, cx)?;
-        if targets.len() == 1 && rest.is_none() {
-            return self.assign_target(&targets[0], value, cx);
+        if let [place] = places.as_slice() {
+            return self.store_place(place, value, cx);
         }
         let unpacked = unpack_value(value, targets.len(), rest.is_some());
-        let mut values = self.at_stmt(unpacked, cx, whole)?;
-        if let Some(rest) = rest {
-            let collector = values
-                .pop()
-                .expect("compiler bug: unpack_value with a rest target returns the rest list last");
-            self.assign_target(rest, collector, cx)?;
-        }
-        for (target, value) in targets.iter().zip(values) {
-            self.assign_target(target, value, cx)?;
+        let values = self.at_stmt(unpacked, cx, whole)?;
+        for (place, value) in places.iter().zip(values) {
+            self.store_place(place, value, cx)?;
         }
         Ok(())
     }
 
-    /// Index/field receivers are evaluated once. Reading and storing fail at
-    /// the target, the operator at the `whole` statement.
+    /// `target op= rhs`, left to right: the target's object and index, its
+    /// current value, then `rhs`. Reading and storing fail at the target, the
+    /// operator at the `whole` statement.
     fn exec_augmented(
         &mut self,
         target: &dc::Expr,
@@ -285,57 +286,76 @@ impl Interp {
         whole: &dc::Stmt,
         cx: Ctx,
     ) -> DogeResult<()> {
-        let rhs = self.eval(rhs, cx)?;
-        let at = target.span();
-        match target {
-            dc::Expr::Ident { name, res, .. } => {
-                let current = self.read_name(cx, name, *res)?;
-                if op == dc::BinOp::Add {
-                    let appended = self.append_to(cx, *res, current, &rhs);
-                    return self.at_stmt(appended, cx, whole);
-                }
-                let updated = self.at_stmt(self.binop(op, &current, &rhs), cx, whole)?;
-                self.store(cx, *res, updated);
-                Ok(())
+        let place = self.place(target, cx)?;
+        let current = match &place {
+            Place::Name { name, res } => self.read_name(cx, name, *res)?,
+            Place::Item { recv, idx, at } => {
+                self.at(doge_runtime::index_get(recv, idx), cx, *at)?
             }
+            Place::Field { recv, name, at } => {
+                self.at(doge_runtime::attr_get(recv, name), cx, *at)?
+            }
+        };
+        let rhs = self.eval(rhs, cx)?;
+        if let (Place::Name { res, .. }, dc::BinOp::Add) = (&place, op) {
+            let appended = self.append_to(cx, *res, current, &rhs);
+            return self.at_stmt(appended, cx, whole);
+        }
+        let updated = self.at_stmt(self.binop(op, &current, &rhs), cx, whole)?;
+        self.store_place(&place, updated, cx)
+    }
+
+    /// Evaluate what `target` writes to: a name, or an item's or field's object
+    /// (and index).
+    fn place<'t>(&mut self, target: &'t dc::Expr, cx: Ctx) -> DogeResult<Place<'t>> {
+        Ok(match target {
             dc::Expr::Index { obj, index, .. } => {
                 let recv = self.eval(obj, cx)?;
                 let idx = self.eval(index, cx)?;
-                let current = self.at(doge_runtime::index_get(&recv, &idx), cx, at)?;
-                let updated = self.at_stmt(self.binop(op, &current, &rhs), cx, whole)?;
-                self.at(index_set(&recv, &idx, updated), cx, at)
+                Place::Item {
+                    recv,
+                    idx,
+                    at: target.span(),
+                }
             }
-            dc::Expr::Attr { obj, name, .. } => {
-                let recv = self.eval(obj, cx)?;
-                let current = self.at(doge_runtime::attr_get(&recv, name), cx, at)?;
-                let updated = self.at_stmt(self.binop(op, &current, &rhs), cx, whole)?;
-                self.at(doge_runtime::attr_set(&recv, name, updated), cx, at)
-            }
-            // The parser guarantees a valid augmented target.
-            _ => Ok(()),
-        }
+            dc::Expr::Attr { obj, name, .. } => Place::Field {
+                recv: self.eval(obj, cx)?,
+                name,
+                at: target.span(),
+            },
+            dc::Expr::Ident { name, res, .. } => Place::Name { name, res: *res },
+            _ => unreachable!("compiler bug: the parser guarantees a valid assign target"),
+        })
     }
 
-    fn assign_target(&mut self, target: &dc::Expr, value: Value, cx: Ctx) -> DogeResult<()> {
-        match target {
-            dc::Expr::Ident { res, .. } => {
+    fn store_place(&mut self, place: &Place, value: Value, cx: Ctx) -> DogeResult<()> {
+        match place {
+            Place::Name { res, .. } => {
                 self.store(cx, *res, value);
                 Ok(())
             }
-            dc::Expr::Index { obj, index, .. } => {
-                let recv = self.eval(obj, cx)?;
-                let idx = self.eval(index, cx)?;
-                self.at(index_set(&recv, &idx, value), cx, target.span())
+            Place::Item { recv, idx, at } => self.at(index_set(recv, idx, value), cx, *at),
+            Place::Field { recv, name, at } => {
+                self.at(doge_runtime::attr_set(recv, name, value), cx, *at)
             }
-            dc::Expr::Attr { obj, name, .. } => {
-                let recv = self.eval(obj, cx)?;
-                self.at(
-                    doge_runtime::attr_set(&recv, name, value),
-                    cx,
-                    target.span(),
-                )
-            }
-            _ => Ok(()),
         }
     }
+}
+
+/// An assignment target with its object (and index) already evaluated.
+enum Place<'t> {
+    Name {
+        name: &'t str,
+        res: dc::Res,
+    },
+    Item {
+        recv: Value,
+        idx: Value,
+        at: dc::Span,
+    },
+    Field {
+        recv: Value,
+        name: &'t str,
+        at: dc::Span,
+    },
 }

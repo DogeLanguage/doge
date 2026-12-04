@@ -226,6 +226,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Fixed
 
+- Both engines evaluate an assignment left to right with its target first: the object and index
+  of `xs[i] = f()` before `f()`, the current value of `x += f()` before `f()`, and every target of
+  `a[i], b.n = pair` before `pair`. The interpreter used to run the right side first.
 - `pack.zoom` copies only the top-level variables and module constants the pup's code can reach,
   so a large global it never names no longer slows each `zoom`. A reachable variable that cannot be
   copied (one holding a Pup) is a catchable error naming it, where it used to arrive as `none`.

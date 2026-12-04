@@ -27,6 +27,25 @@ impl<'a> Names<'a> {
     }
 }
 
+/// An assignment target: a name, or the Rust expressions for an item's object
+/// and index or a field's object.
+enum Place<'t> {
+    Name {
+        name: &'t str,
+        res: Res,
+    },
+    Item {
+        recv: String,
+        idx: String,
+        at: Span,
+    },
+    Field {
+        recv: String,
+        field: String,
+        at: Span,
+    },
+}
+
 /// The item or field an augmented assignment writes back to, carrying the
 /// already-emitted receiver (and index) expressions.
 enum AugTarget<'a> {
@@ -68,7 +87,9 @@ impl Codegen {
     }
 
     /// A plain assignment: one target, or a destructuring across several
-    /// targets and an optional `rest` collector. `whole` is the statement.
+    /// targets and an optional `rest` collector. `whole` is the statement. Every
+    /// target's object and index evaluate first, left to right, then the right
+    /// side, then the stores, left to right.
     pub(super) fn assign(
         &self,
         (targets, rest): (&[Expr], Option<&Expr>),
@@ -83,17 +104,76 @@ impl Codegen {
                 self.emit_append(emit, level, (name, target_res(target), tail), whole, out);
                 return;
             }
-        }
-        let value = self.expr(expr, emit);
-        if let ([target], None) = (targets, rest) {
-            self.emit_store(emit, level, target, &value, out);
+            let place = self.place(emit, target);
+            let value = self.expr(expr, emit);
+            self.emit_store(emit, level, place, &value, out);
             return;
         }
+        let places: Vec<Place> = targets
+            .iter()
+            .chain(rest)
+            .map(|target| self.emit_place(emit, level, target, out))
+            .collect();
+        let value = self.expr(expr, emit);
         let shape = (targets.len(), rest.is_some());
         let n = self.emit_unpack(emit, level, &value, shape, whole, out);
-        for (i, target) in targets.iter().chain(rest).enumerate() {
+        for (i, place) in places.into_iter().enumerate() {
             let slot = format!("vals{n}[{i}].clone()");
-            self.emit_store(emit, level, target, &slot, out);
+            self.emit_store(emit, level, place, &slot, out);
+        }
+    }
+
+    /// What `target` writes to as Rust expressions: a name, an item's object and
+    /// index, or a field's object. Rust evaluates a call's arguments left to
+    /// right, so a single target's object and index still run before its value.
+    fn place<'t>(&self, emit: &Emit, target: &'t Expr) -> Place<'t> {
+        let at = target.span();
+        match target {
+            Expr::Ident { name, res, .. } => Place::Name { name, res: *res },
+            Expr::Index { obj, index, .. } => Place::Item {
+                recv: self.expr(obj, emit),
+                idx: self.expr(index, emit),
+                at,
+            },
+            Expr::Attr { obj, name, .. } => Place::Field {
+                recv: self.expr(obj, emit),
+                field: escape_str(name),
+                at,
+            },
+            _ => unreachable!("compiler bug: parser guarantees a valid assign target"),
+        }
+    }
+
+    /// [`Codegen::place`] with the object and index bound to temporaries first,
+    /// for a destructuring whose value is computed after every target.
+    fn emit_place<'t>(
+        &self,
+        emit: &mut Emit,
+        level: usize,
+        target: &'t Expr,
+        out: &mut String,
+    ) -> Place<'t> {
+        let pad = "    ".repeat(level);
+        let n = self.next_label(emit);
+        match self.place(emit, target) {
+            Place::Item { recv, idx, at } => {
+                out.push_str(&format!("{pad}let recv{n} = {recv};\n"));
+                out.push_str(&format!("{pad}let idx{n} = {idx};\n"));
+                Place::Item {
+                    recv: format!("recv{n}.clone()"),
+                    idx: format!("idx{n}.clone()"),
+                    at,
+                }
+            }
+            Place::Field { recv, field, at } => {
+                out.push_str(&format!("{pad}let recv{n} = {recv};\n"));
+                Place::Field {
+                    recv: format!("recv{n}.clone()"),
+                    field,
+                    at,
+                }
+            }
+            name => name,
         }
     }
 
@@ -148,40 +228,29 @@ impl Codegen {
         }
     }
 
-    /// Store an already-computed value into a plain assignment target: a name,
-    /// an item `xs[0]`, or a field `x.name`.
+    /// Store an already-computed value into a place: a name, an item `xs[0]`,
+    /// or a field `x.name`.
     fn emit_store(
         &self,
         emit: &mut Emit,
         level: usize,
-        target: &Expr,
+        place: Place,
         value: &str,
         out: &mut String,
     ) {
         let pad = "    ".repeat(level);
-        match target {
-            Expr::Ident { name, res, .. } => {
-                out.push_str(&format!(
-                    "{pad}{}\n",
-                    self.emit_bind(emit, name, *res, value)
-                ));
-            }
-            Expr::Index { obj, index, .. } => {
-                let recv = self.expr(obj, emit);
-                let idx = self.expr(index, emit);
+        let line = match place {
+            Place::Name { name, res } => self.emit_bind(emit, name, res, value),
+            Place::Item { recv, idx, at } => {
                 let call = format!("index_set(&{recv}, &{idx}, {value})");
-                let call = self.fail(emit, call, target.span());
-                out.push_str(&format!("{pad}{call};\n"));
+                format!("{};", self.fail(emit, call, at))
             }
-            Expr::Attr { obj, name, .. } => {
-                let recv = self.expr(obj, emit);
-                let field = escape_str(name);
+            Place::Field { recv, field, at } => {
                 let call = format!("attr_set(&{recv}, \"{field}\", {value})");
-                let call = self.fail(emit, call, target.span());
-                out.push_str(&format!("{pad}{call};\n"));
+                format!("{};", self.fail(emit, call, at))
             }
-            _ => unreachable!("compiler bug: parser guarantees a valid assign target"),
-        }
+        };
+        out.push_str(&format!("{pad}{line}\n"));
     }
 
     /// Emit the prologue of a destructuring bind: snapshot the right-hand value
