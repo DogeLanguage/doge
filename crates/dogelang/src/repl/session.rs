@@ -23,11 +23,13 @@ const HELP_HINT: &str = "such help: type :help";
 const INTERRUPT_HEADLINE: &str = "very interrupt. much stop.";
 const COMMAND_HEADLINE: &str = "very command. much confuse.";
 
-/// What the loop does after a command.
+/// What the loop does after a step.
 #[derive(PartialEq, Eq)]
 pub(super) enum After {
     Continue,
     Quit,
+    /// `env.exit` asked to end the session with this code.
+    Exit(u8),
 }
 
 pub(super) struct Session {
@@ -242,6 +244,7 @@ impl Session {
         let _ = doge_runtime::flush_stdout();
         let interrupted = doge_interp::take_interrupt();
         match outcome {
+            Err(_) if doge_runtime::exiting() => {}
             Ok(Some(Value::None)) | Ok(None) => {}
             Ok(Some(value)) => {
                 if echo {

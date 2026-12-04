@@ -9,7 +9,7 @@ Generated Rust is thin glue over this crate (root rule 5).
   character count) + `key` (Dict keys, Set elements) + `range` + `shared` (cells freed without
   recursion).
   `ordered_map.rs`: Dict/Set insertion-ordered map.
-- `display.rs`: printing values. `stdout.rs`: buffered stdout.
+- `display.rs`: printing values. `stdout.rs`, `stdin.rs`: buffered stdout, stdin.
 - `ops/`: `mod` + `arith` + `int` + `decimal` + `bits` + `sets` + `compare`
   (equality, `in`, order) + `index` (indexing, slicing, iteration, unpacking) + `float` (Int
   meets Float) + `size` (the per-number limit).
@@ -38,12 +38,12 @@ Generated Rust is thin glue over this crate (root rule 5).
 
 - **Never panic on a user-program error** (root rule 2): return `DogeResult`. Clippy enforces it
   outside tests (`lib.rs`, guard `no_panic_lints`); only a true invariant takes `#[expect]`.
-- New `Value` variant → the exhaustive matches in `ops/` lead to every site that must handle it.
+- New `Value` variant → the exhaustive matches in `ops/` lead to every site to update.
 - A behaviour both engines need lives here: the lowest crate both reach.
 
 ## Sharp-edges guarantees (tested, root rule 11)
 
-The user never meets Rust's rough edges. Each row has integration tests:
+The user never meets Rust's rough edges; each row is tested:
 
 | Rust pain | Doge instead |
 | --- | --- |

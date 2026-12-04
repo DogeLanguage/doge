@@ -1,4 +1,4 @@
-use std::io::{self, Read as _, Write as _};
+use std::io::{self, Write as _};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::OnceLock;
 
@@ -46,8 +46,9 @@ pub fn env_get(name: &Value) -> DogeResult {
     }
 }
 
-/// While set (`doge test` sets it), `env.exit` unwinds the program instead of
-/// ending the process, so the runner can fail the test that called it.
+/// While set (`doge test` and `doge repl` set it), `env.exit` unwinds the
+/// program instead of ending the process, so the runner can fail the test that
+/// called it and the REPL can save its history before it ends.
 static TRAP_EXIT: AtomicBool = AtomicBool::new(false);
 
 /// The code a trapped `env.exit` asked for, or [`NO_EXIT`].
@@ -78,7 +79,7 @@ pub(crate) fn check_exit() -> DogeResult<()> {
     }
 }
 
-/// Only `doge test` traps an exit, so the hint speaks to a test.
+/// The REPL ends without showing it, so the hint speaks to a test.
 fn exit_error(code: u8) -> DogeError {
     DogeError::value_error(format!("env.exit({code}) ended the program early"))
         .with_hint("end a test by returning from it, or fail it with amaze or bonk")
@@ -119,11 +120,9 @@ pub fn env_whine(x: &Value) -> DogeResult {
 /// All the standard input `gib` has not read, as one Str: `""` at the end of
 /// input. Input that is not UTF-8 text is a catchable `IOError`.
 pub fn env_slurp() -> DogeResult {
-    crate::stdout::flush_stdout()?;
-    let mut bytes = Vec::new();
-    let read = io::stdin().lock().read_to_end(&mut bytes);
+    let read = crate::stdin::read_all()?;
     crate::interrupt::check_interrupt()?;
-    read.map_err(|err| {
+    let bytes = read.map_err(|err| {
         DogeError::io_error(format!(
             "could not read input: {}",
             crate::error::os_problem(&err)

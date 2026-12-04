@@ -8,6 +8,7 @@ use ureq::ErrorKind;
 use crate::args::{byte_count, needs, seconds_arg, str_arg};
 use crate::display::brief;
 use crate::error::{os_problem, DogeError, DogeResult};
+use crate::interrupt::off_thread;
 use crate::ordered_map::OrderedMap;
 use crate::value::Value;
 
@@ -62,7 +63,7 @@ pub fn howl_get(url: &Value) -> DogeResult {
     let url = str_arg("howl.get", url)?;
     let limits = Limits::default();
     let request = new_request("GET", url, &limits)?;
-    request_result(url, request.call(), &limits)
+    fetch(url, request, Payload::Empty, &limits)
 }
 
 /// Sends `body` as `text/plain; charset=utf-8`. Same return shape and error rule
@@ -73,7 +74,7 @@ pub fn howl_post(url: &Value, body: &Value) -> DogeResult {
     let limits = Limits::default();
     let request =
         new_request("POST", url, &limits)?.set("Content-Type", "text/plain; charset=utf-8");
-    request_result(url, request.send_string(body), &limits)
+    fetch(url, request, Payload::Text(body.to_string()), &limits)
 }
 
 /// `opts` is a Dict or `none` with the optional keys `"headers"` (Dict of Str to
@@ -121,13 +122,13 @@ pub fn howl_request(method: &Value, url: &Value, opts: &Value) -> DogeResult {
     for (name, value) in &headers {
         request = request.set(name, value);
     }
-    let sent = match &body {
-        None | Some(Value::None) => request.call(),
-        Some(Value::Str(text)) => request.send_string(text),
-        Some(Value::Bytes(bytes)) => request.send_bytes(bytes),
+    let payload = match &body {
+        None | Some(Value::None) => Payload::Empty,
+        Some(Value::Str(text)) => Payload::Text(text.to_string()),
+        Some(Value::Bytes(bytes)) => Payload::Raw(bytes.to_vec()),
         Some(other) => return Err(needs("howl.request body", "a Str or Bytes", other)),
     };
-    request_result(url, sent, &limits)
+    fetch(url, request, payload, &limits)
 }
 
 fn positive_seconds(value: &Value) -> DogeResult<Duration> {
@@ -248,20 +249,75 @@ fn agent(proxy: Option<&str>) -> DogeResult<ureq::Agent> {
     Ok(agent)
 }
 
-/// A non-2xx status (`Error::Status`) is a normal result. A malformed URL is a
-/// `ValueError` and every other failure an `IOError`, in plain words, never the
-/// HTTP client's own wording.
-fn request_result(
-    url: &str,
-    result: Result<ureq::Response, ureq::Error>,
-    limits: &Limits,
-) -> DogeResult {
-    match result {
-        Ok(response) | Err(ureq::Error::Status(_, response)) => {
-            response_dict(url, response, limits)
-        }
-        Err(ureq::Error::Transport(transport)) => Err(transport_error(url, &transport, limits)),
+/// What a request sends after its head.
+enum Payload {
+    Empty,
+    Text(String),
+    Raw(Vec<u8>),
+}
+
+/// A response read whole on the thread that sent its request. Header names
+/// are lowercase, each with every value it was sent with.
+struct Reply {
+    status: u16,
+    headers: Vec<(String, Vec<String>)>,
+    /// At most one byte past the cap, so a body over it shows.
+    body: io::Result<Vec<u8>>,
+}
+
+/// Sends `request` and reads its reply on a thread of its own, so an interrupt
+/// stops the wait at once; the thread finishes within the request's timeout.
+/// A non-2xx status is a normal result. A malformed URL is a `ValueError` and
+/// every other failure an `IOError`, in plain words, never the HTTP client's
+/// own wording.
+fn fetch(url: &str, request: ureq::Request, payload: Payload, limits: &Limits) -> DogeResult {
+    let max_bytes = limits.max_bytes;
+    match off_thread(move || exchange(request, payload, max_bytes))? {
+        Ok(Ok(reply)) => response_dict(url, reply, limits),
+        Ok(Err(transport)) => Err(transport_error(url, &transport, limits)),
+        Err(err) => Err(DogeError::io_error(format!(
+            "cannot fetch {url}: {}",
+            os_problem(&err)
+        ))),
     }
+}
+
+fn exchange(
+    request: ureq::Request,
+    payload: Payload,
+    max_bytes: usize,
+) -> Result<Reply, Box<ureq::Transport>> {
+    let sent = match payload {
+        Payload::Empty => request.call(),
+        Payload::Text(text) => request.send_string(&text),
+        Payload::Raw(bytes) => request.send_bytes(&bytes),
+    };
+    let response = match sent {
+        Ok(response) | Err(ureq::Error::Status(_, response)) => response,
+        Err(ureq::Error::Transport(transport)) => return Err(Box::new(transport)),
+    };
+    let status = response.status();
+    let mut headers: Vec<(String, Vec<String>)> = Vec::new();
+    for name in response.headers_names() {
+        if headers.iter().all(|(seen, _)| *seen != name) {
+            let values = response
+                .all(&name)
+                .into_iter()
+                .map(str::to_string)
+                .collect();
+            headers.push((name, values));
+        }
+    }
+    let mut body = Vec::new();
+    let read = response
+        .into_reader()
+        .take((max_bytes as u64).saturating_add(1))
+        .read_to_end(&mut body);
+    Ok(Reply {
+        status,
+        headers,
+        body: read.map(|_| body),
+    })
 }
 
 fn transport_error(url: &str, transport: &ureq::Transport, limits: &Limits) -> DogeError {
@@ -336,14 +392,9 @@ fn connection_problem(err: &io::Error, limits: &Limits) -> String {
 /// repeated header is joined with `", "` (RFC 9110 §5.3), except `set-cookie`,
 /// always a List. The body is text (invalid UTF-8 becoming U+FFFD) or, with
 /// `bytes`, Bytes; one past `max_bytes` is an `IOError`.
-fn response_dict(url: &str, response: ureq::Response, limits: &Limits) -> DogeResult {
-    let status = response.status() as i64;
+fn response_dict(url: &str, reply: Reply, limits: &Limits) -> DogeResult {
     let mut headers = OrderedMap::new();
-    for name in response.headers_names() {
-        if headers.get_str(&name).is_some() {
-            continue;
-        }
-        let values = response.all(&name);
+    for (name, values) in reply.headers {
         let value = if name == SET_COOKIE {
             Value::list(values.into_iter().map(Value::str).collect())
         } else {
@@ -354,11 +405,8 @@ fn response_dict(url: &str, response: ureq::Response, limits: &Limits) -> DogeRe
     let unreadable = |problem: String| {
         DogeError::io_error(format!("cannot read the response from {url}: {problem}"))
     };
-    let mut body = Vec::new();
-    response
-        .into_reader()
-        .take((limits.max_bytes as u64).saturating_add(1))
-        .read_to_end(&mut body)
+    let body = reply
+        .body
         .map_err(|err| unreadable(connection_problem(&err, limits)))?;
     if body.len() > limits.max_bytes {
         return Err(unreadable(body_too_large(limits.max_bytes))
@@ -370,7 +418,7 @@ fn response_dict(url: &str, response: ureq::Response, limits: &Limits) -> DogeRe
         Value::str(String::from_utf8_lossy(&body))
     };
     let mut entries = OrderedMap::new();
-    entries.insert("status".to_string(), Value::int(status));
+    entries.insert("status".to_string(), Value::int(i64::from(reply.status)));
     entries.insert("body".to_string(), body);
     entries.insert("headers".to_string(), Value::dict(headers));
     Ok(Value::dict(entries))
@@ -414,7 +462,7 @@ mod tests {
             .unwrap()
             .request("GET", url)
             .timeout(limits.timeout);
-        let result = request_result(url, request.call(), &limits).unwrap();
+        let result = fetch(url, request, Payload::Empty, &limits).unwrap();
         let head = server.join().unwrap();
         assert!(
             head.starts_with("GET http://example.invalid/much HTTP/1.1\r\n"),

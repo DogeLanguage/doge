@@ -8,12 +8,18 @@ use std::time::{Duration, Instant};
 
 use doge_compiler as dc;
 use doge_interp::{interrupt, take_interrupt, Interp};
-use doge_runtime::{interrupted, pack_fetch, spawn_pup, Packed};
+use doge_runtime::{interrupted, pack_fetch, spawn_pup, Packed, Value};
 
 const STOPPED: &str = "stopped by ctrl-c";
 /// Long enough for every case to reach the wait it tests.
 const PRESSED_AFTER: Duration = Duration::from_millis(500);
 const PATIENCE: Duration = Duration::from_secs(1);
+/// Set in the child process the standard input cases run in.
+const STDIN_CHILD: &str = "DOGE_STDIN_CHILD";
+/// What the child prints once every stopped read is under way.
+const STOPPED_ALL: &str = "stopped every read";
+/// How long the child may take before the test gives up on it.
+const CHILD_PATIENCE: Duration = Duration::from_secs(60);
 
 /// Runs `source` with Ctrl-C pressed before it starts, or `PRESSED_AFTER` it
 /// starts from another thread. Returns the error message, how long the run
@@ -105,6 +111,16 @@ fn an_interrupt_stops_loops_and_waits_and_cannot_be_caught() {
          such conn = howl.accept(server)\nsuch chunk = \"x\" * 1000000\n\
          while true:\n    howl.send(client, chunk)\nwow\n",
     );
+    assert_stopped_promptly(
+        "howl.get",
+        "so howl\nsuch server = howl.listen(\"127.0.0.1\", 0)\nsuch port = howl.port(server)\n\
+         howl.get(\"http://127.0.0.1:{port}/\")\nwow\n",
+    );
+    assert_stopped_promptly(
+        "howl.request",
+        "so howl\nsuch server = howl.listen(\"127.0.0.1\", 0)\nsuch port = howl.port(server)\n\
+         howl.request(\"POST\", \"http://127.0.0.1:{port}/\", {\"body\": \"much\"})\nwow\n",
+    );
     #[cfg(unix)]
     assert_stopped_promptly(
         "chase.run",
@@ -129,4 +145,82 @@ fn an_interrupt_stops_loops_and_waits_and_cannot_be_caught() {
         took < PATIENCE,
         "a pup keeps the interrupt its parent took: {took:?}"
     );
+}
+
+/// Where Ctrl-C is caught, a read of standard input waits on a thread of its
+/// own, so an interrupt stops it at once; the read it leaves under way keeps
+/// its text for the next one. Standard input belongs to the process, so the
+/// cases run in a child whose input stays open until every read has stopped.
+#[test]
+fn a_read_of_standard_input_stops_promptly() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::process::{Command, Stdio};
+
+    if std::env::var_os(STDIN_CHILD).is_some() {
+        return stdin_cases();
+    }
+    let mut child = Command::new(std::env::current_exe().expect("the test binary"))
+        .args([
+            "--exact",
+            "a_read_of_standard_input_stops_promptly",
+            "--nocapture",
+        ])
+        .env(STDIN_CHILD, "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("the test binary starts again");
+    let mut input = child.stdin.take().expect("piped stdin");
+    let output = BufReader::new(child.stdout.take().expect("piped stdout"));
+    let (stopped_all, stopped) = mpsc::channel();
+    thread::spawn(move || {
+        for line in output.lines().map_while(Result::ok) {
+            if line == STOPPED_ALL {
+                let _ = stopped_all.send(());
+            }
+        }
+    });
+    let ready = stopped.recv_timeout(CHILD_PATIENCE);
+    let _ = input.write_all(b"much\nmore\nwow");
+    drop(input);
+    let started = Instant::now();
+    while ready.is_ok() && started.elapsed() < CHILD_PATIENCE {
+        if child
+            .try_wait()
+            .expect("the child can be waited on")
+            .is_some()
+        {
+            break;
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+    let _ = child.kill();
+    let result = child.wait_with_output().expect("the child ends");
+    assert!(
+        ready.is_ok() && result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+}
+
+fn stdin_cases() {
+    doge_runtime::catch_interrupts();
+    assert_stopped_promptly("gib", "gib()\nwow\n");
+    assert_stopped_promptly("env.slurp", "so env\nenv.slurp()\nwow\n");
+    assert_stopped_promptly(
+        "a pup's gib",
+        "so pack\n\nsuch read:\n    return gib()\nwow\n\n\
+         such pup = pack.zoom(read, [])\npack.fetch(pup)\nwow\n",
+    );
+    println!("{STOPPED_ALL}");
+    take_interrupt();
+    let line = doge_runtime::gib(None).expect("reads the line the stopped reads waited for");
+    assert_eq!(line.to_string(), "much");
+    let rest = doge_runtime::env_slurp().expect("reads the rest");
+    assert_eq!(rest.to_string(), "more\nwow");
+    assert!(matches!(
+        doge_runtime::gib(None).expect("reads the end"),
+        Value::None
+    ));
 }

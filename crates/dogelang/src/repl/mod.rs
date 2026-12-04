@@ -24,6 +24,7 @@ const CONTINUE: &str = "...   ";
 const READ_HEADLINE: &str = "very input. much unreadable.";
 
 pub fn run() -> ExitCode {
+    doge_runtime::trap_exit(true);
     if io::stdin().is_terminal() {
         interactive()
     } else {
@@ -31,14 +32,21 @@ pub fn run() -> ExitCode {
     }
 }
 
-/// Runs each step; `false` once the session should end.
-fn perform(session: &mut Session, step: Step) -> bool {
-    match step {
-        Step::Run(source) => session.run(&source),
-        Step::Command(line) => return session.command(&line) == After::Continue,
-        Step::Exit => return false,
+/// Runs each step. `env.exit` ends the session with its code, even one a pup
+/// called while the session waited for input: then before the step runs.
+fn perform(session: &mut Session, step: Step) -> After {
+    if let Some(code) = doge_runtime::take_exit() {
+        return After::Exit(code);
     }
-    true
+    let after = match step {
+        Step::Run(source) => {
+            session.run(&source);
+            After::Continue
+        }
+        Step::Command(line) => session.command(&line),
+        Step::Exit => After::Quit,
+    };
+    doge_runtime::take_exit().map_or(after, After::Exit)
 }
 
 fn quiet() -> ExitCode {
@@ -58,13 +66,17 @@ fn quiet() -> ExitCode {
         }
         let text = line.strip_suffix('\n').unwrap_or(&line);
         for step in input.line(text) {
-            if !perform(&mut session, step) {
-                return exit_code(&session);
+            match perform(&mut session, step) {
+                After::Continue => {}
+                After::Quit => return exit_code(&session),
+                After::Exit(code) => return ExitCode::from(code),
             }
         }
     }
     if let Some(pending) = input.finish() {
-        session.run(&pending);
+        if let After::Exit(code) = perform(&mut session, Step::Run(pending)) {
+            return ExitCode::from(code);
+        }
     }
     exit_code(&session)
 }
@@ -94,36 +106,45 @@ fn interactive() -> ExitCode {
         let _ = editor.borrow_mut().load_history(path);
     }
     // Without the handler Ctrl-C still ends the session, the terminal's default.
-    let _ = ctrlc::set_handler(doge_interp::interrupt);
+    if ctrlc::set_handler(doge_interp::interrupt).is_ok() {
+        doge_runtime::catch_interrupts();
+    }
     doge_runtime::set_line_reader(Some(gib_reader(editor.clone())));
 
     println!("{BANNER}");
     let mut session = Session::new();
     let mut input = Input::default();
     let mut entry = String::new();
+    let mut ending = After::Continue;
     loop {
         crate::style::forget_reports();
-        let read = {
+        if let Some(code) = doge_runtime::take_exit() {
+            ending = After::Exit(code);
+            break;
+        }
+        let prompt = if input.pending() { CONTINUE } else { PROMPT };
+        let read = if doge_runtime::input_left() {
+            left_entry(prompt)
+        } else {
             let mut editor = editor.borrow_mut();
             if let Some(helper) = editor.helper_mut() {
                 helper.refresh(session.interp(), input.text());
             }
-            editor.readline(if input.pending() { CONTINUE } else { PROMPT })
+            editor.readline(prompt)
         };
         match read {
             Ok(text) => {
                 entry.push_str(&text);
                 entry.push('\n');
-                let mut going = true;
                 for step in input.block(&text) {
-                    if going {
-                        going = perform(&mut session, step);
+                    if ending == After::Continue {
+                        ending = perform(&mut session, step);
                     }
                 }
                 if !input.pending() {
                     remember(&editor, &mut entry);
                 }
-                if !going {
+                if ending != After::Continue {
                     break;
                 }
             }
@@ -133,7 +154,7 @@ fn interactive() -> ExitCode {
             }
             Err(ReadlineError::Eof) => {
                 if let Some(pending) = input.finish() {
-                    session.run(&pending);
+                    ending = perform(&mut session, Step::Run(pending));
                 }
                 break;
             }
@@ -147,7 +168,10 @@ fn interactive() -> ExitCode {
     if let Some(path) = &history {
         save_history(&mut editor.borrow_mut(), path);
     }
-    ExitCode::SUCCESS
+    match ending {
+        After::Exit(code) => ExitCode::from(code),
+        After::Continue | After::Quit => ExitCode::SUCCESS,
+    }
 }
 
 /// A finished entry joins the history whole, so recalling it brings back every
@@ -169,9 +193,27 @@ fn save_history(editor: &mut LineEditor, path: &std::path::Path) {
     let _ = editor.append_history(path);
 }
 
-/// `gib()` in an interactive session reads through the line editor, so the
-/// prompt and the typed line edit like any other. Ctrl-C there stops the
-/// snippet; Ctrl-D is the end of input.
+/// An entry read through the input a pup's stopped `gib` left behind, without
+/// line editing: the line editor would compete with that read for the
+/// terminal. Outcomes are the line editor's; a pup's `env.exit` reads as an
+/// interrupt, and the loop then ends the session.
+fn left_entry(prompt: &str) -> rustyline::Result<String> {
+    match doge_runtime::read_left_line(prompt) {
+        Ok(Ok(Some(line))) => Ok(line.trim_end_matches(['\n', '\r']).to_string()),
+        Ok(Ok(None)) => Err(ReadlineError::Eof),
+        Ok(Err(err)) => Err(ReadlineError::Io(err)),
+        Err(_) if doge_interp::take_interrupt() => {
+            println!();
+            Err(ReadlineError::Interrupted)
+        }
+        Err(_) if doge_runtime::exiting() => Err(ReadlineError::Interrupted),
+        Err(err) => Err(ReadlineError::Io(io::Error::other(err.message))),
+    }
+}
+
+/// `gib()` and `env.slurp()` in an interactive session read through the line
+/// editor, so the prompt and the typed lines edit like any other. Ctrl-C there
+/// stops the snippet; Ctrl-D is the end of input.
 fn gib_reader(editor: Rc<RefCell<LineEditor>>) -> doge_runtime::LineReader {
     Box::new(move |prompt| match editor.borrow_mut().readline(prompt) {
         Ok(line) => Ok(Some(line)),

@@ -65,6 +65,12 @@ such name = gib("who is a good dog? ")
 bark "much hello {name}"
 ```
 
+Ctrl-C ends a program at once, even one waiting in `gib` (exit status 130 on
+Unix). In the REPL, where Ctrl-C stops the snippet instead, a `gib` or
+`env.slurp` waiting on standard input stops at once too: the read it started
+cannot be taken back, so the line it was waiting for goes to the next `gib`, or
+is the REPL's next entry.
+
 ## Collection methods (no import needed)
 
 Lists, Dicts, Sets, Bytes, and Strs carry their own methods, called on the value
@@ -546,7 +552,8 @@ or a NUL) and a value that is not UTF-8 text are catchable `ValueError`s, never 
 `env.exit(code)` writes out everything printed so far, then ends the whole
 program, from a pup too, with `code`, an Int from 0 to 255; anything else is a
 catchable `ValueError` (outside 0 to 255) or `TypeError` (not an Int). `pls`
-cannot catch the exit itself. In the REPL it ends the session with that code;
+cannot catch the exit itself. In the REPL it ends the session with that code,
+keeping its history;
 under `doge test` it fails the test that called it (`very exit. much early.`)
 and the run goes on.
 
