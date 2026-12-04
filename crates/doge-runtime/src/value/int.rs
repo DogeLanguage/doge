@@ -63,7 +63,7 @@ impl Int {
     /// Bits in the magnitude, as [`BigInt::bits`] counts them.
     pub fn bits(&self) -> u64 {
         match &self.0 {
-            Repr::Small(n) => u64::from(u64::BITS - n.unsigned_abs().leading_zeros()),
+            Repr::Small(n) => u64::from(u64::BITS.saturating_sub(n.unsigned_abs().leading_zeros())),
             Repr::Big(b) => b.bits(),
         }
     }

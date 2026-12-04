@@ -154,7 +154,7 @@ fn write_container(f: &mut fmt::Formatter<'_>, root: &Value) -> fmt::Result {
         match next {
             Some((at, key, item)) => {
                 match frame {
-                    Open::List(_, at) | Open::Dict(_, at) => *at += 1,
+                    Open::List(_, at) | Open::Dict(_, at) => *at = at.saturating_add(1),
                 }
                 if at > 0 {
                     f.write_str(", ")?;
@@ -231,10 +231,18 @@ pub(crate) fn brief_int(n: &Int) -> String {
         return n.to_string();
     }
     let sign = if n.is_negative() { "-" } else { "" };
+    let edge = |skipped: usize| -> String {
+        digits
+            .bytes()
+            .skip(skipped)
+            .take(BRIEF_INT_EDGE)
+            .map(char::from)
+            .collect()
+    };
     format!(
         "{sign}{}…{} ({} digits)",
-        &digits[..BRIEF_INT_EDGE],
-        &digits[digits.len() - BRIEF_INT_EDGE..],
+        edge(0),
+        edge(digits.len().saturating_sub(BRIEF_INT_EDGE)),
         digits.len()
     )
 }

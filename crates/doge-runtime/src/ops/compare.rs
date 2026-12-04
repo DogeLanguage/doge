@@ -143,7 +143,7 @@ impl OpenPair {
                     .get(*at)
                     .cloned()
                     .zip(y.borrow().get(*at).cloned());
-                *at += 1;
+                *at = at.saturating_add(1);
                 pair.map_or(Next::Done, |(p, q)| Next::Pair(p, q))
             }
             OpenPair::Dicts(x, y, slot) => {
@@ -151,7 +151,7 @@ impl OpenPair {
                 let Some((found, key, value)) = x.next_entry(*slot) else {
                     return Next::Done;
                 };
-                *slot = found + 1;
+                *slot = found.saturating_add(1);
                 match y.borrow().get(key) {
                     Some(other) => Next::Pair(value.clone(), other.clone()),
                     None => Next::Differs,

@@ -1,2 +1,6 @@
 allow-unwrap-in-tests = true
-allow-expect-in-tests = true
+# Arbitrary precision: `+`, `-`, `*`, negation, and shifts on these grow instead of
+# overflowing, so `clippy::arithmetic_side_effects` in doge-runtime checks only the
+# machine integers. Division by zero still panics, so a divisor that can be zero
+# goes through `checked_div`.
+arithmetic-side-effects-allowed = ["num_bigint::BigInt", "num_bigint::BigUint", "bigdecimal::BigDecimal"]

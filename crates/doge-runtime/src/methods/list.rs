@@ -2,7 +2,7 @@ use super::sort::sort_list;
 use crate::args::{index_arg, take, take_opt};
 use crate::error::{DogeError, DogeResult};
 use crate::ops::position_of;
-use crate::value::Value;
+use crate::value::{Shared, Value};
 
 /// Kept in step with the `match` below by a unit test.
 pub(super) const LIST_METHODS: &[&str] = &[
@@ -10,14 +10,11 @@ pub(super) const LIST_METHODS: &[&str] = &[
 ];
 
 pub(super) fn list_method(
-    recv: &Value,
+    items: &Shared<Vec<Value>>,
     name: &str,
     args: Vec<Value>,
     call: &mut dyn FnMut(Value, Vec<Value>) -> DogeResult,
 ) -> DogeResult {
-    let Value::List(items) = recv else {
-        unreachable!("compiler bug: list_method called on a non-List")
-    };
     match name {
         "append" => {
             let [item] = take("List", name, args)?;
@@ -36,7 +33,7 @@ pub(super) fn list_method(
             let i = index_arg("List.insert", "an Int index", &index)?;
             let mut list = items.borrow_mut();
             let len = list.len() as i64;
-            let idx = if i < 0 { i + len } else { i };
+            let idx = if i < 0 { i.saturating_add(len) } else { i };
             if idx < 0 || idx > len {
                 return Err(DogeError::index_out_of_bounds(format!(
                     "index {i} is out of bounds for length {len}"

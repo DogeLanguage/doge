@@ -2,9 +2,11 @@
 //! rounded to infinity: Int quotients and negative Int powers are computed
 //! exactly and rounded once, and any other mix is a catchable `Overflow`.
 
+use bigdecimal::num_traits::CheckedDiv;
 use bigdecimal::{Signed, ToPrimitive, Zero};
 use num_bigint::{BigInt, BigUint};
 
+use super::arith::div_by_zero;
 use super::as_f64;
 use crate::args::past_largest_float;
 use crate::error::{DogeError, DogeResult};
@@ -64,9 +66,12 @@ fn int_past_float(sym: &str, a: &Value, b: &Value) -> DogeError {
     }
 }
 
-/// `x / y` for a non-zero `y`, rounded once to the nearest Float. A quotient
-/// past the largest Float is a catchable `Overflow`.
+/// `x / y`, rounded once to the nearest Float. A zero `y` is a catchable
+/// `DivisionByZero`, a quotient past the largest Float a catchable `Overflow`.
 pub(super) fn int_quotient(x: &Int, y: &Int) -> DogeResult<f64> {
+    if y.is_zero() {
+        return Err(div_by_zero("/"));
+    }
     if let (Some(a), Some(b)) = (x.small(), y.small()) {
         if let Some(q) = machine_quotient(a, b) {
             return Ok(q);
@@ -97,7 +102,10 @@ pub(super) fn int_negative_power(base: &Int, exp: &Int) -> f64 {
     }
     let magnitude = match count.to_u32() {
         _ if base.magnitude().bits() == 1 => 1.0,
-        Some(n) if u64::from(n) * (base.bits() - 1) < RECIPROCAL_ROUNDS_TO_ZERO_BITS => {
+        Some(n)
+            if u64::from(n).saturating_mul(base.bits().saturating_sub(1))
+                < RECIPROCAL_ROUNDS_TO_ZERO_BITS =>
+        {
             magnitude_quotient(&BigUint::from(1u8), &base.magnitude().pow(n)).unwrap_or(0.0)
         }
         _ => 0.0,
@@ -134,20 +142,22 @@ fn magnitude_quotient(x: &BigUint, y: &BigUint) -> Option<f64> {
     if x.is_zero() {
         return Some(0.0);
     }
-    let bits_apart = i64::try_from(x.bits()).ok()? - i64::try_from(y.bits()).ok()?;
+    let bits_apart = i64::try_from(x.bits())
+        .ok()?
+        .checked_sub(i64::try_from(y.bits()).ok()?)?;
     if bits_apart > MAX_EXP + 2 {
         return None;
     }
     if bits_apart < MIN_SUBNORMAL_EXP - 2 {
         return Some(0.0);
     }
-    let shift = QUOTIENT_BITS - bits_apart;
+    let shift = QUOTIENT_BITS.checked_sub(bits_apart)?;
     let (num, den) = if shift >= 0 {
         (x << shift.unsigned_abs(), y.clone())
     } else {
         (x.clone(), y << shift.unsigned_abs())
     };
-    let quotient = &num / &den;
+    let quotient = num.checked_div(&den)?;
     let inexact = &quotient * &den != num;
     round_scaled(quotient.to_u64()?, inexact, shift)
 }
@@ -155,31 +165,32 @@ fn magnitude_quotient(x: &BigUint, y: &BigUint) -> Option<f64> {
 /// Rounds `scaled * 2^-shift`, plus a nonzero fraction below it when `inexact`,
 /// to the nearest Float. `scaled` has `QUOTIENT_BITS` or one more bits.
 fn round_scaled(scaled: u64, inexact: bool, shift: i64) -> Option<f64> {
-    let width = i64::from(u64::BITS - scaled.leading_zeros());
-    let exp = width - 1 - shift;
+    let top_bit = i64::from(scaled.checked_ilog2()?);
+    let exp = top_bit.checked_sub(shift)?;
     if exp > MAX_EXP {
         return None;
     }
     let kept = if exp >= MIN_NORMAL_EXP {
         SIGNIFICAND_BITS
     } else {
-        exp - MIN_SUBNORMAL_EXP + 1
+        exp.checked_sub(MIN_SUBNORMAL_EXP - 1)?
     };
-    let dropped = u32::try_from(width - kept).ok()?;
-    let mut significand = scaled >> dropped;
-    let rest = scaled & ((1u64 << dropped) - 1);
-    let half = 1u64 << (dropped - 1);
+    let dropped = u32::try_from(top_bit.checked_add(1)?.checked_sub(kept)?).ok()?;
+    let unit = 1u64.checked_shl(dropped)?;
+    let mut significand = scaled.checked_div(unit)?;
+    let rest = scaled.checked_rem(unit)?;
+    let half = unit >> 1;
     if rest > half || (rest == half && (inexact || significand & 1 == 1)) {
-        significand += 1;
+        significand = significand.checked_add(1)?;
     }
     // The significand's leading bit lands on the exponent field, so a carry out
     // of the significand bumps the exponent, up to infinity.
     let biased_exp = if exp >= MIN_NORMAL_EXP {
-        u64::try_from(exp + EXP_BIAS - 1).ok()?
+        u64::try_from(exp.checked_add(EXP_BIAS - 1)?).ok()?
     } else {
         0
     };
-    let value = f64::from_bits((biased_exp << (SIGNIFICAND_BITS - 1)) + significand);
+    let value = f64::from_bits((biased_exp << (SIGNIFICAND_BITS - 1)).checked_add(significand)?);
     value.is_finite().then_some(value)
 }
 

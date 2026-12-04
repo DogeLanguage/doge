@@ -143,6 +143,10 @@ impl Value {
 
     /// Codegen emits this for an integer literal too large for an `i64` token.
     /// It only ever emits a valid digit run, so a parse failure is a compiler bug.
+    #[expect(
+        clippy::expect_used,
+        reason = "codegen emits only digit runs it lexed as an integer literal"
+    )]
     pub fn int_lit(digits: &str) -> Value {
         Value::int(
             int_text::parse_int_text(digits, 10, false)

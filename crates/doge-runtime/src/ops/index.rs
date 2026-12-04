@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::num::NonZeroI128;
 
 use bigdecimal::ToPrimitive;
 
@@ -7,21 +8,24 @@ use crate::error::{DogeError, DogeResult};
 use crate::ordered_map::OrderedMap;
 use crate::value::{Int, Str, Value};
 
-/// Negative indices count from the end (`-1` is the last). An Int too large for a
-/// machine index is out of bounds for any real container, so it is the same
-/// catchable error, never a panic.
-fn normalize_index(i: &Int, len: usize) -> DogeResult<usize> {
-    let at = i.to_i128().map(|i| if i < 0 { i + len as i128 } else { i });
-    match at
-        .and_then(|at| usize::try_from(at).ok())
-        .filter(|&at| at < len)
-    {
-        Some(at) => Ok(at),
-        None => Err(DogeError::index_out_of_bounds(format!(
-            "index {} is out of bounds for length {len}",
-            brief_int(i)
-        ))),
-    }
+/// Negative indices count from the end (`-1` is the last); `None` past either
+/// end. An Int too large for a machine index is out of bounds for any real
+/// container.
+fn position(i: &Int, len: usize) -> Option<usize> {
+    let i = i.to_i128()?;
+    let at = if i < 0 {
+        i.checked_add(i128::try_from(len).ok()?)?
+    } else {
+        i
+    };
+    usize::try_from(at).ok().filter(|&at| at < len)
+}
+
+fn out_of_bounds(i: &Int, len: usize) -> DogeError {
+    DogeError::index_out_of_bounds(format!(
+        "index {} is out of bounds for length {len}",
+        brief_int(i)
+    ))
 }
 
 /// The values `[]`, slicing, `for`, and `in` look inside. Every other variant
@@ -67,17 +71,19 @@ pub fn index_get(container: &Value, index: &Value) -> DogeResult {
     match (collection, index) {
         (Collection::List(items), Value::Int(i)) => {
             let items = items.borrow();
-            let idx = normalize_index(i, items.len())?;
-            Ok(items[idx].clone())
+            position(i, items.len())
+                .and_then(|at| items.get(at))
+                .cloned()
+                .ok_or_else(|| out_of_bounds(i, items.len()))
         }
-        (Collection::Str(s), Value::Int(i)) => {
-            let idx = normalize_index(i, s.char_len())?;
-            Ok(Value::Str(s.char_at(idx)))
-        }
-        (Collection::Bytes(b), Value::Int(i)) => {
-            let idx = normalize_index(i, b.len())?;
-            Ok(Value::int(b[idx]))
-        }
+        (Collection::Str(s), Value::Int(i)) => position(i, s.char_len())
+            .and_then(|at| s.char_at(at))
+            .map(Value::Str)
+            .ok_or_else(|| out_of_bounds(i, s.char_len())),
+        (Collection::Bytes(b), Value::Int(i)) => position(i, b.len())
+            .and_then(|at| b.get(at))
+            .map(|&byte| Value::int(byte))
+            .ok_or_else(|| out_of_bounds(i, b.len())),
         (Collection::Dict(d), Value::Str(k)) => d
             .borrow()
             .get(k)
@@ -108,8 +114,11 @@ pub fn index_set(container: &Value, index: &Value, value: Value) -> DogeResult<(
     match (collection, index) {
         (Collection::List(items), Value::Int(i)) => {
             let mut items = items.borrow_mut();
-            let idx = normalize_index(i, items.len())?;
-            items[idx] = value;
+            let len = items.len();
+            let slot = position(i, len)
+                .and_then(|at| items.get_mut(at))
+                .ok_or_else(|| out_of_bounds(i, len))?;
+            *slot = value;
             Ok(())
         }
         (Collection::Dict(d), Value::Str(k)) => {
@@ -158,58 +167,89 @@ fn saturating_i128(n: &Int) -> i128 {
     )
 }
 
-fn slice_step(v: &Value) -> DogeResult<i128> {
-    match v {
-        Value::None => Ok(1),
-        Value::Int(n) if n.is_zero() => Err(DogeError::value_error("a slice step cannot be zero")),
-        Value::Int(n) => Ok(saturating_i128(n)),
-        _ => Err(DogeError::type_error(format!(
-            "a slice step must be an Int, not {}",
-            v.describe()
-        ))),
-    }
+fn slice_step(v: &Value) -> DogeResult<NonZeroI128> {
+    let step = match v {
+        Value::None => 1,
+        Value::Int(n) => saturating_i128(n),
+        _ => {
+            return Err(DogeError::type_error(format!(
+                "a slice step must be an Int, not {}",
+                v.describe()
+            )))
+        }
+    };
+    NonZeroI128::new(step).ok_or_else(|| DogeError::value_error("a slice step cannot be zero"))
 }
 
 /// The positions a slice picks: `count` of them, from `first` by `step`.
-/// Computed in `i128`, so no bound or step can overflow.
+/// Bounds are clamped in `i128`, so no bound or step can overflow.
 struct Picks {
-    first: i128,
-    step: i128,
+    first: usize,
+    step: NonZeroI128,
     count: usize,
 }
 
 impl Picks {
     /// Out-of-range bounds clamp, negative bounds count from the end, and a
     /// negative step walks backward.
-    fn new(start: Option<i128>, end: Option<i128>, step: i128, len: usize) -> Picks {
-        let len = len as i128;
-        let (lower, upper) = if step < 0 { (-1, len - 1) } else { (0, len) };
+    fn new(start: Option<i128>, end: Option<i128>, step: NonZeroI128, len: usize) -> Picks {
+        let backward = step.is_negative();
+        let len = i128::try_from(len).unwrap_or(i128::MAX);
+        let (lower, upper) = if backward {
+            (-1, len.saturating_sub(1))
+        } else {
+            (0, len)
+        };
         let clamp = |bound: i128| {
-            let bound = if bound < 0 { bound + len } else { bound };
+            let bound = if bound < 0 {
+                bound.saturating_add(len)
+            } else {
+                bound
+            };
             bound.clamp(lower, upper)
         };
-        let first = start.map_or(if step < 0 { upper } else { lower }, clamp);
-        let last = end.map_or(if step < 0 { lower } else { upper }, clamp);
-        let span = if step < 0 { first - last } else { last - first };
-        let count = if span > 0 {
-            (span - 1) / step.abs() + 1
+        let first = start.map_or(if backward { upper } else { lower }, clamp);
+        let last = end.map_or(if backward { lower } else { upper }, clamp);
+        let span = if backward {
+            first.saturating_sub(last)
         } else {
-            0
+            last.saturating_sub(first)
+        };
+        let count = match u128::try_from(span) {
+            Ok(span) if span > 0 => {
+                (span.saturating_sub(1) / step.unsigned_abs()).saturating_add(1)
+            }
+            _ => 0,
         };
         Picks {
-            first,
+            first: usize::try_from(first).unwrap_or(0),
             step,
             count: usize::try_from(count).unwrap_or(0),
         }
     }
 
-    fn positions(&self) -> impl Iterator<Item = usize> + '_ {
-        (0..self.count).map(|k| (self.first + k as i128 * self.step) as usize)
-    }
-
-    /// The step as a stride, for a contiguous walk in its direction.
-    fn stride(&self) -> usize {
-        usize::try_from(self.step.unsigned_abs()).unwrap_or(usize::MAX)
+    /// The picked items of a walk over all `len` items of a collection.
+    fn pick<I, B>(&self, items: I, len: usize) -> B
+    where
+        I: DoubleEndedIterator,
+        B: FromIterator<I::Item>,
+    {
+        let stride = usize::try_from(self.step.unsigned_abs().get()).unwrap_or(usize::MAX);
+        if self.step.is_negative() {
+            let from_end = len.saturating_sub(self.first).saturating_sub(1);
+            items
+                .rev()
+                .skip(from_end)
+                .step_by(stride)
+                .take(self.count)
+                .collect()
+        } else {
+            items
+                .skip(self.first)
+                .step_by(stride)
+                .take(self.count)
+                .collect()
+        }
     }
 }
 
@@ -223,9 +263,7 @@ pub fn slice_get(container: &Value, start: &Value, end: &Value, step: &Value) ->
         Some(Collection::List(items)) => {
             let items = items.borrow();
             let picks = Picks::new(start, end, step, items.len());
-            Ok(Value::list(
-                picks.positions().map(|i| items[i].clone()).collect(),
-            ))
+            Ok(Value::list(picks.pick(items.iter().cloned(), items.len())))
         }
         Some(Collection::Str(s)) => Ok(Value::str(slice_str(
             s,
@@ -234,7 +272,7 @@ pub fn slice_get(container: &Value, start: &Value, end: &Value, step: &Value) ->
         Some(Collection::Bytes(b)) => {
             let picks = Picks::new(start, end, step, b.len());
             Ok(Value::bytes(
-                picks.positions().map(|i| b[i]).collect::<Vec<u8>>(),
+                picks.pick::<_, Vec<u8>>(b.iter().copied(), b.len()),
             ))
         }
         Some(Collection::Dict(_)) | None => Err(DogeError::type_error(format!(
@@ -250,35 +288,21 @@ fn slice_str(s: &Str, picks: &Picks) -> String {
     if picks.count == 0 {
         return String::new();
     }
-    let first = picks.first as usize;
-    if s.is_ascii() && picks.step == 1 {
-        return s[first..first + picks.count].to_string();
-    }
-    if s.is_ascii() {
-        let bytes = s.as_bytes();
-        return picks.positions().map(|i| char::from(bytes[i])).collect();
-    }
-    if picks.step == 1 {
-        let mut offsets = s.char_indices().map(|(at, _)| at).skip(first);
-        let begin = offsets.next().unwrap_or(s.len());
-        let finish = offsets.nth(picks.count - 1).unwrap_or(s.len());
-        return s[begin..finish].to_string();
-    }
-    if picks.step > 0 {
-        s.chars()
-            .skip(first)
-            .step_by(picks.stride())
-            .take(picks.count)
-            .collect()
-    } else {
-        let from_end = s.char_len() - 1 - first;
-        s.chars()
-            .rev()
-            .skip(from_end)
-            .step_by(picks.stride())
-            .take(picks.count)
-            .collect()
-    }
+    let contiguous = picks.step.get() == 1;
+    let (begin, finish) = match (s.is_ascii(), contiguous) {
+        (true, true) => (picks.first, picks.first.saturating_add(picks.count)),
+        (true, false) => return picks.pick(s.bytes().map(char::from), s.len()),
+        (false, true) => {
+            let mut offsets = s.char_indices().map(|(at, _)| at).skip(picks.first);
+            let begin = offsets.next().unwrap_or(s.len());
+            let finish = offsets
+                .nth(picks.count.saturating_sub(1))
+                .unwrap_or(s.len());
+            (begin, finish)
+        }
+        (false, false) => return picks.pick(s.chars(), s.char_len()),
+    };
+    s.get(begin..finish).unwrap_or_default().to_owned()
 }
 
 /// A snapshot taken when the loop starts, so mutating the value inside the body

@@ -1,14 +1,16 @@
 use crate::args::{needs, take};
 use crate::error::{DogeError, DogeResult};
-use crate::value::Value;
+use crate::ordered_map::OrderedMap;
+use crate::value::{Shared, Value};
 
 /// Kept in step with the `match` below by a unit test.
 pub(super) const DICT_METHODS: &[&str] = &["keys", "values", "items", "has", "remove", "clear"];
 
-pub(super) fn dict_method(recv: &Value, name: &str, args: Vec<Value>) -> DogeResult {
-    let Value::Dict(entries) = recv else {
-        unreachable!("compiler bug: dict_method called on a non-Dict")
-    };
+pub(super) fn dict_method(
+    entries: &Shared<OrderedMap>,
+    name: &str,
+    args: Vec<Value>,
+) -> DogeResult {
     match name {
         "keys" => {
             let [] = take("Dict", name, args)?;

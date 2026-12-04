@@ -51,30 +51,30 @@ impl Str {
         match Rc::get_mut(&mut self.0) {
             Some(data) => {
                 data.text.push_str(tail);
-                data.chars += count_chars(tail);
+                data.chars = data.chars.saturating_add(count_chars(tail));
             }
             None => {
-                let mut text = String::with_capacity(self.0.text.len() + tail.len());
-                text.push_str(&self.0.text);
-                text.push_str(tail);
-                let chars = self.0.chars + count_chars(tail);
+                let text = [self.0.text.as_str(), tail].concat();
+                let chars = self.0.chars.saturating_add(count_chars(tail));
                 *self = Str(Rc::new(StrData { text, chars }));
             }
         }
     }
 
-    /// The character at index `i`, which must be below [`Str::char_len`]: a
-    /// byte lookup for ASCII text, otherwise a walk from the nearer end.
-    pub fn char_at(&self, i: usize) -> Str {
+    /// The character at index `i`, or `None` from [`Str::char_len`] on: a byte
+    /// lookup for ASCII text, otherwise a walk from the nearer end.
+    pub fn char_at(&self, i: usize) -> Option<Str> {
         let text = &self.0.text;
         let c = if self.is_ascii() {
             text.as_bytes().get(i).map(|&b| char::from(b))
         } else if i < self.0.chars / 2 {
             text.chars().nth(i)
         } else {
-            text.chars().rev().nth(self.0.chars.saturating_sub(i + 1))
+            text.chars()
+                .rev()
+                .nth(self.0.chars.checked_sub(i)?.checked_sub(1)?)
         };
-        c.map(Str::from).unwrap_or_default()
+        c.map(Str::from)
     }
 }
 
@@ -233,8 +233,8 @@ mod tests {
         assert_eq!((ascii.char_len(), ascii.is_ascii()), (4, true));
         let accented = Str::from("héllo");
         assert_eq!((accented.char_len(), accented.is_ascii()), (5, false));
-        assert_eq!(accented.char_at(1).as_str(), "é");
-        assert_eq!(ascii.char_at(3).as_str(), "e");
+        assert_eq!(accented.char_at(1).unwrap().as_str(), "é");
+        assert_eq!(ascii.char_at(3).unwrap().as_str(), "e");
     }
 
     #[test]

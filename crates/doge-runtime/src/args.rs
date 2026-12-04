@@ -149,10 +149,10 @@ pub(crate) fn take_opt<const N: usize>(
     mut args: Vec<Value>,
 ) -> DogeResult<([Value; N], Option<Value>)> {
     let argc = args.len();
-    let extra = if argc == N + 1 { args.pop() } else { None };
+    let extra = if argc > N { args.pop() } else { None };
     <[Value; N]>::try_from(args)
         .map(|required| (required, extra))
-        .map_err(|_| method_arity_error(owner, method, N, Some(N + 1), argc))
+        .map_err(|_| method_arity_error(owner, method, N, Some(N.saturating_add(1)), argc))
 }
 
 #[cfg(test)]
