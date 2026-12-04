@@ -1,11 +1,9 @@
-//! Asserts on returned values and raised errors; the examples parity suite covers
-//! stdout.
+//! Asserts on returned values and raised errors; the examples suite covers stdout.
 
 use super::*;
 use doge_runtime::ErrorKind;
 
-/// The interpreter recurses on the native stack, so every test gets the same big
-/// stack the CLI uses. `Rc`-based interpreter state never leaves the thread.
+/// Every test runs on the big stack the CLI uses; `Rc` state never leaves the thread.
 fn on_big_stack<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
     std::thread::Builder::new()
         .stack_size(doge_runtime::BIG_STACK_BYTES)
@@ -15,8 +13,7 @@ fn on_big_stack<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T 
         .expect("joins")
 }
 
-/// A snippet as the REPL hands it over, its modules loaded from the working
-/// directory.
+/// A snippet as the REPL hands it over, its modules loaded from the working directory.
 fn snippet(path: &str, source: &str, script: dc::Script) -> Snippet {
     let modules = dc::load_snippet_modules(
         std::path::Path::new("."),
@@ -243,10 +240,11 @@ many Shibe:
     wow
 wow
 such f = Shibe
+such kind = none
 pls
     f()
 oh no err!
-    such kind = err.type
+    kind = err.type
 kind
 ";
     assert_eq!(eval(source), "TypeError");
@@ -356,11 +354,12 @@ wow
 #[test]
 fn try_catch_binds_a_structured_error() {
     let source = "\
+such kind = none
 pls
     such xs = [1]
     such missing = xs[5]
 oh no err!
-    such kind = err.type
+    kind = err.type
 kind
 ";
     assert_eq!(eval(source), "IndexOutOfBounds");
@@ -407,10 +406,11 @@ many B much A:
     wow
 wow
 such b = B()
+such message = none
 pls
     b.go(1, 2, 3)
 oh no err!
-    such message = err.message
+    message = err.message
 message
 ";
     assert_eq!(eval(source), "A.go takes 1 or 2 arguments, got 3");

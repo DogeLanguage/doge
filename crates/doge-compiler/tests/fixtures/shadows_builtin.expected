@@ -1,0 +1,7 @@
+very shadow. much builtin. (warning W0303)
+
+  tests/fixtures/shadows_builtin.doge:1:6
+  1 | such str = "kabosu"
+    |      ^^^ str shadows the builtin str in this file
+
+such fix: rename it to keep using the builtin str

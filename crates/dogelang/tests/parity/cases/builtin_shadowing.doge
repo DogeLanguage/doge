@@ -1,4 +1,6 @@
-such len = 5
+such len much x:
+    return "mine"
+wow
 bark len("abc")
 such f much range:
     return range

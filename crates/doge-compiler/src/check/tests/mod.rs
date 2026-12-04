@@ -2,6 +2,7 @@ use super::*;
 use crate::parser::parse;
 
 mod calls;
+mod flow;
 mod session;
 
 /// The first error a check finds, if any (warnings are not errors).
@@ -200,10 +201,12 @@ fn function_clashing_with_a_variable_is_an_error() {
 }
 
 #[test]
-fn function_named_like_a_builtin_is_an_error() {
-    let err = check_src("such len:\n    bark 1\nwow\nwow\n").unwrap_err();
-    assert_eq!(err.headline(), "very twice. much name.");
-    assert!(err.message.contains("builtin"));
+fn function_named_like_a_builtin_shadows_it_with_a_warning() {
+    let found = all("such len:\n    bark 1\nwow\nlen()\nwow\n");
+    assert_eq!(
+        found,
+        [("W0303", "len shadows the builtin len in this file".into())]
+    );
 }
 
 #[test]
@@ -215,10 +218,19 @@ fn duplicate_class_names_are_an_error() {
 }
 
 #[test]
-fn class_named_like_a_builtin_is_an_error() {
-    let err = check_src("many len:\n    such a:\n        bark 1\n    wow\nwow\nwow\n").unwrap_err();
-    assert_eq!(err.headline(), "very twice. much name.");
-    assert!(err.message.contains("builtin"));
+fn class_and_parameter_named_like_a_builtin_shadow_it_with_a_warning() {
+    let found =
+        all("many len:\n    such a much str:\n        return str\n    wow\nwow\nbark len\nwow\n");
+    assert_eq!(
+        found,
+        [
+            ("W0303", "len shadows the builtin len in this file".into()),
+            (
+                "W0303",
+                "str shadows the builtin str in this function".into()
+            )
+        ]
+    );
 }
 
 #[test]

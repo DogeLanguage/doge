@@ -1,0 +1,9 @@
+such fs = []
+for k in [1, 2]:
+    if k > 1:
+        such tag = k
+    such h:
+        return tag
+    wow
+    fs.append(h)
+wow

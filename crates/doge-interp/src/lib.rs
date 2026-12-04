@@ -21,6 +21,7 @@ mod exec;
 mod expr;
 mod literals;
 mod names;
+use names::{Globals, Slot};
 mod natives;
 mod pack;
 mod session;
@@ -43,47 +44,7 @@ const REPL_PATH: &str = "<repl>";
 #[derive(Default)]
 struct Locals {
     values: RefCell<Vec<Value>>,
-    cells: Vec<Cell>,
-}
-
-/// A home file's globals, in the slots the resolver numbered.
-#[derive(Default)]
-struct Globals {
-    names: Vec<String>,
-    by_name: HashMap<String, u32>,
-    /// `None` for a name a failed REPL snippet left unbound.
-    values: Vec<Option<Value>>,
-}
-
-impl Globals {
-    fn slot(&self, name: &str) -> Option<usize> {
-        self.by_name.get(name).map(|&slot| slot as usize)
-    }
-
-    fn get(&self, name: &str) -> Option<&Value> {
-        self.values.get(self.slot(name)?)?.as_ref()
-    }
-
-    fn is_bound(&self, name: &str) -> bool {
-        self.get(name).is_some()
-    }
-
-    /// Bound names with their values, in slot order.
-    fn bound(&self) -> impl Iterator<Item = (&String, &Value)> {
-        self.names
-            .iter()
-            .zip(&self.values)
-            .filter_map(|(name, value)| Some((name, value.as_ref()?)))
-    }
-
-    /// Take on the slots `names` numbers beyond the ones here, unbound.
-    fn extend(&mut self, names: &[String]) {
-        for name in names.iter().skip(self.names.len()) {
-            self.by_name.insert(name.clone(), self.names.len() as u32);
-            self.names.push(name.clone());
-            self.values.push(None);
-        }
-    }
+    cells: RefCell<Vec<Cell>>,
 }
 
 fn cell(value: Value) -> Cell {
@@ -118,7 +79,7 @@ struct Unit {
     path: Arc<str>,
     stmts: Arc<[dc::Stmt]>,
     /// The home's globals in slot order once this unit is in.
-    globals: Vec<String>,
+    globals: Vec<dc::GlobalSlot>,
     imports: Vec<(String, ModuleRef)>,
 }
 
@@ -311,7 +272,7 @@ impl Interp {
 
     /// The value of top-level `name` of file `fid`, when it is bound.
     fn global(&self, fid: u32, name: &str) -> Option<Value> {
-        self.globals(fid).get(name).cloned()
+        self.globals(fid).get(name)
     }
 
     fn class_id_in(&self, fid: u32, name: &str) -> Option<u32> {
@@ -357,7 +318,7 @@ impl Interp {
                 home: file.file_id,
                 path: Arc::from(file.shown_path.as_str()),
                 stmts: Arc::from(file.script.stmts.as_slice()),
-                globals: global_names(&file.names),
+                globals: file.names.globals.clone(),
                 imports,
             });
             self.set_source(file.file_id, &file.shown_path, &file.source);
@@ -392,15 +353,10 @@ impl Interp {
         self.hoist_file(unit);
     }
 
-    /// Pre-binds the unit's names to `none`, mirroring the compiler's `Env` fields.
+    /// Takes on the unit's global slots, each unset until its binding runs, and
+    /// defines its top-level functions.
     fn hoist_file(&mut self, unit: &Unit) {
-        let globals = &mut self.scope_of_mut(unit.fid).globals;
-        globals.extend(&unit.globals);
-        for name in dc::hoisted_names(&unit.stmts) {
-            if let Some(slot) = globals.slot(&name) {
-                globals.values[slot].get_or_insert(Value::None);
-            }
-        }
+        self.scope_of_mut(unit.fid).globals.extend(&unit.globals);
         self.hoist_functions(&unit.stmts, unit.fid);
     }
 
@@ -452,15 +408,6 @@ fn resolved_imports(
         .iter()
         .map(|(name, target)| (name.clone(), ModuleRef::User(fid_of(*target))));
     stdlib.chain(user).collect()
-}
-
-/// The names of a file's globals, in slot order.
-fn global_names(names: &dc::FileNames) -> Vec<String> {
-    names
-        .globals
-        .iter()
-        .map(|global| global.name.clone())
-        .collect()
 }
 
 fn func_info(name: &str, template: &Template) -> FuncInfo {

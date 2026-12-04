@@ -152,7 +152,9 @@ impl<'p> Binder<'p> {
                     }
                 }
             }
-            Res::Global(slot) | Res::Function(slot) => Some(Binding::Global { file, slot }),
+            Res::Global(slot) | Res::GlobalCell(slot) | Res::Function(slot) => {
+                Some(Binding::Global { file, slot })
+            }
             Res::Class | Res::Module => Some(Binding::Named {
                 file,
                 name: name.to_string(),

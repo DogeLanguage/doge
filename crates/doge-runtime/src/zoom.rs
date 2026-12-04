@@ -36,10 +36,11 @@ pub struct ZoomTable<'a> {
     pub classes: &'a [Reach<'a>],
 }
 
-/// Every global in the engine's order, packed when reached.
+/// Every global in the engine's order, packed when reached; a global nothing
+/// has set yet stays unset.
 pub fn snapshot_globals(
     table: &ZoomTable,
-    globals: &[Value],
+    globals: &[Option<Value>],
     roots: &[&Value],
 ) -> DogeResult<Vec<Option<Packed>>> {
     let mut walk = Walk {
@@ -75,7 +76,7 @@ enum Callable {
 
 struct Walk<'t, 'a> {
     table: &'t ZoomTable<'a>,
-    globals: &'t [Value],
+    globals: &'t [Option<Value>],
     functions: Vec<bool>,
     classes: Vec<bool>,
     /// Reached functions and classes whose [`Reach`] is not followed yet.
@@ -116,7 +117,7 @@ impl Walk<'_, '_> {
     }
 
     fn global(&mut self, at: usize, strict: bool) -> DogeResult<()> {
-        let Some(value) = self.globals.get(at) else {
+        let Some(Some(value)) = self.globals.get(at) else {
             return Ok(());
         };
         if self.packed.get(at).is_some_and(Option::is_some) {
@@ -229,7 +230,8 @@ mod tests {
             functions: &functions,
             classes: &[],
         };
-        let packed = snapshot_globals(&table, globals, &[root])?;
+        let globals: Vec<Option<Value>> = globals.iter().cloned().map(Some).collect();
+        let packed = snapshot_globals(&table, &globals, &[root])?;
         Ok(packed.iter().map(Option::is_some).collect())
     }
 

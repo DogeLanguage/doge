@@ -1,13 +1,16 @@
 //! The walk that writes each [`Res`] into a file's tree. Alongside the static
 //! scoping it tracks the names declared so far, the declare-before-use rule: at
 //! the top level a name is usable only below where it is bound, while a function
-//! also sees every name the top level binds directly.
+//! also sees every global of its file. A loop variable or a caught error's name
+//! is declared only inside its loop or handler.
 
 use std::collections::HashSet;
 
-use super::frame::Frame;
+use super::frame::{self, Frame};
 use super::{Declaration, FileNames, Globals};
-use crate::ast::{child_funcdefs, Expr, FrameLayout, InterpPart, Params, Res, Script, Stmt};
+use crate::ast::{
+    child_funcdefs, hoisted_names, Expr, FrameLayout, InterpPart, Params, Res, Script, Stmt,
+};
 use crate::symbols::ProgramIndex;
 use crate::token::Span;
 
@@ -22,15 +25,15 @@ pub(super) fn file(
 ) -> FileNames {
     globals.declare(&script.stmts);
     let mut visible: HashSet<String> = session.iter().cloned().collect();
-    for stmt in &script.stmts {
-        visible.extend(direct_names(stmt).map(str::to_string));
-    }
+    visible.extend(super::plain_names(&script.stmts));
     let mut walk = Walk {
         index,
         file_id,
         globals,
         visible,
         frames: Vec::new(),
+        regions: Vec::new(),
+        blocks: 0,
         flow: Flow {
             declared: session.iter().cloned().collect(),
             in_function: false,
@@ -43,18 +46,6 @@ pub(super) fn file(
     walk.names
 }
 
-/// The names a top-level statement binds itself, which every function sees.
-fn direct_names(stmt: &Stmt) -> Box<dyn Iterator<Item = &str> + '_> {
-    match stmt {
-        Stmt::FuncDef { name, .. } | Stmt::ObjDef { name, .. } | Stmt::ConstDecl { name, .. } => {
-            Box::new(std::iter::once(name.as_str()))
-        }
-        Stmt::Import { module, .. } => Box::new(std::iter::once(module.as_str())),
-        Stmt::Decl { names, rest, .. } => Box::new(names.iter().chain(rest).map(String::as_str)),
-        _ => Box::new(std::iter::empty()),
-    }
-}
-
 pub(super) struct Walk<'a> {
     pub(super) index: &'a ProgramIndex,
     pub(super) file_id: u32,
@@ -63,6 +54,12 @@ pub(super) struct Walk<'a> {
     pub(super) visible: HashSet<String>,
     /// The function frames around the walk, innermost last.
     pub(super) frames: Vec<Frame>,
+    /// The per-pass names of each top-level loop or handler around the walk,
+    /// which a function defined there captures.
+    regions: Vec<Vec<String>>,
+    /// How many top-level blocks the walk is in: a function defined in one is a
+    /// closure over its globals' cells, not a static definition.
+    blocks: usize,
     pub(super) flow: Flow,
     pub(super) names: FileNames,
 }
@@ -128,10 +125,10 @@ impl Walk<'_> {
             } => {
                 for (cond, body) in branches {
                     self.expr(cond);
-                    self.stmts(body);
+                    self.block(body);
                 }
                 if let Some(body) = else_body {
-                    self.stmts(body);
+                    self.block(body);
                 }
             }
             Stmt::For {
@@ -140,15 +137,24 @@ impl Walk<'_> {
                 iter,
                 body,
                 slots,
+                fresh,
                 ..
             } => {
                 self.expr(iter);
-                *slots = self.bind(vars.iter().chain(rest.iter()));
-                self.stmts(body);
+                let vars: Vec<String> = vars.iter().chain(rest.iter()).cloned().collect();
+                let undeclared = self.undeclared(&vars);
+                *slots = self.bind(vars.iter());
+                let mut region = vars;
+                region.extend(hoisted_names(body));
+                *fresh = self.fresh(body);
+                self.scoped(&undeclared, region, body);
             }
-            Stmt::While { cond, body, .. } => {
+            Stmt::While {
+                cond, body, fresh, ..
+            } => {
                 self.expr(cond);
-                self.stmts(body);
+                *fresh = self.fresh(body);
+                self.scoped(&[], hoisted_names(body), body);
             }
             Stmt::FuncDef {
                 name,
@@ -160,11 +166,13 @@ impl Walk<'_> {
                 self.declare(name, *span, false);
                 self.flow.declared.insert(name.clone());
                 let binds = self.binding(name);
+                let closure = !self.frames.is_empty() || self.blocks > 0;
                 let def = Def {
                     params,
                     body,
                     span: *span,
                     method: false,
+                    itself: closure.then_some(name.as_str()),
                 };
                 **frame = self.function(def, binds);
             }
@@ -190,6 +198,7 @@ impl Walk<'_> {
                             body,
                             span: *span,
                             method: true,
+                            itself: None,
                         };
                         **frame = self.function(def, Res::Unresolved);
                     }
@@ -202,9 +211,11 @@ impl Walk<'_> {
                 err_slot,
                 ..
             } => {
-                self.stmts(body);
-                *err_slot = self.bind(std::iter::once(&*err_name))[0];
-                self.stmts(handler);
+                self.block(body);
+                let err = [err_name.clone()];
+                let undeclared = self.undeclared(&err);
+                *err_slot = self.bind(err.iter())[0];
+                self.scoped(&undeclared, err.to_vec(), handler);
             }
             Stmt::Return { expr, .. } => {
                 if let Some(expr) = expr {
@@ -230,13 +241,15 @@ impl Walk<'_> {
             binding.push("self".to_string());
         }
         binding.extend(def.params.binding_names());
-        let enclosing = if def.method { None } else { self.frames.last() };
-        let frame = Frame::new(def.span, &binding, def.body, enclosing);
+        let frame = {
+            let capture = |name: &str| self.capture(name, def.method);
+            Frame::new(def.span, &binding, def.body, &capture, def.itself)
+        };
 
-        let mut declared = if self.flow.in_function && !def.method {
-            self.flow.declared.clone()
-        } else {
+        let mut declared = if def.method {
             HashSet::new()
+        } else {
+            self.flow.declared.clone()
         };
         declared.extend(binding.iter().cloned());
         declared.extend(child_funcdefs(def.body).iter().map(|f| f.name.to_string()));
@@ -252,10 +265,13 @@ impl Walk<'_> {
                 span: param.span,
                 owner: Some(def.span),
                 variable: true,
+                scoped: None,
             });
         }
 
         self.frames.push(frame);
+        let blocks = std::mem::take(&mut self.blocks);
+        let regions = std::mem::take(&mut self.regions);
         let outer = std::mem::replace(
             &mut self.flow,
             Flow {
@@ -267,6 +283,8 @@ impl Walk<'_> {
         self.names.usage.frames.entry(def.span.start).or_default();
         self.stmts(def.body);
         self.flow = outer;
+        self.blocks = blocks;
+        self.regions = regions;
         let frame = self
             .frames
             .pop()
@@ -274,6 +292,77 @@ impl Walk<'_> {
         FrameLayout {
             binds,
             ..frame.layout
+        }
+    }
+
+    /// A block of a compound statement.
+    fn block(&mut self, body: &mut [Stmt]) {
+        self.blocks += 1;
+        self.stmts(body);
+        self.blocks -= 1;
+    }
+
+    /// Which of `names` (loop variables or an error's name about to be bound)
+    /// are not declared yet, so are gone again after their loop or handler.
+    fn undeclared(&self, names: &[String]) -> Vec<String> {
+        names
+            .iter()
+            .filter(|name| !self.flow.declared.contains(*name))
+            .cloned()
+            .collect()
+    }
+
+    /// A loop body or handler whose per-pass names at the top level are
+    /// `region`. The loop variables or error name `scoped` are gone after it.
+    fn scoped(&mut self, scoped: &[String], region: Vec<String>, body: &mut [Stmt]) {
+        let top = self.frames.is_empty();
+        if top {
+            self.regions.push(region);
+        }
+        self.block(body);
+        if top {
+            self.regions.pop();
+        }
+        for name in scoped {
+            self.flow.declared.remove(name);
+        }
+    }
+
+    /// The cells of the innermost frame that a loop's `body` declares, which
+    /// each pass renews so a closure keeps its own pass's binding.
+    fn fresh(&self, body: &[Stmt]) -> Vec<(String, Res)> {
+        let Some(frame) = self.frames.last() else {
+            return Vec::new();
+        };
+        frame::declared_in(body)
+            .into_iter()
+            .filter_map(|name| match frame.res(&name) {
+                Some(res @ Res::Cell(_)) => Some((name, res)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Where the code around a function being defined holds `name` for it to
+    /// capture: a cell of the enclosing frame, or the global cell of a
+    /// top-level loop or handler the function is defined in.
+    fn capture(&self, name: &str, method: bool) -> Option<Res> {
+        if method {
+            return None;
+        }
+        match self.frames.last() {
+            Some(outer) => outer.capturable(name),
+            None if self
+                .regions
+                .iter()
+                .any(|region| region.iter().any(|n| n == name)) =>
+            {
+                match self.globals.res(name) {
+                    Some(res @ Res::GlobalCell(_)) => Some(res),
+                    _ => None,
+                }
+            }
+            None => None,
         }
     }
 
@@ -354,10 +443,12 @@ impl Walk<'_> {
     }
 }
 
-/// A function or method definition being resolved.
+/// A function or method definition being resolved; `itself` is a closure's
+/// own name.
 struct Def<'d> {
     params: &'d Params,
     body: &'d mut [Stmt],
     span: Span,
     method: bool,
+    itself: Option<&'d str>,
 }

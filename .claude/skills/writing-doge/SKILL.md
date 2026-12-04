@@ -28,7 +28,9 @@ These are the ones Python instinct gets wrong. Internalize them before writing:
 - **Function and object definitions close with `wow`** aligned under the definition. Control-flow blocks
   (`if`/`elif`/`else`/`for`/`while`/`pls`/`oh no`) close by **dedent only — no `wow`**.
 - **Declare before use:** `such x = ...` introduces a name; assigning to an undeclared name is a compile
-  error (this catches typos). Reassign a declared name with plain `x = ...` or the flavored `very x = ...`.
+  error (this catches typos). Reassign with `x = ...`; a second `such x` in one scope is an error.
+- **Read a name only where every path set it**: one set only inside an `if`/loop needs
+  `such x = none` first. Loop and `oh no` names live only in their block, with a name of their own.
 - **Indent with spaces, never tabs.** A tab in leading whitespace is a compile error.
 - **`pls` opens its block bare (no `:`)**; the catch header is `oh no name!` — ending in `!`, not `:`.
 - **`/` always returns a Float** (`5 / 2` is `2.5`); use `//` for integer division. Comparisons do not
@@ -128,9 +130,7 @@ bark s.speak()
 - **Ternary:** `a if cond else b` (the `else` is required).
 - **Destructuring:** `such a, b = [1, 2]`, swap `a, b = b, a`, rest `such head, many rest = xs`.
 - **Augmented assignment** covers every arithmetic and bitwise operator
-  (`+= -= *= /= //= %= **= &= |= ^= <<= >>=`) on any assignable target — `count += 1`, `xs[i] *= 2`,
-  `dog.age += 1`. The target must already be declared (it is a reassignment), and a `so` constant
-  cannot be its target.
+  (`+= -= *= /= //= %= **= &= |= ^= <<= >>=`) on any assignable target: `count += 1`, `xs[i] *= 2`.
 - **Functions are values** (`such g = greet`); so are classes and bound methods (`xs.append`).
 - **Keyword arguments** (`greet("k", mood = "sleepy")`) work **only** when Doge knows the function at
   compile time: a top-level function, a constructor, an imported module function, or a builtin's
@@ -140,7 +140,7 @@ bark s.speak()
   `isa(x, Animal)`.
 - **Errors are structured.** `oh no err!` binds `err` with `.type` `.message` `.file` `.line`. Types:
   `TypeError`, `DivisionByZero`, `Overflow`, `IndexOutOfBounds`, `KeyError`, `ValueError`, `IOError`,
-  `AttrError`, `Bonk`, `AssertError`, `RecursionLimit`. Re-raise unchanged with `bonk err`.
+  `AttrError`, `Bonk`, `AssertError`, `RecursionLimit`, `NameError`. Re-raise unchanged with `bonk err`.
 - **Methods** are called on the value, not imported: `xs.append(1)`, `d.keys()`, `s.split(",")`,
   `s.upper()`, `parts.join(", ")`. Every search is `index_of`: `none` (never `-1`) when absent. A
   List, Dict, or Set method read without a call (`such push = xs.append`) is a bound method that
@@ -151,8 +151,6 @@ bark s.speak()
   file holds **only** definitions.
 
 ## Running, checking, testing
-
-Doge transpiles to Rust and caches the binary, so first run pays a compile cost, then it's instant.
 
 - `doge check script.doge` (or files and directories): every compile error and warning a build
   would report, no build; silent when clean. **Fastest way to validate a script.** `--format json`

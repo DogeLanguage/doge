@@ -42,13 +42,11 @@ fn a_local_shadows_the_global_of_the_same_name() {
 }
 
 #[test]
-fn a_read_of_a_builtin_named_global_navigates_where_it_runs() {
+fn a_builtin_named_global_shadows_the_builtin() {
     let source = "such len = 3\nbark len\nlen = 4\nwow\n";
     let (_, nav) = nav(source);
-    let read = nav.at(0, offset(source, "len", 1)).map(|o| o.target);
-    assert!(matches!(read, Some(Target::Builtin(b)) if b.name == "len"));
     let global = symbol_at(&nav, 0, offset(source, "len", 0));
-    assert_eq!(reference_lines(&nav, global), vec![1, 3]);
+    assert_eq!(reference_lines(&nav, global), vec![1, 2, 3]);
 }
 
 #[test]

@@ -51,10 +51,10 @@ many Counter:
     wow
 
     such total much many extra:
-        such sum = self.n
+        such acc = self.n
         for e in extra:
-            such sum = sum + e
-        return sum
+            acc = acc + e
+        return acc
     wow
 wow
 

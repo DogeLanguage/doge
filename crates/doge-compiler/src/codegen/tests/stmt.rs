@@ -2,49 +2,49 @@ use super::{gen, gen_with_sites};
 
 #[test]
 fn decl_inside_if_is_hoisted() {
-    let out = gen("such c = 1\nif c:\n    such y = 2\nbark y\nwow\n");
-    assert!(out.contains("    v_y: Value,\n"));
-    assert!(out.contains("env.v_y = Value::int(2i64);"));
-    assert!(out.contains("let _ = bark(&env.v_y)?;"));
+    let out = gen("such c = 1\nif c:\n    such y = 2\nelse:\n    such y = 3\nbark y\nwow\n");
+    assert!(out.contains("    v_y: Option<Value>,\n"));
+    assert!(out.contains("env.v_y = Some(Value::int(2i64));"));
+    assert!(out.contains("let _ = bark(global_ref(&env.v_y, \"y\")?)?;"));
 }
 
 #[test]
 fn for_variable_is_hoisted() {
     let out = gen("such xs = [1, 2]\nfor x in xs:\n    bark x\nwow\n");
-    assert!(out.contains("    v_x: Value,\n"));
-    assert!(out.contains("'l0: for item in iter_value(env.v_xs.clone())? {"));
-    assert!(out.contains("env.v_x = item;"));
+    assert!(out.contains("    v_x: Option<Value>,\n"));
+    assert!(out.contains("'l0: for item in iter_value(global_get(&env.v_xs, \"xs\")?)? {"));
+    assert!(out.contains("env.v_x = Some(item);"));
 }
 
 #[test]
 fn destructuring_declaration_unpacks_into_each_binding() {
     let out = gen("such a, b = [1, 2]\nbark a\nwow\n");
     assert!(out.contains("let vals0 = unpack_value(src0, 2, false)?;"));
-    assert!(out.contains("env.v_a = vals0[0].clone();"));
-    assert!(out.contains("env.v_b = vals0[1].clone();"));
+    assert!(out.contains("env.v_a = Some(vals0[0].clone());"));
+    assert!(out.contains("env.v_b = Some(vals0[1].clone());"));
 }
 
 #[test]
 fn destructuring_with_a_collector_passes_the_rest_flag() {
     let out = gen("such first, many rest = [1, 2, 3]\nbark first\nwow\n");
     assert!(out.contains("let vals0 = unpack_value(src0, 1, true)?;"));
-    assert!(out.contains("env.v_first = vals0[0].clone();"));
-    assert!(out.contains("env.v_rest = vals0[1].clone();"));
+    assert!(out.contains("env.v_first = Some(vals0[0].clone());"));
+    assert!(out.contains("env.v_rest = Some(vals0[1].clone());"));
 }
 
 #[test]
 fn for_loop_destructuring_unpacks_each_item() {
     let out = gen("such d = {\"a\": 1}\nfor k, v in d:\n    bark k\nwow\n");
-    assert!(out.contains("'l0: for item in iter_value(env.v_d.clone())? {"));
+    assert!(out.contains("'l0: for item in iter_value(global_get(&env.v_d, \"d\")?)? {"));
     assert!(out.contains("let vals1 = unpack_value(src1, 2, false)?;"));
 }
 
 #[test]
 fn const_compiles_like_decl() {
     let out = gen("so PI = 3\nbark PI\nwow\n");
-    assert!(out.contains("    v_PI: Value,\n"));
-    assert!(out.contains("env.v_PI = Value::int(3i64);"));
-    assert!(out.contains("let _ = bark(&env.v_PI)?;"));
+    assert!(out.contains("    v_PI: Option<Value>,\n"));
+    assert!(out.contains("env.v_PI = Some(Value::int(3i64));"));
+    assert!(out.contains("let _ = bark(global_ref(&env.v_PI, \"PI\")?)?;"));
 }
 
 #[test]
@@ -53,7 +53,7 @@ fn try_block_shape() {
     assert!(out.contains("let attempt0: DogeResult<()> = 'p0: {"));
     assert!(out.contains("Err(e) => break 'p0 Err(e)"));
     assert!(out.contains("if let Err(e) = attempt0 {"));
-    assert!(out.contains("env.v_err = error_value(&e, FILES);"));
+    assert!(out.contains("env.v_err = Some(error_value(&e, FILES));"));
 }
 
 #[test]
@@ -88,7 +88,7 @@ fn fn_local_vs_global_resolution() {
         );
     assert!(out.contains("let mut v_step: Value = Value::None;"));
     assert!(out.contains(
-        "{ let old0 = env.v_total.clone(); let tail0 = v_step.clone(); add_assign(&mut env.v_total, old0, &tail0)?; }"
+        "{ let old0 = global_get(&env.v_total, \"total\")?; let tail0 = v_step.clone(); add_assign(env.v_total.get_or_insert(Value::None), old0, &tail0)?; }"
     ));
 }
 

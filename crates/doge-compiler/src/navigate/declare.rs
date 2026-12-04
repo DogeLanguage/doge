@@ -183,6 +183,9 @@ impl Binder<'_> {
         let body = self.new_frame(Some(parent));
         self.defined.insert((file, def.span.start), id);
         self.bodies.insert(id, body);
+        if let Some(itself) = slot(body, def.frame.itself) {
+            self.bindings.entry(itself).or_insert(id);
+        }
         let mut bound = def.frame.params.iter();
         if let Some(class) = class {
             if let Some(receiver) = bound.next().and_then(|res| slot(body, *res)) {

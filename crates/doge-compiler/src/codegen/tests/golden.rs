@@ -8,7 +8,8 @@ fn golden_hello_output() {
 #![forbid(unsafe_code)]
 use doge_runtime::*;
 
-static SITES: [Frame; 2] = [
+static SITES: [Frame; 3] = [
+    site(0, 2, 22, 2, 25, ""),
     site(0, 2, 6, 2, 26, ""),
     site(0, 2, 1, 2, 26, ""),
 ];
@@ -26,14 +27,14 @@ static FILES: &[(&str, &[&str])] = &[
         &str_pool(&["age is "]),
         r#"struct Env {
     depth: usize,
-    v_age: Value,
+    v_age: Option<Value>,
 }
 
 fn main() -> std::process::ExitCode {
     run_main(|| {
         let mut env = Env {
             depth: 0,
-            v_age: Value::None,
+            v_age: None,
         };
         let result = run(&mut env);
         finish_run(result, FILES)
@@ -41,8 +42,8 @@ fn main() -> std::process::ExitCode {
 }
 
 fn run(env: &mut Env) -> DogeResult<()> {
-    env.v_age = Value::int(7i64);
-    let _ = bark(&add(&str_const(0), &to_str(&env.v_age)).at(&SITES[0])?).at(&SITES[1])?;
+    env.v_age = Some(Value::int(7i64));
+    let _ = bark(&add(&str_const(0), &to_str(global_ref(&env.v_age, "age").at(&SITES[0])?)).at(&SITES[1])?).at(&SITES[2])?;
     Ok(())
 }
 "#,
@@ -127,8 +128,9 @@ fn object_golden_shape() {
 #![forbid(unsafe_code)]
 use doge_runtime::*;
 
-static SITES: [Frame; 7] = [
+static SITES: [Frame; 8] = [
     site(0, 12, 15, 12, 34, ""),
+    site(0, 13, 1, 13, 7, ""),
     site(0, 13, 1, 13, 15, ""),
     site(0, 3, 9, 3, 18, "Shibe.init"),
     site(0, 4, 9, 4, 17, "Shibe.init"),
@@ -161,14 +163,14 @@ static FILES: &[(&str, &[&str])] = &[
         &str_pool(&["kabosu", " says bork"]),
         r#"struct Env {
     depth: usize,
-    v_kabosu: Value,
+    v_kabosu: Option<Value>,
 }
 
 fn main() -> std::process::ExitCode {
     run_main(|| {
         let mut env = Env {
             depth: 0,
-            v_kabosu: Value::None,
+            v_kabosu: None,
         };
         let result = run(&mut env);
         finish_run(result, FILES)
@@ -176,8 +178,8 @@ fn main() -> std::process::ExitCode {
 }
 
 fn run(env: &mut Env) -> DogeResult<()> {
-    env.v_kabosu = n_0(str_const(0), Value::int(18i64), &mut *env).at(&SITES[0])?;
-    let _ = call_method(env.v_kabosu.clone(), "speak", vec![], &mut *env).at(&SITES[1])?;
+    env.v_kabosu = Some(n_0(str_const(0), Value::int(18i64), &mut *env).at(&SITES[0])?);
+    let _ = call_method(global_get(&env.v_kabosu, "kabosu").at(&SITES[1])?, "speak", vec![], &mut *env).at(&SITES[2])?;
     Ok(())
 }
 
@@ -198,8 +200,8 @@ mod u_0 {
     }
 
     pub(crate) fn mb_0_init(mut v_self: Value, mut v_name: Value, mut v_age: Value, env: &mut Env) -> DogeResult<Value> {
-        attr_set(&v_self.clone(), "name", v_name.clone()).at(&SITES[2])?;
-        attr_set(&v_self.clone(), "age", v_age.clone()).at(&SITES[3])?;
+        attr_set(&v_self.clone(), "name", v_name.clone()).at(&SITES[3])?;
+        attr_set(&v_self.clone(), "age", v_age.clone()).at(&SITES[4])?;
         Ok(Value::None)
     }
 
@@ -211,7 +213,7 @@ mod u_0 {
     }
 
     pub(crate) fn mb_0_speak(mut v_self: Value, env: &mut Env) -> DogeResult<Value> {
-        let _ = bark(&{ let mut chain = attr_get_or_bind(&v_self, "name", &class_has_method).at(&SITES[4])?; chain = add(&chain, &str_const(1)).at(&SITES[5])?; chain }).at(&SITES[6])?;
+        let _ = bark(&{ let mut chain = attr_get_or_bind(&v_self, "name", &class_has_method).at(&SITES[5])?; chain = add(&chain, &str_const(1)).at(&SITES[6])?; chain }).at(&SITES[7])?;
         Ok(Value::None)
     }
 }

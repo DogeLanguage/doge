@@ -10,8 +10,8 @@ use doge_compiler as dc;
 use doge_runtime::{DogeResult, Value};
 
 use crate::{
-    func_info, global_names, resolved_imports, ClassInfo, Ctx, Interp, Locals, ModuleRef,
-    SessionScope, Unit,
+    func_info, resolved_imports, ClassInfo, Ctx, Interp, Locals, ModuleRef, SessionScope, Slot,
+    Unit,
 };
 
 /// The session's shared top level.
@@ -100,7 +100,7 @@ impl Interp {
             home: SESSION,
             path: Arc::from(path.as_str()),
             stmts: stmts.clone(),
-            globals: global_names(&names),
+            globals: names.globals.clone(),
             imports,
         });
         let count = stmts.len();
@@ -156,7 +156,7 @@ impl Interp {
                 home: fid,
                 path: Arc::from(file.shown_path.as_str()),
                 stmts: Arc::from(file.script.stmts.as_slice()),
-                globals: global_names(&file.names),
+                globals: file.names.globals.clone(),
                 imports,
             });
             self.set_source(fid, &file.shown_path, &file.source);
@@ -194,7 +194,7 @@ impl Interp {
         let globals = &mut self.scopes[SESSION as usize].globals;
         for (name, value) in globals.names.iter().zip(&mut globals.values) {
             if !before.contains(name) && !kept.contains(name) {
-                *value = None;
+                *value = Slot::Unset;
             }
         }
     }

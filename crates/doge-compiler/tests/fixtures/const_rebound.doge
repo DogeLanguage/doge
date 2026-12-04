@@ -1,0 +1,4 @@
+so LIMIT = 3
+for LIMIT in [1, 2]:
+    bark LIMIT
+wow

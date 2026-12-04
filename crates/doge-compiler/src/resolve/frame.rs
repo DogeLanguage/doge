@@ -4,7 +4,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::ast::{child_exprs, child_funcdefs, hoisted_names, Expr, FrameLayout, Res, Stmt};
+use crate::ast::{
+    child_exprs, child_funcdefs, hoisted_names, push_unique, Expr, FrameLayout, Res, Stmt,
+};
 use crate::token::Span;
 
 /// A function frame while its body is resolved.
@@ -21,24 +23,30 @@ pub(super) struct Frame {
 
 impl Frame {
     /// The frame of a function binding `binding` (`self`, parameters, variadic)
-    /// with `body`, nested in `enclosing` (none for a top-level function, a
-    /// method, or a function in a top-level block, which capture nothing).
+    /// with `body`. `capture` says where the code around the function holds a
+    /// name it may capture: a cell of an enclosing frame, or a global cell of a
+    /// top-level loop the function is defined in. `itself` is the function's own
+    /// name when the function is a closure, which its body then reaches as a
+    /// name of its own frame.
     pub(super) fn new(
         span: Span,
         binding: &[String],
         body: &[Stmt],
-        enclosing: Option<&Frame>,
+        capture: &dyn Fn(&str) -> Option<Res>,
+        itself: Option<&str>,
     ) -> Frame {
-        let mut captures: Vec<String> = match enclosing {
-            Some(outer) => free_names(binding, body)
-                .into_iter()
-                .filter(|name| outer.cells.contains(name))
-                .collect(),
-            None => Vec::new(),
-        };
-        captures.sort();
-        let mut cells = celled_locals(binding, body);
-        cells.extend(captures.iter().cloned());
+        let free = free_names(binding, body);
+        let itself = itself.filter(|name| free.contains(*name));
+        let mut own: Vec<String> = binding.to_vec();
+        own.extend(itself.map(str::to_string));
+        let mut captures: Vec<(String, Res)> = free
+            .iter()
+            .filter(|name| Some(name.as_str()) != itself)
+            .filter_map(|name| Some((name.clone(), capture(name)?)))
+            .collect();
+        captures.sort_by(|a, b| a.0.cmp(&b.0));
+        let mut cells = celled_locals(&own, body);
+        cells.extend(captures.iter().map(|(name, _)| name.clone()));
 
         let mut frame = Frame {
             span,
@@ -46,16 +54,16 @@ impl Frame {
             cells,
             layout: FrameLayout::default(),
         };
-        for name in &captures {
-            let at = enclosing
-                .and_then(|outer| outer.res(name))
-                .expect("compiler bug: a capture is a cell of the enclosing frame");
-            frame.slot(name, false);
-            frame.layout.captures.push((name.clone(), at));
+        for (name, at) in captures {
+            frame.slot(&name, false);
+            frame.layout.captures.push((name, at));
         }
         for name in binding {
             let res = frame.res(name).unwrap_or_else(|| frame.slot(name, true));
             frame.layout.params.push(res);
+        }
+        if let Some(name) = itself {
+            frame.layout.itself = frame.slot(name, true);
         }
         for name in hoisted_names(body) {
             if frame.res(&name).is_none() {
@@ -64,6 +72,16 @@ impl Frame {
             }
         }
         frame
+    }
+
+    /// Where an enclosing function's frame holds `name` for a function nested
+    /// in it to capture: one of its cells.
+    pub(super) fn capturable(&self, name: &str) -> Option<Res> {
+        if self.cells.contains(name) {
+            self.res(name)
+        } else {
+            None
+        }
     }
 
     /// Give `name` the next cell or plain slot.
@@ -91,7 +109,7 @@ impl Frame {
 
 /// The names a function body references but does not bind: what it needs from
 /// an enclosing frame, or globals and builtins.
-fn free_names(binding: &[String], body: &[Stmt]) -> HashSet<String> {
+pub(super) fn free_names(binding: &[String], body: &[Stmt]) -> HashSet<String> {
     let mut used = HashSet::new();
     collect_used(body, &mut used);
     for name in binding.iter().cloned().chain(hoisted_names(body)) {
@@ -139,5 +157,83 @@ fn expr_idents(expr: &Expr, out: &mut HashSet<String>) {
     }
     for child in child_exprs(expr) {
         expr_idents(child, out);
+    }
+}
+
+/// The top-level names a function defined inside a top-level loop or handler
+/// captures from it: each pass of a loop binds its variables and the names its
+/// body declares afresh, and a handler its error's name, so such a function
+/// keeps the binding of the pass it was defined in. Those globals hold cells.
+pub(super) fn celled_globals(stmts: &[Stmt]) -> HashSet<String> {
+    let mut out = HashSet::new();
+    scan_regions(stmts, &mut Vec::new(), &mut out);
+    out
+}
+
+fn scan_regions(stmts: &[Stmt], regions: &mut Vec<Vec<String>>, out: &mut HashSet<String>) {
+    for stmt in stmts {
+        match stmt {
+            Stmt::FuncDef {
+                name, params, body, ..
+            } => {
+                if !regions.is_empty() {
+                    let free = free_names(&params.binding_names(), body);
+                    out.extend(free.into_iter().filter(|used| {
+                        used != name && regions.iter().any(|region| region.contains(used))
+                    }));
+                }
+            }
+            Stmt::For {
+                vars, rest, body, ..
+            } => {
+                let mut region: Vec<String> = vars.iter().chain(rest).cloned().collect();
+                region.extend(hoisted_names(body));
+                regions.push(region);
+                scan_regions(body, regions, out);
+                regions.pop();
+            }
+            Stmt::While { body, .. } => {
+                regions.push(hoisted_names(body));
+                scan_regions(body, regions, out);
+                regions.pop();
+            }
+            Stmt::Try {
+                body,
+                err_name,
+                handler,
+                ..
+            } => {
+                scan_regions(body, regions, out);
+                regions.push(vec![err_name.clone()]);
+                scan_regions(handler, regions, out);
+                regions.pop();
+            }
+            other => crate::ast::for_each_child_block(other, &mut |block| {
+                scan_regions(block, regions, out)
+            }),
+        }
+    }
+}
+
+/// The names a loop body declares with `such` or as a nested function,
+/// crossing blocks but not function bodies: what each pass binds afresh.
+pub(super) fn declared_in(body: &[Stmt]) -> Vec<String> {
+    let mut out = Vec::new();
+    collect_declared(body, &mut out);
+    out
+}
+
+fn collect_declared(stmts: &[Stmt], out: &mut Vec<String>) {
+    for stmt in stmts {
+        match stmt {
+            Stmt::Decl { names, rest, .. } => {
+                for name in names.iter().chain(rest) {
+                    push_unique(out, name);
+                }
+            }
+            Stmt::FuncDef { name, .. } => push_unique(out, name),
+            _ => {}
+        }
+        crate::ast::for_each_child_block(stmt, &mut |block| collect_declared(block, out));
     }
 }

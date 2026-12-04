@@ -1,0 +1,41 @@
+# Evaluation runs left to right; an assignment evaluates its target first.
+
+such seen = []
+
+such note much tag, value:
+    seen.append(tag)
+    return value
+wow
+
+such xs = [0, 0, 0]
+note("list", xs)[note("index", 1)] = note("value", 5)
+bark seen
+bark xs
+
+seen = []
+such d = {}
+such pair = [0, 0]
+note("first", pair)[note("i", 0)], d[note("key", "k")] = note("right", [7, 8])
+bark seen
+bark [pair, d]
+
+# An augmented assignment reads the current value before the right side.
+such total = 1
+such bump:
+    total = 100
+    return 5
+wow
+total += bump()
+bark total
+
+seen = []
+such counts = [1, 2]
+note("counts", counts)[note("at", 0)] *= note("by", 10)
+bark seen
+bark counts
+
+# Arguments and operands evaluate left to right too.
+seen = []
+bark note("a", 1) + note("b", 2) * note("c", 3)
+bark seen
+wow

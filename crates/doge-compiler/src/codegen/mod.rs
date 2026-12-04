@@ -25,7 +25,7 @@ mod tests;
 mod zoom;
 
 use analysis::*;
-use assign::Names;
+use assign::{Bind, Names};
 use flatten::{later_may_fail, may_fail, sequence};
 use names::*;
 use zoom::emit_zoom_table;
@@ -254,11 +254,12 @@ impl Codegen {
     /// The `Env` struct and `main`, which runs the program through the runtime's
     /// `run_main` (panic hook, arguments, big stack) and hands its result to
     /// `finish_run` with the program's sources.
-    fn emit_env_and_main(&self, env_fields: &[String], out: &mut String) {
+    fn emit_env_and_main(&self, env_fields: &[program::EnvField], out: &mut String) {
         out.push_str("struct Env {\n");
         out.push_str("    depth: usize,\n");
         for field in env_fields {
-            out.push_str(&format!("    {field}: Value,\n"));
+            let kind = if field.cell { "Cell" } else { "Value" };
+            out.push_str(&format!("    {}: Option<{kind}>,\n", field.name));
         }
         out.push_str("}\n\n");
 
@@ -267,7 +268,7 @@ impl Codegen {
         out.push_str("        let mut env = Env {\n");
         out.push_str("            depth: 0,\n");
         for field in env_fields {
-            out.push_str(&format!("            {field}: Value::None,\n"));
+            out.push_str(&format!("            {}: None,\n", field.name));
         }
         out.push_str("        };\n");
         out.push_str("        let result = run(&mut env);\n");

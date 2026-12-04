@@ -1,0 +1,9 @@
+very const. much fixed. (error E0304)
+
+  tests/fixtures/const_redeclared.doge:2:1
+  1 | so LIMIT = 3
+    | -------- first declared here
+  2 | so LIMIT = 4
+    | ^^^^^^^^ so LIMIT is already a constant
+
+such fix: a constant is bound once: pick another name for this one

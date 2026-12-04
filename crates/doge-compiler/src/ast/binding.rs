@@ -16,6 +16,10 @@ pub enum Res {
     /// A slot of the file's globals: a top-level variable or constant, or a
     /// function defined in a top-level block.
     Global(u32),
+    /// A slot of the file's globals that holds a shared cell: a name a top-level
+    /// loop or handler binds afresh on each pass, which a function defined there
+    /// captures.
+    GlobalCell(u32),
     /// A top-level function of the file: a slot of its globals.
     Function(u32),
     /// A builtin, by its position in [`crate::BUILTINS`].
@@ -31,6 +35,14 @@ impl Res {
     pub fn is_frame(self) -> bool {
         matches!(self, Res::Local(_) | Res::Cell(_))
     }
+
+    /// Whether the name is a variable: a frame slot or a global slot.
+    pub fn is_variable(self) -> bool {
+        matches!(
+            self,
+            Res::Local(_) | Res::Cell(_) | Res::Global(_) | Res::GlobalCell(_)
+        )
+    }
 }
 
 /// How a function's frame holds its names, decided once for every engine.
@@ -42,6 +54,10 @@ pub struct FrameLayout {
     /// Each bound value in order (`self` for a method, each parameter, then the
     /// variadic), as a [`Res::Local`] or [`Res::Cell`].
     pub params: Vec<Res>,
+    /// Where the body reaches the function's own name, when it does: bound on
+    /// entry to the running function, so a recursive closure never captures the
+    /// cell that holds it. Unresolved otherwise.
+    pub itself: Res,
     /// Each captured name, sorted, with where the enclosing frame holds it. A
     /// closure value carries these cells in this order: `Cell(i)` is the `i`th.
     pub captures: Vec<(String, Res)>,

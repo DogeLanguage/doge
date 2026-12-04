@@ -1,0 +1,17 @@
+very unset. much maybe. (error E0311)
+
+  tests/fixtures/not_set_shadowed_builtin.doge:1:6
+  1 | bark len("doge")
+    |      ^^^ len might not be set here
+  2 | such len = 3
+    |      --- this len shadows the builtin len in the whole scope
+
+such fix: rename this variable to keep using the builtin len
+
+very shadow. much builtin. (warning W0303)
+
+  tests/fixtures/not_set_shadowed_builtin.doge:2:6
+  2 | such len = 3
+    |      ^^^ len shadows the builtin len in this file
+
+such fix: rename it to keep using the builtin len

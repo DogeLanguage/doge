@@ -52,10 +52,10 @@ bark rows[2]["name"] + " " + str(rows[0]["id"] + rows[1]["id"] + rows[2]["id"])
 bark "{note("i1", 1) + 1} then {note("i2", 2) * 2} then {rows[1]["name"].upper() + "!"}"
 
 such total much many xs:
-    such sum = 0
+    such acc = 0
     for x in xs:
-        sum += x
-    return sum
+        acc += x
+    return acc
 wow
 
 bark total(note("a1", 1) + 1, note("a2", 2) + 2, note("a3", 3) + 3, note("a4", 4) + 4)

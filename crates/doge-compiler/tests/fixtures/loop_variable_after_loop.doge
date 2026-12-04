@@ -1,0 +1,4 @@
+for item in [1, 2]:
+    bark item
+bark item
+wow

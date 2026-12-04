@@ -18,7 +18,7 @@ oh no err!
     bark err.type + ": " + err.message
 
 pls
-    such secret = crypto.token(1048577)
+    secret = crypto.token(1048577)
     bark len(secret)
 oh no err!
     bark err.type + ": " + err.message

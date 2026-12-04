@@ -1,0 +1,9 @@
+very unset. much maybe. (error E0311)
+
+  tests/fixtures/not_set_capture.doge:7:12
+  3 |         such label = "big"
+    |              ----- label is set here
+  7 |     return show()
+    |            ^^^^ show uses label, which might not be set here
+
+such fix: use show only after label is set

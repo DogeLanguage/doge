@@ -127,7 +127,9 @@ fn pack_zoom_emits_the_pup_trampoline() {
         "zoom call passes the trampoline, the table, and the globals:\n{out}"
     );
     assert!(
-        out.contains("fn zoom_globals(env: &Env) -> Vec<Value> {\n    vec![env.v_p.clone()]\n}"),
+        out.contains(
+            "fn zoom_globals(env: &Env) -> Vec<Option<Value>> {\n    vec![env.v_p.clone()]\n}"
+        ),
         "zoom_globals lists each global:\n{out}"
     );
     // `w` (function arm id past the builtins) names nothing global.
@@ -137,7 +139,7 @@ fn pack_zoom_emits_the_pup_trampoline() {
     );
     assert!(
         out.contains(
-            "fn pup_entry(globals: Packed, f: Packed, args: Vec<Packed>) -> Result<Packed, PackedError> {"
+            "fn pup_entry(globals: Vec<Option<Packed>>, f: Packed, args: Vec<Packed>) -> Result<Packed, PackedError> {"
         ),
         "pup_entry trampoline is emitted:\n{out}"
     );

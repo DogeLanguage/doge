@@ -1,0 +1,9 @@
+very const. much fixed. (error E0304)
+
+  tests/fixtures/const_rebound.doge:2:5
+  1 | so LIMIT = 3
+    | -------- declared here
+  2 | for LIMIT in [1, 2]:
+    |     ^^^^^ cannot rebind so LIMIT: it is a constant
+
+such fix: pick another name for this LIMIT

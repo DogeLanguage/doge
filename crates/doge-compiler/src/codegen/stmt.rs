@@ -15,7 +15,7 @@ impl Codegen {
                 slots,
                 ..
             } => self.decl(
-                Names::new(names, rest, slots),
+                Names::new(names, rest, slots, Bind::Declare),
                 expr,
                 whole,
                 level,
@@ -44,12 +44,15 @@ impl Codegen {
                 iter,
                 body,
                 slots,
+                fresh,
                 ..
             } => {
-                let vars = Names::new(vars, rest, slots);
-                self.for_loop(vars, (iter, body), whole, level, emit, out)
+                let vars = Names::new(vars, rest, slots, Bind::Fresh);
+                self.for_loop(vars, (iter, body, fresh), whole, level, emit, out)
             }
-            Stmt::While { cond, body, .. } => self.while_loop(cond, body, level, emit, out),
+            Stmt::While {
+                cond, body, fresh, ..
+            } => self.while_loop(cond, (body, fresh), level, emit, out),
             Stmt::Try {
                 body,
                 err_name,
@@ -134,7 +137,7 @@ impl Codegen {
     fn for_loop(
         &self,
         vars: Names,
-        (iter, body): (&Expr, &[Stmt]),
+        (iter, body, fresh): (&Expr, &[Stmt], &[(String, Res)]),
         head: Span,
         level: usize,
         emit: &mut Emit,
@@ -146,6 +149,7 @@ impl Codegen {
         let label = self.next_label(emit);
         out.push_str(&format!("{pad}'l{label}: for item in {iter_call} {{\n"));
         emit.loop_stack.push(label);
+        renew(fresh, level + 1, out);
         self.bind_names(vars, "item", head, level + 1, emit, out);
         self.block(body, level, emit, out);
         emit.loop_stack.pop();
@@ -156,7 +160,7 @@ impl Codegen {
     fn while_loop(
         &self,
         cond: &Expr,
-        body: &[Stmt],
+        (body, fresh): (&[Stmt], &[(String, Res)]),
         level: usize,
         emit: &mut Emit,
         out: &mut String,
@@ -170,6 +174,7 @@ impl Codegen {
             "{inner}if !({}).truthy() {{ break 'l{label} }}\n",
             self.expr(cond, emit)
         ));
+        renew(fresh, level + 1, out);
         self.block(body, level, emit, out);
         emit.loop_stack.pop();
         out.push_str(&format!("{pad}}}\n"));
@@ -200,7 +205,11 @@ impl Codegen {
         out.push_str(&format!("{pad}if let Err(e) = attempt{label} {{\n"));
         out.push_str(&format!(
             "{inner}{}\n",
-            self.emit_bind(emit, err_name, err_slot, "error_value(&e, FILES)")
+            self.emit_bind(
+                emit,
+                (err_name, err_slot, Bind::Fresh),
+                "error_value(&e, FILES)"
+            )
         ));
         self.block(handler, level, emit, out);
         out.push_str(&format!("{pad}}}\n"));
@@ -273,7 +282,14 @@ impl Codegen {
         let caps: Vec<String> = frame
             .captures
             .iter()
-            .map(|(c, _)| format!("{NAME_PREFIX}{c}.clone()"))
+            .map(|(c, at)| match at {
+                Res::GlobalCell(_) => {
+                    let field = field_name(emit.file_id, c);
+                    let read = format!("global_cell(&env.{field}, \"{}\")", escape_str(c));
+                    self.fail(emit, read, span)
+                }
+                _ => format!("{NAME_PREFIX}{c}.clone()"),
+            })
             .collect();
         let value = format!(
             "Value::function({id}u32, \"{}\", vec![{}])",
@@ -282,7 +298,7 @@ impl Codegen {
         );
         out.push_str(&format!(
             "{pad}{}\n",
-            self.emit_bind(emit, name, frame.binds, &value)
+            self.emit_bind(emit, (name, frame.binds, Bind::Declare), &value)
         ));
     }
 
@@ -342,5 +358,16 @@ impl Codegen {
             escape_str(&emit.func_label)
         );
         Some(emit.sites.borrow_mut().intern(entry))
+    }
+}
+
+/// Give each cell a loop body declares a new one at the start of a pass, so a
+/// closure made in an earlier pass keeps its own.
+fn renew(fresh: &[(String, Res)], level: usize, out: &mut String) {
+    let pad = "    ".repeat(level);
+    for (name, _) in fresh {
+        out.push_str(&format!(
+            "{pad}{NAME_PREFIX}{name} = new_cell(Value::None);\n"
+        ));
     }
 }

@@ -103,6 +103,7 @@ impl Parser<'_> {
             span,
             var_spans,
             slots: Vec::new(),
+            fresh: Vec::new(),
         })
     }
 
@@ -112,7 +113,12 @@ impl Parser<'_> {
         let cond = self.parse_condition()?;
         self.eat_header_colon()?;
         let body = self.parse_block()?;
-        Ok(Stmt::While { cond, body, span })
+        Ok(Stmt::While {
+            cond,
+            body,
+            span,
+            fresh: Vec::new(),
+        })
     }
 
     /// An `if`/`elif`/`while` condition. A lone `=` where `==` was meant is

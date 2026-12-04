@@ -1,0 +1,18 @@
+so pack
+such work much n:
+    pls
+        return n + later
+    oh no err!
+        return "{err.type}: {err.message}"
+wow
+bark pack.fetch(pack.zoom(work, [1]))
+such later = 10
+bark pack.fetch(pack.zoom(work, [1]))
+such adders = []
+for k in range(2):
+    such add much n:
+        return n + k
+    wow
+    adders.append(add)
+bark pack.fetch(pack.zoom(adders[1], [100]))
+wow

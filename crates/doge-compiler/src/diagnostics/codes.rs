@@ -66,8 +66,10 @@ codes! {
     RETURN_OUTSIDE_FUNCTION = "E0308", "very return. much lost.";
     BORK_OUTSIDE_LOOP = "E0309", "very bork. much nowhere.";
     CONTINUE_OUTSIDE_LOOP = "E0310", "very continue. much nowhere.";
+    NOT_SET = "E0311", "very unset. much maybe.";
     UNREACHABLE_CODE = "W0301", "very unreachable. much skip.";
     UNUSED_VARIABLE = "W0302", "very unused. much lonely.";
+    SHADOWS_BUILTIN = "W0303", "very shadow. much builtin.";
 
     ARITY = "E0401", "very args. much wrong.";
     DEFAULT_ORDER = "E0402", "very order. much default.";

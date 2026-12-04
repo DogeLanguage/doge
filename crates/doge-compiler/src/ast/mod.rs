@@ -11,7 +11,7 @@ mod params;
 mod tests;
 
 pub(crate) use analysis::{
-    child_exprs, contains_call, for_each_stmt_expr, stmt_bindings, toplevel_hoisted,
+    child_exprs, contains_call, for_each_stmt_expr, push_unique, stmt_bindings, toplevel_hoisted,
 };
 pub use analysis::{child_funcdefs, hoisted_names, self_append, top_level_uses, FuncDefRef};
 pub use binding::{FrameLayout, Res};
@@ -115,11 +115,15 @@ pub enum Stmt {
         var_spans: Vec<Span>,
         /// Where each loop variable is bound, in the same order.
         slots: Vec<Res>,
+        /// The cells the body declares, renewed before each pass.
+        fresh: Vec<(String, Res)>,
     },
     While {
         cond: Expr,
         body: Vec<Stmt>,
         span: Span,
+        /// The cells the body declares, renewed before each pass.
+        fresh: Vec<(String, Res)>,
     },
     /// `such name much params: … wow`
     FuncDef {

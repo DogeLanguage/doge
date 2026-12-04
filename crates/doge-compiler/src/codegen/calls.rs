@@ -52,9 +52,9 @@ impl Codegen {
                     .expect("compiler bug: a resolved class is in its file's index");
                 self.constructor_call(class, (args, kwargs), span, emit)
             }
-            Res::Local(_) | Res::Cell(_) | Res::Global(_) => {
+            Res::Local(_) | Res::Cell(_) | Res::Global(_) | Res::GlobalCell(_) => {
                 positional_only(kwargs);
-                let callee_val = self.resolve_read(emit, name, res);
+                let callee_val = self.resolve_read(emit, name, res, span);
                 self.indirect_call(&callee_val, args, span, emit)
             }
             Res::Module | Res::Unresolved => {
@@ -214,7 +214,10 @@ impl Codegen {
             .resolve_method(parent, method)
             .expect("compiler bug: the checker rejects super to a method no parent defines");
         let (prelude, mut parts) = self.resolve_args(params, (args, &[]), span, emit);
-        parts.insert(0, self.resolve_read(emit, "self", emit.self_res));
+        parts.insert(
+            0,
+            self.resolve_read(emit, "self", emit.self_res, Span::default()),
+        );
         let target = format!("{METHOD_PREFIX}{}_{method}", def.id);
         self.finish_call(emit, &prelude, parts, &target, span)
     }

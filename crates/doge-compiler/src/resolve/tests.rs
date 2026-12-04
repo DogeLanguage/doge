@@ -129,6 +129,8 @@ fn the_top_level_numbers_its_globals_and_names_each_kind() {
     let global = |name: &str, function| GlobalSlot {
         name: name.to_string(),
         function,
+        cell: false,
+        scoped: false,
     };
     assert_eq!(
         names.globals,
@@ -154,21 +156,75 @@ fn the_top_level_numbers_its_globals_and_names_each_kind() {
 }
 
 #[test]
-fn a_builtin_named_global_reads_as_the_builtin_but_is_written_as_the_global() {
-    let (script, _) = resolved("such len = 3\nbark len\nlen = 4\nlen -= 1\nlen += 1\nwow\n");
-    let len_at = crate::BUILTINS
+fn a_builtin_named_global_shadows_the_builtin_in_the_whole_file() {
+    let (script, _) =
+        resolved("bark len\nsuch len = 3\nbark len\nlen -= 1\nsuch f:\n    return len\nwow\nwow\n");
+    assert_eq!(res_of(&script.stmts, "len"), vec![Res::Global(0); 4]);
+}
+
+#[test]
+fn a_top_level_loop_variable_is_a_global_only_inside_its_loop() {
+    let (script, names) =
+        resolved("for i in [1]:\n    such seen = i\nsuch f:\n    return seen\nwow\nwow\n");
+    let slots: Vec<(&str, bool)> = names
+        .globals
         .iter()
-        .position(|b| b.name == "len")
-        .expect("len") as u32;
-    assert_eq!(
-        res_of(&script.stmts, "len"),
-        vec![
-            Res::Builtin(len_at),
-            Res::Global(0),
-            Res::Global(0),
-            Res::Global(0)
-        ]
+        .map(|g| (g.name.as_str(), g.scoped))
+        .collect();
+    assert_eq!(slots, vec![("i", true), ("seen", false), ("f", false)]);
+    assert_eq!(res_of(body(&script.stmts[1]), "seen"), vec![Res::Global(1)]);
+    assert!(unknown_lines("for i in [1]:\n    bark i\nbark i\nwow\n") == vec![3]);
+}
+
+#[test]
+fn a_function_in_a_top_level_loop_captures_that_pass_s_names_as_global_cells() {
+    let (script, names) = resolved(
+        "such total = 0\nfor k in [1]:\n    such j = k\n    such h:\n        return k + j + total\n    wow\nwow\n",
     );
+    let cells: Vec<&str> = names
+        .globals
+        .iter()
+        .filter(|g| g.cell)
+        .map(|g| g.name.as_str())
+        .collect();
+    assert_eq!(cells, vec!["k", "j"]);
+    let Stmt::For { body: looped, .. } = &script.stmts[1] else {
+        panic!("a for loop");
+    };
+    let layout = frame(&looped[1]);
+    let captured: Vec<(&str, Res)> = layout
+        .captures
+        .iter()
+        .map(|(name, at)| (name.as_str(), *at))
+        .collect();
+    assert_eq!(
+        captured,
+        vec![("j", Res::GlobalCell(2)), ("k", Res::GlobalCell(1))]
+    );
+    assert_eq!(res_of(body(&looped[1]), "total"), vec![Res::Global(0)]);
+}
+
+#[test]
+fn a_loop_renews_the_cells_its_body_declares() {
+    let (script, _) = resolved(
+        "such f:\n    such fs = []\n    for k in [1]:\n        such j = k\n        such h:\n            return j\n        wow\n        fs.append(h)\n    return fs\nwow\nwow\n",
+    );
+    let Stmt::For { fresh, .. } = &body(&script.stmts[0])[1] else {
+        panic!("a for loop");
+    };
+    let names: Vec<&str> = fresh.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, vec!["j", "h"]);
+}
+
+#[test]
+fn a_recursive_closure_reaches_itself_through_its_own_frame() {
+    let (script, _) = resolved(
+        "such f:\n    such rec much n:\n        return rec(n - 1)\n    wow\n    return rec\nwow\nwow\n",
+    );
+    let rec = &body(&script.stmts[0])[0];
+    assert!(frame(rec).captures.is_empty());
+    assert_eq!(frame(rec).itself, Res::Local(1));
+    assert_eq!(res_of(body(rec), "rec"), vec![Res::Local(1)]);
 }
 
 #[test]

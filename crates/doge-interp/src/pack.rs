@@ -12,7 +12,7 @@ use doge_runtime::{
     PackMode, Packed, PackedError, Reach, Value, ZoomTable,
 };
 
-use crate::{Callable, Interp, ModuleRef, Template, Unit};
+use crate::{Callable, Interp, ModuleRef, Slot, Template, Unit};
 
 const NONE: &Value = &Value::None;
 
@@ -72,7 +72,7 @@ impl Interp {
                 self.globals(home)
                     .bound()
                     .filter(|(name, _)| !funcs.contains_key(name.as_str()))
-                    .map(|(name, value)| (home, name.clone(), value.clone())),
+                    .map(|(name, value)| (home, name.clone(), value)),
             );
         }
         let index: HashMap<(u32, &str), u32> = slots
@@ -114,7 +114,10 @@ impl Interp {
         let functions: Vec<Reach> = functions.iter().map(Lists::reach).collect();
         let classes: Vec<Reach> = classes.iter().map(Lists::reach).collect();
         let shown: Vec<&str> = slots.iter().map(|(_, name, _)| name.as_str()).collect();
-        let values: Vec<Value> = slots.iter().map(|(_, _, value)| value.clone()).collect();
+        let values: Vec<Option<Value>> = slots
+            .iter()
+            .map(|(_, _, value)| Some(value.clone()))
+            .collect();
         let table = ZoomTable {
             names: &shown,
             functions: &functions,
@@ -133,7 +136,7 @@ impl Interp {
         for (home, name, packed) in globals {
             let globals = &mut self.scope_of_mut(home).globals;
             if let Some(slot) = globals.slot(&name) {
-                globals.values[slot] = Some(unpack_packed(packed));
+                globals.values[slot] = Slot::Value(unpack_packed(packed));
             }
         }
     }
