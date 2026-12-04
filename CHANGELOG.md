@@ -205,6 +205,8 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   long List, Dict, argument list, or interpolated Str whose items can fail build in time
   proportional to their length: a 1000-term sum took about four minutes to build, and a List of
   200 Dicts about a minute; both now take seconds.
+- A script whose stderr is a pipe nobody reads exits with status 1 on an uncaught error, instead of
+  crashing as a doge bug while writing the error out.
 
 ### Security
 
