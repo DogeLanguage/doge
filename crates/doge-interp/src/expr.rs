@@ -15,7 +15,7 @@ impl Interp {
     /// Each operation's own failure is located at its expression; a failure
     /// from an operand already carries its site. Every arm that holds values
     /// across a nested evaluation is its own function, so the frame this
-    /// recursion repeats stays small (pinned by `stack_per_level`).
+    /// recursion repeats stays small (a test pins its budget per level).
     pub(crate) fn eval(&mut self, expr: &dc::Expr, cx: Ctx) -> DogeResult<Value> {
         match expr {
             dc::Expr::Int { value, .. } => Ok(match i64::try_from(value) {
