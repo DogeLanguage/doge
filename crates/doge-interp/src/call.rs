@@ -23,41 +23,79 @@ impl Interp {
         cx: Ctx,
     ) -> DogeResult<Value> {
         let called = match callee {
-            dc::Expr::Ident { name, .. } => {
-                // A bound name shadows a builtin or class of the same name.
-                if let Some(cell) = self.lookup(cx, name) {
-                    let value = cell.borrow().clone();
-                    let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
-                    self.call_value(value, args, kwargs)
-                } else if let Some(id) = self.builtin_ids.get(name).copied() {
-                    let args = self.eval_positional(args, kwargs, cx)?;
-                    self.call_id(id, Vec::new(), args, Vec::new(), name)
-                } else if let Some(class_id) = self.class_id_in(cx.fid, name) {
-                    let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
-                    self.construct(class_id, args, kwargs, name)
-                } else {
-                    Err(DogeError::type_error(format!(
-                        "cannot call {name}: it is not a function"
-                    )))
-                }
-            }
+            dc::Expr::Ident { name, .. } => self.call_name(name, (args, kwargs), cx),
             dc::Expr::Attr { obj, name, .. } => match self.module_base(obj, cx) {
                 Some((module, base)) => {
                     return self.call_module_member(module, (base, name), (args, kwargs), span, cx)
                 }
-                None => {
-                    let recv = self.eval(obj, cx)?;
-                    let args = self.eval_positional(args, kwargs, cx)?;
-                    self.call_method(recv, name, args)
-                }
+                None => self.call_attr(obj, name, (args, kwargs), cx),
             },
             other => {
                 let value = self.eval(other, cx)?;
-                let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
-                self.call_value(value, args, kwargs)
+                self.call_with(value, (args, kwargs), cx)
             }
         };
         self.at(called, cx, span)
+    }
+
+    fn call_name(
+        &mut self,
+        name: &str,
+        (args, kwargs): (&[dc::Expr], &[(String, dc::Expr)]),
+        cx: Ctx,
+    ) -> DogeResult<Value> {
+        // A bound name shadows a builtin or class of the same name.
+        match self.lookup(cx, name) {
+            Some(cell) => {
+                let value = cell.borrow().clone();
+                self.call_with(value, (args, kwargs), cx)
+            }
+            None => self.call_unbound(name, (args, kwargs), cx),
+        }
+    }
+
+    /// A builtin or a class called by name.
+    #[inline(never)]
+    fn call_unbound(
+        &mut self,
+        name: &str,
+        (args, kwargs): (&[dc::Expr], &[(String, dc::Expr)]),
+        cx: Ctx,
+    ) -> DogeResult<Value> {
+        if let Some(id) = self.builtin_ids.get(name).copied() {
+            let args = self.eval_positional(args, kwargs, cx)?;
+            self.call_id(id, Vec::new(), args, Vec::new(), name)
+        } else if let Some(class_id) = self.class_id_in(cx.fid, name) {
+            let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
+            self.construct(class_id, args, kwargs, name)
+        } else {
+            Err(DogeError::type_error(format!(
+                "cannot call {name}: it is not a function"
+            )))
+        }
+    }
+
+    fn call_attr(
+        &mut self,
+        obj: &dc::Expr,
+        name: &str,
+        (args, kwargs): (&[dc::Expr], &[(String, dc::Expr)]),
+        cx: Ctx,
+    ) -> DogeResult<Value> {
+        let recv = self.eval(obj, cx)?;
+        let args = self.eval_positional(args, kwargs, cx)?;
+        self.call_method(recv, name, args)
+    }
+
+    /// Calls `value` with the arguments evaluated in order.
+    fn call_with(
+        &mut self,
+        value: Value,
+        (args, kwargs): (&[dc::Expr], &[(String, dc::Expr)]),
+        cx: Ctx,
+    ) -> DogeResult<Value> {
+        let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
+        self.call_value(value, args, kwargs)
     }
 
     /// Call a top-level function of the entry file by name with no arguments. The
@@ -182,6 +220,29 @@ impl Interp {
         bound: Vec<Value>,
         self_value: Option<Value>,
     ) -> DogeResult<Value> {
+        let frame = self.call_frame(template, captures, bound, self_value);
+        let cx = Ctx {
+            frame: &frame,
+            fid: template.file_id,
+            func: Some(template),
+        };
+        match self.exec_stmts(&template.body, cx)? {
+            Flow::Return(value) => Ok(value),
+            // Falls off the end; a stray `bork`/`continue` is checked away.
+            _ => Ok(Value::None),
+        }
+    }
+
+    /// A call's scope: its captures, `self`, its parameters, and every name its
+    /// body hoists.
+    #[inline(never)]
+    fn call_frame(
+        &self,
+        template: &Template,
+        captures: &[crate::Cell],
+        bound: Vec<Value>,
+        self_value: Option<Value>,
+    ) -> crate::Scope {
         let frame = scope();
         {
             let mut f = frame.borrow_mut();
@@ -203,17 +264,7 @@ impl Interp {
                 .entry(name)
                 .or_insert_with(|| cell(Value::None));
         }
-
-        let cx = Ctx {
-            frame: &frame,
-            fid: template.file_id,
-            func: Some(template),
-        };
-        match self.exec_stmts(&template.body, cx)? {
-            Flow::Return(value) => Ok(value),
-            // Falls off the end; a stray `bork`/`continue` is checked away.
-            _ => Ok(Value::None),
-        }
+        frame
     }
 
     /// Binds as [`dc::Params::bind_plan`] plans it, one value per binding slot. A
@@ -268,6 +319,7 @@ impl Interp {
         }
     }
 
+    #[inline(never)]
     pub(crate) fn eval_super_call(
         &mut self,
         method: &str,
@@ -299,6 +351,7 @@ impl Interp {
             .find_map(|cid| Some((self.classes[cid as usize].methods.get(name)?.clone(), cid)))
     }
 
+    #[inline(never)]
     fn construct(
         &mut self,
         class_id: u32,
@@ -322,6 +375,7 @@ impl Interp {
 
     /// `base.member(args)` on a module, located at the call's `span` once its
     /// arguments are evaluated.
+    #[inline(never)]
     fn call_module_member(
         &mut self,
         module: ModuleRef,

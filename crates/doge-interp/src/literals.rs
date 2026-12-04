@@ -88,6 +88,10 @@ mod tests {
         text(16, "such");
         assert_eq!(builds.get(), 2, "a hit shares the pooled value");
         assert!(matches!(text(8, "much"), Value::Str(s) if s.as_str() == "much"));
-        assert_eq!(builds.get(), 3, "another literal at a reused address rebuilds");
+        assert_eq!(
+            builds.get(),
+            3,
+            "another literal at a reused address rebuilds"
+        );
     }
 }
