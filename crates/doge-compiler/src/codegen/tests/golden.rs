@@ -222,8 +222,9 @@ static DISPATCH: Dispatch<Env> = Dispatch {
         &[Method::new("init", ma_0_init), Method::new("speak", ma_0_speak)],
     ],
     lineage: &[
-        Lineage { parent: None, ctor: 19u32 },
-    ],
+"#,
+        &root_lineage(crate::builtins::BUILTINS.len()),
+        r#"    ],
     functions: &[],
 };
 
@@ -266,4 +267,10 @@ fn str_pool(texts: &[&str]) -> String {
          {{\n    STR_POOL.with(|pool| pool[at].clone())\n}}\n\n",
         texts.len()
     )
+}
+
+/// The `Lineage` of a class with no parent. Its constructor's arm id follows
+/// every function and builtin arm, so it moves whenever a builtin is added.
+fn root_lineage(ctor: usize) -> String {
+    format!("        Lineage {{ parent: None, ctor: {ctor}u32 }},\n")
 }
