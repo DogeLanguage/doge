@@ -52,7 +52,7 @@ fn quiet() -> ExitCode {
             Ok(0) => break,
             Ok(_) => {}
             Err(err) => {
-                eprintln!("{READ_HEADLINE}\n\n  doge could not read the repl's input: {err}");
+                unreadable_input(&format!("doge could not read the repl's input: {err}"));
                 return ExitCode::FAILURE;
             }
         }
@@ -69,6 +69,10 @@ fn quiet() -> ExitCode {
     exit_code(&session)
 }
 
+fn unreadable_input(detail: &str) {
+    crate::style::eprint_report(&format!("{READ_HEADLINE}\n\n  {detail}"));
+}
+
 fn exit_code(session: &Session) -> ExitCode {
     if session.failed() {
         ExitCode::FAILURE
@@ -81,7 +85,7 @@ fn interactive() -> ExitCode {
     let editor = match editor::new_editor() {
         Ok(editor) => Rc::new(RefCell::new(editor)),
         Err(err) => {
-            eprintln!("{READ_HEADLINE}\n\n  doge could not start the line editor: {err}");
+            unreadable_input(&format!("doge could not start the line editor: {err}"));
             return ExitCode::FAILURE;
         }
     };
@@ -134,7 +138,7 @@ fn interactive() -> ExitCode {
                 break;
             }
             Err(err) => {
-                eprintln!("{READ_HEADLINE}\n\n  doge could not read the next line: {err}");
+                unreadable_input(&format!("doge could not read the next line: {err}"));
                 break;
             }
         }

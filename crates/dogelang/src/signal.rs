@@ -12,7 +12,7 @@ pub fn exit_code(status: ExitStatus) -> u8 {
     #[cfg(unix)]
     if let Some(signal) = std::os::unix::process::ExitStatusExt::signal(&status) {
         if let Some(message) = signal_report(signal) {
-            eprint!("{message}");
+            crate::style::eprint_report(message.trim_end_matches('\n'));
         }
         return 128u8.saturating_add(signal.clamp(0, 127) as u8);
     }

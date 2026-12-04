@@ -280,6 +280,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   crashing as a doge bug while writing the error out.
 - On a terminal, the `such compile. much wait.` and `such wait.` status lines stand apart from
   the warnings printed before them with a blank line, as every other report does.
+- The REPL's own reports (an unknown command, a ctrl-c that stopped a snippet, unreadable input)
+  and the report of a script stopped by a signal stand apart from earlier reports with a blank
+  line and colour their headline and `such fix:` label as every other report does.
 
 ### Security
 
