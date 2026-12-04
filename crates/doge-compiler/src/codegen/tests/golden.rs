@@ -3,7 +3,8 @@ use super::gen_with_sites as gen;
 #[test]
 fn golden_hello_output() {
     let out = gen("such age = 7\nbark \"age is \" + str(age)\nwow\n");
-    let expected = r#"#![allow(warnings)]
+    let expected = [
+        r#"#![allow(warnings)]
 #![forbid(unsafe_code)]
 use doge_runtime::*;
 
@@ -21,17 +22,9 @@ static FILES: &[(&str, &[&str])] = &[
     ("examples/hello.doge", L0),
 ];
 
-static STRS: [&str; 1] = [
-    "age is ",
-];
-thread_local! {
-    static STR_POOL: Vec<Value> = STRS.iter().map(|text| Value::str(text)).collect();
-}
-fn str_const(at: usize) -> Value {
-    STR_POOL.with(|pool| pool[at].clone())
-}
-
-struct Env {
+"#,
+        &str_pool(&["age is "]),
+        r#"struct Env {
     depth: usize,
     v_age: Value,
 }
@@ -52,14 +45,17 @@ fn run(env: &mut Env) -> DogeResult<()> {
     let _ = bark(&add(&str_const(0), &to_str(&env.v_age)).at(&SITES[0])?).at(&SITES[1])?;
     Ok(())
 }
-"#;
+"#,
+    ]
+    .concat();
     assert_eq!(out, expected);
 }
 
 #[test]
 fn golden_function_shape() {
     let out = gen("such greet much name:\n    return name\nwow\nbark greet(\"kabosu\")\nwow\n");
-    let expected = r#"#![allow(warnings)]
+    let expected = [
+        r#"#![allow(warnings)]
 #![forbid(unsafe_code)]
 use doge_runtime::*;
 
@@ -79,17 +75,9 @@ static FILES: &[(&str, &[&str])] = &[
     ("examples/hello.doge", L0),
 ];
 
-static STRS: [&str; 1] = [
-    "kabosu",
-];
-thread_local! {
-    static STR_POOL: Vec<Value> = STRS.iter().map(|text| Value::str(text)).collect();
-}
-fn str_const(at: usize) -> Value {
-    STR_POOL.with(|pool| pool[at].clone())
-}
-
-struct Env {
+"#,
+        &str_pool(&["kabosu"]),
+        r#"struct Env {
     depth: usize,
 }
 
@@ -124,7 +112,9 @@ mod u_0 {
     }
 }
 use u_0::*;
-"#;
+"#,
+    ]
+    .concat();
     assert_eq!(out, expected);
 }
 
@@ -132,7 +122,8 @@ use u_0::*;
 fn object_golden_shape() {
     let src = "many Shibe:\n    such init much name, age:\n        self.name = name\n        self.age = age\n    wow\n\n    such speak:\n        bark self.name + \" says bork\"\n    wow\nwow\n\nsuch kabosu = Shibe(\"kabosu\", 18)\nkabosu.speak()\nwow\n";
     let out = gen(src);
-    let expected = r#"#![allow(warnings)]
+    let expected = [
+        r#"#![allow(warnings)]
 #![forbid(unsafe_code)]
 use doge_runtime::*;
 
@@ -166,18 +157,9 @@ static FILES: &[(&str, &[&str])] = &[
     ("examples/hello.doge", L0),
 ];
 
-static STRS: [&str; 2] = [
-    "kabosu",
-    " says bork",
-];
-thread_local! {
-    static STR_POOL: Vec<Value> = STRS.iter().map(|text| Value::str(text)).collect();
-}
-fn str_const(at: usize) -> Value {
-    STR_POOL.with(|pool| pool[at].clone())
-}
-
-struct Env {
+"#,
+        &str_pool(&["kabosu", " says bork"]),
+        r#"struct Env {
     depth: usize,
     v_kabosu: Value,
 }
@@ -259,7 +241,9 @@ fn ma_0_speak(recv: Value, args: Vec<Value>, env: &mut Env) -> DogeResult<Value>
     let [] = bind_positional("Shibe.speak", args, 0usize, &[], false)?;
     mf_0_speak(recv, env)
 }
-"#;
+"#,
+    ]
+    .concat();
     assert_eq!(out, expected);
 }
 
@@ -268,4 +252,15 @@ fn lines_static_escapes_quotes() {
     let out = gen("bark \"hi\"\nwow\n");
     assert!(out.contains("static L0: &[&str] = &["));
     assert!(out.contains(r#"    "bark \"hi\"","#));
+}
+
+/// The Str constant pool a generated program emits for `texts`.
+fn str_pool(texts: &[&str]) -> String {
+    let entries: String = texts.iter().map(|t| format!("    \"{t}\",\n")).collect();
+    format!(
+        "static STRS: [&str; {}] = [\n{entries}];\nthread_local! {{\n    static STR_POOL: Vec<Value> = \
+         STRS.iter().map(|text| Value::str(text)).collect();\n}}\nfn str_const(at: usize) -> Value \
+         {{\n    STR_POOL.with(|pool| pool[at].clone())\n}}\n\n",
+        texts.len()
+    )
 }
