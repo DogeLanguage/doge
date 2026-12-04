@@ -234,7 +234,7 @@ impl Parser<'_> {
                 operand,
                 ..
             } => matches!(operand.as_ref(), Expr::Int { .. } | Expr::Float { .. }),
-            Expr::List { items, .. } => {
+            Expr::List { items, .. } | Expr::Set { items, .. } => {
                 for item in items {
                     self.require_literal(item)?;
                 }

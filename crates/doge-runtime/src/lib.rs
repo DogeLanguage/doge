@@ -45,11 +45,12 @@ mod report;
 mod stdlib;
 mod stdout;
 mod value;
+mod zoom;
 
 pub use bug::{bug_report, report_panics_as_bugs};
 pub use builtins::{
     bark, gib, interp, len, range, set_line_reader, to_bytes, to_char, to_decimal, to_float,
-    to_int, to_str, LineReader,
+    to_int, to_set, to_str, LineReader,
 };
 pub use color::{use_color, CLICOLOR_FORCE, NO_COLOR};
 pub use display::Repr;
@@ -63,7 +64,7 @@ pub use functions::{
     FunctionArm, Method, MethodArm,
 };
 pub use interrupt::{check_interrupt, interrupt, interrupted, take_interrupt};
-pub use methods::{builtin_method, has_builtin_method, METHOD_TABLES};
+pub use methods::{builtin_method, has_builtin_method, DEPRECATIONS, METHOD_TABLES};
 pub use natives::{call_native, NativeFn};
 pub use objects::{
     attr_get, attr_get_or_bind, attr_set, method_arity_error, no_such_method, object_class_id,
@@ -75,12 +76,15 @@ pub use ops::{
     index_set, iter_value, le, lt, mul, ne, neg, not_, not_in, pow, rem, shl, shr, slice_get, sub,
     try_values_equal, unpack_value,
 };
-pub use ordered_map::OrderedMap;
+pub use ordered_map::{KeySet, OrderedMap};
 pub use pack::{
-    finish_pup, pack_snapshot, pack_value, unpack_globals, unpack_packed, BowlHandle, PackMode,
-    Packed, PackedError, PupEntry,
+    finish_pup, pack_value, unpack_globals, unpack_packed, BowlHandle, PackMode, Packed,
+    PackedError, PackedKey, PupEntry,
 };
-pub use report::{finish_run, finish_run_with_color, uncaught_report, SourceMap, SourceTable};
+pub use report::{
+    finish_run, finish_run_with_color, uncaught_report, Deprecation, SourceMap, SourceTable,
+    DEPRECATED_HEADLINE,
+};
 pub use stdlib::chase::chase_run;
 pub use stdlib::crypto::{
     crypto_hash_password, crypto_hmac_sha256, crypto_same, crypto_sha256, crypto_sha512,
@@ -115,7 +119,8 @@ pub use stdlib::strings::{
     strings_split, strings_trim,
 };
 pub use stdout::{capture_stdout, flush_stdout, take_captured_stdout, BROKEN_PIPE_STATUS};
-pub use value::{BoundMethodData, Cell, FunctionData, Int, Shared, Str, Value};
+pub use value::{BoundMethodData, Cell, FunctionData, Int, Key, Shared, Str, Value};
+pub use zoom::{snapshot_globals, Reach, ZoomTable};
 
 // Generated glue imports only `doge_runtime::*` when building capture cells.
 pub use std::cell::RefCell;

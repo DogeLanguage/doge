@@ -262,7 +262,7 @@ impl Resolver<'_> {
             | Expr::Bool { .. }
             | Expr::None { .. } => Ok(()),
             Expr::Ident { name, span } => self.value_name(name, *span, scope),
-            Expr::List { items, .. } => self.exprs(items, scope),
+            Expr::List { items, .. } | Expr::Set { items, .. } => self.exprs(items, scope),
             Expr::Dict { entries, .. } => {
                 for (key, value) in entries {
                     self.expr(key, scope)?;

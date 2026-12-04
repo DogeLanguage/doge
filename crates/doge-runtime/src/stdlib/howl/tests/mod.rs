@@ -88,11 +88,11 @@ fn peer_reports_remote_host_and_port() {
     };
     let peer = peer.borrow();
     assert!(matches!(
-        peer.get("host"),
+        peer.get_str("host"),
         Some(Value::Str(host)) if host.as_ref() == "127.0.0.1"
     ));
     assert!(matches!(
-        peer.get("port"),
+        peer.get_str("port"),
         Some(Value::Int(port)) if port.to_u16() == Some(client_port)
     ));
     drop(peer);

@@ -49,7 +49,9 @@ pub fn attr_get_or_bind(
                 a_class(&data.class_name)
             )))
         }
-        Value::List(_) | Value::Dict(_) if crate::methods::has_builtin_method(obj, name) => {
+        Value::List(_) | Value::Dict(_) | Value::Set(_)
+            if crate::methods::has_builtin_method(obj, name) =>
+        {
             Ok(Value::bound_method(obj.clone(), name))
         }
         _ => attr_get(obj, name),

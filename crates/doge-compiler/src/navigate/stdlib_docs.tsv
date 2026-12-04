@@ -1,5 +1,5 @@
 # Generated from docs/STDLIB.md by the doge-guards hover_docs test; edit STDLIB.md, then run DOGE_BLESS=1 cargo test -p doge-guards --test hover_docs
-builtin	len		character count of a Str, byte count of a Bytes, element count of a List/Dict
+builtin	len		character count of a Str, byte count of a Bytes, element count of a List/Dict/Set
 builtin	str		convert to Str (the same display form `bark` prints; a Float is the shortest text that reads back as it, see SYNTAX.md §3)
 builtin	int		convert to Int: a whole number of any size up to the 32 MiB limit per number from a Str, a Float/Decimal truncated toward zero, a Bool to 0/1. A NaN is a catchable `ValueError` and an infinity a catchable `Overflow`. With a `base` from 2 to 36, `text` (a Str) is read in that base, letters standing for digits past 9 in any case, after an optional `0b`, `0o`, or `0x` naming the base: `int("ff", 16)` and `int("0xff", 16)` are `255`. A base outside 2 to 36 is a catchable `ValueError`
 builtin	float		convert to Float; an Int or Decimal past the largest Float (about 1.8e308) is a catchable `Overflow`, never infinity. A Str (surrounding whitespace ignored) reads as an IEEE 754 double: any Int or Float literal (`"42"`, `"2.5e-3"`, `"1E5"`) with an optional sign, or a point with digits on one side only (`"5."`, `".5"`). `"inf"`, `"infinity"`, and `"nan"` (any case, optional sign) are infinity and NaN, a number past the largest Float (`"1e999"`) is infinity, and one too small is `0.0`
@@ -8,6 +8,7 @@ builtin	char		the one-character Str for the Unicode code point `n`, the inverse 
 builtin	bytes		convert to Bytes: a Str is UTF-8-encoded, a List of Ints (each 0–255) becomes those bytes, a Bytes is returned unchanged
 builtin	range		a List of Ints `0 … n-1`, or `a … b-1`
 builtin	gib		read one line from standard input as a Str, or `none` at end of input
+builtin	set		a new Set: empty, or the distinct elements of anything a `for` loop walks (a List, Str, Dict's keys, Set, or Bytes), in first-seen order. An element that is not a key type is a catchable `TypeError`
 module	nerd	math	Numeric helpers over Int, Float, and Decimal (there is no `math` module). A non-number argument is a catchable `TypeError`, and an Int or Decimal past the largest Float given to a Float function (`sqrt`, `exp`, the trigonometry) is a catchable `Overflow`. Floats follow IEEE 754: a result too large for a Float is `inf` (`nerd.exp(1000)`) and a NaN argument gives NaN. An argument where the function has no real value, its *domain error*, is a catchable `ValueError` that names the domain: `sqrt` of a negative, `log` of 0 or a negative, `asin`/`acos` outside -1 to 1, and `sin`/`cos`/`tan` of an infinity.
 member	nerd.abs	same type as `x`	the magnitude; an Int stays an arbitrary-precision Int
 member	nerd.sqrt	`Float`	the square root; a negative `x`, `-inf` included, is a catchable `ValueError` (NaN gives NaN)

@@ -54,6 +54,7 @@ codes! {
     UNPACK_WITHOUT_VALUES = "E0211", "very unpack. much incomplete.";
     NESTED_TOO_DEEP = "E0212", "very deep. much nest.";
     FOREIGN_SYNTAX = "E0213", "very foreign. much syntax.";
+    MIXED_BRACES = "E0214", "very braces. much mixed.";
 
     UNKNOWN_NAME = "E0301", "very unknown. much name.";
     DUPLICATE_NAME = "E0302", "very twice. much name.";
@@ -100,6 +101,8 @@ codes! {
     MODULE_MISUSE = "E0612", "very module. much confuse.";
     UNUSED_IMPORT = "W0601", "very import. much unused.";
     DEPRECATED_MEMBER = "W0602", "very old. much deprecated.";
+
+    DICT_REMOVE_DEPRECATED = "W0801", "very old. much deprecated.";
 
     MANIFEST_INVALID = "E0701", "very manifest. much confuse.";
     DEPENDENCY_UNRESOLVED = "E0702", "very dependency. much missing.";

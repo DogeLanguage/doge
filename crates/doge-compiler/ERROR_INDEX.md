@@ -6,10 +6,10 @@ for it from this file, which is built into `doge`. How the messages read is in
 [docs/ERRORS.md](../../docs/ERRORS.md); the codes are registered in
 `crates/doge-compiler/src/diagnostics/codes.rs`.
 
-Codes are grouped by what they are about: `E01xx` the characters of a script, `E02xx` its
-structure, `E03xx` names, `E04xx` functions and calls, `E05xx` objects, `E06xx` imports and
-modules, `E07xx` projects, `E09xx` doge's own bugs. An `E` code is an error, which stops the build;
-a `W` code is a warning, which is reported while the program still builds and runs. A code is
+Codes are grouped by what they are about: `E01xx` the characters of a script, `E02xx` its structure,
+`E03xx` names, `E04xx` functions and calls, `E05xx` objects, `E06xx` imports and modules, `E07xx`
+projects, `W08xx` deprecations, `E09xx` doge's own bugs. An `E` code is an error, which stops the
+build; a `W` code is a warning, which is reported while the program still builds and runs. A code is
 never reused.
 
 ## Compile diagnostics
@@ -393,6 +393,21 @@ wow
 
 Fix: write the doge spelling the message names; where it is a plain swap, the fix shows the line
 rewritten, and `doge check --format json` carries it as an edit.
+
+### E0214: mixed braces
+
+Headline: `very braces. much mixed.`
+
+A `{…}` literal that mixes Dict items (`key: value`) with Set items (a bare value). The first item
+decides: a `:` after it makes a Dict, anything else a Set, and every later item must be the same
+kind. An empty `{}` is a Dict; an empty Set is `set()`.
+
+```doge
+such tags = {"a": 1, "b"}
+wow
+```
+
+Fix: give every item a key for a Dict, or drop every `:` for a Set.
 
 ### E0301: unknown name
 
@@ -1109,6 +1124,18 @@ Headline: `very cache. much trouble.`
 doge could not find or create its cache directory, so it has nowhere to fetch git dependencies to.
 
 Fix: set `DOGE_CACHE_DIR` to a writable directory.
+
+### W0801: deprecated Dict.remove
+
+Headline: `very old. much deprecated.`
+
+A warning: a call to `Dict.remove` that still works but will be removed in a future release. It is
+printed on stderr while the program runs, the first time a Dict's `remove` is called in that run: a
+List and a Set have their own `remove`, so only the running program can tell which one a call
+reaches, and `doge check` cannot warn ahead of time.
+
+Fix: write the call in its new form, `d.pop(key)`, which removes the key and returns its value
+the same way; `d.pop(key, default)` gives `default` back when the key is absent.
 
 ### E0901: formatter bug
 

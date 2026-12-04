@@ -5,8 +5,9 @@ use bigdecimal::ToPrimitive;
 
 use crate::display::brief_int;
 use crate::error::{DogeError, DogeResult};
-use crate::ordered_map::OrderedMap;
-use crate::value::{Int, Str, Value};
+use crate::methods::no_such_key;
+use crate::ordered_map::{KeySet, OrderedMap};
+use crate::value::{Int, Key, Str, Value};
 
 /// Negative indices count from the end (`-1` is the last); `None` past either
 /// end. An Int too large for a machine index is out of bounds for any real
@@ -34,6 +35,7 @@ fn out_of_bounds(i: &Int, len: usize) -> DogeError {
 pub(super) enum Collection<'a> {
     List(&'a RefCell<Vec<Value>>),
     Dict(&'a RefCell<OrderedMap>),
+    Set(&'a RefCell<KeySet>),
     Str(&'a Str),
     Bytes(&'a [u8]),
 }
@@ -42,6 +44,7 @@ pub(super) fn collection(v: &Value) -> Option<Collection<'_>> {
     match v {
         Value::List(items) => Some(Collection::List(items)),
         Value::Dict(entries) => Some(Collection::Dict(entries)),
+        Value::Set(elements) => Some(Collection::Set(elements)),
         Value::Str(s) => Some(Collection::Str(s)),
         Value::Bytes(b) => Some(Collection::Bytes(b)),
         Value::Int(_)
@@ -84,11 +87,11 @@ pub fn index_get(container: &Value, index: &Value) -> DogeResult {
             .and_then(|at| b.get(at))
             .map(|&byte| Value::int(byte))
             .ok_or_else(|| out_of_bounds(i, b.len())),
-        (Collection::Dict(d), Value::Str(k)) => d
-            .borrow()
-            .get(k)
-            .cloned()
-            .ok_or_else(|| DogeError::key_error(format!("no such key: {k:?}"))),
+        (Collection::Dict(d), key) => {
+            let key = Key::of(key)?;
+            let found = d.borrow().get(&key).cloned();
+            found.ok_or_else(|| no_such_key(&key))
+        }
         (Collection::List(_) | Collection::Str(_) | Collection::Bytes(_), _) => {
             Err(DogeError::type_error(format!(
                 "cannot index {} with {} (need an Int)",
@@ -96,11 +99,14 @@ pub fn index_get(container: &Value, index: &Value) -> DogeResult {
                 index.describe()
             )))
         }
-        (Collection::Dict(_), _) => Err(DogeError::type_error(format!(
-            "cannot index a Dict with {} (keys are Str)",
-            index.describe()
-        ))),
+        (Collection::Set(_), _) => Err(unindexable_set()),
     }
+}
+
+/// A Set has no positions, so `[]` and slicing have nothing to read.
+fn unindexable_set() -> DogeError {
+    DogeError::type_error("cannot index a Set (its elements have no positions)")
+        .with_hint("test membership with x in s, or loop over it with for")
 }
 
 /// Str is immutable, so assigning into one is a catchable `TypeError`.
@@ -121,8 +127,8 @@ pub fn index_set(container: &Value, index: &Value, value: Value) -> DogeResult<(
             *slot = value;
             Ok(())
         }
-        (Collection::Dict(d), Value::Str(k)) => {
-            d.borrow_mut().insert(k, value);
+        (Collection::Dict(d), key) => {
+            d.borrow_mut().insert(Key::of(key)?, value);
             Ok(())
         }
         (Collection::Str(_), _) => Err(DogeError::type_error(
@@ -135,10 +141,10 @@ pub fn index_set(container: &Value, index: &Value, value: Value) -> DogeResult<(
             "cannot index a List with {} (need an Int)",
             index.describe()
         ))),
-        (Collection::Dict(_), _) => Err(DogeError::type_error(format!(
-            "cannot index a Dict with {} (keys are Str)",
-            index.describe()
-        ))),
+        (Collection::Set(_), _) => Err(DogeError::type_error(
+            "cannot assign into a Set (its elements have no positions)",
+        )
+        .with_hint("add an element with s.add(x)")),
     }
 }
 
@@ -275,6 +281,7 @@ pub fn slice_get(container: &Value, start: &Value, end: &Value, step: &Value) ->
                 picks.pick::<_, Vec<u8>>(b.iter().copied(), b.len()),
             ))
         }
+        Some(Collection::Set(_)) => Err(unindexable_set()),
         Some(Collection::Dict(_)) | None => Err(DogeError::type_error(format!(
             "cannot slice {}",
             container.describe()
@@ -309,6 +316,24 @@ fn slice_str(s: &Str, picks: &Picks) -> String {
 /// does not change what the loop visits. A Dict yields its keys. A List no other
 /// value shares (a fresh `range`, a literal) hands over its items without a copy.
 pub fn iter_value(v: Value) -> DogeResult<Vec<Value>> {
+    snapshot(v)
+        .map_err(|other| DogeError::type_error(format!("cannot loop over {}", other.describe())))
+}
+
+/// [`iter_value`] for a builtin or method that takes anything a `for` loop walks;
+/// `label` names it in the error.
+pub(crate) fn iter_arg(label: &str, v: Value) -> DogeResult<Vec<Value>> {
+    snapshot(v).map_err(|other| {
+        crate::args::needs(
+            label,
+            "a List, Str, Dict, Set, or Bytes to loop over",
+            &other,
+        )
+    })
+}
+
+/// The values a `for` loop visits, or the value back when it is not iterable.
+fn snapshot(v: Value) -> Result<Vec<Value>, Value> {
     match v {
         Value::List(mut items) => Ok(match items.get_mut() {
             Some(own) => std::mem::take(own),
@@ -320,15 +345,9 @@ pub fn iter_value(v: Value) -> DogeResult<Vec<Value>> {
             .collect()),
         Value::Str(s) => Ok(s.chars().map(|c| Value::Str(Str::from(c))).collect()),
         Value::Bytes(b) => Ok(b.iter().map(|&x| Value::int(x)).collect()),
-        Value::Dict(entries) => Ok(entries
-            .borrow()
-            .iter()
-            .map(|(k, _)| Value::Str(k.clone()))
-            .collect()),
-        other => Err(DogeError::type_error(format!(
-            "cannot loop over {}",
-            other.describe()
-        ))),
+        Value::Dict(entries) => Ok(entries.borrow().keys().map(Key::to_value).collect()),
+        Value::Set(elements) => Ok(elements.borrow().keys().map(Key::to_value).collect()),
+        other => Err(other),
     }
 }
 

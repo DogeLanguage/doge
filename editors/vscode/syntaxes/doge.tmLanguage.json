@@ -65,7 +65,7 @@
       }
     },
     "builtins": {
-      "match": "(?<!\\.)\\b(len|str|int|float|bytes|char|dec|range|gib)\\b(?=\\s*\\()",
+      "match": "(?<!\\.)\\b(len|str|int|float|bytes|char|dec|range|gib|set)\\b(?=\\s*\\()",
       "name": "support.function.builtin.doge"
     },
     "self": {

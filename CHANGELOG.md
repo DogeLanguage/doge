@@ -91,6 +91,19 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   `is_alnum()`, `is_space()`, `is_upper()`, `is_lower()`. `parts.join(sep)` joins a List of Strs,
   and the `char(n)` builtin turns a code point into its one-character Str.
 - `List.index_of` and `Bytes.index_of` take an optional `start`; a negative one counts from the end.
+- A Set type: `{1, 2}` literals, `set()` and `set(items)`, the methods `add`, `remove`, `clear`,
+  `copy`, and `is_subset`, and the operators `|`, `&`, `-`, and `^` (union, intersection,
+  difference, symmetric difference). A Set is insertion-ordered, its `==` ignores order, and a Set
+  literal of literals may be a parameter default. Mixing `key: value` and bare items in one `{…}`
+  is the compile error E0214.
+- Dict keys may be an Int, Bool, or `none` as well as a Str (`{1: "one", true: "yes"}`). Any other
+  key is a catchable `TypeError` wherever it is used; `json.emit` and `dson.emit` refuse a Dict with
+  a non-Str key and a Set, with a hint.
+- `Dict.get(key, default)`, `Dict.pop(key)` / `pop(key, default)`, `Dict.copy()`, and
+  `Dict.update(other)`; `List.pop(i)`, `List.extend(items)`, `List.copy()`, and `List.count(x)`.
+- `List.sort(key, reverse)`: a `true` `reverse` sorts descending and keeps equal elements in their
+  original order.
+- `<`, `<=`, `>`, and `>=` compare two Lists in the order `sort` gives them (`[1, 2] < [1, 3]`).
 
 ### Changed
 
@@ -99,6 +112,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   the call in `pls`/`oh no`.
 - **Breaking:** `char` is a builtin, so a function or object named `char` must be renamed
   (variables may still use the name).
+- **Breaking:** `x in d` on a Dict with an `x` that cannot be a key (a Float, a List, …) is a
+  catchable `TypeError` instead of `false`; test with a key type, or convert first with `int(x)` or
+  `str(x)`.
 - **Breaking:** a decimal Int with a leading zero (`010`) is a compile error naming both readings;
   write `0o10` or `10`. A number glued to a keyword (`1if`) is an error too; put a space between.
 - The front-end API returns every diagnostic: `parse`, `load`, and `format` fail with
@@ -196,6 +212,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   `s.upper()`/`s.lower()` for `strings.beeg`/`smoll`, `s.trim()`, `s.split(sep)`,
   `parts.join(sep)`, `sub in s` for `strings.contains`, `s.index_of(sub)` (which gives `none`, not
   `-1`) for `strings.index`, and `s.replace(old, new)`. The module goes away in the next release.
+- `Dict.remove(key)`: the first call in a run warns on stderr (`W0801`,
+  `very old. much deprecated.`). Write `d.pop(key)`, which removes the key and returns its value
+  the same way.
 
 ### Removed
 
@@ -204,6 +223,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Fixed
 
+- `pack.zoom` copies only the top-level variables and module constants the pup's code can reach,
+  so a large global it never names no longer slows each `zoom`. A reachable variable that cannot be
+  copied (one holding a Pup) is a catchable error naming it, where it used to arrive as `none`.
 - The language server resolves a project's git dependencies as `doge build` does (`doge.lock` and
   the shared cache), fetching a missing one in the background with progress, instead of reporting
   every git dependency as not fetched.

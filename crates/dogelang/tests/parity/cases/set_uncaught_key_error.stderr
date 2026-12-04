@@ -1,0 +1,11 @@
+very error. much broken. (KeyError)
+
+  set_uncaught_key_error.doge:3:5 in drop
+  3 |     names.remove(name)
+    |     ^^^^^^^^^^^^^^^^^^ the Set has no element "walter"
+
+  from set_uncaught_key_error.doge:7:1
+  7 | drop("walter")
+    | --------------
+
+such fix: check first with: if x in s

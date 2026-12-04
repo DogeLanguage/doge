@@ -32,6 +32,7 @@ impl Interp {
             dc::Expr::None { .. } => Ok(Value::None),
             dc::Expr::Ident { name, span } => self.at(self.eval_ident(name, cx), cx, *span),
             dc::Expr::List { items, .. } => self.eval_list(items, cx),
+            dc::Expr::Set { items, span } => self.eval_set(items, *span, cx),
             dc::Expr::Dict { entries, span } => self.eval_dict(entries, *span, cx),
             dc::Expr::Binary { op, lhs, rhs, span } => self.eval_binary(*op, lhs, rhs, *span, cx),
             dc::Expr::Unary { op, operand, span } => self.eval_unary(*op, operand, *span, cx),
@@ -65,11 +66,21 @@ impl Interp {
 
     #[inline(never)]
     fn eval_list(&mut self, items: &[dc::Expr], cx: Ctx) -> DogeResult<Value> {
+        self.eval_items(items, cx).map(Value::list)
+    }
+
+    fn eval_items(&mut self, items: &[dc::Expr], cx: Ctx) -> DogeResult<Vec<Value>> {
         let mut values = Vec::with_capacity(items.len());
         for item in items {
             values.push(self.eval(item, cx)?);
         }
-        Ok(Value::list(values))
+        Ok(values)
+    }
+
+    #[inline(never)]
+    fn eval_set(&mut self, items: &[dc::Expr], span: dc::Span, cx: Ctx) -> DogeResult<Value> {
+        let values = self.eval_items(items, cx)?;
+        self.at(Value::set_from_items(values), cx, span)
     }
 
     #[inline(never)]

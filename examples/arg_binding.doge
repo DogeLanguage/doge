@@ -15,7 +15,7 @@ bark doge_utils.frame("doge", fill = "*")
 bark doge_utils.Counter(start = 41).bump()
 
 # A default is evaluated only when no argument fills its slot.
-such keyed much table = {1: "one"}:
+such keyed much table = {1.5: "one"}:
     return table
 wow
 

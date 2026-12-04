@@ -27,7 +27,7 @@ pub fn contains_call(expr: &Expr) -> bool {
 /// The expressions directly inside `expr`, in evaluation order.
 fn child_exprs(expr: &Expr) -> Vec<&Expr> {
     match expr {
-        Expr::List { items, .. } => items.iter().collect(),
+        Expr::List { items, .. } | Expr::Set { items, .. } => items.iter().collect(),
         Expr::Dict { entries, .. } => entries.iter().flat_map(|(k, v)| [k, v]).collect(),
         Expr::Binary { lhs, rhs, .. } => vec![lhs, rhs],
         Expr::Unary { operand, .. } => vec![operand],

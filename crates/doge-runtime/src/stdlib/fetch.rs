@@ -428,17 +428,17 @@ mod tests {
         };
         let map = map.borrow();
         assert!(map
-            .get("size")
+            .get_str("size")
             .is_some_and(|v| crate::values_equal(v, &Value::int(3))));
-        assert!(matches!(map.get("is_dir"), Some(Value::Bool(false))));
-        assert!(matches!(map.get("modified"), Some(Value::Float(f)) if *f > 0.0));
+        assert!(matches!(map.get_str("is_dir"), Some(Value::Bool(false))));
+        assert!(matches!(map.get_str("modified"), Some(Value::Float(f)) if *f > 0.0));
 
         let dir_info = fetch_stat(&Value::str(dir.to_string_lossy())).unwrap();
         let Value::Dict(map) = &dir_info else {
             panic!("expected a Dict, got {dir_info:?}");
         };
         assert!(matches!(
-            map.borrow().get("is_dir"),
+            map.borrow().get_str("is_dir"),
             Some(Value::Bool(true))
         ));
 

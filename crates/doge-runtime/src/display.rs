@@ -3,7 +3,8 @@ use std::fmt::{self, Write as _};
 use std::ops::Range;
 use std::rc::Rc;
 
-use crate::value::{Int, Shared, Str, Value};
+use crate::ordered_map::KeySet;
+use crate::value::{Int, Key, Shared, Value};
 
 /// An instance shows its class (`<method Shibe.speak>`), a collection its type
 /// (`<method List.append>`).
@@ -113,6 +114,7 @@ impl fmt::Display for Value {
             Value::Bool(b) => write!(f, "{b}"),
             Value::None => write!(f, "none"),
             Value::List(_) | Value::Dict(_) => write_container(f, self),
+            Value::Set(elements) => write_set(f, &elements.borrow()),
             Value::Object(o) => write!(f, "<{}>", o.borrow().class_name),
             Value::Function(func) => write!(f, "<function {}>", func.name),
             Value::Class(class) => write!(f, "<class {}>", class.name),
@@ -131,7 +133,23 @@ impl fmt::Display for Value {
 /// a snapshot of its entries.
 enum Open {
     List(Shared<Vec<Value>>, usize),
-    Dict(Vec<(Str, Value)>, usize),
+    Dict(Vec<(Key, Value)>, usize),
+}
+
+/// `{1, 2}`, and the empty Set as `set()` because `{}` is an empty Dict. Its
+/// elements are key types, so a Set never contains a container.
+fn write_set(f: &mut fmt::Formatter<'_>, elements: &KeySet) -> fmt::Result {
+    if elements.is_empty() {
+        return f.write_str("set()");
+    }
+    f.write_char('{')?;
+    for (at, key) in elements.keys().enumerate() {
+        if at > 0 {
+            f.write_str(", ")?;
+        }
+        write!(f, "{key}")?;
+    }
+    f.write_char('}')
 }
 
 /// Prints nested Lists and Dicts with a loop over an explicit stack rather than
@@ -160,7 +178,7 @@ fn write_container(f: &mut fmt::Formatter<'_>, root: &Value) -> fmt::Result {
                     f.write_str(", ")?;
                 }
                 if let Some(key) = key {
-                    write_str_repr(f, &key)?;
+                    write!(f, "{key}")?;
                     f.write_str(": ")?;
                 }
                 write_item(f, &item, &mut stack, &mut open)?;

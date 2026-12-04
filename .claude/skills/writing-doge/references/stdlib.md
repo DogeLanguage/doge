@@ -1,52 +1,49 @@
 # Doge stdlib — condensed reference
 
-Every builtin, method, and module member: look names up here, never invent them. Full
-semantics: `docs/STDLIB.md`. Every failure below is a **catchable** error, never a crash.
+Every builtin, method, and module member: look names up here, never guess them.
+`docs/STDLIB.md` has the full semantics. Every failure below is a **catchable** error.
 
 ## Builtins (always in scope, no import)
 
 | Call | Returns / meaning |
 |---|---|
-| `len(x)` | char count of Str, byte count of Bytes, element count of List/Dict |
+| `len(x)` | char count of Str, byte count of Bytes, element count of List/Dict/Set |
 | `str(x)` | Str (the display form `bark` prints) |
 | `int(x)` / `int(text, base)` | Int: any-size whole from Str (past 32 MiB → `Overflow`); truncate Float/Decimal toward zero (NaN → `ValueError`, ±inf → `Overflow`); Bool→0/1. `base` 2–36, optional matching `0b`/`0o`/`0x` (`int("ff", 16)` → 255) |
-| `float(x)` | Float (an Int/Decimal past ~1.8e308 → `Overflow`; a Str reads any number literal (`"2.5e-3"`), signed, and IEEE `"inf"`, `"nan"`; `"1e999"` → inf) |
+| `float(x)` | Float (past ~1.8e308 → `Overflow`; a Str reads any number literal (`"2.5e-3"`), `"inf"`, `"nan"`) |
 | `dec(x)` | exact Decimal from Str/Int; from Float via its shortest decimal form (inf or past 32 MiB written out → `Overflow`, NaN → `ValueError`). `int`/`float`/`dec` of a Str allow `_` between digits (`"1_000"`) |
 | `bytes(x)` | Bytes: UTF-8-encode a Str, or a List of Ints 0–255; a Bytes is returned unchanged |
 | `char(n)` | one-char Str for code point `n` (inverse of `s.code()`) |
 | `range(n)` / `range(a, b)` | List of Ints `0…n-1` or `a…b-1` (bounds must be Ints; a span too big for memory → `Overflow`) |
 | `gib()` / `gib("prompt")` | read one input line as Str (prompt printed first, no newline); `none` at EOF |
+| `set()` / `set(items)` | a new Set of the distinct elements, first-seen order |
 
 ## List methods (call on the value: `xs.append(1)`)
 
 | Method | Returns | Meaning |
 |---|---|---|
-| `append(item)` | `none` | add to end |
-| `pop()` | element | remove+return last (empty is an error) |
+| `append(item)` / `extend(items)` | `none` | add one / every element of an iterable |
+| `pop(i = -1)` | element | remove+return at `i` (bad `i`/empty → error) |
 | `insert(i, item)` | `none` | insert before `i` (neg ok; `i == len()` appends) |
 | `remove(item)` | `none` | remove first equal (not found is an error) |
 | `index_of(item[, start])` | `Int`/`none` | first equal at/after `start`; `none` if absent |
-| `contains(item)` | `Bool` | any element equal |
-| `sort()` / `sort(key)` | `none` | in place, stable; `key` is any function value, called once per element. Keys all numbers (no Decimal beside a Float), all Strs, all Bytes, or all Lists (item by item, prefix first). Descending: sort, then `reverse()` |
-| `reverse()` | `none` | in place |
-| `clear()` | `none` | remove all |
+| `contains(item)` / `count(item)` | `Bool` / `Int` | any / how many equal |
+| `sort(key = none, reverse = false)` | `none` | stable; keys all numbers (no Decimal with Float), Strs, Bytes, or Lists. `xs.sort(none, true)`: descending |
+| `reverse()` / `clear()` / `copy()` | `none` / `none` / `List` | in place / remove all / shallow copy |
 | `join(sep)` | `Str` | Str items joined by `sep` (default `""`) |
 
 Every search (List, Str, Bytes) is `index_of`, `none` when absent: test `== none`, never `-1`.
+Optional arguments are positional. `<` on two Lists follows the `sort` order.
 
 ## Dict methods
 
-| Method | Returns | Meaning |
-|---|---|---|
-| `keys()` / `values()` | `List` | in insertion order |
-| `items()` | `List` | one `[key, value]` List per entry |
-| `has(key)` | `Bool` | key present |
-| `remove(key)` | value | remove+return (missing is an error) |
-| `clear()` | `none` | remove all |
+`keys()` `values()` `items()` (insertion order) · `has(k)` · `get(k, default = none)` ·
+`pop(k[, default])` · `copy()` · `update(d)` · `clear()`. `remove(k)` is deprecated: use `pop(k)`.
 
-Dicts are insertion-ordered; `for k in d` walks keys in that order. Methods called on
-the value are fine; a **bound method taken as a value** (`such push = xs.append`) is
-first-class and mutates `xs` when called.
+## Set methods
+
+`{1, 2}`, `set()` (`{}` is a Dict): `add(x)` `remove(x)` `clear()` `copy()` `is_subset(s)`,
+`| & - ^`, no indexing. Keys/elements: Int, Str, Bool, `none`.
 
 ## Bytes methods
 
@@ -112,12 +109,12 @@ conn); a `recv_line` past `max` is an `IOError` too.
 `zoom(f, args)`→Pup (runs `f(args…)` on a new thread) · `fetch(pup)`→result (blocks; re-raises the pup's error) ·
 `bowl()`→Bowl · `drop(bowl, value)` · `sniff(bowl[, secs])`→value (blocks, FIFO) · `close(bowl)`.
 `sniff` raises `IOError` on timeout, or when empty and closed or no writer is left.
-Each pup gets a deep copy of args/captures/top-level snapshot — no shared mutable state; a bowl is shared.
+Each pup gets a deep copy of args/captures and the globals its code names; a bowl is shared.
 Fetch a pup once; exit does not wait for un-fetched pups.
 
 ### `json` / `dson` — serialize
 `parse(text)`→Doge value · `emit(value)`→Str (compact). Maps object↔Dict, array↔List,
-number↔Int|Float, null↔none. Unserializable value or bad input → `TypeError`/`ValueError`.
+number↔Int|Float, null↔none. Unserializable value (a Set, a non-Str key) or bad input → `TypeError`/`ValueError`.
 `json.parse(text, {"numbers": "decimal"})` reads fractions as exact Decimals (for money).
 `dson` is the same shape in doge-speak (objects `such … wow`, arrays `so … many`, `yes`/`no`/`empty`, octal numbers).
 

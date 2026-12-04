@@ -1,0 +1,15 @@
+so pack
+so rates
+
+such keeper = pack.zoom(rates.double, [1])
+such work much n:
+    return rates.double(n) + rates.BASE
+wow
+bark pack.fetch(pack.zoom(work, [20]))
+bark pack.fetch(keeper)
+
+such peek much n:
+    return keeper
+wow
+pack.zoom(peek, [0])
+wow

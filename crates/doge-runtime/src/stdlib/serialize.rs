@@ -3,7 +3,7 @@
 
 use crate::args::past_largest_float;
 use crate::error::{DogeError, DogeResult};
-use crate::value::Value;
+use crate::value::{Key, Value};
 
 /// Parsing `[[[[...` or emitting a value that refers to itself would otherwise
 /// grow the call stack without bound and abort.
@@ -11,7 +11,24 @@ pub(crate) const MAX_DEPTH: usize = 128;
 
 /// `module` names the codec: `json.emit cannot serialize a Function`.
 pub(crate) fn unsupported(module: &str, v: &Value) -> DogeError {
-    DogeError::type_error(format!("{module}.emit cannot serialize {}", v.describe()))
+    let err = DogeError::type_error(format!("{module}.emit cannot serialize {}", v.describe()));
+    match v {
+        Value::Set(_) => err.with_hint(format!(
+            "{module} has no sets: emit a List instead, such as sorted(s)"
+        )),
+        _ => err,
+    }
+}
+
+/// A Dict key as document text: both formats key objects by text only.
+pub(crate) fn text_key<'k>(module: &str, key: &'k Key) -> DogeResult<&'k str> {
+    match key {
+        Key::Str(text) => Ok(text.as_str()),
+        other => Err(DogeError::type_error(format!(
+            "{module}.emit needs Str keys, got the key {other}",
+        ))
+        .with_hint("convert the keys first: {str(k): v for k, v in d.items()}")),
+    }
 }
 
 /// A number written out in the document is never read as infinity: past the

@@ -10,7 +10,8 @@ use crate::error::{DogeError, DogeResult};
 use crate::ops::{check_decimal_digits, check_int_bits, decimal_digits, decimal_text_bits};
 use crate::ordered_map::OrderedMap;
 use crate::stdlib::serialize::{
-    char_offset, escape_str, finite_number, too_deep, unsupported, StringScanner, MAX_DEPTH,
+    char_offset, escape_str, finite_number, text_key, too_deep, unsupported, StringScanner,
+    MAX_DEPTH,
 };
 use crate::value::int_text::parse_int_text;
 use crate::value::Value;
@@ -47,9 +48,9 @@ fn decimal_numbers(opts: &Value) -> DogeResult<bool> {
     };
     let mut decimal = false;
     for (key, value) in entries.iter() {
-        if key != "numbers" {
+        if key.as_text() != Some("numbers") {
             return Err(DogeError::value_error(format!(
-                "json.parse got an unknown option {key:?}, expected \"numbers\""
+                "json.parse got an unknown option {key}, expected \"numbers\""
             )));
         }
         decimal = match value {
@@ -118,7 +119,7 @@ fn emit(value: &Value, out: &mut String, depth: usize) -> Result<(), DogeError> 
                 if i > 0 {
                     out.push(',');
                 }
-                escape_str(key, out, |o, cp| {
+                escape_str(text_key("json", key)?, out, |o, cp| {
                     let _ = write!(o, "\\u{cp:04x}");
                 });
                 out.push(':');
@@ -626,7 +627,7 @@ mod tests {
             panic!("expected a Dict");
         };
         assert!(matches!(
-            entries.borrow().get("rate"),
+            entries.borrow().get_str("rate"),
             Some(Value::Decimal(_))
         ));
     }

@@ -195,6 +195,16 @@ impl PartialEq for Int {
 
 impl Eq for Int {}
 
+/// The two forms never overlap, so equal values always share a form and a hash.
+impl std::hash::Hash for Int {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        match &self.0 {
+            Repr::Small(n) => n.hash(state),
+            Repr::Big(b) => b.hash(state),
+        }
+    }
+}
+
 impl PartialOrd for Int {
     fn partial_cmp(&self, other: &Int) -> Option<Ordering> {
         Some(self.cmp(other))

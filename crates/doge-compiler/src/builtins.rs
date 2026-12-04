@@ -14,9 +14,9 @@ pub enum BuiltinShape {
     /// `range`: one argument (`0..n`) or two (`a..b`), each a fallible `range`
     /// call with the runtime's two-argument shape.
     Range,
-    /// `gib`: no argument (read a line) or one (a prompt printed first), a fallible
-    /// call that maps to the runtime's `Option<&Value>` prompt shape.
-    Prompt,
+    /// No argument or one, a fallible call taking `Option<&Value>`, so an omitted
+    /// argument differs from a passed `none`: `gib` (a prompt) and `set`.
+    Optional,
 }
 
 /// One builtin; `hint` is the call shape shown in arity diagnostics.
@@ -115,8 +115,16 @@ pub const BUILTINS: &[BuiltinFn] = &[
         runtime_fn: "gib",
         min_arity: 0,
         max_arity: 1,
-        shape: BuiltinShape::Prompt,
+        shape: BuiltinShape::Optional,
         hint: "gib() or gib(\"prompt\")",
+    },
+    BuiltinFn {
+        name: "set",
+        runtime_fn: "to_set",
+        min_arity: 0,
+        max_arity: 1,
+        shape: BuiltinShape::Optional,
+        hint: "set() or set(items)",
     },
 ];
 

@@ -1,0 +1,5 @@
+very old. much deprecated. (warning W0801)
+
+  Dict.remove is deprecated and will be removed in a future release
+
+such fix: write d.pop(key), which removes the key and returns its value the same way

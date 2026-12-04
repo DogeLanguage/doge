@@ -96,7 +96,7 @@ pub fn howl_request(method: &Value, url: &Value, opts: &Value) -> DogeResult {
     let mut body: Option<Value> = None;
     if let Some(opts) = opts_dict(opts)? {
         for (key, value) in opts.borrow().iter() {
-            match key.as_str() {
+            match key.as_text().unwrap_or_default() {
                 "headers" => headers = header_list(value)?,
                 "body" => body = Some(value.clone()),
                 "timeout" => {
@@ -108,9 +108,9 @@ pub fn howl_request(method: &Value, url: &Value, opts: &Value) -> DogeResult {
                     Value::Bool(flag) => limits.bytes = *flag,
                     other => return Err(needs("howl.request bytes option", "a Bool", other)),
                 },
-                other => {
+                _ => {
                     return Err(DogeError::value_error(format!(
-                        "howl.request got an unknown option {other:?}, expected {OPTION_KEYS}"
+                        "howl.request got an unknown option {key}, expected {OPTION_KEYS}"
                     )));
                 }
             }
@@ -157,10 +157,13 @@ fn header_list(value: &Value) -> DogeResult<Vec<(String, String)>> {
         _ => return Err(needs("howl.request", "a Dict for its headers", value)),
     };
     let mut headers = Vec::with_capacity(entries.len());
-    for (name, header) in entries.iter() {
+    for (key, header) in entries.iter() {
+        let Some(name) = key.as_text() else {
+            return Err(needs("howl.request", "Str header names", &key.to_value()));
+        };
         let Value::Str(header) = header else {
             return Err(needs(
-                format_args!("howl.request header {name:?}"),
+                format_args!("howl.request header {key}"),
                 "a Str value",
                 header,
             ));
@@ -337,7 +340,7 @@ fn response_dict(url: &str, response: ureq::Response, limits: &Limits) -> DogeRe
     let status = response.status() as i64;
     let mut headers = OrderedMap::new();
     for name in response.headers_names() {
-        if headers.get(&name).is_some() {
+        if headers.get_str(&name).is_some() {
             continue;
         }
         let values = response.all(&name);
@@ -420,7 +423,10 @@ mod tests {
         let Value::Dict(entries) = result else {
             panic!("expected a Dict")
         };
-        assert_eq!(entries.borrow().get("body").unwrap().to_string(), "proxied");
+        assert_eq!(
+            entries.borrow().get_str("body").unwrap().to_string(),
+            "proxied"
+        );
     }
 
     #[test]

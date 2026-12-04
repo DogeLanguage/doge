@@ -20,6 +20,7 @@ int("x") ValueError: cannot turn "x" into an Int
 int(bytes([255])) TypeError: cannot turn a Bytes into an Int
 int([1]) TypeError: cannot turn a List into an Int
 int({a: 1}) TypeError: cannot turn a Dict into an Int
+int({1}) TypeError: cannot turn a Set into an Int
 int(Shibe()) TypeError: cannot turn an Object into an Int
 int(wag) TypeError: cannot turn a Function into an Int
 int(Shibe) TypeError: cannot turn a Class into an Int
@@ -40,6 +41,7 @@ int(none, "x") TypeError: int needs an Int base, got a Str
 int(none, bytes([255])) TypeError: int needs an Int base, got a Bytes
 int(none, [1]) TypeError: int needs an Int base, got a List
 int(none, {a: 1}) TypeError: int needs an Int base, got a Dict
+int(none, {1}) TypeError: int needs an Int base, got a Set
 int(none, Shibe()) TypeError: int needs an Int base, got an Object
 int(none, 0) ValueError: int needs a base from 2 to 36, got 0
 int(none, -1) ValueError: int needs a base from 2 to 36, got -1
@@ -54,6 +56,7 @@ int("x", 3) ValueError: cannot turn "x" into an Int in base 3
 int(bytes([255]), 3) TypeError: int with a base needs a Str of digits, got a Bytes
 int([1], 3) TypeError: int with a base needs a Str of digits, got a List
 int({a: 1}, 3) TypeError: int with a base needs a Str of digits, got a Dict
+int({1}, 3) TypeError: int with a base needs a Str of digits, got a Set
 int(Shibe(), 3) TypeError: int with a base needs a Str of digits, got an Object
 int("", 3) ValueError: cannot turn "" into an Int in base 3
 int("1e999", 3) ValueError: cannot turn "1e999" into an Int in base 3
@@ -66,6 +69,7 @@ float("x") ValueError: cannot turn "x" into a Float
 float(bytes([255])) TypeError: cannot turn a Bytes into a Float
 float([1]) TypeError: cannot turn a List into a Float
 float({a: 1}) TypeError: cannot turn a Dict into a Float
+float({1}) TypeError: cannot turn a Set into a Float
 float(Shibe()) TypeError: cannot turn an Object into a Float
 float(wag) TypeError: cannot turn a Function into a Float
 float(Shibe) TypeError: cannot turn a Class into a Float
@@ -85,6 +89,7 @@ bytes(3) TypeError: cannot turn an Int into Bytes
 bytes(2.5) TypeError: cannot turn a Float into Bytes
 bytes(dec("1.5")) TypeError: cannot turn a Decimal into Bytes
 bytes({a: 1}) TypeError: cannot turn a Dict into Bytes
+bytes({1}) TypeError: cannot turn a Set into Bytes
 bytes(Shibe()) TypeError: cannot turn an Object into Bytes
 bytes(wag) TypeError: cannot turn a Function into Bytes
 bytes(Shibe) TypeError: cannot turn a Class into Bytes
@@ -101,6 +106,7 @@ char("x") TypeError: char needs an Int code point, got a Str
 char(bytes([255])) TypeError: char needs an Int code point, got a Bytes
 char([1]) TypeError: char needs an Int code point, got a List
 char({a: 1}) TypeError: char needs an Int code point, got a Dict
+char({1}) TypeError: char needs an Int code point, got a Set
 char(Shibe()) TypeError: char needs an Int code point, got an Object
 char(wag) TypeError: char needs an Int code point, got a Function
 char(Shibe) TypeError: char needs an Int code point, got a Class
@@ -118,6 +124,7 @@ dec("x") ValueError: cannot turn "x" into a Decimal
 dec(bytes([255])) TypeError: cannot turn a Bytes into a Decimal
 dec([1]) TypeError: cannot turn a List into a Decimal
 dec({a: 1}) TypeError: cannot turn a Dict into a Decimal
+dec({1}) TypeError: cannot turn a Set into a Decimal
 dec(Shibe()) TypeError: cannot turn an Object into a Decimal
 dec(wag) TypeError: cannot turn a Function into a Decimal
 dec(Shibe) TypeError: cannot turn a Class into a Decimal
@@ -139,6 +146,7 @@ range("x") TypeError: range needs Int bounds, got a Str
 range(bytes([255])) TypeError: range needs Int bounds, got a Bytes
 range([1]) TypeError: range needs Int bounds, got a List
 range({a: 1}) TypeError: range needs Int bounds, got a Dict
+range({1}) TypeError: range needs Int bounds, got a Set
 range(Shibe()) TypeError: range needs Int bounds, got an Object
 range(wag) TypeError: range needs Int bounds, got a Function
 range(Shibe) TypeError: range needs Int bounds, got a Class
@@ -159,9 +167,22 @@ gib(dec("1.5")) TypeError: gib needs a Str prompt, got a Decimal
 gib(bytes([255])) TypeError: gib needs a Str prompt, got a Bytes
 gib([1]) TypeError: gib needs a Str prompt, got a List
 gib({a: 1}) TypeError: gib needs a Str prompt, got a Dict
+gib({1}) TypeError: gib needs a Str prompt, got a Set
 gib(Shibe()) TypeError: gib needs a Str prompt, got an Object
 gib(wag) TypeError: gib needs a Str prompt, got a Function
 gib(Shibe) TypeError: gib needs a Str prompt, got a Class
 gib(Shibe().wag) TypeError: gib needs a Str prompt, got a Method
 gib(err) TypeError: gib needs a Str prompt, got an Error
 gib(pack.bowl()) TypeError: gib needs a Str prompt, got a Bowl
+set(none, none) TypeError: set takes 0 or 1 arguments, got 2
+set(none) TypeError: set needs a List, Str, Dict, Set, or Bytes to loop over, got a None
+set(true) TypeError: set needs a List, Str, Dict, Set, or Bytes to loop over, got a Bool
+set(3) TypeError: set needs a List, Str, Dict, Set, or Bytes to loop over, got an Int
+set(2.5) TypeError: set needs a List, Str, Dict, Set, or Bytes to loop over, got a Float
+set(dec("1.5")) TypeError: set needs a List, Str, Dict, Set, or Bytes to loop over, got a Decimal
+set(Shibe()) TypeError: set needs a List, Str, Dict, Set, or Bytes to loop over, got an Object
+set(wag) TypeError: set needs a List, Str, Dict, Set, or Bytes to loop over, got a Function
+set(Shibe) TypeError: set needs a List, Str, Dict, Set, or Bytes to loop over, got a Class
+set(Shibe().wag) TypeError: set needs a List, Str, Dict, Set, or Bytes to loop over, got a Method
+set(err) TypeError: set needs a List, Str, Dict, Set, or Bytes to loop over, got an Error
+set(pack.bowl()) TypeError: set needs a List, Str, Dict, Set, or Bytes to loop over, got a Bowl

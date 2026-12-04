@@ -155,7 +155,7 @@ impl Binder<'_> {
                     }
                 }
             }
-            Expr::List { items, .. } => {
+            Expr::List { items, .. } | Expr::Set { items, .. } => {
                 for item in items {
                     self.walk_expr(at, item);
                 }

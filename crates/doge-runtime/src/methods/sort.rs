@@ -29,9 +29,12 @@ enum SortClass {
     List,
 }
 
+/// `reverse` sorts descending and keeps equal elements in their original order,
+/// unlike sorting and then reversing.
 pub(super) fn sort_list(
     items: &Rc<RefCell<Vec<Value>>>,
     key: Option<Value>,
+    reverse: bool,
     call: &mut dyn FnMut(Value, Vec<Value>) -> DogeResult,
 ) -> DogeResult<()> {
     let elements = items.borrow().clone();
@@ -72,9 +75,29 @@ pub(super) fn sort_list(
                 .with_hint("convert one with dec() or float()"),
         }
     })?;
-    pairs.sort_by(|a, b| sort_order(&a.0, &b.0));
+    if reverse {
+        pairs.sort_by(|a, b| sort_order(&b.0, &a.0));
+    } else {
+        pairs.sort_by(|a, b| sort_order(&a.0, &b.0));
+    }
     *items.borrow_mut() = pairs.into_iter().map(|(_, e)| e).collect();
     Ok(())
+}
+
+/// `<` and friends on two Lists: the order `sort` would put them in, so a pair
+/// `sort` rejects is a catchable `TypeError` here too.
+pub(crate) fn list_order(a: &Value, b: &Value) -> DogeResult<Ordering> {
+    validate_keys(&[a.clone(), b.clone()], &mut Vec::new()).map_err(|problem| match problem {
+        Unsortable::TooDeep => nested_too_deep("compare"),
+        Unsortable::Mixed(what) => {
+            DogeError::type_error(format!("cannot compare these Lists: they hold {what}"))
+        }
+        Unsortable::Inexact(at) => DogeError::type_error(format!(
+            "cannot compare these Lists: they hold a Decimal and a Float{at}"
+        ))
+        .with_hint("convert one with dec() or float()"),
+    })?;
+    Ok(sort_order(a, b))
 }
 
 /// Recurses into List positions so item `i` of every List shares one class too.
@@ -184,7 +207,7 @@ mod tests {
 
     fn sorted(items: Vec<Value>) -> DogeResult<Vec<Value>> {
         let list = Rc::new(RefCell::new(items));
-        sort_list(&list, None, &mut no_calls)?;
+        sort_list(&list, None, false, &mut no_calls)?;
         let out = list.borrow().clone();
         Ok(out)
     }
@@ -361,7 +384,7 @@ mod tests {
             _ => unreachable!(),
         };
         let key = Value::function(0, "second", vec![]);
-        sort_list(&list, Some(key), &mut second).unwrap();
+        sort_list(&list, Some(key), false, &mut second).unwrap();
         let want = [records[1].clone(), records[0].clone(), records[2].clone()];
         assert!(same(&list.borrow(), &want));
     }
@@ -371,10 +394,10 @@ mod tests {
         let list = Rc::new(RefCell::new(vec![Value::int(1)]));
         let mut failing = |_: Value, _: Vec<Value>| Err(DogeError::value_error("boom"));
         let key = Value::function(0, "f", vec![]);
-        let err = sort_list(&list, Some(key), &mut failing).unwrap_err();
+        let err = sort_list(&list, Some(key), false, &mut failing).unwrap_err();
         assert_eq!(err.kind, ErrorKind::ValueError);
         assert_eq!(err.message, "boom");
-        let err = sort_list(&list, Some(Value::int(3)), &mut no_calls).unwrap_err();
+        let err = sort_list(&list, Some(Value::int(3)), false, &mut no_calls).unwrap_err();
         assert_eq!(err.kind, ErrorKind::TypeError);
         assert_eq!(err.message, "List.sort key must be a function, got an Int");
     }
@@ -388,7 +411,7 @@ mod tests {
             Ok(args[0].clone())
         };
         let key = Value::function(0, "f", vec![]);
-        sort_list(&list, Some(key), &mut meddling).unwrap();
+        sort_list(&list, Some(key), false, &mut meddling).unwrap();
         assert!(same(&list.borrow(), &[Value::int(1), Value::int(2)]));
     }
 }

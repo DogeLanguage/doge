@@ -8,7 +8,7 @@ implemented in Rust inside `doge-runtime`.
 
 | Builtin | Meaning |
 |---|---|
-| `len(x)` | character count of a Str, byte count of a Bytes, element count of a List/Dict |
+| `len(x)` | character count of a Str, byte count of a Bytes, element count of a List/Dict/Set |
 | `str(x)` | convert to Str (the same display form `bark` prints; a Float is the shortest text that reads back as it, see [SYNTAX.md](SYNTAX.md) §3) |
 | `int(x)` / `int(text, base)` | convert to Int: a whole number of any size up to the 32 MiB limit per number from a Str, a Float/Decimal truncated toward zero, a Bool to 0/1. A NaN is a catchable `ValueError` and an infinity a catchable `Overflow`. With a `base` from 2 to 36, `text` (a Str) is read in that base, letters standing for digits past 9 in any case, after an optional `0b`, `0o`, or `0x` naming the base: `int("ff", 16)` and `int("0xff", 16)` are `255`. A base outside 2 to 36 is a catchable `ValueError` |
 | `float(x)` | convert to Float; an Int or Decimal past the largest Float (about 1.8e308) is a catchable `Overflow`, never infinity. A Str (surrounding whitespace ignored) reads as an IEEE 754 double: any Int or Float literal (`"42"`, `"2.5e-3"`, `"1E5"`) with an optional sign, or a point with digits on one side only (`"5."`, `".5"`). `"inf"`, `"infinity"`, and `"nan"` (any case, optional sign) are infinity and NaN, a number past the largest Float (`"1e999"`) is infinity, and one too small is `0.0` |
@@ -17,6 +17,7 @@ implemented in Rust inside `doge-runtime`.
 | `bytes(x)` | convert to Bytes: a Str is UTF-8-encoded, a List of Ints (each 0–255) becomes those bytes, a Bytes is returned unchanged |
 | `range(n)` / `range(a, b)` | a List of Ints `0 … n-1`, or `a … b-1` |
 | `gib()` / `gib("prompt")` | read one line from standard input as a Str, or `none` at end of input |
+| `set()` / `set(items)` | a new Set: empty, or the distinct elements of anything a `for` loop walks (a List, Str, Dict's keys, Set, or Bytes), in first-seen order. An element that is not a [key type](#set-methods) is a catchable `TypeError` |
 
 A Str given to `int`, `float`, or `dec` may have surrounding whitespace and `_`
 between two digits (`int("1_000_000")`, `float("1_000.5")`); a `_` anywhere else
@@ -39,13 +40,14 @@ bark "much hello {name}"
 
 ## Collection methods (no import needed)
 
-Lists, Dicts, Bytes, and Strs carry their own methods, called on the value with
-`.` and no import, like a field access that runs. A method on a value that has
+Lists, Dicts, Sets, Bytes, and Strs carry their own methods, called on the value
+with `.` and no import, like a field access that runs. A method on a value that has
 none, or an unknown method name, is a catchable error (`pls`/`oh no`), as is a
-wrong argument count. A List or Dict method read without a call
+wrong argument count. A List, Dict, or Set method read without a call
 (`such push = xs.append`) is a bound method: a first-class value that runs the
-method on that same List or Dict ([SYNTAX.md](SYNTAX.md#8-objects)). Bytes and Str
-methods are only ever called directly.
+method on that same collection ([SYNTAX.md](SYNTAX.md#8-objects)). Bytes and Str
+methods are only ever called directly. A parameter shown as `name = value` is
+optional, with that default; pass optional ones by position.
 
 ```doge
 such xs = [3, 1, 2]
@@ -59,18 +61,21 @@ bark xs.pop()         # 4
 | Method | Returns | Meaning |
 |---|---|---|
 | `append(item)` | `none` | add `item` to the end |
-| `pop()` | the element | remove and return the last element (empty List is a catchable error) |
+| `pop(i = -1)` | the element | remove and return the element at index `i`, the last by default; a negative `i` counts from the end. An index past either end, or any `pop` on an empty List, is a catchable `IndexOutOfBounds` |
 | `insert(i, item)` | `none` | insert before index `i`; `i` may be negative (from the end) and `i == len()` appends |
 | `remove(item)` | `none` | remove the first element equal to `item` (not found is a catchable error) |
 | `index_of(item)` / `index_of(item, start)` | `Int` or `none` | index of the first element equal to `item` at or after `start` (default 0), or `none` when absent; see [Searching](#searching) |
 | `contains(item)` | `Bool` | whether any element equals `item` |
-| `sort()` / `sort(key)` | `none` | sort in place, stably; see [Sorting](#sorting) |
+| `sort(key = none, reverse = false)` | `none` | sort in place, stably; see [Sorting](#sorting) |
 | `reverse()` | `none` | reverse in place |
 | `clear()` | `none` | remove every element |
 | `join()` / `join(sep)` | `Str` | the items, each a Str, joined with `sep` between them (default `""`); any other item is a catchable `TypeError` |
+| `extend(items)` | `none` | append every element of anything a `for` loop walks; `xs.extend(xs)` doubles `xs` |
+| `copy()` | `List` | a shallow copy: a new List holding the same elements |
+| `count(item)` | `Int` | how many elements equal `item` |
 
-`append`, `insert`, `remove`, `sort`, `reverse`, and `clear` change the list in
-place and give back `none`.
+`append`, `insert`, `remove`, `sort`, `reverse`, `clear`, and `extend` change the
+list in place and give back `none`.
 
 #### Searching
 
@@ -96,8 +101,10 @@ if at != none:
 value `key` (a `such` function, a nested function, a module function, a builtin,
 or a bound method) once per element and orders the elements by what it returns.
 The sort is stable: elements with equal keys keep their original order. For
-descending order, sort then call `xs.reverse()` (which also flips the order of
-ties).
+descending order pass `true` as `reverse` (`xs.sort(none, true)`, or
+`xs.sort(key, true)`): the order flips but elements with equal keys still keep
+their original order, unlike sorting and then calling `xs.reverse()`. `reverse`
+must be a Bool.
 
 Keys (or the elements, without a key) must be all numbers, all Strs, all Bytes,
 or all Lists. Numbers sort by value across Int, Float, and Decimal, except that a
@@ -112,12 +119,16 @@ where; an error raised inside `key` propagates unchanged. The list is sorted fro
 a snapshot taken before the first `key` call, so if `key` changes the list, those
 changes are replaced by the sorted elements.
 
+`<`, `<=`, `>`, and `>=` on two Lists follow this same order, so `a < b` exactly
+when `sort` would put `a` first: `[1, 2] < [1, 3]` and `[1] < [1, 0]` are `true`,
+and a NaN inside a List sorts after every number. A pair of Lists `sort` would
+reject (`[1] < ["a"]`) is the same catchable `TypeError`.
+
 ```doge fragment
 such by_date_then_amount much p:
     return [p["date"], p["amount"]]
 wow
-payments.sort(by_date_then_amount)   # by date, then amount within a date
-payments.reverse()                   # newest first
+payments.sort(by_date_then_amount, true)   # newest first, ties kept in order
 
 such pairs = [[2, "b"], [1, "z"], [1]]
 pairs.sort()                         # [[1], [1, "z"], [2, "b"]]
@@ -131,12 +142,50 @@ pairs.sort()                         # [[1], [1, "z"], [2, "b"]]
 | `values()` | `List` | the values, in insertion order |
 | `items()` | `List` | one `[key, value]` List per entry, in insertion order |
 | `has(key)` | `Bool` | whether `key` is present |
-| `remove(key)` | the value | remove `key` and return its value (missing key is a catchable error) |
+| `get(key, default = none)` | the value | the value for `key`, or `default` when it is absent |
+| `pop(key)` / `pop(key, default)` | the value | remove `key` and return its value; an absent key returns `default`, or without one is a catchable `KeyError` |
+| `copy()` | `Dict` | a shallow copy: a new Dict holding the same entries |
+| `update(other)` | `none` | copy every entry of the Dict `other` in; a key already present keeps its position and takes the new value |
 | `clear()` | `none` | remove every entry |
+| `remove(key)` | the value | the same as `pop(key)`. Deprecated (warning `W0801` the first time it runs): write `pop(key)` |
 
 Dicts are **insertion-ordered**: `keys()`, `values()`, `items()`, and printing a
 dict all follow the order keys were first inserted. Assigning to an existing key
 updates its value but keeps its original position.
+
+A key may be an Int, a Str, a Bool, or `none` (the **key types**); `true` and `1`
+are different keys, as `true == 1` is `false`. Any other key (a Float, a List)
+is a catchable `TypeError` wherever it is used: in a literal, `d[k]`, `d[k] = v`,
+`k in d`, or a method. A Float is left out because `1 == 1.0`, so a Float key would
+either alias the Int key or disagree with `==`; convert it first with `int(x)` or
+`str(x)`.
+
+### Set methods
+
+A Set holds distinct elements, each one of the key types (Int, Str, Bool,
+`none`). Write one as `{1, 2}` or build one with `set(items)`; `{}` is an empty
+Dict, so an empty Set is `set()`, which is also how one prints. A Set keeps the
+order elements were first added, for printing and `for`, but `==` ignores order:
+`{1, 2} == {2, 1}`. `len(s)`, `x in s` (constant time), and `for x in s` work, and
+an empty Set is falsy. A Set has no positions, so `s[0]` and slicing are a
+catchable `TypeError`. To put one in order, copy it into a List and sort that:
+`such xs = []`, `xs.extend(s)`, `xs.sort()`.
+
+| Method | Returns | Meaning |
+|---|---|---|
+| `add(x)` | `none` | add `x`; nothing happens when it is already there |
+| `remove(x)` | `none` | remove `x`; an absent `x` is a catchable `KeyError` |
+| `clear()` | `none` | remove every element |
+| `copy()` | `Set` | a shallow copy |
+| `is_subset(other)` | `Bool` | whether every element is also in the Set `other`; for a superset, swap the two |
+
+The operators on two Sets are `a | b` (union: every element of either), `a & b`
+(intersection: the elements in both), `a - b` (difference: the elements of `a` not
+in `b`), and `a ^ b` (symmetric difference: the elements in exactly one).
+Each operator builds a new Set, in `a`'s order and then `b`'s new elements, and
+needs a Set on both sides (`s | [1]` is a catchable `TypeError`; write
+`s | set([1])`). `s |= t` rebinds `s` to the new Set, like every augmented
+assignment. `json.emit` and `dson.emit` refuse a Set (neither format has sets).
 
 ### Bytes methods
 
@@ -591,9 +640,9 @@ over. Every misuse is a catchable error, never a crash.
 
 **Each pup is its own world.** Values are reference-counted and single-threaded,
 so a pup shares no mutable state: the callee with its captures, each argument, and
-a snapshot of the top-level variables at `zoom` time are **deep-copied** in, and
-the result is copied back. Mutating a copy changes only that copy, so there are no
-races and no locks. Two things are shared instead:
+a snapshot of the top-level variables its code can reach at `zoom` time are
+**deep-copied** in, and the result is copied back. Mutating a copy changes only
+that copy, so there are no races and no locks. Two things are shared instead:
 
 - A **bowl**: every side holds the *same* channel, first-in first-out; any pup may
   drop or sniff.
@@ -601,6 +650,16 @@ races and no locks. Two things are shared instead:
   `drop` payload is *transferred*: the pup takes the live connection and the
   sender's handle closes. One merely caught in the snapshot or a closure arrives
   closed, so a pup never steals a listener you still use.
+
+The snapshot holds only what the pup could read: starting from the callee and the
+arguments, every top-level variable or module constant some reachable function,
+method, or class names, followed through the functions, classes, and objects those
+values hold in turn. A large global the pup's code never names is not copied, and
+does not slow `zoom` down. When a reachable variable cannot be copied (it holds a
+Pup), `zoom` raises a catchable error naming it, before the pup starts. Code that
+takes values from another pup (it names `pack`, for `sniff` or `fetch`) may meet any
+function or class, so its snapshot also holds every variable any function or class
+names; one of those that cannot be copied arrives as `none`.
 
 A **Pup** and a **Bowl** are opaque, equal only to the same handle. Sending a pup
 to a pup is a `TypeError`, copying a self-referential value a `ValueError`, and a
@@ -663,9 +722,11 @@ The mapping between the two is direct:
 order (`{"name":"kabosu","tags":["doge","shibe"]}`). A `Float` is written as `bark`
 prints it, so it re-parses as the same `Float`: a whole number keeps its point (`3.0`,
 not `3`), and a very large or small one is in exponent form (`1e300`, `2.5e-7`). Only
-`Dict`/`List`/`Str`/`Int`/`Float`/`Bool`/`none` have a JSON form: emitting an
-object, function, socket, or any other type is a catchable `TypeError`, and a
-non-finite `Float` (JSON has no `NaN`/infinity) is a catchable `ValueError`.
+`Dict`/`List`/`Str`/`Int`/`Float`/`Bool`/`none` have a JSON form: emitting a Set,
+an object, function, socket, or any other type is a catchable `TypeError`, and so is
+a Dict with a key that is not a Str (JSON keys are text; convert the keys with
+`str` first). A non-finite `Float` (JSON has no `NaN`/infinity) is a catchable
+`ValueError`.
 
 `opts` is optional. When given, it is a Dict whose only key is `"numbers"`:
 `"float"` (the default) or `"decimal"`. With `{"numbers": "decimal"}`, every number

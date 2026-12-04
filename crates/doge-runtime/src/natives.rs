@@ -5,8 +5,9 @@
 
 use crate::error::DogeResult;
 use crate::functions::function_arity_error;
-use crate::pack::{Packed, PupEntry};
+use crate::pack::PupEntry;
 use crate::value::Value;
+use crate::zoom::ZoomTable;
 
 pub type NativeFn = fn(&[Value]) -> DogeResult<Value>;
 
@@ -189,6 +190,7 @@ natives! {
         to_str;
         range;
         gib;
+        to_set;
     }
     consts {
         nerd_pi;
@@ -212,18 +214,37 @@ pub fn range(args: &[Value]) -> DogeResult<Value> {
 }
 
 pub fn gib(args: &[Value]) -> DogeResult<Value> {
+    optional("gib", args, crate::gib)
+}
+
+pub fn to_set(args: &[Value]) -> DogeResult<Value> {
+    optional("to_set", args, crate::to_set)
+}
+
+/// A builtin with one optional argument, which an omitted one tells apart from
+/// a passed `none`.
+fn optional(
+    runtime_fn: &str,
+    args: &[Value],
+    f: fn(Option<&Value>) -> DogeResult<Value>,
+) -> DogeResult<Value> {
     match args {
-        [] => crate::gib(None),
-        [prompt] => crate::gib(Some(prompt)),
-        _ => miscounted("gib", args.len()),
+        [] => f(None),
+        [x] => f(Some(x)),
+        _ => miscounted(runtime_fn, args.len()),
     }
 }
 
-/// Not a plain [`NativeFn`]: it also needs the pup trampoline and a globals
-/// snapshot.
-pub fn pack_zoom(entry: PupEntry, globals: Packed, args: &[Value]) -> DogeResult<Value> {
+/// Not a plain [`NativeFn`]: it also needs the pup trampoline and what it
+/// needs to copy the reachable globals.
+pub fn pack_zoom(
+    entry: PupEntry,
+    table: &ZoomTable,
+    globals: &[Value],
+    args: &[Value],
+) -> DogeResult<Value> {
     let [f, job] = spread("pack_zoom", args, 2);
-    crate::pack_zoom(entry, globals, f, job)
+    crate::pack_zoom(entry, table, globals, f, job)
 }
 
 #[cfg(test)]

@@ -7,8 +7,8 @@ use num_bigint::BigInt;
 use super::index::{collection, Collection};
 use super::is_numeric;
 use crate::error::{DogeError, DogeResult, ErrorKind};
-use crate::ordered_map::OrderedMap;
-use crate::value::{Int, Shared, Value};
+use crate::ordered_map::{KeySet, OrderedMap};
+use crate::value::{Int, Key, Shared, Value};
 
 /// How deep `==`, `in`, and sorting follow Lists and Dicts inside each other. A
 /// List or Dict that contains itself reaches it, so comparing one is a
@@ -176,6 +176,7 @@ fn descend(a: &Value, b: &Value, open: &mut Vec<OpenPair>) -> DogeResult<bool> {
             OpenPair::Dicts(x.clone(), y.clone(), 0)
         }
         (Value::List(_), Value::List(_)) | (Value::Dict(_), Value::Dict(_)) => return Ok(false),
+        (Value::Set(x), Value::Set(y)) => return Ok(same_elements(&x.borrow(), &y.borrow())),
         (Value::BoundMethod(x), Value::BoundMethod(y)) => {
             return Ok(x.method == y.method && same_instance(&x.receiver, &y.receiver));
         }
@@ -186,6 +187,11 @@ fn descend(a: &Value, b: &Value, open: &mut Vec<OpenPair>) -> DogeResult<bool> {
     }
     open.push(pair);
     Ok(true)
+}
+
+/// Order does not matter: `{1, 2} == {2, 1}`.
+fn same_elements(x: &KeySet, y: &KeySet) -> bool {
+    x.len() == y.len() && x.keys().all(|key| y.contains_key(key))
 }
 
 /// Every pair [`descend`] does not open.
@@ -221,6 +227,7 @@ fn scalar_equal(a: &Value, b: &Value) -> bool {
         | (Value::None, _)
         | (Value::List(_), _)
         | (Value::Dict(_), _)
+        | (Value::Set(_), _)
         | (Value::Object(_), _)
         | (Value::Function(_), _)
         | (Value::Class(_), _)
@@ -239,6 +246,7 @@ fn same_instance(a: &Value, b: &Value) -> bool {
         (Value::Object(x), Value::Object(y)) => Rc::ptr_eq(x, y),
         (Value::List(x), Value::List(y)) => Rc::ptr_eq(x, y),
         (Value::Dict(x), Value::Dict(y)) => Rc::ptr_eq(x, y),
+        (Value::Set(x), Value::Set(y)) => Rc::ptr_eq(x, y),
         _ => scalar_equal(a, b),
     }
 }
@@ -271,8 +279,9 @@ pub(crate) fn position_from(
     Ok(None)
 }
 
-/// A List tests elements, a Dict keys, a Str substrings, Bytes a byte or a
-/// sub-slice. Any other container is a catchable `TypeError`.
+/// A List tests elements, a Dict keys, a Set elements, a Str substrings, Bytes a
+/// byte or a sub-slice. Any other container is a catchable `TypeError`, and so is
+/// a needle that cannot be a Dict key or Set element.
 pub fn in_(needle: &Value, container: &Value) -> DogeResult {
     contains(needle, container).map(Value::Bool)
 }
@@ -284,11 +293,8 @@ pub fn not_in(needle: &Value, container: &Value) -> DogeResult {
 fn contains(needle: &Value, container: &Value) -> DogeResult<bool> {
     let found = match collection(container) {
         Some(Collection::List(items)) => position_of(&items.borrow(), needle)?.is_some(),
-        // A non-Str cannot be a Dict key, so it is absent rather than an error.
-        Some(Collection::Dict(entries)) => match needle {
-            Value::Str(k) => entries.borrow().contains_key(k),
-            _ => false,
-        },
+        Some(Collection::Dict(entries)) => entries.borrow().contains_key(&Key::of(needle)?),
+        Some(Collection::Set(elements)) => elements.borrow().contains_key(&Key::of(needle)?),
         Some(Collection::Str(haystack)) => match needle {
             Value::Str(sub) => haystack.contains(sub.as_str()),
             _ => {
@@ -312,7 +318,7 @@ fn contains(needle: &Value, container: &Value) -> DogeResult<bool> {
         },
         None => {
             return Err(DogeError::type_error(format!(
-                "in wants a List, Dict, Str, or Bytes on the right, not {}",
+                "in wants a List, Dict, Set, Str, or Bytes on the right, not {}",
                 container.describe()
             )));
         }
@@ -320,8 +326,8 @@ fn contains(needle: &Value, container: &Value) -> DogeResult<bool> {
     Ok(found)
 }
 
-/// Numbers compare across types; Str and Bytes compare lexicographically;
-/// anything else is a `TypeError`. `None` when a NaN is involved, as IEEE 754
+/// Numbers compare across types; Str and Bytes compare lexicographically; two
+/// Lists compare as `sort` orders them; anything else is a `TypeError`. `None` when a NaN is involved, as IEEE 754
 /// gives a NaN no order. `List.sort` and `nerd.min`/`nerd.max` reuse this so
 /// they match `<`.
 pub(crate) fn order(a: &Value, b: &Value) -> DogeResult<Option<Ordering>> {
@@ -333,6 +339,9 @@ pub(crate) fn order(a: &Value, b: &Value) -> DogeResult<Option<Ordering>> {
     }
     if let (Value::Bytes(x), Value::Bytes(y)) = (a, b) {
         return Ok(Some(x.as_ref().cmp(y.as_ref())));
+    }
+    if let (Value::List(_), Value::List(_)) = (a, b) {
+        return crate::methods::list_order(a, b).map(Some);
     }
     Err(DogeError::type_error(format!(
         "cannot compare {} and {}",

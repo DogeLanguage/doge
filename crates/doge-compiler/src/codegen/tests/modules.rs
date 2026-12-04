@@ -29,7 +29,7 @@ fn module_func_called_as_a_value_is_one_call_native() {
 fn zoom_called_as_a_value_hands_over_the_trampoline() {
     let out = gen("so pack\nsuch z = pack.zoom\nz(1, [])\nwow\n");
     assert!(out.contains(
-        "call_native(\"pack.zoom\", 2, 2, &args, |a| natives::pack_zoom(pup_entry, snapshot_env(&*env), a))"
+        "call_native(\"pack.zoom\", 2, 2, &args, |a| natives::pack_zoom(pup_entry, &ZOOM, &zoom_globals(&*env), a))"
     ));
     assert!(out.contains("fn pup_entry("));
 }
@@ -120,15 +120,20 @@ fn pack_zoom_emits_the_pup_trampoline() {
     let out = gen(
         "so pack\nsuch w much n:\n    return n\nwow\nsuch p = pack.zoom(w, [1])\nbark pack.fetch(p)\nwow\n",
     );
-    // zoom is special-cased: it passes the generated trampoline and a globals
-    // snapshot, and the trampoline pair is emitted.
+    // zoom is special-cased: it passes the generated trampoline, the reach
+    // table, and the globals, and the trampoline pair is emitted.
     assert!(
-        out.contains("pack_zoom(pup_entry, snapshot_env(&*env)"),
-        "zoom call passes the trampoline and globals snapshot:\n{out}"
+        out.contains("pack_zoom(pup_entry, &ZOOM, &zoom_globals(&*env)"),
+        "zoom call passes the trampoline, the table, and the globals:\n{out}"
     );
     assert!(
-        out.contains("fn snapshot_env(env: &Env) -> Packed {"),
-        "snapshot_env is emitted:\n{out}"
+        out.contains("fn zoom_globals(env: &Env) -> Vec<Value> {\n    vec![env.v_p.clone()]\n}"),
+        "zoom_globals lists each global:\n{out}"
+    );
+    // `w` (function arm id past the builtins) names nothing global.
+    assert!(
+        out.contains("Reach { globals: &[], functions: &[], classes: &[], receives: false }"),
+        "each function arm has a reach:\n{out}"
     );
     assert!(
         out.contains(
@@ -136,10 +141,9 @@ fn pack_zoom_emits_the_pup_trampoline() {
         ),
         "pup_entry trampoline is emitted:\n{out}"
     );
-    // The snapshot packs the top-level binding `p`; the trampoline restores it.
     assert!(
-        out.contains("pack_snapshot(&env.v_p)"),
-        "snapshot_env packs each global:\n{out}"
+        out.contains("static ZOOM_NAMES: &[&str] = &[\"p\"];"),
+        "the table names each global:\n{out}"
     );
     // The pup runs the call through the dispatch table any indirect call uses.
     assert!(
@@ -154,5 +158,24 @@ fn a_program_without_pack_has_no_trampoline() {
     assert!(
         !out.contains("pup_entry") && !out.contains("snapshot_env"),
         "no pup trampoline when pack is unused:\n{out}"
+    );
+}
+
+#[test]
+fn the_zoom_table_lists_what_each_function_and_class_names() {
+    let out = gen(
+        "so pack\nsuch big = [1]\nsuch scale = 2\nsuch times much n:\n    return n * scale\nwow\nmany Dog:\n    such bark_at:\n        return big\n    wow\nwow\nsuch w much n:\n    return times(n)\nwow\nbark pack.fetch(pack.zoom(w, [1]))\nwow\n",
+    );
+    assert!(
+        out.contains("Reach { globals: &[1], functions: &[], classes: &[], receives: false }"),
+        "times names scale, the second global:\n{out}"
+    );
+    assert!(
+        out.contains("Reach { globals: &[], functions: &[0], classes: &[], receives: false }"),
+        "w names times, function 0:\n{out}"
+    );
+    assert!(
+        out.contains("static ZOOM_CLASSES: &[Reach<'static>] = &[\n    Reach { globals: &[0], functions: &[], classes: &[], receives: false }\n];"),
+        "Dog's method names big:\n{out}"
     );
 }

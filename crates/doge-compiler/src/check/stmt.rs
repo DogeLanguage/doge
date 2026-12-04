@@ -406,7 +406,7 @@ impl Checker<'_> {
                     Err(self.unknown_name(name, *span, ctx))
                 }
             }
-            Expr::List { items, .. } => {
+            Expr::List { items, .. } | Expr::Set { items, .. } => {
                 for item in items {
                     self.check_expr(item, ctx)?;
                 }

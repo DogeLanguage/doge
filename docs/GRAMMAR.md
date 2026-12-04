@@ -40,7 +40,7 @@ arg         = expr | IDENT , "=" , expr ;     (* keyword args follow positional 
 ```
 
 A `literal` here is a number, string, bool, `none`, a unary minus on a number, or a
-list/dict of literals — see [SYNTAX.md](SYNTAX.md) §6.
+list/dict/set of literals — see [SYNTAX.md](SYNTAX.md) §6.
 
 ## Expression precedence
 
@@ -54,7 +54,10 @@ bitor     → bitxor → bitand → shift → add → mul
 unary     = ( "-" | "~" ) , unary | power ;
 power     = postfix , [ "**" , unary ] ;               (* right-associative *)
 postfix   = primary , { call | subscript | attr } ;
-primary   = literal | IDENT | super_call | "(" , expr , ")" | list | dict ;
+primary   = literal | IDENT | super_call | "(" , expr , ")" | list | dict | set ;
+list      = "[" , [ expr , { "," , expr } , [ "," ] ] , "]" ;
+dict      = "{" , [ expr , ":" , expr , { "," , expr , ":" , expr } , [ "," ] ] , "}" ;
+set       = "{" , expr , { "," , expr } , [ "," ] , "}" ;
 subscript = "[" , ( expr | [ expr ] , ":" , [ expr ] , [ ":" , [ expr ] ] ) , "]" ;
 ```
 
@@ -66,6 +69,9 @@ when the other operand is an Int; both operand orders use the same grammar.
 
 ## Disambiguation
 
+- `{` then `}` is an empty Dict; otherwise the token after the first item decides,
+  `:` a Dict and anything else a Set, and a later item of the other form is a
+  compile error (E0214)
 - `such IDENT =` is a variable declaration
 - `such IDENT :` or `such IDENT much …` is a function definition
 - `many IDENT :` is an object definition; `many IDENT much IDENT :` inherits, the

@@ -73,6 +73,13 @@ callee({a: 1}) TypeError: cannot call a Dict: it is not a function
 .type =({a: 1}) TypeError: cannot set the field type on a Dict
 .nope({a: 1}) TypeError: cannot read the field nope of a Dict
 .nope =({a: 1}) TypeError: cannot set the field nope on a Dict
+-({1}) TypeError: cannot negate a Set
+~({1}) TypeError: cannot ~ a Set (bitwise NOT needs an Int)
+callee({1}) TypeError: cannot call a Set: it is not a function
+.type({1}) TypeError: cannot read the field type of a Set
+.type =({1}) TypeError: cannot set the field type on a Set
+.nope({1}) TypeError: cannot read the field nope of a Set
+.nope =({1}) TypeError: cannot set the field nope on a Set
 -(Shibe()) TypeError: cannot negate an Object
 ~(Shibe()) TypeError: cannot ~ an Object (bitwise NOT needs an Int)
 callee(Shibe()) TypeError: cannot call an Object: it is not a function
@@ -149,8 +156,8 @@ a, b =("1very777") ValueError: expected 2 values to unpack, but got 8
 <=(none, none) TypeError: cannot compare a None and a None
 >(none, none) TypeError: cannot compare a None and a None
 >=(none, none) TypeError: cannot compare a None and a None
-in(none, none) TypeError: in wants a List, Dict, Str, or Bytes on the right, not a None
-not in(none, none) TypeError: in wants a List, Dict, Str, or Bytes on the right, not a None
+in(none, none) TypeError: in wants a List, Dict, Set, Str, or Bytes on the right, not a None
+not in(none, none) TypeError: in wants a List, Dict, Set, Str, or Bytes on the right, not a None
 [](none, none) TypeError: cannot index a None
 [] =(none, none) TypeError: cannot index into a None
 +(none, true) TypeError: cannot + a None and a Bool
@@ -169,8 +176,8 @@ not in(none, none) TypeError: in wants a List, Dict, Str, or Bytes on the right,
 <=(none, true) TypeError: cannot compare a None and a Bool
 >(none, true) TypeError: cannot compare a None and a Bool
 >=(none, true) TypeError: cannot compare a None and a Bool
-in(none, true) TypeError: in wants a List, Dict, Str, or Bytes on the right, not a Bool
-not in(none, true) TypeError: in wants a List, Dict, Str, or Bytes on the right, not a Bool
+in(none, true) TypeError: in wants a List, Dict, Set, Str, or Bytes on the right, not a Bool
+not in(none, true) TypeError: in wants a List, Dict, Set, Str, or Bytes on the right, not a Bool
 +(none, 3) TypeError: cannot + a None and an Int
 -(none, 3) TypeError: cannot - a None and an Int
 *(none, 3) TypeError: cannot * a None and an Int
@@ -187,8 +194,8 @@ not in(none, true) TypeError: in wants a List, Dict, Str, or Bytes on the right,
 <=(none, 3) TypeError: cannot compare a None and an Int
 >(none, 3) TypeError: cannot compare a None and an Int
 >=(none, 3) TypeError: cannot compare a None and an Int
-in(none, 3) TypeError: in wants a List, Dict, Str, or Bytes on the right, not an Int
-not in(none, 3) TypeError: in wants a List, Dict, Str, or Bytes on the right, not an Int
+in(none, 3) TypeError: in wants a List, Dict, Set, Str, or Bytes on the right, not an Int
+not in(none, 3) TypeError: in wants a List, Dict, Set, Str, or Bytes on the right, not an Int
 +(none, 2.5) TypeError: cannot + a None and a Float
 -(none, 2.5) TypeError: cannot - a None and a Float
 *(none, 2.5) TypeError: cannot * a None and a Float
@@ -205,8 +212,8 @@ not in(none, 3) TypeError: in wants a List, Dict, Str, or Bytes on the right, no
 <=(none, 2.5) TypeError: cannot compare a None and a Float
 >(none, 2.5) TypeError: cannot compare a None and a Float
 >=(none, 2.5) TypeError: cannot compare a None and a Float
-in(none, 2.5) TypeError: in wants a List, Dict, Str, or Bytes on the right, not a Float
-not in(none, 2.5) TypeError: in wants a List, Dict, Str, or Bytes on the right, not a Float
+in(none, 2.5) TypeError: in wants a List, Dict, Set, Str, or Bytes on the right, not a Float
+not in(none, 2.5) TypeError: in wants a List, Dict, Set, Str, or Bytes on the right, not a Float
 +(none, dec("1.5")) TypeError: cannot + a None and a Decimal
 -(none, dec("1.5")) TypeError: cannot - a None and a Decimal
 *(none, dec("1.5")) TypeError: cannot * a None and a Decimal
@@ -223,8 +230,8 @@ not in(none, 2.5) TypeError: in wants a List, Dict, Str, or Bytes on the right, 
 <=(none, dec("1.5")) TypeError: cannot compare a None and a Decimal
 >(none, dec("1.5")) TypeError: cannot compare a None and a Decimal
 >=(none, dec("1.5")) TypeError: cannot compare a None and a Decimal
-in(none, dec("1.5")) TypeError: in wants a List, Dict, Str, or Bytes on the right, not a Decimal
-not in(none, dec("1.5")) TypeError: in wants a List, Dict, Str, or Bytes on the right, not a Decimal
+in(none, dec("1.5")) TypeError: in wants a List, Dict, Set, Str, or Bytes on the right, not a Decimal
+not in(none, dec("1.5")) TypeError: in wants a List, Dict, Set, Str, or Bytes on the right, not a Decimal
 +(none, "x") TypeError: cannot + a None and a Str
 -(none, "x") TypeError: cannot - a None and a Str
 *(none, "x") TypeError: cannot * a None and a Str
@@ -293,6 +300,22 @@ not in(none, bytes([255])) TypeError: can only check if an Int or Bytes is in a 
 <=(none, {a: 1}) TypeError: cannot compare a None and a Dict
 >(none, {a: 1}) TypeError: cannot compare a None and a Dict
 >=(none, {a: 1}) TypeError: cannot compare a None and a Dict
++(none, {1}) TypeError: cannot + a None and a Set
+-(none, {1}) TypeError: - on Sets needs two Sets, got a None and a Set
+*(none, {1}) TypeError: cannot * a None and a Set
+/(none, {1}) TypeError: cannot / a None and a Set
+//(none, {1}) TypeError: cannot // a None and a Set
+%(none, {1}) TypeError: cannot % a None and a Set
+**(none, {1}) TypeError: cannot ** a None and a Set
+&(none, {1}) TypeError: & on Sets needs two Sets, got a None and a Set
+|(none, {1}) TypeError: | on Sets needs two Sets, got a None and a Set
+^(none, {1}) TypeError: ^ on Sets needs two Sets, got a None and a Set
+<<(none, {1}) TypeError: cannot << a None and a Set (bitwise operators need Ints)
+>>(none, {1}) TypeError: cannot >> a None and a Set (bitwise operators need Ints)
+<(none, {1}) TypeError: cannot compare a None and a Set
+<=(none, {1}) TypeError: cannot compare a None and a Set
+>(none, {1}) TypeError: cannot compare a None and a Set
+>=(none, {1}) TypeError: cannot compare a None and a Set
 +(none, Shibe()) TypeError: cannot + a None and an Object
 -(none, Shibe()) TypeError: cannot - a None and an Object
 *(none, Shibe()) TypeError: cannot * a None and an Object
@@ -309,8 +332,8 @@ not in(none, bytes([255])) TypeError: can only check if an Int or Bytes is in a 
 <=(none, Shibe()) TypeError: cannot compare a None and an Object
 >(none, Shibe()) TypeError: cannot compare a None and an Object
 >=(none, Shibe()) TypeError: cannot compare a None and an Object
-in(none, Shibe()) TypeError: in wants a List, Dict, Str, or Bytes on the right, not an Object
-not in(none, Shibe()) TypeError: in wants a List, Dict, Str, or Bytes on the right, not an Object
+in(none, Shibe()) TypeError: in wants a List, Dict, Set, Str, or Bytes on the right, not an Object
+not in(none, Shibe()) TypeError: in wants a List, Dict, Set, Str, or Bytes on the right, not an Object
 +(true, none) TypeError: cannot + a Bool and a None
 -(true, none) TypeError: cannot - a Bool and a None
 *(true, none) TypeError: cannot * a Bool and a None
@@ -461,6 +484,22 @@ not in(true, bytes([255])) TypeError: can only check if an Int or Bytes is in a 
 <=(true, {a: 1}) TypeError: cannot compare a Bool and a Dict
 >(true, {a: 1}) TypeError: cannot compare a Bool and a Dict
 >=(true, {a: 1}) TypeError: cannot compare a Bool and a Dict
++(true, {1}) TypeError: cannot + a Bool and a Set
+-(true, {1}) TypeError: - on Sets needs two Sets, got a Bool and a Set
+*(true, {1}) TypeError: cannot * a Bool and a Set
+/(true, {1}) TypeError: cannot / a Bool and a Set
+//(true, {1}) TypeError: cannot // a Bool and a Set
+%(true, {1}) TypeError: cannot % a Bool and a Set
+**(true, {1}) TypeError: cannot ** a Bool and a Set
+&(true, {1}) TypeError: & on Sets needs two Sets, got a Bool and a Set
+|(true, {1}) TypeError: | on Sets needs two Sets, got a Bool and a Set
+^(true, {1}) TypeError: ^ on Sets needs two Sets, got a Bool and a Set
+<<(true, {1}) TypeError: cannot << a Bool and a Set (bitwise operators need Ints)
+>>(true, {1}) TypeError: cannot >> a Bool and a Set (bitwise operators need Ints)
+<(true, {1}) TypeError: cannot compare a Bool and a Set
+<=(true, {1}) TypeError: cannot compare a Bool and a Set
+>(true, {1}) TypeError: cannot compare a Bool and a Set
+>=(true, {1}) TypeError: cannot compare a Bool and a Set
 +(true, Shibe()) TypeError: cannot + a Bool and an Object
 -(true, Shibe()) TypeError: cannot - a Bool and an Object
 *(true, Shibe()) TypeError: cannot * a Bool and an Object
@@ -586,6 +625,22 @@ not in(3, "x") TypeError: can only check if a Str is in a Str, not an Int
 <=(3, {a: 1}) TypeError: cannot compare an Int and a Dict
 >(3, {a: 1}) TypeError: cannot compare an Int and a Dict
 >=(3, {a: 1}) TypeError: cannot compare an Int and a Dict
++(3, {1}) TypeError: cannot + an Int and a Set
+-(3, {1}) TypeError: - on Sets needs two Sets, got an Int and a Set
+*(3, {1}) TypeError: cannot * an Int and a Set
+/(3, {1}) TypeError: cannot / an Int and a Set
+//(3, {1}) TypeError: cannot // an Int and a Set
+%(3, {1}) TypeError: cannot % an Int and a Set
+**(3, {1}) TypeError: cannot ** an Int and a Set
+&(3, {1}) TypeError: & on Sets needs two Sets, got an Int and a Set
+|(3, {1}) TypeError: | on Sets needs two Sets, got an Int and a Set
+^(3, {1}) TypeError: ^ on Sets needs two Sets, got an Int and a Set
+<<(3, {1}) TypeError: cannot << an Int and a Set (bitwise operators need Ints)
+>>(3, {1}) TypeError: cannot >> an Int and a Set (bitwise operators need Ints)
+<(3, {1}) TypeError: cannot compare an Int and a Set
+<=(3, {1}) TypeError: cannot compare an Int and a Set
+>(3, {1}) TypeError: cannot compare an Int and a Set
+>=(3, {1}) TypeError: cannot compare an Int and a Set
 +(3, Shibe()) TypeError: cannot + an Int and an Object
 -(3, Shibe()) TypeError: cannot - an Int and an Object
 *(3, Shibe()) TypeError: cannot * an Int and an Object
@@ -733,6 +788,24 @@ not in(2.5, bytes([255])) TypeError: can only check if an Int or Bytes is in a B
 <=(2.5, {a: 1}) TypeError: cannot compare a Float and a Dict
 >(2.5, {a: 1}) TypeError: cannot compare a Float and a Dict
 >=(2.5, {a: 1}) TypeError: cannot compare a Float and a Dict
+in(2.5, {a: 1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Float | such fix: convert it first: int(x) or str(x)
+not in(2.5, {a: 1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Float | such fix: convert it first: int(x) or str(x)
++(2.5, {1}) TypeError: cannot + a Float and a Set
+-(2.5, {1}) TypeError: - on Sets needs two Sets, got a Float and a Set
+*(2.5, {1}) TypeError: cannot * a Float and a Set
+/(2.5, {1}) TypeError: cannot / a Float and a Set
+//(2.5, {1}) TypeError: cannot // a Float and a Set
+%(2.5, {1}) TypeError: cannot % a Float and a Set
+**(2.5, {1}) TypeError: cannot ** a Float and a Set
+&(2.5, {1}) TypeError: & on Sets needs two Sets, got a Float and a Set
+|(2.5, {1}) TypeError: | on Sets needs two Sets, got a Float and a Set
+^(2.5, {1}) TypeError: ^ on Sets needs two Sets, got a Float and a Set
+<<(2.5, {1}) TypeError: cannot << a Float and a Set (bitwise operators need Ints)
+>>(2.5, {1}) TypeError: cannot >> a Float and a Set (bitwise operators need Ints)
+<(2.5, {1}) TypeError: cannot compare a Float and a Set
+<=(2.5, {1}) TypeError: cannot compare a Float and a Set
+>(2.5, {1}) TypeError: cannot compare a Float and a Set
+>=(2.5, {1}) TypeError: cannot compare a Float and a Set
 +(2.5, Shibe()) TypeError: cannot + a Float and an Object
 -(2.5, Shibe()) TypeError: cannot - a Float and an Object
 *(2.5, Shibe()) TypeError: cannot * a Float and an Object
@@ -881,6 +954,24 @@ not in(dec("1.5"), bytes([255])) TypeError: can only check if an Int or Bytes is
 <=(dec("1.5"), {a: 1}) TypeError: cannot compare a Decimal and a Dict
 >(dec("1.5"), {a: 1}) TypeError: cannot compare a Decimal and a Dict
 >=(dec("1.5"), {a: 1}) TypeError: cannot compare a Decimal and a Dict
+in(dec("1.5"), {a: 1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Decimal | such fix: convert it first: int(x) or str(x)
+not in(dec("1.5"), {a: 1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Decimal | such fix: convert it first: int(x) or str(x)
++(dec("1.5"), {1}) TypeError: cannot + a Decimal and a Set
+-(dec("1.5"), {1}) TypeError: - on Sets needs two Sets, got a Decimal and a Set
+*(dec("1.5"), {1}) TypeError: cannot * a Decimal and a Set
+/(dec("1.5"), {1}) TypeError: cannot / a Decimal and a Set
+//(dec("1.5"), {1}) TypeError: cannot // a Decimal and a Set
+%(dec("1.5"), {1}) TypeError: cannot % a Decimal and a Set
+**(dec("1.5"), {1}) TypeError: cannot raise a Decimal to a Set: a Decimal power needs a non-negative Int exponent
+&(dec("1.5"), {1}) TypeError: & on Sets needs two Sets, got a Decimal and a Set
+|(dec("1.5"), {1}) TypeError: | on Sets needs two Sets, got a Decimal and a Set
+^(dec("1.5"), {1}) TypeError: ^ on Sets needs two Sets, got a Decimal and a Set
+<<(dec("1.5"), {1}) TypeError: cannot << a Decimal and a Set (bitwise operators need Ints)
+>>(dec("1.5"), {1}) TypeError: cannot >> a Decimal and a Set (bitwise operators need Ints)
+<(dec("1.5"), {1}) TypeError: cannot compare a Decimal and a Set
+<=(dec("1.5"), {1}) TypeError: cannot compare a Decimal and a Set
+>(dec("1.5"), {1}) TypeError: cannot compare a Decimal and a Set
+>=(dec("1.5"), {1}) TypeError: cannot compare a Decimal and a Set
 +(dec("1.5"), Shibe()) TypeError: cannot + a Decimal and an Object
 -(dec("1.5"), Shibe()) TypeError: cannot - a Decimal and an Object
 *(dec("1.5"), Shibe()) TypeError: cannot * a Decimal and an Object
@@ -1048,6 +1139,23 @@ not in("x", bytes([255])) TypeError: can only check if an Int or Bytes is in a B
 >("x", {a: 1}) TypeError: cannot compare a Str and a Dict
 >=("x", {a: 1}) TypeError: cannot compare a Str and a Dict
 []("x", {a: 1}) TypeError: cannot index a Str with a Dict (need an Int)
++("x", {1}) TypeError: cannot + a Str and a Set
+-("x", {1}) TypeError: - on Sets needs two Sets, got a Str and a Set | such fix: convert the other side first: set(xs) - s
+*("x", {1}) TypeError: cannot * a Str and a Set
+/("x", {1}) TypeError: cannot / a Str and a Set
+//("x", {1}) TypeError: cannot // a Str and a Set
+%("x", {1}) TypeError: cannot % a Str and a Set
+**("x", {1}) TypeError: cannot ** a Str and a Set
+&("x", {1}) TypeError: & on Sets needs two Sets, got a Str and a Set | such fix: convert the other side first: set(xs) & s
+|("x", {1}) TypeError: | on Sets needs two Sets, got a Str and a Set | such fix: convert the other side first: set(xs) | s
+^("x", {1}) TypeError: ^ on Sets needs two Sets, got a Str and a Set | such fix: convert the other side first: set(xs) ^ s
+<<("x", {1}) TypeError: cannot << a Str and a Set (bitwise operators need Ints)
+>>("x", {1}) TypeError: cannot >> a Str and a Set (bitwise operators need Ints)
+<("x", {1}) TypeError: cannot compare a Str and a Set
+<=("x", {1}) TypeError: cannot compare a Str and a Set
+>("x", {1}) TypeError: cannot compare a Str and a Set
+>=("x", {1}) TypeError: cannot compare a Str and a Set
+[]("x", {1}) TypeError: cannot index a Str with a Set (need an Int)
 +("x", Shibe()) TypeError: cannot + a Str and an Object
 -("x", Shibe()) TypeError: cannot - a Str and an Object
 *("x", Shibe()) TypeError: cannot * a Str and an Object
@@ -1220,7 +1328,26 @@ not in(bytes([255]), "x") TypeError: can only check if a Str is in a Str, not a 
 <=(bytes([255]), {a: 1}) TypeError: cannot compare a Bytes and a Dict
 >(bytes([255]), {a: 1}) TypeError: cannot compare a Bytes and a Dict
 >=(bytes([255]), {a: 1}) TypeError: cannot compare a Bytes and a Dict
+in(bytes([255]), {a: 1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Bytes | such fix: key it by something that names it: a Str, or an Int id
+not in(bytes([255]), {a: 1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Bytes | such fix: key it by something that names it: a Str, or an Int id
 [](bytes([255]), {a: 1}) TypeError: cannot index a Bytes with a Dict (need an Int)
++(bytes([255]), {1}) TypeError: cannot + a Bytes and a Set
+-(bytes([255]), {1}) TypeError: - on Sets needs two Sets, got a Bytes and a Set | such fix: convert the other side first: set(xs) - s
+*(bytes([255]), {1}) TypeError: cannot * a Bytes and a Set
+/(bytes([255]), {1}) TypeError: cannot / a Bytes and a Set
+//(bytes([255]), {1}) TypeError: cannot // a Bytes and a Set
+%(bytes([255]), {1}) TypeError: cannot % a Bytes and a Set
+**(bytes([255]), {1}) TypeError: cannot ** a Bytes and a Set
+&(bytes([255]), {1}) TypeError: & on Sets needs two Sets, got a Bytes and a Set | such fix: convert the other side first: set(xs) & s
+|(bytes([255]), {1}) TypeError: | on Sets needs two Sets, got a Bytes and a Set | such fix: convert the other side first: set(xs) | s
+^(bytes([255]), {1}) TypeError: ^ on Sets needs two Sets, got a Bytes and a Set | such fix: convert the other side first: set(xs) ^ s
+<<(bytes([255]), {1}) TypeError: cannot << a Bytes and a Set (bitwise operators need Ints)
+>>(bytes([255]), {1}) TypeError: cannot >> a Bytes and a Set (bitwise operators need Ints)
+<(bytes([255]), {1}) TypeError: cannot compare a Bytes and a Set
+<=(bytes([255]), {1}) TypeError: cannot compare a Bytes and a Set
+>(bytes([255]), {1}) TypeError: cannot compare a Bytes and a Set
+>=(bytes([255]), {1}) TypeError: cannot compare a Bytes and a Set
+[](bytes([255]), {1}) TypeError: cannot index a Bytes with a Set (need an Int)
 +(bytes([255]), Shibe()) TypeError: cannot + a Bytes and an Object
 -(bytes([255]), Shibe()) TypeError: cannot - a Bytes and an Object
 *(bytes([255]), Shibe()) TypeError: cannot * a Bytes and an Object
@@ -1377,10 +1504,6 @@ not in([1], bytes([255])) TypeError: can only check if an Int or Bytes is in a B
 ^([1], [1]) TypeError: cannot ^ a List and a List (bitwise operators need Ints)
 <<([1], [1]) TypeError: cannot << a List and a List (bitwise operators need Ints)
 >>([1], [1]) TypeError: cannot >> a List and a List (bitwise operators need Ints)
-<([1], [1]) TypeError: cannot compare a List and a List
-<=([1], [1]) TypeError: cannot compare a List and a List
->([1], [1]) TypeError: cannot compare a List and a List
->=([1], [1]) TypeError: cannot compare a List and a List
 []([1], [1]) TypeError: cannot index a List with a List (need an Int)
 [] =([1], [1]) TypeError: cannot index a List with a List (need an Int)
 +([1], {a: 1}) TypeError: cannot + a List and a Dict
@@ -1399,8 +1522,28 @@ not in([1], bytes([255])) TypeError: can only check if an Int or Bytes is in a B
 <=([1], {a: 1}) TypeError: cannot compare a List and a Dict
 >([1], {a: 1}) TypeError: cannot compare a List and a Dict
 >=([1], {a: 1}) TypeError: cannot compare a List and a Dict
+in([1], {a: 1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a List | such fix: key it by something that names it: a Str, or an Int id
+not in([1], {a: 1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a List | such fix: key it by something that names it: a Str, or an Int id
 []([1], {a: 1}) TypeError: cannot index a List with a Dict (need an Int)
 [] =([1], {a: 1}) TypeError: cannot index a List with a Dict (need an Int)
++([1], {1}) TypeError: cannot + a List and a Set
+-([1], {1}) TypeError: - on Sets needs two Sets, got a List and a Set | such fix: convert the other side first: set(xs) - s
+*([1], {1}) TypeError: cannot * a List and a Set
+/([1], {1}) TypeError: cannot / a List and a Set
+//([1], {1}) TypeError: cannot // a List and a Set
+%([1], {1}) TypeError: cannot % a List and a Set
+**([1], {1}) TypeError: cannot ** a List and a Set
+&([1], {1}) TypeError: & on Sets needs two Sets, got a List and a Set | such fix: convert the other side first: set(xs) & s
+|([1], {1}) TypeError: | on Sets needs two Sets, got a List and a Set | such fix: convert the other side first: set(xs) | s
+^([1], {1}) TypeError: ^ on Sets needs two Sets, got a List and a Set | such fix: convert the other side first: set(xs) ^ s
+<<([1], {1}) TypeError: cannot << a List and a Set (bitwise operators need Ints)
+>>([1], {1}) TypeError: cannot >> a List and a Set (bitwise operators need Ints)
+<([1], {1}) TypeError: cannot compare a List and a Set
+<=([1], {1}) TypeError: cannot compare a List and a Set
+>([1], {1}) TypeError: cannot compare a List and a Set
+>=([1], {1}) TypeError: cannot compare a List and a Set
+[]([1], {1}) TypeError: cannot index a List with a Set (need an Int)
+[] =([1], {1}) TypeError: cannot index a List with a Set (need an Int)
 +([1], Shibe()) TypeError: cannot + a List and an Object
 -([1], Shibe()) TypeError: cannot - a List and an Object
 *([1], Shibe()) TypeError: cannot * a List and an Object
@@ -1438,8 +1581,7 @@ not in([1], bytes([255])) TypeError: can only check if an Int or Bytes is in a B
 <=({a: 1}, none) TypeError: cannot compare a Dict and a None
 >({a: 1}, none) TypeError: cannot compare a Dict and a None
 >=({a: 1}, none) TypeError: cannot compare a Dict and a None
-[]({a: 1}, none) TypeError: cannot index a Dict with a None (keys are Str)
-[] =({a: 1}, none) TypeError: cannot index a Dict with a None (keys are Str)
+[]({a: 1}, none) KeyError: no such key: none
 +({a: 1}, true) TypeError: cannot + a Dict and a Bool
 -({a: 1}, true) TypeError: cannot - a Dict and a Bool
 *({a: 1}, true) TypeError: cannot * a Dict and a Bool
@@ -1456,8 +1598,7 @@ not in([1], bytes([255])) TypeError: can only check if an Int or Bytes is in a B
 <=({a: 1}, true) TypeError: cannot compare a Dict and a Bool
 >({a: 1}, true) TypeError: cannot compare a Dict and a Bool
 >=({a: 1}, true) TypeError: cannot compare a Dict and a Bool
-[]({a: 1}, true) TypeError: cannot index a Dict with a Bool (keys are Str)
-[] =({a: 1}, true) TypeError: cannot index a Dict with a Bool (keys are Str)
+[]({a: 1}, true) KeyError: no such key: true
 +({a: 1}, 3) TypeError: cannot + a Dict and an Int
 -({a: 1}, 3) TypeError: cannot - a Dict and an Int
 *({a: 1}, 3) TypeError: cannot * a Dict and an Int
@@ -1474,8 +1615,7 @@ not in([1], bytes([255])) TypeError: can only check if an Int or Bytes is in a B
 <=({a: 1}, 3) TypeError: cannot compare a Dict and an Int
 >({a: 1}, 3) TypeError: cannot compare a Dict and an Int
 >=({a: 1}, 3) TypeError: cannot compare a Dict and an Int
-[]({a: 1}, 3) TypeError: cannot index a Dict with an Int (keys are Str)
-[] =({a: 1}, 3) TypeError: cannot index a Dict with an Int (keys are Str)
+[]({a: 1}, 3) KeyError: no such key: 3
 +({a: 1}, 2.5) TypeError: cannot + a Dict and a Float
 -({a: 1}, 2.5) TypeError: cannot - a Dict and a Float
 *({a: 1}, 2.5) TypeError: cannot * a Dict and a Float
@@ -1492,8 +1632,8 @@ not in([1], bytes([255])) TypeError: can only check if an Int or Bytes is in a B
 <=({a: 1}, 2.5) TypeError: cannot compare a Dict and a Float
 >({a: 1}, 2.5) TypeError: cannot compare a Dict and a Float
 >=({a: 1}, 2.5) TypeError: cannot compare a Dict and a Float
-[]({a: 1}, 2.5) TypeError: cannot index a Dict with a Float (keys are Str)
-[] =({a: 1}, 2.5) TypeError: cannot index a Dict with a Float (keys are Str)
+[]({a: 1}, 2.5) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Float | such fix: convert it first: int(x) or str(x)
+[] =({a: 1}, 2.5) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Float | such fix: convert it first: int(x) or str(x)
 +({a: 1}, dec("1.5")) TypeError: cannot + a Dict and a Decimal
 -({a: 1}, dec("1.5")) TypeError: cannot - a Dict and a Decimal
 *({a: 1}, dec("1.5")) TypeError: cannot * a Dict and a Decimal
@@ -1510,8 +1650,8 @@ not in([1], bytes([255])) TypeError: can only check if an Int or Bytes is in a B
 <=({a: 1}, dec("1.5")) TypeError: cannot compare a Dict and a Decimal
 >({a: 1}, dec("1.5")) TypeError: cannot compare a Dict and a Decimal
 >=({a: 1}, dec("1.5")) TypeError: cannot compare a Dict and a Decimal
-[]({a: 1}, dec("1.5")) TypeError: cannot index a Dict with a Decimal (keys are Str)
-[] =({a: 1}, dec("1.5")) TypeError: cannot index a Dict with a Decimal (keys are Str)
+[]({a: 1}, dec("1.5")) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Decimal | such fix: convert it first: int(x) or str(x)
+[] =({a: 1}, dec("1.5")) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Decimal | such fix: convert it first: int(x) or str(x)
 +({a: 1}, "x") TypeError: cannot + a Dict and a Str
 -({a: 1}, "x") TypeError: cannot - a Dict and a Str
 *({a: 1}, "x") TypeError: cannot * a Dict and a Str
@@ -1549,8 +1689,8 @@ not in({a: 1}, "x") TypeError: can only check if a Str is in a Str, not a Dict
 >=({a: 1}, bytes([255])) TypeError: cannot compare a Dict and a Bytes
 in({a: 1}, bytes([255])) TypeError: can only check if an Int or Bytes is in a Bytes, not a Dict
 not in({a: 1}, bytes([255])) TypeError: can only check if an Int or Bytes is in a Bytes, not a Dict
-[]({a: 1}, bytes([255])) TypeError: cannot index a Dict with a Bytes (keys are Str)
-[] =({a: 1}, bytes([255])) TypeError: cannot index a Dict with a Bytes (keys are Str)
+[]({a: 1}, bytes([255])) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Bytes | such fix: key it by something that names it: a Str, or an Int id
+[] =({a: 1}, bytes([255])) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Bytes | such fix: key it by something that names it: a Str, or an Int id
 +({a: 1}, [1]) TypeError: cannot + a Dict and a List
 -({a: 1}, [1]) TypeError: cannot - a Dict and a List
 *({a: 1}, [1]) TypeError: cannot * a Dict and a List
@@ -1567,8 +1707,8 @@ not in({a: 1}, bytes([255])) TypeError: can only check if an Int or Bytes is in 
 <=({a: 1}, [1]) TypeError: cannot compare a Dict and a List
 >({a: 1}, [1]) TypeError: cannot compare a Dict and a List
 >=({a: 1}, [1]) TypeError: cannot compare a Dict and a List
-[]({a: 1}, [1]) TypeError: cannot index a Dict with a List (keys are Str)
-[] =({a: 1}, [1]) TypeError: cannot index a Dict with a List (keys are Str)
+[]({a: 1}, [1]) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a List | such fix: key it by something that names it: a Str, or an Int id
+[] =({a: 1}, [1]) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a List | such fix: key it by something that names it: a Str, or an Int id
 +({a: 1}, {a: 1}) TypeError: cannot + a Dict and a Dict
 -({a: 1}, {a: 1}) TypeError: cannot - a Dict and a Dict
 *({a: 1}, {a: 1}) TypeError: cannot * a Dict and a Dict
@@ -1585,8 +1725,28 @@ not in({a: 1}, bytes([255])) TypeError: can only check if an Int or Bytes is in 
 <=({a: 1}, {a: 1}) TypeError: cannot compare a Dict and a Dict
 >({a: 1}, {a: 1}) TypeError: cannot compare a Dict and a Dict
 >=({a: 1}, {a: 1}) TypeError: cannot compare a Dict and a Dict
-[]({a: 1}, {a: 1}) TypeError: cannot index a Dict with a Dict (keys are Str)
-[] =({a: 1}, {a: 1}) TypeError: cannot index a Dict with a Dict (keys are Str)
+in({a: 1}, {a: 1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Dict | such fix: key it by something that names it: a Str, or an Int id
+not in({a: 1}, {a: 1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Dict | such fix: key it by something that names it: a Str, or an Int id
+[]({a: 1}, {a: 1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Dict | such fix: key it by something that names it: a Str, or an Int id
+[] =({a: 1}, {a: 1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Dict | such fix: key it by something that names it: a Str, or an Int id
++({a: 1}, {1}) TypeError: cannot + a Dict and a Set
+-({a: 1}, {1}) TypeError: - on Sets needs two Sets, got a Dict and a Set | such fix: convert the other side first: set(xs) - s
+*({a: 1}, {1}) TypeError: cannot * a Dict and a Set
+/({a: 1}, {1}) TypeError: cannot / a Dict and a Set
+//({a: 1}, {1}) TypeError: cannot // a Dict and a Set
+%({a: 1}, {1}) TypeError: cannot % a Dict and a Set
+**({a: 1}, {1}) TypeError: cannot ** a Dict and a Set
+&({a: 1}, {1}) TypeError: & on Sets needs two Sets, got a Dict and a Set | such fix: convert the other side first: set(xs) & s
+|({a: 1}, {1}) TypeError: | on Sets needs two Sets, got a Dict and a Set | such fix: convert the other side first: set(xs) | s
+^({a: 1}, {1}) TypeError: ^ on Sets needs two Sets, got a Dict and a Set | such fix: convert the other side first: set(xs) ^ s
+<<({a: 1}, {1}) TypeError: cannot << a Dict and a Set (bitwise operators need Ints)
+>>({a: 1}, {1}) TypeError: cannot >> a Dict and a Set (bitwise operators need Ints)
+<({a: 1}, {1}) TypeError: cannot compare a Dict and a Set
+<=({a: 1}, {1}) TypeError: cannot compare a Dict and a Set
+>({a: 1}, {1}) TypeError: cannot compare a Dict and a Set
+>=({a: 1}, {1}) TypeError: cannot compare a Dict and a Set
+[]({a: 1}, {1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Set | such fix: key it by something that names it: a Str, or an Int id
+[] =({a: 1}, {1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Set | such fix: key it by something that names it: a Str, or an Int id
 +({a: 1}, Shibe()) TypeError: cannot + a Dict and an Object
 -({a: 1}, Shibe()) TypeError: cannot - a Dict and an Object
 *({a: 1}, Shibe()) TypeError: cannot * a Dict and an Object
@@ -1603,12 +1763,197 @@ not in({a: 1}, bytes([255])) TypeError: can only check if an Int or Bytes is in 
 <=({a: 1}, Shibe()) TypeError: cannot compare a Dict and an Object
 >({a: 1}, Shibe()) TypeError: cannot compare a Dict and an Object
 >=({a: 1}, Shibe()) TypeError: cannot compare a Dict and an Object
-[]({a: 1}, Shibe()) TypeError: cannot index a Dict with an Object (keys are Str)
-[] =({a: 1}, Shibe()) TypeError: cannot index a Dict with an Object (keys are Str)
+[]({a: 1}, Shibe()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got an Object | such fix: key it by something that names it: a Str, or an Int id
+[] =({a: 1}, Shibe()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got an Object | such fix: key it by something that names it: a Str, or an Int id
+[]({a: 1}, 0) KeyError: no such key: 0
+[]({a: 1}, -1) KeyError: no such key: -1
+[]({a: 1}, 2 ** 70) KeyError: no such key: 1180591620717411303424
+[]({a: 1}, 10 ** 400) KeyError: no such key: 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+[]({a: 1}, 253402300800) KeyError: no such key: 253402300800
 []({a: 1}, "") KeyError: no such key: ""
 []({a: 1}, "1e999") KeyError: no such key: "1e999"
 []({a: 1}, "UTC") KeyError: no such key: "UTC"
 []({a: 1}, "1very777") KeyError: no such key: "1very777"
++({1}, none) TypeError: cannot + a Set and a None
+-({1}, none) TypeError: - on Sets needs two Sets, got a Set and a None
+*({1}, none) TypeError: cannot * a Set and a None
+/({1}, none) TypeError: cannot / a Set and a None
+//({1}, none) TypeError: cannot // a Set and a None
+%({1}, none) TypeError: cannot % a Set and a None
+**({1}, none) TypeError: cannot ** a Set and a None
+&({1}, none) TypeError: & on Sets needs two Sets, got a Set and a None
+|({1}, none) TypeError: | on Sets needs two Sets, got a Set and a None
+^({1}, none) TypeError: ^ on Sets needs two Sets, got a Set and a None
+<<({1}, none) TypeError: cannot << a Set and a None (bitwise operators need Ints)
+>>({1}, none) TypeError: cannot >> a Set and a None (bitwise operators need Ints)
+<({1}, none) TypeError: cannot compare a Set and a None
+<=({1}, none) TypeError: cannot compare a Set and a None
+>({1}, none) TypeError: cannot compare a Set and a None
+>=({1}, none) TypeError: cannot compare a Set and a None
+[]({1}, none) TypeError: cannot index a Set (its elements have no positions) | such fix: test membership with x in s, or loop over it with for
+[] =({1}, none) TypeError: cannot assign into a Set (its elements have no positions) | such fix: add an element with s.add(x)
++({1}, true) TypeError: cannot + a Set and a Bool
+-({1}, true) TypeError: - on Sets needs two Sets, got a Set and a Bool
+*({1}, true) TypeError: cannot * a Set and a Bool
+/({1}, true) TypeError: cannot / a Set and a Bool
+//({1}, true) TypeError: cannot // a Set and a Bool
+%({1}, true) TypeError: cannot % a Set and a Bool
+**({1}, true) TypeError: cannot ** a Set and a Bool
+&({1}, true) TypeError: & on Sets needs two Sets, got a Set and a Bool
+|({1}, true) TypeError: | on Sets needs two Sets, got a Set and a Bool
+^({1}, true) TypeError: ^ on Sets needs two Sets, got a Set and a Bool
+<<({1}, true) TypeError: cannot << a Set and a Bool (bitwise operators need Ints)
+>>({1}, true) TypeError: cannot >> a Set and a Bool (bitwise operators need Ints)
+<({1}, true) TypeError: cannot compare a Set and a Bool
+<=({1}, true) TypeError: cannot compare a Set and a Bool
+>({1}, true) TypeError: cannot compare a Set and a Bool
+>=({1}, true) TypeError: cannot compare a Set and a Bool
++({1}, 3) TypeError: cannot + a Set and an Int
+-({1}, 3) TypeError: - on Sets needs two Sets, got a Set and an Int
+*({1}, 3) TypeError: cannot * a Set and an Int
+/({1}, 3) TypeError: cannot / a Set and an Int
+//({1}, 3) TypeError: cannot // a Set and an Int
+%({1}, 3) TypeError: cannot % a Set and an Int
+**({1}, 3) TypeError: cannot ** a Set and an Int
+&({1}, 3) TypeError: & on Sets needs two Sets, got a Set and an Int
+|({1}, 3) TypeError: | on Sets needs two Sets, got a Set and an Int
+^({1}, 3) TypeError: ^ on Sets needs two Sets, got a Set and an Int
+<<({1}, 3) TypeError: cannot << a Set and an Int (bitwise operators need Ints)
+>>({1}, 3) TypeError: cannot >> a Set and an Int (bitwise operators need Ints)
+<({1}, 3) TypeError: cannot compare a Set and an Int
+<=({1}, 3) TypeError: cannot compare a Set and an Int
+>({1}, 3) TypeError: cannot compare a Set and an Int
+>=({1}, 3) TypeError: cannot compare a Set and an Int
++({1}, 2.5) TypeError: cannot + a Set and a Float
+-({1}, 2.5) TypeError: - on Sets needs two Sets, got a Set and a Float
+*({1}, 2.5) TypeError: cannot * a Set and a Float
+/({1}, 2.5) TypeError: cannot / a Set and a Float
+//({1}, 2.5) TypeError: cannot // a Set and a Float
+%({1}, 2.5) TypeError: cannot % a Set and a Float
+**({1}, 2.5) TypeError: cannot ** a Set and a Float
+&({1}, 2.5) TypeError: & on Sets needs two Sets, got a Set and a Float
+|({1}, 2.5) TypeError: | on Sets needs two Sets, got a Set and a Float
+^({1}, 2.5) TypeError: ^ on Sets needs two Sets, got a Set and a Float
+<<({1}, 2.5) TypeError: cannot << a Set and a Float (bitwise operators need Ints)
+>>({1}, 2.5) TypeError: cannot >> a Set and a Float (bitwise operators need Ints)
+<({1}, 2.5) TypeError: cannot compare a Set and a Float
+<=({1}, 2.5) TypeError: cannot compare a Set and a Float
+>({1}, 2.5) TypeError: cannot compare a Set and a Float
+>=({1}, 2.5) TypeError: cannot compare a Set and a Float
++({1}, dec("1.5")) TypeError: cannot + a Set and a Decimal
+-({1}, dec("1.5")) TypeError: - on Sets needs two Sets, got a Set and a Decimal
+*({1}, dec("1.5")) TypeError: cannot * a Set and a Decimal
+/({1}, dec("1.5")) TypeError: cannot / a Set and a Decimal
+//({1}, dec("1.5")) TypeError: cannot // a Set and a Decimal
+%({1}, dec("1.5")) TypeError: cannot % a Set and a Decimal
+**({1}, dec("1.5")) TypeError: cannot ** a Set and a Decimal
+&({1}, dec("1.5")) TypeError: & on Sets needs two Sets, got a Set and a Decimal
+|({1}, dec("1.5")) TypeError: | on Sets needs two Sets, got a Set and a Decimal
+^({1}, dec("1.5")) TypeError: ^ on Sets needs two Sets, got a Set and a Decimal
+<<({1}, dec("1.5")) TypeError: cannot << a Set and a Decimal (bitwise operators need Ints)
+>>({1}, dec("1.5")) TypeError: cannot >> a Set and a Decimal (bitwise operators need Ints)
+<({1}, dec("1.5")) TypeError: cannot compare a Set and a Decimal
+<=({1}, dec("1.5")) TypeError: cannot compare a Set and a Decimal
+>({1}, dec("1.5")) TypeError: cannot compare a Set and a Decimal
+>=({1}, dec("1.5")) TypeError: cannot compare a Set and a Decimal
++({1}, "x") TypeError: cannot + a Set and a Str
+-({1}, "x") TypeError: - on Sets needs two Sets, got a Set and a Str | such fix: convert the other side first: s - set(xs)
+*({1}, "x") TypeError: cannot * a Set and a Str
+/({1}, "x") TypeError: cannot / a Set and a Str
+//({1}, "x") TypeError: cannot // a Set and a Str
+%({1}, "x") TypeError: cannot % a Set and a Str
+**({1}, "x") TypeError: cannot ** a Set and a Str
+&({1}, "x") TypeError: & on Sets needs two Sets, got a Set and a Str | such fix: convert the other side first: s & set(xs)
+|({1}, "x") TypeError: | on Sets needs two Sets, got a Set and a Str | such fix: convert the other side first: s | set(xs)
+^({1}, "x") TypeError: ^ on Sets needs two Sets, got a Set and a Str | such fix: convert the other side first: s ^ set(xs)
+<<({1}, "x") TypeError: cannot << a Set and a Str (bitwise operators need Ints)
+>>({1}, "x") TypeError: cannot >> a Set and a Str (bitwise operators need Ints)
+<({1}, "x") TypeError: cannot compare a Set and a Str
+<=({1}, "x") TypeError: cannot compare a Set and a Str
+>({1}, "x") TypeError: cannot compare a Set and a Str
+>=({1}, "x") TypeError: cannot compare a Set and a Str
+in({1}, "x") TypeError: can only check if a Str is in a Str, not a Set
+not in({1}, "x") TypeError: can only check if a Str is in a Str, not a Set
++({1}, bytes([255])) TypeError: cannot + a Set and a Bytes
+-({1}, bytes([255])) TypeError: - on Sets needs two Sets, got a Set and a Bytes | such fix: convert the other side first: s - set(xs)
+*({1}, bytes([255])) TypeError: cannot * a Set and a Bytes
+/({1}, bytes([255])) TypeError: cannot / a Set and a Bytes
+//({1}, bytes([255])) TypeError: cannot // a Set and a Bytes
+%({1}, bytes([255])) TypeError: cannot % a Set and a Bytes
+**({1}, bytes([255])) TypeError: cannot ** a Set and a Bytes
+&({1}, bytes([255])) TypeError: & on Sets needs two Sets, got a Set and a Bytes | such fix: convert the other side first: s & set(xs)
+|({1}, bytes([255])) TypeError: | on Sets needs two Sets, got a Set and a Bytes | such fix: convert the other side first: s | set(xs)
+^({1}, bytes([255])) TypeError: ^ on Sets needs two Sets, got a Set and a Bytes | such fix: convert the other side first: s ^ set(xs)
+<<({1}, bytes([255])) TypeError: cannot << a Set and a Bytes (bitwise operators need Ints)
+>>({1}, bytes([255])) TypeError: cannot >> a Set and a Bytes (bitwise operators need Ints)
+<({1}, bytes([255])) TypeError: cannot compare a Set and a Bytes
+<=({1}, bytes([255])) TypeError: cannot compare a Set and a Bytes
+>({1}, bytes([255])) TypeError: cannot compare a Set and a Bytes
+>=({1}, bytes([255])) TypeError: cannot compare a Set and a Bytes
+in({1}, bytes([255])) TypeError: can only check if an Int or Bytes is in a Bytes, not a Set
+not in({1}, bytes([255])) TypeError: can only check if an Int or Bytes is in a Bytes, not a Set
++({1}, [1]) TypeError: cannot + a Set and a List
+-({1}, [1]) TypeError: - on Sets needs two Sets, got a Set and a List | such fix: convert the other side first: s - set(xs)
+*({1}, [1]) TypeError: cannot * a Set and a List
+/({1}, [1]) TypeError: cannot / a Set and a List
+//({1}, [1]) TypeError: cannot // a Set and a List
+%({1}, [1]) TypeError: cannot % a Set and a List
+**({1}, [1]) TypeError: cannot ** a Set and a List
+&({1}, [1]) TypeError: & on Sets needs two Sets, got a Set and a List | such fix: convert the other side first: s & set(xs)
+|({1}, [1]) TypeError: | on Sets needs two Sets, got a Set and a List | such fix: convert the other side first: s | set(xs)
+^({1}, [1]) TypeError: ^ on Sets needs two Sets, got a Set and a List | such fix: convert the other side first: s ^ set(xs)
+<<({1}, [1]) TypeError: cannot << a Set and a List (bitwise operators need Ints)
+>>({1}, [1]) TypeError: cannot >> a Set and a List (bitwise operators need Ints)
+<({1}, [1]) TypeError: cannot compare a Set and a List
+<=({1}, [1]) TypeError: cannot compare a Set and a List
+>({1}, [1]) TypeError: cannot compare a Set and a List
+>=({1}, [1]) TypeError: cannot compare a Set and a List
++({1}, {a: 1}) TypeError: cannot + a Set and a Dict
+-({1}, {a: 1}) TypeError: - on Sets needs two Sets, got a Set and a Dict | such fix: convert the other side first: s - set(xs)
+*({1}, {a: 1}) TypeError: cannot * a Set and a Dict
+/({1}, {a: 1}) TypeError: cannot / a Set and a Dict
+//({1}, {a: 1}) TypeError: cannot // a Set and a Dict
+%({1}, {a: 1}) TypeError: cannot % a Set and a Dict
+**({1}, {a: 1}) TypeError: cannot ** a Set and a Dict
+&({1}, {a: 1}) TypeError: & on Sets needs two Sets, got a Set and a Dict | such fix: convert the other side first: s & set(xs)
+|({1}, {a: 1}) TypeError: | on Sets needs two Sets, got a Set and a Dict | such fix: convert the other side first: s | set(xs)
+^({1}, {a: 1}) TypeError: ^ on Sets needs two Sets, got a Set and a Dict | such fix: convert the other side first: s ^ set(xs)
+<<({1}, {a: 1}) TypeError: cannot << a Set and a Dict (bitwise operators need Ints)
+>>({1}, {a: 1}) TypeError: cannot >> a Set and a Dict (bitwise operators need Ints)
+<({1}, {a: 1}) TypeError: cannot compare a Set and a Dict
+<=({1}, {a: 1}) TypeError: cannot compare a Set and a Dict
+>({1}, {a: 1}) TypeError: cannot compare a Set and a Dict
+>=({1}, {a: 1}) TypeError: cannot compare a Set and a Dict
+in({1}, {a: 1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Set | such fix: key it by something that names it: a Str, or an Int id
+not in({1}, {a: 1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Set | such fix: key it by something that names it: a Str, or an Int id
++({1}, {1}) TypeError: cannot + a Set and a Set
+*({1}, {1}) TypeError: cannot * a Set and a Set
+/({1}, {1}) TypeError: cannot / a Set and a Set
+//({1}, {1}) TypeError: cannot // a Set and a Set
+%({1}, {1}) TypeError: cannot % a Set and a Set
+**({1}, {1}) TypeError: cannot ** a Set and a Set
+<<({1}, {1}) TypeError: cannot << a Set and a Set (bitwise operators need Ints)
+>>({1}, {1}) TypeError: cannot >> a Set and a Set (bitwise operators need Ints)
+<({1}, {1}) TypeError: cannot compare a Set and a Set
+<=({1}, {1}) TypeError: cannot compare a Set and a Set
+>({1}, {1}) TypeError: cannot compare a Set and a Set
+>=({1}, {1}) TypeError: cannot compare a Set and a Set
++({1}, Shibe()) TypeError: cannot + a Set and an Object
+-({1}, Shibe()) TypeError: - on Sets needs two Sets, got a Set and an Object
+*({1}, Shibe()) TypeError: cannot * a Set and an Object
+/({1}, Shibe()) TypeError: cannot / a Set and an Object
+//({1}, Shibe()) TypeError: cannot // a Set and an Object
+%({1}, Shibe()) TypeError: cannot % a Set and an Object
+**({1}, Shibe()) TypeError: cannot ** a Set and an Object
+&({1}, Shibe()) TypeError: & on Sets needs two Sets, got a Set and an Object
+|({1}, Shibe()) TypeError: | on Sets needs two Sets, got a Set and an Object
+^({1}, Shibe()) TypeError: ^ on Sets needs two Sets, got a Set and an Object
+<<({1}, Shibe()) TypeError: cannot << a Set and an Object (bitwise operators need Ints)
+>>({1}, Shibe()) TypeError: cannot >> a Set and an Object (bitwise operators need Ints)
+<({1}, Shibe()) TypeError: cannot compare a Set and an Object
+<=({1}, Shibe()) TypeError: cannot compare a Set and an Object
+>({1}, Shibe()) TypeError: cannot compare a Set and an Object
+>=({1}, Shibe()) TypeError: cannot compare a Set and an Object
 +(Shibe(), none) TypeError: cannot + an Object and a None
 -(Shibe(), none) TypeError: cannot - an Object and a None
 *(Shibe(), none) TypeError: cannot * an Object and a None
@@ -1759,6 +2104,24 @@ not in(Shibe(), bytes([255])) TypeError: can only check if an Int or Bytes is in
 <=(Shibe(), {a: 1}) TypeError: cannot compare an Object and a Dict
 >(Shibe(), {a: 1}) TypeError: cannot compare an Object and a Dict
 >=(Shibe(), {a: 1}) TypeError: cannot compare an Object and a Dict
+in(Shibe(), {a: 1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got an Object | such fix: key it by something that names it: a Str, or an Int id
+not in(Shibe(), {a: 1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got an Object | such fix: key it by something that names it: a Str, or an Int id
++(Shibe(), {1}) TypeError: cannot + an Object and a Set
+-(Shibe(), {1}) TypeError: - on Sets needs two Sets, got an Object and a Set
+*(Shibe(), {1}) TypeError: cannot * an Object and a Set
+/(Shibe(), {1}) TypeError: cannot / an Object and a Set
+//(Shibe(), {1}) TypeError: cannot // an Object and a Set
+%(Shibe(), {1}) TypeError: cannot % an Object and a Set
+**(Shibe(), {1}) TypeError: cannot ** an Object and a Set
+&(Shibe(), {1}) TypeError: & on Sets needs two Sets, got an Object and a Set
+|(Shibe(), {1}) TypeError: | on Sets needs two Sets, got an Object and a Set
+^(Shibe(), {1}) TypeError: ^ on Sets needs two Sets, got an Object and a Set
+<<(Shibe(), {1}) TypeError: cannot << an Object and a Set (bitwise operators need Ints)
+>>(Shibe(), {1}) TypeError: cannot >> an Object and a Set (bitwise operators need Ints)
+<(Shibe(), {1}) TypeError: cannot compare an Object and a Set
+<=(Shibe(), {1}) TypeError: cannot compare an Object and a Set
+>(Shibe(), {1}) TypeError: cannot compare an Object and a Set
+>=(Shibe(), {1}) TypeError: cannot compare an Object and a Set
 +(Shibe(), Shibe()) TypeError: cannot + an Object and an Object
 -(Shibe(), Shibe()) TypeError: cannot - an Object and an Object
 *(Shibe(), Shibe()) TypeError: cannot * an Object and an Object

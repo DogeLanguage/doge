@@ -231,7 +231,7 @@ fn run_options(opts: &Value) -> DogeResult<RunOptions> {
     };
     let mut options = RunOptions::default();
     for (key, value) in entries.borrow().iter() {
-        match key.as_str() {
+        match key.as_text().unwrap_or_default() {
             "timeout" if matches!(value, Value::None) => {}
             "timeout" => {
                 let limit = seconds_arg("chase.run timeout", value)?;
@@ -249,9 +249,9 @@ fn run_options(opts: &Value) -> DogeResult<RunOptions> {
                 Value::Bool(flag) => options.bytes = *flag,
                 other => return Err(needs("chase.run bytes option", "a Bool", other)),
             },
-            other => {
+            _ => {
                 return Err(DogeError::value_error(format!(
-                    "chase.run got an unknown option \"{other}\", expected {OPTION_KEYS}"
+                    "chase.run got an unknown option {key}, expected {OPTION_KEYS}"
                 )))
             }
         }
@@ -266,7 +266,10 @@ fn env_changes(value: &Value) -> DogeResult<Vec<(String, Option<String>)>> {
         other => return Err(needs("chase.run env option", "a Dict", other)),
     };
     let mut changes = Vec::new();
-    for (name, value) in entries.borrow().iter() {
+    for (key, value) in entries.borrow().iter() {
+        let Some(name) = key.as_text() else {
+            return Err(needs("chase.run env option", "Str names", &key.to_value()));
+        };
         if name.is_empty() || name.contains(['=', '\0']) {
             return Err(DogeError::value_error(format!(
                 "chase.run needs environment variable names that are not empty and have no = or NUL, got \"{name}\""
@@ -318,7 +321,7 @@ mod tests {
 
     fn assert_str(dict: &Value, key: &str, expected: &str) {
         match dict {
-            Value::Dict(entries) => match entries.borrow().get(key) {
+            Value::Dict(entries) => match entries.borrow().get_str(key) {
                 Some(Value::Str(s)) => assert_eq!(&**s, expected, "{key}"),
                 other => panic!("expected a Str {key}, got {other:?}"),
             },
@@ -328,7 +331,7 @@ mod tests {
 
     fn assert_code(dict: &Value, expected: i64) {
         match dict {
-            Value::Dict(entries) => match entries.borrow().get("code") {
+            Value::Dict(entries) => match entries.borrow().get_str("code") {
                 Some(Value::Int(n)) => assert_eq!(n.to_i64().unwrap(), expected, "code"),
                 other => panic!("expected an Int code, got {other:?}"),
             },
@@ -459,7 +462,7 @@ mod tests {
         .unwrap();
         let canonical = dir.canonicalize().unwrap();
         match &out {
-            Value::Dict(entries) => match entries.borrow().get("stdout") {
+            Value::Dict(entries) => match entries.borrow().get_str("stdout") {
                 Some(Value::Str(s)) => {
                     assert_eq!(Path::new(s.trim_end()).canonicalize().unwrap(), canonical)
                 }
@@ -501,7 +504,7 @@ mod tests {
         .unwrap();
         match &raw {
             Value::Dict(entries) => assert!(matches!(
-                entries.borrow().get("stdout"),
+                entries.borrow().get_str("stdout"),
                 Some(Value::Bytes(b)) if b[..] == [b'a', 0xff, b'b']
             )),
             _ => panic!("expected a dict"),
@@ -519,7 +522,7 @@ mod tests {
         .unwrap();
         match &echoed {
             Value::Dict(entries) => assert!(matches!(
-                entries.borrow().get("stdout"),
+                entries.borrow().get_str("stdout"),
                 Some(Value::Bytes(b)) if b[..] == [0xff, 0]
             )),
             _ => panic!("expected a dict"),

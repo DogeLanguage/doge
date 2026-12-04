@@ -23,11 +23,13 @@ mod program;
 mod stmt;
 #[cfg(test)]
 mod tests;
+mod zoom;
 
 use analysis::*;
 use assign::Names;
 use flatten::{later_may_fail, may_fail, sequence};
 use names::*;
+use zoom::emit_zoom_table;
 
 /// Turn a [`Program`] that passed `check_program` into a complete Rust source
 /// file. Every user-facing error is the checker's; codegen only panics, as a
