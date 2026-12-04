@@ -39,7 +39,13 @@ pub struct ProgramFile {
     pub from_git: bool,
     /// The module name (a user module's import name, or the entry's file stem).
     pub name: String,
+    /// Where the file was read from, as compile diagnostics name it.
     pub path: String,
+    /// The path a runtime error report and `err.file` name, in both engines: its
+    /// path inside its package (a dependency's under `<name>-<version>`), or
+    /// [`ProgramFile::path`] outside every package, so a built binary carries no
+    /// directory of the machine that built it.
+    pub shown_path: String,
     pub source: String,
     pub script: Script,
     /// Imported stdlib modules: `(local name, table entry)`.
@@ -108,6 +114,7 @@ fn load_from(
         from_git: false,
         name: file_stem(entry.path),
         path: entry.path.to_string(),
+        shown_path: loader.entry_shown_path(entry.path),
         source: entry.source.to_string(),
         script: entry_script,
         stdlib_imports,
@@ -205,6 +212,7 @@ pub fn single_file_program(
         from_git: false,
         name: file_stem(path),
         path: path.to_string(),
+        shown_path: path.to_string(),
         source: source.to_string(),
         script,
         stdlib_imports,

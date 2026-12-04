@@ -17,22 +17,15 @@ impl Interp {
         Ok(Flow::Normal)
     }
 
+    /// Every arm that holds values across a nested evaluation is its own
+    /// function, so the frame each nested block repeats stays small.
     pub(crate) fn exec_stmt(&mut self, stmt: &dc::Stmt, cx: Ctx) -> DogeResult<Flow> {
         let whole = stmt;
         match stmt {
             dc::Stmt::Decl {
                 names, rest, expr, ..
-            } => {
-                let value = self.eval(expr, cx)?;
-                let bound = self.bind_destructure(names, rest.as_deref(), value, cx);
-                self.at_stmt(bound, cx, whole)?;
-                Ok(Flow::Normal)
-            }
-            dc::Stmt::ConstDecl { name, expr, .. } => {
-                let value = self.eval(expr, cx)?;
-                self.bind_name(cx.frame, name, value);
-                Ok(Flow::Normal)
-            }
+            } => self.exec_decl((names, rest.as_deref()), expr, whole, cx),
+            dc::Stmt::ConstDecl { name, expr, .. } => self.exec_const(name, expr, cx),
             // Imports are resolved during integration; nothing to run.
             dc::Stmt::Import { .. } => Ok(Flow::Normal),
             dc::Stmt::Assign {
@@ -45,26 +38,12 @@ impl Interp {
                 self.exec_assign(targets, rest.as_ref(), (expr, *op), whole, cx)?;
                 Ok(Flow::Normal)
             }
-            dc::Stmt::Bark { expr, .. } => {
-                let value = self.eval(expr, cx)?;
-                self.at_stmt(doge_runtime::bark(&value), cx, whole)?;
-                Ok(Flow::Normal)
-            }
+            dc::Stmt::Bark { expr, .. } => self.exec_bark(expr, whole, cx),
             dc::Stmt::If {
                 branches,
                 else_body,
                 ..
-            } => {
-                for (cond, body) in branches {
-                    if self.eval(cond, cx)?.truthy() {
-                        return self.exec_stmts(body, cx);
-                    }
-                }
-                if let Some(body) = else_body {
-                    return self.exec_stmts(body, cx);
-                }
-                Ok(Flow::Normal)
-            }
+            } => self.exec_if(branches, else_body.as_deref(), cx),
             dc::Stmt::For {
                 vars,
                 rest,
@@ -72,20 +51,7 @@ impl Interp {
                 body,
                 ..
             } => self.exec_for((vars, rest.as_deref()), iter, body, whole, cx),
-            dc::Stmt::While { cond, body, .. } => {
-                loop {
-                    self.at(doge_runtime::check_interrupt(), cx, cond.span())?;
-                    if !self.eval(cond, cx)?.truthy() {
-                        break;
-                    }
-                    match self.exec_stmts(body, cx)? {
-                        Flow::Normal | Flow::Continue => {}
-                        Flow::Break => break,
-                        ret @ Flow::Return(_) => return Ok(ret),
-                    }
-                }
-                Ok(Flow::Normal)
-            }
+            dc::Stmt::While { cond, body, .. } => self.exec_while(cond, body, cx),
             dc::Stmt::FuncDef { name, .. } => {
                 let value = self.make_function(name, cx);
                 self.bind_name(cx.frame, name, value);
@@ -98,36 +64,11 @@ impl Interp {
                 err_name,
                 handler,
                 ..
-            } => match self.exec_stmts(body, cx) {
-                Ok(flow) => Ok(flow),
-                Err(err) if doge_runtime::interrupted() => Err(err),
-                Err(err) => {
-                    let value = error_value(&err, &self.sources);
-                    self.bind_name(cx.frame, err_name, value);
-                    self.exec_stmts(handler, cx)
-                }
-            },
-            dc::Stmt::Return { expr, .. } => {
-                let value = match expr {
-                    Some(expr) => self.eval(expr, cx)?,
-                    None => Value::None,
-                };
-                Ok(Flow::Return(value))
-            }
-            dc::Stmt::Bonk { expr, .. } => {
-                let value = self.eval(expr, cx)?;
-                Err(self.locate(bonk_error(&value), cx, whole.error_span()))
-            }
+            } => self.exec_try(body, err_name, handler, cx),
+            dc::Stmt::Return { expr, .. } => self.exec_return(expr.as_ref(), cx),
+            dc::Stmt::Bonk { expr, .. } => self.exec_bonk(expr, whole, cx),
             dc::Stmt::Amaze { cond, message, .. } => {
-                if self.eval(cond, cx)?.truthy() {
-                    return Ok(Flow::Normal);
-                }
-                // The message is evaluated only on failure, mirroring the compiler.
-                let message = match message {
-                    Some(message) => Some(self.eval(message, cx)?),
-                    None => None,
-                };
-                Err(self.locate(assert_error(message.as_ref()), cx, whole.error_span()))
+                self.exec_amaze(cond, message.as_ref(), whole, cx)
             }
             dc::Stmt::Bork { .. } => Ok(Flow::Break),
             dc::Stmt::Continue { .. } => Ok(Flow::Continue),
@@ -138,7 +79,121 @@ impl Interp {
         }
     }
 
+    #[inline(never)]
+    fn exec_decl(
+        &mut self,
+        (names, rest): (&[String], Option<&str>),
+        expr: &dc::Expr,
+        whole: &dc::Stmt,
+        cx: Ctx,
+    ) -> DogeResult<Flow> {
+        let value = self.eval(expr, cx)?;
+        let bound = self.bind_destructure(names, rest, value, cx);
+        self.at_stmt(bound, cx, whole)?;
+        Ok(Flow::Normal)
+    }
+
+    #[inline(never)]
+    fn exec_const(&mut self, name: &str, expr: &dc::Expr, cx: Ctx) -> DogeResult<Flow> {
+        let value = self.eval(expr, cx)?;
+        self.bind_name(cx.frame, name, value);
+        Ok(Flow::Normal)
+    }
+
+    #[inline(never)]
+    fn exec_bark(&mut self, expr: &dc::Expr, whole: &dc::Stmt, cx: Ctx) -> DogeResult<Flow> {
+        let value = self.eval(expr, cx)?;
+        self.at_stmt(doge_runtime::bark(&value), cx, whole)?;
+        Ok(Flow::Normal)
+    }
+
+    fn exec_if(
+        &mut self,
+        branches: &[(dc::Expr, Vec<dc::Stmt>)],
+        else_body: Option<&[dc::Stmt]>,
+        cx: Ctx,
+    ) -> DogeResult<Flow> {
+        for (cond, body) in branches {
+            if self.eval(cond, cx)?.truthy() {
+                return self.exec_stmts(body, cx);
+            }
+        }
+        match else_body {
+            Some(body) => self.exec_stmts(body, cx),
+            None => Ok(Flow::Normal),
+        }
+    }
+
+    #[inline(never)]
+    fn exec_while(&mut self, cond: &dc::Expr, body: &[dc::Stmt], cx: Ctx) -> DogeResult<Flow> {
+        loop {
+            self.at(doge_runtime::check_interrupt(), cx, cond.span())?;
+            if !self.eval(cond, cx)?.truthy() {
+                break;
+            }
+            match self.exec_stmts(body, cx)? {
+                Flow::Normal | Flow::Continue => {}
+                Flow::Break => break,
+                ret @ Flow::Return(_) => return Ok(ret),
+            }
+        }
+        Ok(Flow::Normal)
+    }
+
+    #[inline(never)]
+    fn exec_try(
+        &mut self,
+        body: &[dc::Stmt],
+        err_name: &str,
+        handler: &[dc::Stmt],
+        cx: Ctx,
+    ) -> DogeResult<Flow> {
+        match self.exec_stmts(body, cx) {
+            Ok(flow) => Ok(flow),
+            Err(err) if doge_runtime::interrupted() => Err(err),
+            Err(err) => {
+                let value = error_value(&err, &self.sources);
+                self.bind_name(cx.frame, err_name, value);
+                self.exec_stmts(handler, cx)
+            }
+        }
+    }
+
+    fn exec_return(&mut self, expr: Option<&dc::Expr>, cx: Ctx) -> DogeResult<Flow> {
+        let value = match expr {
+            Some(expr) => self.eval(expr, cx)?,
+            None => Value::None,
+        };
+        Ok(Flow::Return(value))
+    }
+
+    #[inline(never)]
+    fn exec_bonk(&mut self, expr: &dc::Expr, whole: &dc::Stmt, cx: Ctx) -> DogeResult<Flow> {
+        let value = self.eval(expr, cx)?;
+        Err(self.locate(bonk_error(&value), cx, whole.error_span()))
+    }
+
+    #[inline(never)]
+    fn exec_amaze(
+        &mut self,
+        cond: &dc::Expr,
+        message: Option<&dc::Expr>,
+        whole: &dc::Stmt,
+        cx: Ctx,
+    ) -> DogeResult<Flow> {
+        if self.eval(cond, cx)?.truthy() {
+            return Ok(Flow::Normal);
+        }
+        // The message is evaluated only on failure, mirroring the compiler.
+        let message = match message {
+            Some(message) => Some(self.eval(message, cx)?),
+            None => None,
+        };
+        Err(self.locate(assert_error(message.as_ref()), cx, whole.error_span()))
+    }
+
     /// `head` is the `for … in …` line an unpacking failure underlines.
+    #[inline(never)]
     fn exec_for(
         &mut self,
         (vars, rest): (&[String], Option<&str>),
@@ -187,6 +242,7 @@ impl Interp {
 
     /// `whole` is the statement, where an unpacking or operator failure is
     /// located; storing into an item or field fails at its target.
+    #[inline(never)]
     fn exec_assign(
         &mut self,
         targets: &[dc::Expr],

@@ -29,6 +29,21 @@ pub(crate) fn lex(path: &str, source: &str) -> Lexed {
     Lexer::new(path, source).run()
 }
 
+/// The lines a runtime error report shows, split as
+/// [`crate::split_source_lines`] splits them, each without its `#` comment and
+/// the blanks before it: a built binary embeds these, so it carries no comment.
+pub fn report_lines(source: &str) -> Vec<String> {
+    let mut lines = crate::diagnostics::split_source_lines(source);
+    for comment in lex("", source).comments {
+        let at = (comment.line as usize).checked_sub(1);
+        if let Some(line) = at.and_then(|at| lines.get_mut(at)) {
+            let code: String = line.chars().take(comment.col as usize - 1).collect();
+            *line = code.trim_end().to_string();
+        }
+    }
+    lines
+}
+
 /// A `#` comment the lexer skipped over, kept only for the formatter (comments
 /// carry no meaning to the parser, checks, or codegen).
 #[derive(Debug, Clone)]

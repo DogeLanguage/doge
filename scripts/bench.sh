@@ -11,8 +11,13 @@ each the median of N runs (default 5). Prints a table against bench/baseline.tsv
 a ratio above 1.00 is slower than the baseline.
 
   --runs N   runs per measurement (default 5)
-  --save     write the measurements as the new bench/baseline.tsv, headed by
-             this machine's CPU, OS, and rustc, for the next comparison
+  --save     write the measurements to bench/baseline.tsv for the next
+             comparison. Without NAMEs it rewrites the whole file, headed by
+             this machine's CPU, OS, and rustc. With NAMEs it updates (or adds)
+             only those rows and keeps every other row and the header; it
+             refuses when the header names another CPU or rustc, since the
+             rows would then not compare. Each row records its run count and
+             the date it was measured.
 
 Timings only compare on the same machine: re-measure the baseline (--save on an
 unchanged checkout) before comparing on a different one.
@@ -50,10 +55,33 @@ work=target/bench
 mkdir -p "$work/bin"
 export DOGE_CACHE_DIR="$root/$work/cache"
 
+machine_header() {
+  echo "# cpu: $(awk -F': ' '/model name/ { print $2; exit }' /proc/cpuinfo 2>/dev/null || uname -p)"
+  echo "# os: $(uname -srm)"
+  echo "# rustc: $(rustc -V)"
+}
+
+# The header line of `baseline` starting with `# <key>:`.
+header_of() {
+  grep -m1 "^# $1:" "$baseline" || true
+}
+
+columns=$'bench\tcompiled_ms\tinterp_ms\truns\tdate'
+if ((save)) && ((${#names[@]})) && [[ -f "$baseline" ]]; then
+  for key in cpu rustc; do
+    if [[ "$(header_of "$key")" != "$(machine_header | grep "^# $key:")" ]]; then
+      echo "bench: $baseline was measured with another $key; re-measure every row with --save and no NAMEs" >&2
+      exit 2
+    fi
+  done
+fi
+
 cargo build --release --locked -p dogelang
 doge=$root/target/release/doge
 
-if ((${#names[@]} == 0)); then
+explicit=${#names[@]}
+today=$(date -u +%Y-%m-%d)
+if ((explicit == 0)); then
   for file in bench/*.doge; do
     name=${file##*/}
     names+=("${name%.doge}")
@@ -95,17 +123,24 @@ for name in "${names[@]}"; do
   printf '%-14s %10s %10s %6s %10s %10s %6s\n' "$name" "$compiled" "${base_compiled:--}" \
     "$(ratio "$compiled" "$base_compiled")" "$interp" "${base_interp:--}" \
     "$(ratio "$interp" "$base_interp")"
-  results+=("$name"$'\t'"$compiled"$'\t'"$interp")
+  results+=("$name"$'\t'"$compiled"$'\t'"$interp"$'\t'"$runs"$'\t'"$today")
 done
 
-if ((save)); then
+if ((save)) && ((explicit)) && [[ -f "$baseline" ]]; then
+  kept=$(awk -F'\t' -v names=" ${names[*]} " '/^#/ || $1 == "bench" { next } index(names, " " $1 " ") == 0' "$baseline")
   {
-    echo "# Median wall ms over $runs runs, measured by scripts/bench.sh --save on $(date -u +%Y-%m-%d)."
-    echo "# cpu: $(awk -F': ' '/model name/ { print $2; exit }' /proc/cpuinfo 2>/dev/null || uname -p)"
-    echo "# os: $(uname -srm)"
-    echo "# rustc: $(rustc -V)"
-    printf 'bench\tcompiled_ms\tinterp_ms\n'
-    printf '%s\n' "${results[@]}"
+    grep '^#' "$baseline"
+    echo "$columns"
+    { [[ -z "$kept" ]] || echo "$kept"; printf '%s\n' "${results[@]}"; } | sort
+  } >"$baseline.new"
+  mv "$baseline.new" "$baseline"
+  echo "bench: updated ${names[*]} in $baseline"
+elif ((save)); then
+  {
+    echo "# Median wall ms of each row's runs, measured by scripts/bench.sh --save."
+    machine_header
+    echo "$columns"
+    printf '%s\n' "${results[@]}" | sort
   } >"$baseline"
   echo "bench: wrote $baseline"
 fi

@@ -171,6 +171,7 @@ impl SlowGit {
             doge_compiler::ResolvedPackage {
                 aliases,
                 from_git: false,
+                shown_as: String::new(),
             },
         );
         map

@@ -708,3 +708,90 @@ fn repl_super_needs_a_parent_class_still_in_scope() {
     let err = check_after(&[DOG, "such Dog = 1\n"], SHIBE).unwrap_err();
     assert_eq!(err, "Shibe inherits from Dog, which is not a class here");
 }
+
+thread_local! {
+    static PROBED_AT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Stands in for `len`: records where on the stack the interpreter called it.
+fn stack_probe(_: &[Value]) -> doge_runtime::DogeResult<Value> {
+    let marker = 0u8;
+    let at = std::ptr::from_ref(std::hint::black_box(&marker)) as usize;
+    PROBED_AT.with(|probed| probed.set(at));
+    Ok(Value::int(0))
+}
+
+/// A program nested the given number of levels deep, calling `len` at the bottom.
+type Nest = fn(usize) -> String;
+
+/// The stack one more level of `nest` costs the interpreter, in bytes: where
+/// `len` runs `SHALLOW` levels deep against `DEEP` levels deep, on one thread.
+fn stack_per_level(nest: Nest) -> usize {
+    const SHALLOW: usize = 10;
+    const DEEP: usize = 150;
+    let probe_at = move |depth: usize| {
+        let source = nest(depth);
+        let program = dc::load_program("probe.doge", &source).expect("parses and loads");
+        dc::check_program(&program).into_result().expect("checks");
+        let mut interp = Interp::new();
+        let len = interp.builtin_ids["len"];
+        interp.callables[len] = Rc::new(Callable::Native(Native {
+            name: "len".to_string(),
+            arity: (1, 1),
+            target: NativeTarget::Runtime(stack_probe),
+        }));
+        interp.run(std::sync::Arc::new(program)).expect("runs");
+        PROBED_AT.with(std::cell::Cell::get)
+    };
+    on_big_stack(move || probe_at(SHALLOW).abs_diff(probe_at(DEEP)) / (DEEP - SHALLOW))
+}
+
+fn nested_calls(depth: usize) -> String {
+    format!(
+        "such dive much n:\n    if n == 0:\n        return len(\"x\")\n    return dive(n - 1)\nwow\nbark dive({depth})\nwow\n"
+    )
+}
+
+fn nested_operators(depth: usize) -> String {
+    format!(
+        "bark {}len(\"x\"){}\nwow\n",
+        "1 + (".repeat(depth),
+        ")".repeat(depth)
+    )
+}
+
+fn nested_blocks(depth: usize) -> String {
+    let mut source = String::new();
+    for level in 0..depth {
+        source.push_str(&format!("{}if true:\n", "    ".repeat(level)));
+    }
+    source.push_str(&format!("{}bark len(\"x\")\nwow\n", "    ".repeat(depth)));
+    source
+}
+
+/// Deep but legal programs (nesting up to `MAX_NESTING`, calls up to
+/// `RECURSION_LIMIT`) must fit the stack, so each level's cost has a budget: a
+/// new arm or a large local in `eval`, `exec_stmt`, or the call path that grows
+/// the frame they repeat fails here. Measured at 8.4 KiB, 2.2 KiB, and 2.4 KiB
+/// unoptimized; 1.6 KiB, 0.4 KiB, and 0.4 KiB optimized.
+#[test]
+fn each_nesting_level_stays_within_its_stack_budget() {
+    let budgets: [(&str, Nest, usize, usize); 3] = [
+        ("call", nested_calls, 12 * 1024, 2304),
+        ("operator", nested_operators, 3584, 768),
+        ("block", nested_blocks, 3584, 768),
+    ];
+    for (shape, nest, unoptimized, optimized) in budgets {
+        let budget = if cfg!(debug_assertions) {
+            unoptimized
+        } else {
+            optimized
+        };
+        let used = stack_per_level(nest);
+        assert!(
+            used <= budget,
+            "each nested {shape} costs the interpreter {used} bytes of stack, over its budget of \
+             {budget}: move the arm or local that grew into a function of its own"
+        );
+    }
+}

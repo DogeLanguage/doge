@@ -584,3 +584,18 @@ fn a_semicolon_between_statements_ends_the_first() {
         Some("put each statement on its own line")
     );
 }
+
+#[test]
+fn report_lines_drop_every_comment_but_keep_hashes_in_strings() {
+    let source = "# heading\nsuch x = 1  # trailing\nbark(\"# {x} kept\")\n\tsuch y = 2\r\nwow";
+    assert_eq!(
+        report_lines(source),
+        [
+            "",
+            "such x = 1",
+            "bark(\"# {x} kept\")",
+            "\tsuch y = 2",
+            "wow"
+        ]
+    );
+}

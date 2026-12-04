@@ -18,7 +18,7 @@ pub fn exclusive<T>(path: &Path, waiting: &str, work: impl FnOnce() -> T) -> std
     let mut lock = fd_lock::RwLock::new(file);
     let blocked = matches!(lock.try_write(), Err(err) if err.kind() == ErrorKind::WouldBlock);
     if blocked && std::io::stderr().is_terminal() {
-        eprintln!("{waiting}");
+        crate::style::eprint_block(&format!("{waiting}\n"));
     }
     let _held = lock.write()?;
     Ok(work())

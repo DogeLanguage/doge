@@ -7,7 +7,7 @@ use std::process::Command;
 
 use crate::cache::{self, disk_err, BuildInputs, CachePaths};
 use crate::script_crate::{self, RuntimeSource, SCRIPT_LOCK};
-use crate::{cache_gc, cargo_failure, file_lock, rust_version};
+use crate::{cache_gc, cargo_failure, file_lock, rust_version, rustflags};
 
 const RUST_MISSING: &str = "\
 very rust. much missing.
@@ -37,13 +37,14 @@ pub fn ensure_binary(request: &Request) -> Result<PathBuf, String> {
         generated: request.generated,
         manifest: &manifest_shape,
         target: request.target,
+        rustflags: &rustflags::cache_salt(),
     })?;
     let manifest = script_crate::cargo_manifest(&paths.package, runtime, request.features);
     let binary = if cache::cache_hit(&paths, request.generated, &manifest) {
         paths.binary.clone()
     } else {
         let stale = matches!(source, RuntimeSource::PublishedForStaleCheckout);
-        build(&paths, &manifest, request, stale)?
+        build(&paths, &manifest, request, runtime, stale)?
     };
     cache_gc::collect_if_due(&paths.root);
     Ok(binary)
@@ -53,6 +54,7 @@ fn build(
     paths: &CachePaths,
     manifest: &str,
     request: &Request,
+    runtime: Option<&Path>,
     stale_checkout: bool,
 ) -> Result<PathBuf, String> {
     detect_toolchain()?;
@@ -66,7 +68,7 @@ fn build(
         rust_version::check(&paths.entry_dir)?;
         write_entry(paths, manifest, request.generated)?;
         cache::mark_used(&paths.entry_dir);
-        compile(paths, request.target, stale_checkout)?;
+        compile(paths, request.target, runtime, stale_checkout)?;
         Ok(paths.binary.clone())
     })
     .map_err(disk_err)?
@@ -121,9 +123,14 @@ fn write_entry(paths: &CachePaths, manifest: &str, generated: &str) -> Result<()
     Ok(())
 }
 
-fn compile(paths: &CachePaths, target: Option<&str>, stale_checkout: bool) -> Result<(), String> {
+fn compile(
+    paths: &CachePaths,
+    target: Option<&str>,
+    runtime: Option<&Path>,
+    stale_checkout: bool,
+) -> Result<(), String> {
     if std::io::stderr().is_terminal() {
-        eprintln!("{COMPILING}");
+        crate::style::eprint_block(&format!("{COMPILING}\n"));
     }
     let mut cargo = Command::new("cargo");
     cargo.args(["build", "--release", "--quiet"]);
@@ -133,6 +140,10 @@ fn compile(paths: &CachePaths, target: Option<&str>, stale_checkout: bool) -> Re
     let output = cargo
         .current_dir(&paths.entry_dir)
         .env("CARGO_TARGET_DIR", &paths.target_dir)
+        .env(
+            "CARGO_ENCODED_RUSTFLAGS",
+            rustflags::encoded(&paths.entry_dir, &paths.root, runtime),
+        )
         .output()
         .map_err(|_| RUST_MISSING.to_string())?;
     if output.status.success() {

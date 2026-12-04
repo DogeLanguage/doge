@@ -27,6 +27,8 @@ pub struct BuildInputs<'a> {
     pub manifest: &'a str,
     /// The `--target` triple; `None` builds for the host.
     pub target: Option<&'a str>,
+    /// [`crate::rustflags::cache_salt`].
+    pub rustflags: &'a str,
 }
 
 /// Salted with the crate version, the `doge-runtime` source hash, and the embedded
@@ -58,6 +60,7 @@ fn cache_key_from(
         &generated_hash,
         &manifest_hash,
         inputs.target.unwrap_or(""),
+        inputs.rustflags,
     ] {
         buf.extend_from_slice(part.as_bytes());
         buf.push(0);
@@ -240,6 +243,7 @@ mod tests {
                 generated,
                 manifest,
                 target: None,
+                rustflags: "",
             },
         )
     }
@@ -275,6 +279,18 @@ mod tests {
                     generated: GENERATED,
                     manifest: MANIFEST,
                     target: Some("x86_64-pc-windows-gnu"),
+                    rustflags: "",
+                },
+            ),
+            cache_key_from(
+                "0.1.1",
+                "rt",
+                "lock",
+                &BuildInputs {
+                    generated: GENERATED,
+                    manifest: MANIFEST,
+                    target: None,
+                    rustflags: "-Ctarget-cpu=native",
                 },
             ),
         ] {
@@ -288,6 +304,7 @@ mod tests {
             generated: GENERATED,
             manifest: MANIFEST,
             target: None,
+            rustflags: "",
         });
         assert_eq!(key.len(), 16);
         assert!(key.chars().all(|c| c.is_ascii_hexdigit()));

@@ -19,6 +19,7 @@ mod analyze;
 mod call;
 mod exec;
 mod expr;
+mod literals;
 mod natives;
 mod pack;
 mod session;
@@ -177,6 +178,9 @@ pub struct Interp {
     units: Vec<Arc<Unit>>,
     /// Each user module the session imported, by canonical path, to its file id.
     module_ids: HashMap<PathBuf, u32>,
+    /// The path each of those modules was read from, by file id, for `:reload`.
+    module_paths: HashMap<u32, String>,
+    literals: literals::Literals,
 }
 
 impl Default for Interp {
@@ -198,10 +202,9 @@ impl Interp {
         &self.sources
     }
 
-    /// Registers the text of file `file_id`, split as the compiler splits it.
+    /// Registers the text of file `file_id` as a compiled program embeds it.
     fn set_source(&mut self, file_id: u32, path: &str, source: &str) {
-        self.sources
-            .set(file_id, path, dc::split_source_lines(source));
+        self.sources.set(file_id, path, dc::report_lines(source));
     }
 
     /// A fresh session with only the runtime natives (builtins + stdlib) registered.
@@ -220,6 +223,8 @@ impl Interp {
             session_consts: Vec::new(),
             units: Vec::new(),
             module_ids: HashMap::new(),
+            module_paths: HashMap::new(),
+            literals: literals::Literals::default(),
         };
         interp.reserve_file(0, REPL_PATH, 0);
         interp.register_natives();
@@ -304,18 +309,18 @@ impl Interp {
 
     fn integrate_program(&mut self, program: &dc::Program) {
         for file in &program.files {
-            self.reserve_file(file.file_id, &file.path, file.file_id);
+            self.reserve_file(file.file_id, &file.shown_path, file.file_id);
         }
         for file in &program.files {
             let imports = resolved_imports(file, |target| target);
             self.integrate(Unit {
                 fid: file.file_id,
                 home: file.file_id,
-                path: Arc::from(file.path.as_str()),
+                path: Arc::from(file.shown_path.as_str()),
                 stmts: Arc::from(file.script.stmts.as_slice()),
                 imports,
             });
-            self.set_source(file.file_id, &file.path, &file.source);
+            self.set_source(file.file_id, &file.shown_path, &file.source);
         }
         // Dependency order, so a module that reads another's constant finds it ready.
         for &fid in &program.init_order {

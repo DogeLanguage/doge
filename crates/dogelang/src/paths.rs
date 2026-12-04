@@ -1,11 +1,12 @@
 //! How a script path is shown: in error reports, and in the generated program, so
-//! one script reached as `x.doge`, `./x.doge`, or `../dir/x.doge` is one program
-//! (and one cache entry).
+//! one script in the current directory reached as `x.doge`, `./x.doge`, or
+//! `../here/x.doge` is one program (and one cache entry).
 
 use std::path::{Component, Path, PathBuf};
 
-/// The canonical path, relative to the current directory when it lies inside it;
-/// the path as given when it cannot be resolved (it is then reported as missing).
+/// The canonical path relative to the current directory when it lies inside it;
+/// otherwise the path as given, so no directory the user did not type shows (a
+/// missing path is then reported as missing).
 pub fn display_path(path: &Path) -> PathBuf {
     let Ok(canonical) = std::fs::canonicalize(path) else {
         return path.to_path_buf();
@@ -17,7 +18,7 @@ pub fn display_path(path: &Path) -> PathBuf {
         .map(without_verbatim_prefix)
         .and_then(|cwd| canonical.strip_prefix(&cwd).ok().map(Path::to_path_buf))
         .filter(|relative| relative.components().next().is_some())
-        .unwrap_or(canonical)
+        .unwrap_or_else(|| path.to_path_buf())
 }
 
 /// Windows canonical paths start with `\\?\`; a plain drive path reads better
@@ -57,6 +58,12 @@ mod tests {
             display_path(&Path::new("..").join(parent_name).join("Cargo.toml")),
             shown
         );
+    }
+
+    #[test]
+    fn a_path_outside_the_current_directory_is_kept_as_given() {
+        let outside = Path::new("..").join("..").join("Cargo.toml");
+        assert_eq!(display_path(&outside), outside);
     }
 
     #[test]

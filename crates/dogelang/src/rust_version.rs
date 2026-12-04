@@ -1,3 +1,4 @@
+use std::ffi::OsString;
 use std::path::Path;
 use std::process::Command;
 
@@ -9,10 +10,7 @@ type Version = (u64, u64, u64);
 /// A `rustc` that cannot be run or whose version cannot be read never blocks the
 /// build.
 pub fn check(build_dir: &Path) -> Result<(), String> {
-    let rustc = std::env::var_os("RUSTC")
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| "rustc".into());
-    let Ok(output) = Command::new(rustc)
+    let Ok(output) = Command::new(rustc())
         .arg("-V")
         .current_dir(build_dir)
         .output()
@@ -26,6 +24,13 @@ pub fn check(build_dir: &Path) -> Result<(), String> {
         Some(message) => Err(message),
         None => Ok(()),
     }
+}
+
+/// The `rustc` cargo runs: `RUSTC` when set.
+pub fn rustc() -> OsString {
+    std::env::var_os("RUSTC")
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "rustc".into())
 }
 
 /// `None` also when either version cannot be parsed.
