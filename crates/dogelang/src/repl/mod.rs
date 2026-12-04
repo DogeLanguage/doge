@@ -24,6 +24,7 @@ const CONTINUE: &str = "...   ";
 const READ_HEADLINE: &str = "very input. much unreadable.";
 
 pub fn run() -> ExitCode {
+    doge_runtime::trap_exit(true);
     if io::stdin().is_terminal() {
         interactive()
     } else {
@@ -31,14 +32,21 @@ pub fn run() -> ExitCode {
     }
 }
 
-/// Runs each step; `false` once the session should end.
-fn perform(session: &mut Session, step: Step) -> bool {
-    match step {
-        Step::Run(source) => session.run(&source),
-        Step::Command(line) => return session.command(&line) == After::Continue,
-        Step::Exit => return false,
+/// Runs each step. `env.exit` ends the session with its code, even one a pup
+/// called while the session waited for input: then before the step runs.
+fn perform(session: &mut Session, step: Step) -> After {
+    if let Some(code) = doge_runtime::take_exit() {
+        return After::Exit(code);
     }
-    true
+    let after = match step {
+        Step::Run(source) => {
+            session.run(&source);
+            After::Continue
+        }
+        Step::Command(line) => session.command(&line),
+        Step::Exit => After::Quit,
+    };
+    doge_runtime::take_exit().map_or(after, After::Exit)
 }
 
 fn quiet() -> ExitCode {
@@ -58,13 +66,17 @@ fn quiet() -> ExitCode {
         }
         let text = line.strip_suffix('\n').unwrap_or(&line);
         for step in input.line(text) {
-            if !perform(&mut session, step) {
-                return exit_code(&session);
+            match perform(&mut session, step) {
+                After::Continue => {}
+                After::Quit => return exit_code(&session),
+                After::Exit(code) => return ExitCode::from(code),
             }
         }
     }
     if let Some(pending) = input.finish() {
-        session.run(&pending);
+        if let After::Exit(code) = perform(&mut session, Step::Run(pending)) {
+            return ExitCode::from(code);
+        }
     }
     exit_code(&session)
 }
@@ -101,6 +113,7 @@ fn interactive() -> ExitCode {
     let mut session = Session::new();
     let mut input = Input::default();
     let mut entry = String::new();
+    let mut ending = After::Continue;
     loop {
         crate::style::forget_reports();
         let read = {
@@ -114,16 +127,15 @@ fn interactive() -> ExitCode {
             Ok(text) => {
                 entry.push_str(&text);
                 entry.push('\n');
-                let mut going = true;
                 for step in input.block(&text) {
-                    if going {
-                        going = perform(&mut session, step);
+                    if ending == After::Continue {
+                        ending = perform(&mut session, step);
                     }
                 }
                 if !input.pending() {
                     remember(&editor, &mut entry);
                 }
-                if !going {
+                if ending != After::Continue {
                     break;
                 }
             }
@@ -133,7 +145,7 @@ fn interactive() -> ExitCode {
             }
             Err(ReadlineError::Eof) => {
                 if let Some(pending) = input.finish() {
-                    session.run(&pending);
+                    ending = perform(&mut session, Step::Run(pending));
                 }
                 break;
             }
@@ -147,7 +159,10 @@ fn interactive() -> ExitCode {
     if let Some(path) = &history {
         save_history(&mut editor.borrow_mut(), path);
     }
-    ExitCode::SUCCESS
+    match ending {
+        After::Exit(code) => ExitCode::from(code),
+        After::Continue | After::Quit => ExitCode::SUCCESS,
+    }
 }
 
 /// A finished entry joins the history whole, so recalling it brings back every

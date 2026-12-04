@@ -85,6 +85,22 @@ fn gib_reads_the_next_line_of_input() {
 }
 
 #[test]
+fn env_exit_ends_the_session_with_its_code() {
+    let (stdout, stderr, code) = repl(
+        "so env\nbark 1\nbark undefined_thing\npls\n    env.exit(3)\noh no e!\n    bark \"caught\"\n\nbark 2\n",
+    );
+    assert_eq!(stdout, "1\n");
+    assert!(!stderr.contains("env.exit"), "{stderr}");
+    assert_eq!(
+        code,
+        Some(3),
+        "the code env.exit asked for, past an earlier error"
+    );
+    let (stdout, stderr, code) = repl("so env\nenv.exit()\nbark 2\n");
+    assert_eq!((stdout.as_str(), stderr.as_str(), code), ("", "", Some(0)));
+}
+
+#[test]
 fn a_runtime_error_shows_the_line_of_the_snippet_it_happened_in() {
     let (_, stderr, _) = repl("such f:\n    bark 1\n    return 1 // 0\nwow\n\nbark 2\nf()\n");
     assert_eq!(
@@ -262,19 +278,16 @@ fn piped_reports_stand_apart_and_colour_their_headlines() {
     );
 }
 
-/// On a terminal (util-linux `script` provides one): Ctrl-C stops a running
-/// snippet, even one waiting in `nap.rest`, without ending the session, and
-/// `pls` cannot catch it. Skipped only
-/// off CI without `script`; on CI (`CI` set) a missing `script` fails.
+/// `doge repl` on a terminal (util-linux `script` provides one), keeping its
+/// history in `history` (empty keeps none), with `send` typing text and then
+/// waiting that many milliseconds. `None` when `script` is missing off CI; on
+/// CI (`CI` set) a missing `script` fails.
 #[cfg(target_os = "linux")]
-#[test]
-fn ctrl_c_stops_a_snippet_and_the_session_goes_on() {
-    use std::time::Duration;
-
+fn terminal_repl(history: &Path) -> Option<(std::process::Child, impl FnMut(&str, u64))> {
     let command = format!("{} repl", env!("CARGO_BIN_EXE_doge"));
     let started = std::process::Command::new("script")
         .args(["-qec", &command, "/dev/null"])
-        .env("DOGE_HISTORY", "")
+        .env("DOGE_HISTORY", history)
         .env("TERM", "dumb")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -286,17 +299,28 @@ fn ctrl_c_stops_a_snippet_and_the_session_goes_on() {
             if err.kind() == std::io::ErrorKind::NotFound && std::env::var_os("CI").is_none() =>
         {
             eprintln!("skipped: script(1) from util-linux is not installed");
-            return;
+            return None;
         }
         Err(err) => panic!("cannot start script(1) from util-linux, which CI must have: {err}"),
     };
     let mut stdin = child.stdin.take().expect("piped stdin");
-    let mut send = |text: &str, wait: u64| {
+    let send = move |text: &str, wait: u64| {
         stdin
             .write_all(text.as_bytes())
             .expect("write to the terminal");
         stdin.flush().expect("flush");
-        std::thread::sleep(Duration::from_millis(wait));
+        std::thread::sleep(std::time::Duration::from_millis(wait));
+    };
+    Some((child, send))
+}
+
+/// On a terminal, Ctrl-C stops a running snippet, even one waiting in
+/// `nap.rest`, without ending the session, and `pls` cannot catch it.
+#[cfg(target_os = "linux")]
+#[test]
+fn ctrl_c_stops_a_snippet_and_the_session_goes_on() {
+    let Some((child, mut send)) = terminal_repl(Path::new("")) else {
+        return;
     };
     send("", 500);
     send(
@@ -309,7 +333,7 @@ fn ctrl_c_stops_a_snippet_and_the_session_goes_on() {
     send("\u{3}", 500);
     send("bark 43\r", 500);
     send("\u{4}", 500);
-    drop(stdin);
+    drop(send);
     let output = child.wait_with_output().expect("script should finish");
     let shown = String::from_utf8_lossy(&output.stdout);
     assert_eq!(
@@ -323,4 +347,31 @@ fn ctrl_c_stops_a_snippet_and_the_session_goes_on() {
     );
     assert!(shown.contains("42"), "the session goes on:\n{shown}");
     assert!(shown.contains("43"), "the rest stopped:\n{shown}");
+}
+
+/// On a terminal, `env.exit` ends the session with its code, and the history
+/// still keeps every entry, the one that exited too.
+#[cfg(target_os = "linux")]
+#[test]
+fn env_exit_on_a_terminal_keeps_the_history() {
+    let history = scratch("exit_history").join("history");
+    let _ = std::fs::remove_file(&history);
+    let Some((child, mut send)) = terminal_repl(&history) else {
+        return;
+    };
+    send("", 500);
+    send("bark 7\r", 300);
+    send("so env\r", 300);
+    send("env.exit(4)\r", 800);
+    send("bark 4 + 4\r", 300);
+    drop(send);
+    let output = child.wait_with_output().expect("script should finish");
+    let shown = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(output.status.code(), Some(4), "{shown}");
+    assert!(
+        !shown.contains("\n8\r\n"),
+        "nothing runs after the exit:\n{shown}"
+    );
+    let kept = std::fs::read_to_string(&history).expect("the history is saved");
+    assert!(kept.ends_with("bark 7\nso env\nenv.exit(4)\n"), "{kept}");
 }

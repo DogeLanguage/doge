@@ -255,6 +255,8 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Fixed
 
+- `env.exit(code)` in `doge repl` saves the session's history before ending it with that code;
+  before, the history of an interactive session that exited was lost.
 - The language server's rename refuses a new name that would make a use of another binding mean
   the renamed one (a parameter renamed to a global it reads), and its go to definition, references,
   highlights, and rename follow the compiler's own name resolver.

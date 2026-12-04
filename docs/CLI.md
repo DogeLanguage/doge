@@ -202,11 +202,13 @@ output through both engines (an enforced test).
   by that word) prints which command to use instead.
 - **Leaving.** Type `wow` on its own line, `:quit`, or press Ctrl-D on an empty line.
   The session exits with status 0; a snippet that calls `env.exit(code)` ends the session
-  with that code.
+  with that code once its output is written and the history saved, and nothing after it
+  runs. A pup that calls it ends the session before the next entry runs.
 - **Input that is not a terminal** (a pipe or a file, `doge repl < session.doge`) is
   evaluated the same way, line by line, without the banner or prompts: values still
   echo on stdout and errors go to stderr. A construct still open at the end of the
-  input runs then. The exit status is 1 if any entry failed, else 0.
+  input runs then. The exit status is the code of an `env.exit`, else 1 if any entry
+  failed, else 0.
 
 ## Formatting
 

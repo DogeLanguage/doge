@@ -546,7 +546,8 @@ or a NUL) and a value that is not UTF-8 text are catchable `ValueError`s, never 
 `env.exit(code)` writes out everything printed so far, then ends the whole
 program, from a pup too, with `code`, an Int from 0 to 255; anything else is a
 catchable `ValueError` (outside 0 to 255) or `TypeError` (not an Int). `pls`
-cannot catch the exit itself. In the REPL it ends the session with that code;
+cannot catch the exit itself. In the REPL it ends the session with that code,
+keeping its history;
 under `doge test` it fails the test that called it (`very exit. much early.`)
 and the run goes on.
 

@@ -46,8 +46,9 @@ pub fn env_get(name: &Value) -> DogeResult {
     }
 }
 
-/// While set (`doge test` sets it), `env.exit` unwinds the program instead of
-/// ending the process, so the runner can fail the test that called it.
+/// While set (`doge test` and `doge repl` set it), `env.exit` unwinds the
+/// program instead of ending the process, so the runner can fail the test that
+/// called it and the REPL can save its history before it ends.
 static TRAP_EXIT: AtomicBool = AtomicBool::new(false);
 
 /// The code a trapped `env.exit` asked for, or [`NO_EXIT`].
@@ -78,7 +79,7 @@ pub(crate) fn check_exit() -> DogeResult<()> {
     }
 }
 
-/// Only `doge test` traps an exit, so the hint speaks to a test.
+/// The REPL ends without showing it, so the hint speaks to a test.
 fn exit_error(code: u8) -> DogeError {
     DogeError::value_error(format!("env.exit({code}) ended the program early"))
         .with_hint("end a test by returning from it, or fail it with amaze or bonk")

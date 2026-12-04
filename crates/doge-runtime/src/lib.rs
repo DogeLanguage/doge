@@ -94,7 +94,8 @@ pub use stdlib::crypto::{
 };
 pub use stdlib::dson::{dson_emit, dson_parse};
 pub use stdlib::env::{
-    env_args, env_exit, env_get, env_slurp, env_whine, set_script_args, take_exit, trap_exit,
+    env_args, env_exit, env_get, env_slurp, env_whine, exiting, set_script_args, take_exit,
+    trap_exit,
 };
 pub use stdlib::fetch::{
     fetch_append, fetch_basename, fetch_copy, fetch_delete, fetch_exists, fetch_ext, fetch_join,
