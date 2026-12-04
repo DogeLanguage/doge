@@ -80,8 +80,7 @@ misused as an index is a catchable `TypeError`, where `-1` would quietly read th
 last item. `start` (default 0) is where the search begins, and a negative `start`
 counts from the end, like an index. An empty Str or Bytes needle is found at
 `start` itself, unless `start` is past the end. Removing something absent
-(`remove`) is still a catchable error, since that is a mistake rather than a
-question.
+(`remove`) is a catchable error, since that is a mistake rather than a question.
 
 ```doge
 bark [3, 1, 3].index_of(3, 1)        # 2
