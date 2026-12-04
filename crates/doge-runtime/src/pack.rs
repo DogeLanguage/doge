@@ -112,7 +112,7 @@ fn pack_at(value: &Value, mode: PackMode, depth: usize) -> DogeResult<Packed> {
             "cannot send a value nested that deeply (or referring to itself) to a pup",
         ));
     }
-    let next = depth + 1;
+    let next = depth.saturating_add(1);
     Ok(match value {
         Value::Int(n) => Packed::Int(n.to_bigint()),
         Value::Float(f) => Packed::Float(*f),

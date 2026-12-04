@@ -3,6 +3,7 @@
 //! limit, never a native stack overflow, stops runaway recursion.
 
 use std::ffi::OsString;
+use std::io::Write as _;
 use std::process::ExitCode;
 
 use crate::bug::report_panics_as_bugs;
@@ -39,7 +40,8 @@ pub fn on_big_stack<T: Send + 'static>(
         .stack_size(BIG_STACK_BYTES)
         .spawn(work)
         .map_err(|err| {
-            eprintln!(
+            let _ = writeln!(
+                std::io::stderr(),
                 "very thread. much refuse.\n\n  \
                  doge could not start the thread that runs Doge code: {err}\n\n\
                  such fix: free some memory or raise the process/thread limit (ulimit -u), then try again"

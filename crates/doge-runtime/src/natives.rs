@@ -39,6 +39,10 @@ fn spread<'a, const N: usize>(
 }
 
 /// [`call_native`] rules this out.
+#[expect(
+    clippy::panic,
+    reason = "call_native checks the count first, so this is a compiler bug the panic hook reports"
+)]
 fn miscounted(runtime_fn: &str, got: usize) -> ! {
     panic!("compiler bug: the native {runtime_fn} cannot take an argument count of {got}")
 }
