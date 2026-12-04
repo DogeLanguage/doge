@@ -213,7 +213,8 @@ arguments, and runs the closure on a big-stack thread like the interpreter's; th
 #![forbid(unsafe_code)]
 use doge_runtime::*;
 
-static SITES: [Frame; 2] = [
+static SITES: [Frame; 3] = [
+    site(0, 2, 22, 2, 25, ""),
     site(0, 2, 6, 2, 26, ""),
     site(0, 2, 1, 2, 26, ""),
 ];
@@ -239,14 +240,14 @@ fn str_const(at: usize) -> Value {
 
 struct Env {
     depth: usize,
-    v_age: Value,
+    v_age: Option<Value>,
 }
 
 fn main() -> std::process::ExitCode {
     run_main(|| {
         let mut env = Env {
             depth: 0,
-            v_age: Value::None,
+            v_age: None,
         };
         let result = run(&mut env);
         finish_run(result, FILES)
@@ -254,8 +255,8 @@ fn main() -> std::process::ExitCode {
 }
 
 fn run(env: &mut Env) -> DogeResult<()> {
-    env.v_age = Value::int(7i64);
-    let _ = bark(&add(&str_const(0), &to_str(&env.v_age)).at(&SITES[0])?).at(&SITES[1])?;
+    env.v_age = Some(Value::int(7i64));
+    let _ = bark(&add(&str_const(0), &to_str(global_ref(&env.v_age, "age").at(&SITES[0])?)).at(&SITES[1])?).at(&SITES[2])?;
     Ok(())
 }
 ```
@@ -265,8 +266,14 @@ Rules that make the generated Rust compile by construction (the "Rust never leak
 
 - Hoisted names become fields or locals. Every `such`/`so` name, `for` variable, and `oh no` error
   name is bound once, where the resolver put it: as an `Env` field for a global slot, or as a
-  `let mut v_<name>: Value = Value::None;` inside the function whose frame owns it. A binding never
-  executed holds `none`.
+  `let mut v_<name>: Value = Value::None;` inside the function whose frame owns it. A global is
+  `None` until a binding sets it, and a read through `global_get`/`global_ref` fails with a
+  catchable `NameError` while it is; a local is never read before it is set, which the checker
+  proves (definite assignment). A local a closure captures is a `Cell`: a loop renews the cells its
+  body declares on each pass (`fresh`), and a loop variable or error name binds a new cell, so each
+  pass's closures keep their own. A global that a function defined in a top-level loop captures
+  holds an `Option<Cell>` the same way. A closure that names itself rebuilds its own value from its
+  captures on entry (`itself`) rather than capturing the cell that holds it.
 - Every identifier carries a `v_` prefix, so a Doge name that is a Rust keyword (`match`, `loop`,
   `type`) can never collide. The prefix is invisible to the user.
 - Every fallible call carries its static site: `.at(&SITES[n])` names the file, the range of the

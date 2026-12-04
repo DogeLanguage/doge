@@ -1,5 +1,5 @@
 //! The name-resolution pass. It binds every name use and binding in a file to
-//! where it lives at run time ([`Res`](crate::ast::Res)), lays out every function's frame
+//! where it lives at run time ([`Res`]), lays out every function's frame
 //! ([`FrameLayout`](crate::ast::FrameLayout)), and applies the declare-before-use rule. The checker,
 //! codegen, and the interpreter read what it decided and never resolve a name
 //! themselves.
