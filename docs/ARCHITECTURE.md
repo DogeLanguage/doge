@@ -121,8 +121,9 @@ Diagnostics run the exact `load` + `check_program` path `doge check` uses, so an
 the CLI never disagree. Each open file is checked as the entry of its own program, its imports read
 from the open buffers before disk, and every diagnostic is published on the file it is in; a change
 to a file checks every open file whose program read it again. Go to definition, find references,
-rename, and hover read `doge_compiler::Navigation`, which resolves every name use with the
-resolver's scoping; a top-level function, object, or constant (and a parameter a keyword argument
+document highlights, rename, and hover read `doge_compiler::Navigation`, which scopes no name
+itself: it maps the resolver's `Res` on every use and binding (following captured cells out to
+the frame that owns them) to a symbol; a top-level function, object, or constant (and a parameter a keyword argument
 can name) is searched for in every workspace file that mentions it. Hover text for builtins and the
 stdlib comes from STDLIB.md through a generated table. Completion calls `doge_compiler::complete`,
 which falls back to a token scan when a mid-edit buffer does not parse. `doge-lsp` holds no language

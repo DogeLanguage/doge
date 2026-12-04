@@ -1,5 +1,5 @@
-//! The requests: completion, hover, go to definition, find references, rename,
-//! outline, formatting, and quick fixes. Each maps a compiler answer to the protocol; the
+//! The requests: completion, hover, go to definition, find references, document
+//! highlights, rename, outline, formatting, and quick fixes. Each maps a compiler answer to the protocol; the
 //! analysis itself is `doge_compiler::Navigation` and friends.
 
 use std::collections::{HashMap, HashSet};
@@ -12,10 +12,11 @@ use lsp_server::{ErrorCode, Request, Response};
 use lsp_types::{
     CodeActionKind, CodeActionOrCommand, CodeActionParams, CodeActionResponse, CompletionItem,
     CompletionItemKind, CompletionItemTag, CompletionParams, CompletionResponse,
-    DocumentFormattingParams, DocumentSymbol, DocumentSymbolParams, DocumentSymbolResponse,
-    GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverContents, HoverParams, Location,
-    MarkupContent, MarkupKind, PrepareRenameResponse, Range, ReferenceParams, RenameParams,
-    SymbolKind, TextDocumentPositionParams, TextEdit, Url, WorkspaceEdit,
+    DocumentFormattingParams, DocumentHighlight, DocumentHighlightKind, DocumentHighlightParams,
+    DocumentSymbol, DocumentSymbolParams, DocumentSymbolResponse, GotoDefinitionParams,
+    GotoDefinitionResponse, Hover, HoverContents, HoverParams, Location, MarkupContent, MarkupKind,
+    PrepareRenameResponse, Range, ReferenceParams, RenameParams, SymbolKind,
+    TextDocumentPositionParams, TextEdit, Url, WorkspaceEdit,
 };
 
 use crate::analysis::{document_path, normalize, Loaded};
@@ -56,6 +57,7 @@ pub fn answer(state: &mut State, request: Request) -> Response {
         "textDocument/hover" => respond!(state, request, hover),
         "textDocument/definition" => respond!(state, request, definition),
         "textDocument/references" => respond!(state, request, references),
+        "textDocument/documentHighlight" => respond!(state, request, highlights),
         "textDocument/prepareRename" => respond!(state, request, prepare_rename),
         "textDocument/rename" => respond!(state, request, rename),
         "textDocument/documentSymbol" => respond!(state, request, document_symbols),
@@ -258,6 +260,32 @@ fn references(state: &mut State, params: ReferenceParams) -> Answer<Option<Vec<L
             .into_iter()
             .filter(|(_, definition)| include || !definition)
             .map(|(at, _)| at)
+            .collect(),
+    ))
+}
+
+/// Every occurrence in the open file of what the name at the cursor refers to,
+/// marked as a write where it binds or assigns the name.
+fn highlights(
+    state: &mut State,
+    params: DocumentHighlightParams,
+) -> Answer<Option<Vec<DocumentHighlight>>> {
+    let Some((program, nav, offset)) = navigate(state, &params.text_document_position_params)?
+    else {
+        return Ok(None);
+    };
+    let index = LineIndex::new(&program.files[0].source, state.encoding);
+    Ok(Some(
+        nav.highlights(0, offset)
+            .into_iter()
+            .map(|occurrence| DocumentHighlight {
+                range: index.range(occurrence.span),
+                kind: Some(if occurrence.write {
+                    DocumentHighlightKind::WRITE
+                } else {
+                    DocumentHighlightKind::READ
+                }),
+            })
             .collect(),
     ))
 }

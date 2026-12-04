@@ -64,6 +64,8 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   and stdlib members), go to definition, find references across the workspace, rename (keyword
   arguments and other files included, refusing builtins, stdlib members, imports, and methods),
   the document outline, and whole-document formatting.
+- The language server highlights every use of the name under the cursor in the file, marking
+  where it is bound or assigned as a write.
 - The language server offers each diagnostic's one-edit fix as a preferred quick fix (code
   action), so an editor's light bulb or auto fix applies it. An unused import's fix removes its
   line, and `doge check --format json` carries it as the warning's `suggestion`.
@@ -226,6 +228,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Fixed
 
+- The language server's rename refuses a new name that would make a use of another binding mean
+  the renamed one (a parameter renamed to a global it reads), and its go to definition, references,
+  highlights, and rename follow the compiler's own name resolver.
 - `pack.zoom` copies only the top-level variables and module constants the pup's code can reach,
   so a large global it never names no longer slows each `zoom`. A reachable variable that cannot be
   copied (one holding a Pup) is a catchable error naming it, where it used to arrive as `none`.
