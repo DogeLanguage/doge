@@ -324,13 +324,6 @@ impl Codegen {
             span.end_col,
             escape_str(&emit.func_label)
         );
-        let mut sites = emit.sites.borrow_mut();
-        if let Some(&at) = sites.index.get(&entry) {
-            return Some(at);
-        }
-        let at = sites.entries.len();
-        sites.entries.push(entry.clone());
-        sites.index.insert(entry, at);
-        Some(at)
+        Some(emit.sites.borrow_mut().intern(entry))
     }
 }

@@ -1,0 +1,18 @@
+# Str and big Int literals evaluated in a hot loop: Dict keys, comparisons, appends.
+such counts = {"wow": 0, "such": 0, "much": 0}
+such words = []
+such big = 0
+for i in range(300000):
+    if i % 3 == 0:
+        counts["wow"] += 1
+    elif i % 3 == 1:
+        counts["such"] += 1
+    else:
+        counts["much"] += 1
+    words.append("doge")
+    if words[-1] == "doge":
+        big = 123456789012345678901234567890 + i
+bark counts
+bark len(words)
+bark big
+wow

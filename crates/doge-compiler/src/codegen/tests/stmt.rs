@@ -59,13 +59,13 @@ fn try_block_shape() {
 #[test]
 fn bonk_returns_err() {
     let out = gen("bonk \"nope\"\nwow\n");
-    assert!(out.contains("return Err(bonk_error(&Value::str(\"nope\")));"));
+    assert!(out.contains("return Err(bonk_error(&str_const(0)));"));
 }
 
 #[test]
 fn bonk_in_try_breaks_to_label() {
     let out = gen("pls\n    bonk \"nope\"\noh no err!\n    bark err\nwow\n");
-    assert!(out.contains("break 'p0 Err(bonk_error(&Value::str(\"nope\")));"));
+    assert!(out.contains("break 'p0 Err(bonk_error(&str_const(0)));"));
 }
 
 #[test]

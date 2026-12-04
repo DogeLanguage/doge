@@ -217,6 +217,16 @@ static FILES: &[(&str, &[&str])] = &[
     ("examples/hello.doge", L0),
 ];
 
+static STRS: [&str; 1] = [
+    "age is ",
+];
+thread_local! {
+    static STR_POOL: Vec<Value> = STRS.iter().map(|text| Value::str(text)).collect();
+}
+fn str_const(at: usize) -> Value {
+    STR_POOL.with(|pool| pool[at].clone())
+}
+
 struct Env {
     depth: usize,
     v_age: Value,
@@ -235,7 +245,7 @@ fn main() -> std::process::ExitCode {
 
 fn run(env: &mut Env) -> DogeResult<()> {
     env.v_age = Value::int(7i64);
-    let _ = bark(&add(&Value::str("age is "), &to_str(&env.v_age)).at(&SITES[0])?).at(&SITES[1])?;
+    let _ = bark(&add(&str_const(0), &to_str(&env.v_age)).at(&SITES[0])?).at(&SITES[1])?;
     Ok(())
 }
 ```
@@ -272,6 +282,10 @@ Rules that make the generated Rust compile by construction (the "Rust never leak
   top-level one only when no later operand of the same call needs `env`), and
   `x += y` or `x = x + y` calls `add_assign`, which appends to an unshared Str or List
   in place.
+- A Str literal, and an Int literal too large for an `i64`, is built once per thread: its text sits
+  in the `STRS` (or `INTS`) table, the values are built on first use, and each use shares one
+  (`str_const(n)`, an `Rc` count increment) instead of allocating it again. Only immutable
+  values are pooled; a List or Dict literal is built fresh at every evaluation.
 - A generated statement holds few values across its failure exits, however long the source:
   rustc gives each exit its own drops of the values the statement holds, so `n` values across `n`
   exits compile in quadratic time. An operator or postfix chain of two or more links

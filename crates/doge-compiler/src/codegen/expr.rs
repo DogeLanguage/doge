@@ -8,13 +8,16 @@ impl Codegen {
         let span = expr.span();
         match expr {
             // A literal that fits an i64 emits the cheap `Value::int` fast path; one
-            // larger than i64 is reconstructed at runtime from its digit string.
+            // larger than i64 is built once from its digit string.
             Expr::Int { value, .. } => match i64::try_from(value) {
                 Ok(n) => format!("Value::int({n}i64)"),
-                Err(_) => format!("Value::int_lit(\"{value}\")"),
+                Err(_) => {
+                    let at = emit.constants.borrow_mut().ints.intern(value.to_string());
+                    format!("int_const({at})")
+                }
             },
             Expr::Float { value, .. } => format!("Value::Float({value:?}f64)"),
-            Expr::Str { value, .. } => format!("Value::str(\"{}\")", escape_str(value)),
+            Expr::Str { value, .. } => str_const(value, emit),
             Expr::Bool { value, .. } => format!("Value::Bool({value})"),
             Expr::None { .. } => "Value::None".to_string(),
             Expr::Ident { name, .. } => {
@@ -171,7 +174,7 @@ impl Codegen {
                     .iter()
                     .enumerate()
                     .map(|(at, part)| match part {
-                        InterpPart::Lit(text) => format!("Value::str(\"{}\")", escape_str(text)),
+                        InterpPart::Lit(text) => str_const(text, emit),
                         InterpPart::Expr(hole) if held => {
                             prelude.push_str(&format!("let __h{at} = {}; ", self.expr(hole, emit)));
                             format!("__h{at}")
@@ -241,4 +244,10 @@ impl Codegen {
             && emit.module(name).is_none()
             && emit.user_module(name).is_none()
     }
+}
+
+/// A Str literal, shared from the constant pool rather than built again.
+fn str_const(text: &str, emit: &Emit) -> String {
+    let at = emit.constants.borrow_mut().strs.intern(text.to_string());
+    format!("str_const({at})")
 }

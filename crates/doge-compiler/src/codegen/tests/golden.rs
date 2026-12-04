@@ -21,6 +21,16 @@ static FILES: &[(&str, &[&str])] = &[
     ("examples/hello.doge", L0),
 ];
 
+static STRS: [&str; 1] = [
+    "age is ",
+];
+thread_local! {
+    static STR_POOL: Vec<Value> = STRS.iter().map(|text| Value::str(text)).collect();
+}
+fn str_const(at: usize) -> Value {
+    STR_POOL.with(|pool| pool[at].clone())
+}
+
 struct Env {
     depth: usize,
     v_age: Value,
@@ -39,7 +49,7 @@ fn main() -> std::process::ExitCode {
 
 fn run(env: &mut Env) -> DogeResult<()> {
     env.v_age = Value::int(7i64);
-    let _ = bark(&add(&Value::str("age is "), &to_str(&env.v_age)).at(&SITES[0])?).at(&SITES[1])?;
+    let _ = bark(&add(&str_const(0), &to_str(&env.v_age)).at(&SITES[0])?).at(&SITES[1])?;
     Ok(())
 }
 "#;
@@ -69,6 +79,16 @@ static FILES: &[(&str, &[&str])] = &[
     ("examples/hello.doge", L0),
 ];
 
+static STRS: [&str; 1] = [
+    "kabosu",
+];
+thread_local! {
+    static STR_POOL: Vec<Value> = STRS.iter().map(|text| Value::str(text)).collect();
+}
+fn str_const(at: usize) -> Value {
+    STR_POOL.with(|pool| pool[at].clone())
+}
+
 struct Env {
     depth: usize,
 }
@@ -84,7 +104,7 @@ fn main() -> std::process::ExitCode {
 }
 
 fn run(env: &mut Env) -> DogeResult<()> {
-    let _ = bark(&f_greet(Value::str("kabosu"), &mut *env).at(&SITES[0])?).at(&SITES[1])?;
+    let _ = bark(&f_greet(str_const(0), &mut *env).at(&SITES[0])?).at(&SITES[1])?;
     Ok(())
 }
 
@@ -146,6 +166,17 @@ static FILES: &[(&str, &[&str])] = &[
     ("examples/hello.doge", L0),
 ];
 
+static STRS: [&str; 2] = [
+    "kabosu",
+    " says bork",
+];
+thread_local! {
+    static STR_POOL: Vec<Value> = STRS.iter().map(|text| Value::str(text)).collect();
+}
+fn str_const(at: usize) -> Value {
+    STR_POOL.with(|pool| pool[at].clone())
+}
+
 struct Env {
     depth: usize,
     v_kabosu: Value,
@@ -163,7 +194,7 @@ fn main() -> std::process::ExitCode {
 }
 
 fn run(env: &mut Env) -> DogeResult<()> {
-    env.v_kabosu = n_0(Value::str("kabosu"), Value::int(18i64), &mut *env).at(&SITES[0])?;
+    env.v_kabosu = n_0(str_const(0), Value::int(18i64), &mut *env).at(&SITES[0])?;
     let _ = call_method(env.v_kabosu.clone(), "speak", vec![], &mut *env).at(&SITES[1])?;
     Ok(())
 }
@@ -198,7 +229,7 @@ mod u_0 {
     }
 
     pub(crate) fn mb_0_speak(mut v_self: Value, env: &mut Env) -> DogeResult<Value> {
-        let _ = bark(&{ let mut chain = attr_get_or_bind(&v_self, "name", &class_has_method).at(&SITES[4])?; chain = add(&chain, &Value::str(" says bork")).at(&SITES[5])?; chain }).at(&SITES[6])?;
+        let _ = bark(&{ let mut chain = attr_get_or_bind(&v_self, "name", &class_has_method).at(&SITES[4])?; chain = add(&chain, &str_const(1)).at(&SITES[5])?; chain }).at(&SITES[6])?;
         Ok(Value::None)
     }
 }

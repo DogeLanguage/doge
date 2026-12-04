@@ -138,6 +138,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - `doge fmt` replaces a file through a temporary file and a rename, keeping its permissions.
 - `doge check --format json` also prints problems in `doge.toml`, `doge.lock`, and dependencies
   as JSON.
+- A compiled program builds each Str literal, and each Int literal too large for 64 bits, once
+  instead of at every evaluation, so a loop that uses Str literals as Dict keys, in comparisons,
+  or in appends runs up to about twice as fast.
 
 ### Fixed
 

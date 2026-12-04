@@ -25,7 +25,8 @@ impl Codegen {
             try_stack: Vec::new(),
             loop_stack: Vec::new(),
             func_label: String::new(),
-            sites: RefCell::new(SiteTable::default()),
+            sites: RefCell::new(Interned::default()),
+            constants: RefCell::new(Constants::default()),
             site_mode: Cell::new(SiteMode::Own),
             chain_head: Cell::new(None),
         };
@@ -52,6 +53,17 @@ impl Codegen {
         out.push_str("#![forbid(unsafe_code)]\n");
         out.push_str("use doge_runtime::*;\n\n");
         self.emit_source_tables(&emit.sites.borrow(), &mut out);
+        let constants = emit.constants.borrow();
+        emit_pool(
+            &constants.strs,
+            ["STRS", "STR_POOL", "str_const", "Value::str"],
+            &mut out,
+        );
+        emit_pool(
+            &constants.ints,
+            ["INTS", "INT_POOL", "int_const", "Value::int_lit"],
+            &mut out,
+        );
         self.emit_env_and_main(&env_fields, &mut out);
 
         out.push_str("fn run(env: &mut Env) -> DogeResult<()> {\n");
@@ -227,4 +239,29 @@ fn emit_unit(at: usize, unit: &str, out: &mut String) {
         out.push('\n');
     }
     out.push_str(&format!("}}\nuse {UNIT_PREFIX}{at}::*;\n"));
+}
+
+/// A constant pool: the literals' text in a static table, the values built from
+/// it once per thread on first use, and the accessor every use site calls, which
+/// shares a value instead of building it again.
+fn emit_pool(pool: &Interned, [table, values, accessor, build]: [&str; 4], out: &mut String) {
+    if pool.entries.is_empty() {
+        return;
+    }
+    out.push_str(&format!(
+        "static {table}: [&str; {}] = [\n",
+        pool.entries.len()
+    ));
+    for entry in &pool.entries {
+        out.push_str(&format!("    \"{}\",\n", escape_str(entry)));
+    }
+    out.push_str("];\n");
+    out.push_str("thread_local! {\n");
+    out.push_str(&format!(
+        "    static {values}: Vec<Value> = {table}.iter().map(|text| {build}(text)).collect();\n"
+    ));
+    out.push_str("}\n");
+    out.push_str(&format!(
+        "fn {accessor}(at: usize) -> Value {{\n    {values}.with(|pool| pool[at].clone())\n}}\n\n"
+    ));
 }
