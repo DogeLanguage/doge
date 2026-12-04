@@ -255,6 +255,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Fixed
 
+- Ctrl-C in `doge repl` stops a pup waiting in `gib` or `env.slurp` at once, and `env.slurp()` on
+  the session reads through the line editor; before, the wait went on until the line or the input
+  ended.
 - Ctrl-C in `doge repl` stops a snippet waiting in `howl.get`, `howl.post`, or `howl.request` at
   once; before, it stopped only when the request timed out.
 - `env.exit(code)` in `doge repl` saves the session's history before ending it with that code;

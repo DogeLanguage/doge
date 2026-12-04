@@ -353,25 +353,35 @@ fn an_error_in_top_level_code_fails_the_file() {
 }
 
 /// Ctrl-C stops `doge test` silently, the way it stops a compiled script: the
-/// shell sees an interrupted process (exit status 130).
+/// shell sees an interrupted process (exit status 130), even while `gib` waits
+/// for a line that never comes.
 #[cfg(unix)]
 #[test]
 fn an_interrupt_stops_the_test_run_silently() {
+    interrupt_test_run(
+        "test_waits.doge",
+        "such test_waits:\n    while true:\n        such _x = 1\nwow\nwow\n",
+    );
+    interrupt_test_run(
+        "test_reads.doge",
+        "such test_reads:\n    amaze gib() == none\nwow\nwow\n",
+    );
+}
+
+#[cfg(unix)]
+fn interrupt_test_run(name: &str, source: &str) {
     use std::io::BufRead;
     use std::os::unix::process::ExitStatusExt;
     use std::process::Stdio;
 
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("test-interrupt");
     std::fs::create_dir_all(&dir).expect("create the scratch dir");
-    let file = dir.join("test_waits.doge");
-    std::fs::write(
-        &file,
-        "such test_waits:\n    while true:\n        such _x = 1\nwow\nwow\n",
-    )
-    .expect("write the test file");
+    let file = dir.join(name);
+    std::fs::write(&file, source).expect("write the test file");
     let mut child = doge()
         .arg("test")
         .arg(&file)
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -393,7 +403,7 @@ fn an_interrupt_stops_the_test_run_silently() {
     assert_eq!(
         output.status.signal(),
         Some(2),
-        "stopped by SIGINT, 130 to a shell"
+        "{name}: stopped by SIGINT, 130 to a shell"
     );
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
 }

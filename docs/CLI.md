@@ -186,8 +186,11 @@ output through both engines (an enforced test).
   prompt returns; `pls`/`oh no` cannot catch it. A snippet waiting (`nap.rest`,
   `pack.fetch`, `pack.sniff`, a `howl` socket or request, `chase.run`, which ends the
   command) stops within a moment, and so do the pups the session started. At the
-  prompt, Ctrl-C clears the line. `gib()` reads with the same line editor, and
-  Ctrl-C there stops the snippet too.
+  prompt, Ctrl-C clears the line. `gib()` and `env.slurp()` read with the same line
+  editor (`env.slurp()` until Ctrl-D), and Ctrl-C there stops the snippet too; on a
+  terminal the editor cannot drive (`TERM=dumb`), once the line ends. A pup's `gib`
+  stops at once as well, and the line it was waiting for is the next entry, read
+  without line editing.
 - **Commands.**
 
   | Command | Does |

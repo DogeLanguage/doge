@@ -106,7 +106,9 @@ fn interactive() -> ExitCode {
         let _ = editor.borrow_mut().load_history(path);
     }
     // Without the handler Ctrl-C still ends the session, the terminal's default.
-    let _ = ctrlc::set_handler(doge_interp::interrupt);
+    if ctrlc::set_handler(doge_interp::interrupt).is_ok() {
+        doge_runtime::catch_interrupts();
+    }
     doge_runtime::set_line_reader(Some(gib_reader(editor.clone())));
 
     println!("{BANNER}");
@@ -116,12 +118,19 @@ fn interactive() -> ExitCode {
     let mut ending = After::Continue;
     loop {
         crate::style::forget_reports();
-        let read = {
+        if let Some(code) = doge_runtime::take_exit() {
+            ending = After::Exit(code);
+            break;
+        }
+        let prompt = if input.pending() { CONTINUE } else { PROMPT };
+        let read = if doge_runtime::input_left() {
+            left_entry(prompt)
+        } else {
             let mut editor = editor.borrow_mut();
             if let Some(helper) = editor.helper_mut() {
                 helper.refresh(session.interp(), input.text());
             }
-            editor.readline(if input.pending() { CONTINUE } else { PROMPT })
+            editor.readline(prompt)
         };
         match read {
             Ok(text) => {
@@ -184,9 +193,27 @@ fn save_history(editor: &mut LineEditor, path: &std::path::Path) {
     let _ = editor.append_history(path);
 }
 
-/// `gib()` in an interactive session reads through the line editor, so the
-/// prompt and the typed line edit like any other. Ctrl-C there stops the
-/// snippet; Ctrl-D is the end of input.
+/// An entry read through the input a pup's stopped `gib` left behind, without
+/// line editing: the line editor would compete with that read for the
+/// terminal. Outcomes are the line editor's; a pup's `env.exit` reads as an
+/// interrupt, and the loop then ends the session.
+fn left_entry(prompt: &str) -> rustyline::Result<String> {
+    match doge_runtime::read_left_line(prompt) {
+        Ok(Ok(Some(line))) => Ok(line.trim_end_matches(['\n', '\r']).to_string()),
+        Ok(Ok(None)) => Err(ReadlineError::Eof),
+        Ok(Err(err)) => Err(ReadlineError::Io(err)),
+        Err(_) if doge_interp::take_interrupt() => {
+            println!();
+            Err(ReadlineError::Interrupted)
+        }
+        Err(_) if doge_runtime::exiting() => Err(ReadlineError::Interrupted),
+        Err(err) => Err(ReadlineError::Io(io::Error::other(err.message))),
+    }
+}
+
+/// `gib()` and `env.slurp()` in an interactive session read through the line
+/// editor, so the prompt and the typed lines edit like any other. Ctrl-C there
+/// stops the snippet; Ctrl-D is the end of input.
 fn gib_reader(editor: Rc<RefCell<LineEditor>>) -> doge_runtime::LineReader {
     Box::new(move |prompt| match editor.borrow_mut().readline(prompt) {
         Ok(line) => Ok(Some(line)),

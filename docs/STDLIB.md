@@ -65,6 +65,12 @@ such name = gib("who is a good dog? ")
 bark "much hello {name}"
 ```
 
+Ctrl-C ends a program at once, even one waiting in `gib` (exit status 130 on
+Unix). In the REPL, where Ctrl-C stops the snippet instead, a `gib` or
+`env.slurp` waiting on standard input stops at once too: the read it started
+cannot be taken back, so the line it was waiting for goes to the next `gib`, or
+is the REPL's next entry.
+
 ## Collection methods (no import needed)
 
 Lists, Dicts, Sets, Bytes, and Strs carry their own methods, called on the value

@@ -1,4 +1,4 @@
-use std::io::{self, Read as _, Write as _};
+use std::io::{self, Write as _};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::OnceLock;
 
@@ -120,11 +120,9 @@ pub fn env_whine(x: &Value) -> DogeResult {
 /// All the standard input `gib` has not read, as one Str: `""` at the end of
 /// input. Input that is not UTF-8 text is a catchable `IOError`.
 pub fn env_slurp() -> DogeResult {
-    crate::stdout::flush_stdout()?;
-    let mut bytes = Vec::new();
-    let read = io::stdin().lock().read_to_end(&mut bytes);
+    let read = crate::stdin::read_all()?;
     crate::interrupt::check_interrupt()?;
-    read.map_err(|err| {
+    let bytes = read.map_err(|err| {
         DogeError::io_error(format!(
             "could not read input: {}",
             crate::error::os_problem(&err)

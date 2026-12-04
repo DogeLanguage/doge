@@ -5,7 +5,7 @@
 
 use std::cell::Cell;
 use std::io;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
@@ -17,6 +17,9 @@ pub(crate) const INTERRUPT_POLL: Duration = Duration::from_millis(50);
 /// How many interrupts the process has been asked for.
 static INTERRUPTS: AtomicUsize = AtomicUsize::new(0);
 
+/// Whether Ctrl-C calls [`interrupt`] instead of ending the process.
+static CAUGHT: AtomicBool = AtomicBool::new(false);
+
 thread_local! {
     /// How many of [`INTERRUPTS`] this thread has taken.
     static TAKEN: Cell<usize> = const { Cell::new(0) };
@@ -26,6 +29,17 @@ thread_local! {
 /// wait. `pls`/`oh no` cannot catch the stop.
 pub fn interrupt() {
     INTERRUPTS.fetch_add(1, Ordering::SeqCst);
+}
+
+/// Says that Ctrl-C now calls [`interrupt`] instead of ending the process, as
+/// in the REPL. A read of standard input then waits on a thread of its own,
+/// which an interrupt can stop; otherwise it blocks where it is called.
+pub fn catch_interrupts() {
+    CAUGHT.store(true, Ordering::SeqCst);
+}
+
+pub(crate) fn interrupts_caught() -> bool {
+    CAUGHT.load(Ordering::SeqCst)
 }
 
 /// Whether an interrupt arrived that this thread has not taken.
@@ -111,14 +125,28 @@ pub(crate) fn receive<T>(result: &Receiver<T>) -> DogeResult<Option<T>> {
 pub(crate) fn off_thread<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> DogeResult<io::Result<T>> {
-    let (sender, result) = mpsc::sync_channel(1);
-    let started = std::thread::Builder::new().spawn(move || {
-        let _ = sender.send(work());
-    });
-    if let Err(err) = started {
-        return Ok(Err(err));
+    match start(work) {
+        Ok(result) => received(&result),
+        Err(err) => Ok(Err(err)),
     }
-    Ok(receive(&result)?.ok_or_else(|| io::Error::other("it stopped unexpectedly")))
+}
+
+/// Starts `work` on a thread of its own, for [`received`] to wait on. The
+/// error is a thread the operating system refused to start.
+pub(crate) fn start<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> io::Result<Receiver<T>> {
+    let (sender, result) = mpsc::sync_channel(1);
+    std::thread::Builder::new().spawn(move || {
+        let _ = sender.send(work());
+    })?;
+    Ok(result)
+}
+
+/// What the thread [`start`] began returns, unless an interrupt arrives first;
+/// the `io::Error` is a thread that unwound.
+pub(crate) fn received<T>(result: &Receiver<T>) -> DogeResult<io::Result<T>> {
+    Ok(receive(result)?.ok_or_else(|| io::Error::other("it stopped unexpectedly")))
 }
 
 #[cfg(test)]

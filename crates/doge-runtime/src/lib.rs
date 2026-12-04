@@ -43,6 +43,7 @@ mod ordered_map;
 mod pack;
 mod report;
 mod sequences;
+mod stdin;
 mod stdlib;
 mod stdout;
 mod value;
@@ -50,8 +51,8 @@ mod zoom;
 
 pub use bug::{bug_report, report_panics_as_bugs};
 pub use builtins::{
-    bark, gib, interp, isa, len, range, set_line_reader, to_bytes, to_char, to_decimal, to_float,
-    to_int, to_set, to_str, type_of, LineReader,
+    bark, gib, interp, isa, len, range, to_bytes, to_char, to_decimal, to_float, to_int, to_set,
+    to_str, type_of,
 };
 pub use color::{use_color, CLICOLOR_FORCE, NO_COLOR};
 pub use display::Repr;
@@ -64,7 +65,9 @@ pub use functions::{
     bind_positional, callee_function, cell_get, cell_set, function_arity_error, Dispatch,
     DispatchEngine, Engine, FunctionArm, Lineage, Method, MethodArm,
 };
-pub use interrupt::{check_interrupt, interrupt, interrupted, stopping, take_interrupt};
+pub use interrupt::{
+    catch_interrupts, check_interrupt, interrupt, interrupted, stopping, take_interrupt,
+};
 pub use methods::{builtin_method, has_builtin_method, DEPRECATIONS, METHOD_TABLES};
 pub use natives::{call_native, EngineFn, NativeFn};
 pub use objects::{
@@ -87,6 +90,7 @@ pub use report::{
     SourceTable, DEPRECATED_HEADLINE,
 };
 pub use sequences::{enumerate, max, min, sorted, sum, to_list, zip};
+pub use stdin::{input_left, read_left_line, set_line_reader, LineReader};
 pub use stdlib::chase::chase_run;
 pub use stdlib::crypto::{
     crypto_hash_password, crypto_hmac_sha256, crypto_same, crypto_sha256, crypto_sha512,

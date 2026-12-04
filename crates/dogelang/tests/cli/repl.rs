@@ -375,3 +375,35 @@ fn env_exit_on_a_terminal_keeps_the_history() {
     let kept = std::fs::read_to_string(&history).expect("the history is saved");
     assert!(kept.ends_with("bark 7\nso env\nenv.exit(4)\n"), "{kept}");
 }
+
+/// On a terminal, Ctrl-C stops a pup's `gib` at once. The line that read was
+/// waiting for is the next entry, read without line editing, so the editor
+/// never competes with that read for the terminal.
+#[cfg(target_os = "linux")]
+#[test]
+fn ctrl_c_stops_a_pups_gib_and_the_next_line_is_an_entry() {
+    let Some((child, mut send)) = terminal_repl(Path::new("")) else {
+        return;
+    };
+    send("", 500);
+    send("so pack\rsuch read:\r    return gib()\rwow\r\r", 300);
+    send("pack.fetch(pack.zoom(read, []))\r", 700);
+    send("\u{3}", 500);
+    send("bark 6 * 7\r", 500);
+    send("pack.fetch(pack.zoom(read, []))\r", 500);
+    send("kabosu\r", 500);
+    send("\u{4}", 500);
+    drop(send);
+    let output = child.wait_with_output().expect("script should finish");
+    let shown = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(
+        shown.matches("very interrupt. much stop.").count(),
+        1,
+        "{shown}"
+    );
+    assert!(shown.contains("\n42\r\n"), "the next line ran:\n{shown}");
+    assert!(
+        shown.contains("\"kabosu\""),
+        "a later gib reads its own line:\n{shown}"
+    );
+}
