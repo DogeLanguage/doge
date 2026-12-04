@@ -16,7 +16,8 @@ a ratio above 1.00 is slower than the baseline.
              this machine's CPU, OS, and rustc. With NAMEs it updates (or adds)
              only those rows and keeps every other row and the header; it
              refuses when the header names another CPU or rustc, since the
-             rows would then not compare.
+             rows would then not compare. Each row records its run count and
+             the date it was measured.
 
 Timings only compare on the same machine: re-measure the baseline (--save on an
 unchanged checkout) before comparing on a different one.
@@ -53,6 +54,27 @@ baseline=bench/baseline.tsv
 work=target/bench
 mkdir -p "$work/bin"
 export DOGE_CACHE_DIR="$root/$work/cache"
+
+machine_header() {
+  echo "# cpu: $(awk -F': ' '/model name/ { print $2; exit }' /proc/cpuinfo 2>/dev/null || uname -p)"
+  echo "# os: $(uname -srm)"
+  echo "# rustc: $(rustc -V)"
+}
+
+# The header line of `baseline` starting with `# <key>:`.
+header_of() {
+  grep -m1 "^# $1:" "$baseline" || true
+}
+
+columns=$'bench\tcompiled_ms\tinterp_ms\truns\tdate'
+if ((save)) && ((${#names[@]})) && [[ -f "$baseline" ]]; then
+  for key in cpu rustc; do
+    if [[ "$(header_of "$key")" != "$(machine_header | grep "^# $key:")" ]]; then
+      echo "bench: $baseline was measured with another $key; re-measure every row with --save and no NAMEs" >&2
+      exit 2
+    fi
+  done
+fi
 
 cargo build --release --locked -p dogelang
 doge=$root/target/release/doge
@@ -104,25 +126,7 @@ for name in "${names[@]}"; do
   results+=("$name"$'\t'"$compiled"$'\t'"$interp"$'\t'"$runs"$'\t'"$today")
 done
 
-machine_header() {
-  echo "# cpu: $(awk -F': ' '/model name/ { print $2; exit }' /proc/cpuinfo 2>/dev/null || uname -p)"
-  echo "# os: $(uname -srm)"
-  echo "# rustc: $(rustc -V)"
-}
-
-# The header line of `baseline` starting with `# <key>:`.
-header_of() {
-  grep -m1 "^# $1:" "$baseline" || true
-}
-
-columns=$'bench\tcompiled_ms\tinterp_ms\truns\tdate'
 if ((save)) && ((explicit)) && [[ -f "$baseline" ]]; then
-  for key in cpu rustc; do
-    if [[ "$(header_of "$key")" != "$(machine_header | grep "^# $key:")" ]]; then
-      echo "bench: $baseline was measured with another $key; re-measure every row with --save and no NAMEs" >&2
-      exit 2
-    fi
-  done
   kept=$(awk -F'\t' -v names=" ${names[*]} " '/^#/ || $1 == "bench" { next } index(names, " " $1 " ") == 0' "$baseline")
   {
     grep '^#' "$baseline"
