@@ -257,7 +257,7 @@ fn round_places(d: &BigDecimal, digits: i64) -> BigDecimal {
     if digits >= scale {
         return d.clone();
     }
-    let most_digits = unscaled.bits().saturating_mul(302) / 1000 + 1;
+    let most_digits = (unscaled.bits().saturating_mul(302) / 1000).saturating_add(1);
     let whole_digits = i64::try_from(most_digits)
         .unwrap_or(i64::MAX)
         .saturating_sub(scale);

@@ -313,16 +313,17 @@ impl Engine for NoProgram {
     }
 }
 
+type Wrapper = Box<dyn Fn(&[Value]) -> DogeResult<Value>>;
+
 /// Calls a native the way a function value does, so the arity check runs first.
 /// A builtin taking any number of arguments is tried with up to two past its
 /// minimum.
 fn natives(shard: &mut Shard, name: &str, runtime_fn: &str, (min, max): (usize, usize)) {
-    let call: Box<dyn Fn(&[Value]) -> DogeResult<Value>> =
-        match (native(runtime_fn), engine_native(runtime_fn)) {
-            (Some(wrapper), _) => Box::new(wrapper),
-            (None, Some(wrapper)) => Box::new(move |args| wrapper(args, &mut NoProgram)),
-            (None, None) => return,
-        };
+    let call: Wrapper = match (native(runtime_fn), engine_native(runtime_fn)) {
+        (Some(wrapper), _) => Box::new(wrapper),
+        (None, Some(wrapper)) => Box::new(move |args| wrapper(args, &mut NoProgram)),
+        (None, None) => return,
+    };
     let miscounts = [min.checked_sub(1), max.checked_add(1)];
     for argc in miscounts.into_iter().flatten() {
         let args = vec![NONE; argc];

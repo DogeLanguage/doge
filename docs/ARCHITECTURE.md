@@ -184,7 +184,10 @@ dependency needs a stated reason (root rule 10) next to it in `Cargo.toml`.
   non-`Object` receiver to `builtin_method` in the runtime (`methods/`), the collection counterpart of
   the object methods. It passes a callback onto its own `call_value` (the interpreter passes its own),
   so a method taking a function, `xs.sort(key)`, calls it while the sorting itself stays in the
-  runtime.
+  runtime. A builtin that needs the program the same way (`sorted` and `min`/`max` call a `key`,
+  `isa` reads the class tree) takes an `Engine`: the compiled program's is `DISPATCH.engine(env)`,
+  whose `lineage` table gives each class id its parent and its class value's `fn_id`; the
+  interpreter is its own.
 - Concurrency (`pack` module) keeps the single-threaded `Rc`/`RefCell` model by copying at the thread
   boundary rather than sharing. A `Value` is `!Send`, so `pack.rs` defines `Packed`, an owned,
   `Rc`-free mirror that *is* `Send`, plus `pack_value`/`unpack_packed` to deep-copy across. A pup
@@ -336,7 +339,8 @@ values: every top-level function, closure, builtin, and module function has a nu
 `Value::Function` carries that id plus its captured cells. A call through a value runs the
 `fa_<fn_id>` arm `DISPATCH` lists for that id; direct calls by name stay static and keep their
 compile-time arity check. A builtin or module function's arm is one runtime
-`call_native(name, min, max, &args, natives::<runtime_fn>)`, the same call the interpreter makes. A
+`call_native(name, min, max, &args, natives::<runtime_fn>)` (an `Engine` builtin's wrapper also
+gets `DISPATCH.engine(env)`), the same call the interpreter makes. A
 class name used as a value is the same machinery: each class gets one extra function arm that runs
 its constructor, and the name
 materializes as a `Value::Class` over that `fn_id`, a distinct value kind (prints `<class Name>`,

@@ -207,7 +207,7 @@ proptest! {
         let list = Value::list(items);
         builtin_method(&list, "sort", Vec::new(), &mut |_, _| Ok(Value::None))
             .expect("Ints and Floats sort together");
-        let sorted = doge_runtime::iter_value(list).expect("a List iterates");
+        let sorted: Vec<Value> = doge_runtime::iter_value(list).expect("a List iterates").collect();
         for pair in sorted.windows(2) {
             let ordered = doge_runtime::le(&pair[0], &pair[1]).expect("numbers compare");
             prop_assert!(ordered.truthy(), "{} sorted before {}", show(&pair[0]), show(&pair[1]));

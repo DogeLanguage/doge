@@ -20,5 +20,5 @@ true
 TypeError: cannot compare these Lists: they hold an Int and a Str at position [0]
 IndexOutOfBounds: index 100 is out of bounds for length 14
 IndexOutOfBounds: cannot pop from an empty List
-TypeError: List.extend needs a List, Str, Dict, Set, or Bytes to loop over, got an Int
+TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Int
 TypeError: List.sort needs a Bool for reverse, got a Str

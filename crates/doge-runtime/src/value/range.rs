@@ -27,13 +27,16 @@ impl Range {
 
     /// How many Ints it makes. At most `2^64`, so it always fits.
     pub fn len(&self) -> u128 {
-        let (span, stride) = if self.step > 0 {
-            (self.stop - self.start, self.step)
+        let span = if self.step > 0 {
+            self.stop.saturating_sub(self.start)
         } else {
-            (self.start - self.stop, -self.step)
+            self.start.saturating_sub(self.stop)
         };
         match u128::try_from(span) {
-            Ok(span) if span > 0 => (span - 1) / stride.unsigned_abs() + 1,
+            Ok(span) if span > 0 => span
+                .saturating_sub(1)
+                .checked_div(self.step.unsigned_abs())
+                .map_or(0, |steps| steps.saturating_add(1)),
             _ => 0,
         }
     }
@@ -49,7 +52,7 @@ impl Range {
 
     fn nth(&self, at: u128) -> Value {
         let offset = i128::try_from(at).unwrap_or(i128::MAX);
-        int_value(self.start + offset * self.step)
+        int_value(self.start.saturating_add(offset.saturating_mul(self.step)))
     }
 
     /// Constant time: no Int is made.
@@ -59,7 +62,7 @@ impl Range {
         } else {
             self.stop < n && n <= self.start
         };
-        inside && (n - self.start) % self.step == 0
+        inside && n.saturating_sub(self.start).checked_rem(self.step) == Some(0)
     }
 
     /// The Range of `count` elements starting at position `first` and taking
@@ -67,12 +70,16 @@ impl Range {
     /// elements the step is 1, which makes the same Ints whatever it was.
     pub(crate) fn pick(&self, first: u128, stride: i128, count: u128) -> Range {
         let begin = i128::try_from(first).unwrap_or(i128::MAX);
-        let start = self.start + begin * self.step;
-        let step = if count >= 2 { self.step * stride } else { 1 };
+        let start = self.start.saturating_add(begin.saturating_mul(self.step));
+        let step = if count >= 2 {
+            self.step.saturating_mul(stride)
+        } else {
+            1
+        };
         let count = i128::try_from(count).unwrap_or(i128::MAX);
         Range {
             start,
-            stop: start + count * step,
+            stop: start.saturating_add(count.saturating_mul(step)),
             step,
         }
     }
@@ -125,9 +132,9 @@ impl Iterator for RangeIter {
             return None;
         }
         let current = self.next;
-        self.left -= 1;
+        self.left = self.left.saturating_sub(1);
         if self.left > 0 {
-            self.next += self.step;
+            self.next = self.next.saturating_add(self.step);
         }
         Some(int_value(current))
     }
