@@ -34,7 +34,7 @@ function matchAt(re, line) {
 
 test('builtins match at call sites', () => {
   const re = pattern('builtins');
-  for (const line of ['len("x")', 'range(3)', 'dec("0.1")', 'bark str(age)', 'such n = int(x)']) {
+  for (const line of ['len("x")', 'range(3)', 'dec("0.1")', 'bark str(age)', 'such n = int(x)', 'bark char(66)']) {
     assert.notEqual(matchAt(re, line), -1, `should match a builtin in: ${line}`);
   }
 });
