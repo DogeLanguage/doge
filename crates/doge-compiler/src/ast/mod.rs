@@ -9,8 +9,10 @@ mod params;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use analysis::{child_exprs, contains_call, for_each_stmt_expr};
-pub use analysis::{child_funcdefs, self_append, FuncDefRef};
+pub(crate) use analysis::{
+    child_exprs, contains_call, for_each_stmt_expr, stmt_bindings, toplevel_hoisted,
+};
+pub use analysis::{child_funcdefs, hoisted_names, self_append, FuncDefRef};
 pub use binding::{FrameLayout, Res};
 pub use dump::dump;
 pub use params::{BindError, BindPlan, Slot};
@@ -442,102 +444,5 @@ pub fn for_each_child_block<'a>(stmt: &'a Stmt, f: &mut impl FnMut(&'a [Stmt])) 
         | Stmt::Bork { .. }
         | Stmt::Continue { .. }
         | Stmt::ExprStmt { .. } => {}
-    }
-}
-
-/// Every bound name in one scope (`such`/`so` declarations, `for` loop
-/// variables, `oh no` error names, nested function definitions) in first-seen
-/// order, each once. These become the scope's `Env` fields or hoisted locals.
-/// A nested function's own body is not descended into.
-pub fn hoisted_names(stmts: &[Stmt]) -> Vec<String> {
-    let mut names = Vec::new();
-    collect_hoisted(stmts, &mut names);
-    names
-}
-
-/// The top-level hoisted names for `Env` fields: like [`hoisted_names`] but a
-/// direct top-level `such name:` / `many Name:` is a static definition, not an
-/// `Env` field, so those direct definitions are skipped (a function nested inside
-/// a top-level `if`/`for` block is still a closure and does get a field).
-pub(crate) fn toplevel_hoisted(stmts: &[Stmt]) -> Vec<String> {
-    let mut names = Vec::new();
-    for stmt in stmts {
-        if matches!(stmt, Stmt::FuncDef { .. } | Stmt::ObjDef { .. }) {
-            continue;
-        }
-        collect_hoisted(std::slice::from_ref(stmt), &mut names);
-    }
-    names
-}
-
-pub(crate) fn collect_hoisted(stmts: &[Stmt], names: &mut Vec<String>) {
-    for stmt in stmts {
-        match stmt {
-            // A nested function binds its name in this scope; its body is its own.
-            Stmt::ConstDecl { name, .. } | Stmt::FuncDef { name, .. } => push_unique(names, name),
-            Stmt::Decl {
-                names: decl_names,
-                rest,
-                ..
-            } => {
-                for name in decl_names {
-                    push_unique(names, name);
-                }
-                if let Some(rest) = rest {
-                    push_unique(names, rest);
-                }
-            }
-            Stmt::For { vars, rest, .. } => {
-                for var in vars {
-                    push_unique(names, var);
-                }
-                if let Some(rest) = rest {
-                    push_unique(names, rest);
-                }
-            }
-            Stmt::Try { err_name, .. } => push_unique(names, err_name),
-            _ => {}
-        }
-        for_each_child_block(stmt, &mut |body| collect_hoisted(body, names));
-    }
-}
-
-/// The variable names one statement binds itself, each with where it is
-/// written: not its blocks' bindings, and not a function, object, or import.
-pub(crate) fn stmt_bindings(stmt: &Stmt) -> Vec<(&str, Span)> {
-    match stmt {
-        Stmt::ConstDecl { name, span, .. } => vec![(name, *span)],
-        Stmt::Decl {
-            names,
-            rest,
-            name_spans,
-            ..
-        } => names
-            .iter()
-            .chain(rest)
-            .map(String::as_str)
-            .zip(name_spans.iter().copied())
-            .collect(),
-        Stmt::For {
-            vars,
-            rest,
-            var_spans,
-            ..
-        } => vars
-            .iter()
-            .chain(rest)
-            .map(String::as_str)
-            .zip(var_spans.iter().copied())
-            .collect(),
-        Stmt::Try {
-            err_name, err_span, ..
-        } => vec![(err_name, *err_span)],
-        _ => Vec::new(),
-    }
-}
-
-pub(crate) fn push_unique(names: &mut Vec<String>, name: &str) {
-    if !names.iter().any(|n| n == name) {
-        names.push(name.to_string());
     }
 }

@@ -18,6 +18,7 @@ use crate::symbols::ProgramIndex;
 use crate::token::Span;
 
 mod frame;
+mod lookup;
 #[cfg(test)]
 mod tests;
 mod walk;

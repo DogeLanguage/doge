@@ -179,6 +179,15 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Fixed
 
+- `doge repl`, `doge test`, and `DOGE_INTERP=1` read a variable named like a builtin as the built
+  program does: `such len = 3` then `bark len` reads the builtin there too. `len -= 1` and every
+  other augmented assignment update the variable in both engines, as `len += 1` already did.
+- Assigning to a builtin's name that no `such` declared (`len = 5`) is a compile error
+  (`very undeclared. much assign.`) instead of a doge bug report from `doge bark`.
+- The interpreter keeps each call's names in numbered slots worked out before the program runs,
+  instead of building a table of names on every call.
+- The language server's go to definition on a read of a builtin-named variable goes to the builtin,
+  where the program reads it.
 - The language server resolves a project's git dependencies as `doge build` does (`doge.lock` and
   the shared cache), fetching a missing one in the background with progress, instead of reporting
   every git dependency as not fetched.

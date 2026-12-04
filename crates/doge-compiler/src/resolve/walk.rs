@@ -6,11 +6,8 @@
 use std::collections::HashSet;
 
 use super::frame::Frame;
-use super::{Declaration, FileNames, Globals, Unknown};
-use crate::ast::{
-    child_funcdefs, stmt_bindings, Expr, FrameLayout, InterpPart, Params, Res, Script, Stmt,
-};
-use crate::builtins::{is_builtin, BUILTINS};
+use super::{Declaration, FileNames, Globals};
+use crate::ast::{child_funcdefs, Expr, FrameLayout, InterpPart, Params, Res, Script, Stmt};
 use crate::symbols::ProgramIndex;
 use crate::token::Span;
 
@@ -58,25 +55,25 @@ fn direct_names(stmt: &Stmt) -> Box<dyn Iterator<Item = &str> + '_> {
     }
 }
 
-struct Walk<'a> {
-    index: &'a ProgramIndex,
-    file_id: u32,
-    globals: Globals,
+pub(super) struct Walk<'a> {
+    pub(super) index: &'a ProgramIndex,
+    pub(super) file_id: u32,
+    pub(super) globals: Globals,
     /// The names a function sees from the top level.
-    visible: HashSet<String>,
+    pub(super) visible: HashSet<String>,
     /// The function frames around the walk, innermost last.
-    frames: Vec<Frame>,
-    flow: Flow,
-    names: FileNames,
+    pub(super) frames: Vec<Frame>,
+    pub(super) flow: Flow,
+    pub(super) names: FileNames,
 }
 
 /// The declare-before-use state of the code being walked.
-struct Flow {
+pub(super) struct Flow {
     /// The names declared so far where the walk is.
-    declared: HashSet<String>,
-    in_function: bool,
+    pub(super) declared: HashSet<String>,
+    pub(super) in_function: bool,
     /// The functions around the walk, outermost first, by their spans.
-    owners: Vec<Span>,
+    pub(super) owners: Vec<Span>,
 }
 
 impl Walk<'_> {
@@ -286,7 +283,7 @@ impl Walk<'_> {
         }
     }
 
-    fn expr(&mut self, expr: &mut Expr) {
+    pub(super) fn expr(&mut self, expr: &mut Expr) {
         match expr {
             Expr::Ident { name, span, res } => *res = self.read(name, *span),
             Expr::List { items, .. } => self.exprs(items),
@@ -354,153 +351,6 @@ impl Walk<'_> {
             | Expr::Bool { .. }
             | Expr::None { .. } => {}
         }
-    }
-
-    /// An assignment target: a name is resolved as the variable it writes (a
-    /// builtin of the same name is not one); an item's or field's object is read.
-    fn target(&mut self, target: &mut Expr, augmented: bool) {
-        let Expr::Ident { name, span, res } = target else {
-            return self.expr(target);
-        };
-        if !self.in_scope(name, true) {
-            self.unknown(*span);
-        }
-        *res = match self.frame_res(name) {
-            Some(found) => found,
-            None => self.global(name, true),
-        };
-        self.note(name, *res, augmented);
-    }
-
-    /// A name read as a value.
-    fn read(&mut self, name: &str, span: Span) -> Res {
-        if !self.in_scope(name, false) {
-            self.unknown(span);
-        }
-        let res = match self.frame_res(name) {
-            Some(found) => found,
-            None => self.global(name, false),
-        };
-        self.note(name, res, true);
-        res
-    }
-
-    fn frame_res(&self, name: &str) -> Option<Res> {
-        self.frames.last()?.res(name)
-    }
-
-    /// A name no function frame binds, as the file's top level means it: a
-    /// builtin, a top-level function, a global variable, an object, or a module.
-    /// A write never means a builtin.
-    fn global(&self, name: &str, write: bool) -> Res {
-        let table = self.index.file(self.file_id);
-        let slot = self.globals.slot(name);
-        if !write {
-            if let Some(at) = BUILTINS.iter().position(|b| b.name == name) {
-                return Res::Builtin(at as u32);
-            }
-        }
-        if let (true, Some(slot)) = (table.funcs.contains_key(name), slot) {
-            return Res::Function(slot);
-        }
-        if let Some(slot) = slot {
-            return Res::Global(slot);
-        }
-        if self.index.class_in(self.file_id, name).is_some() {
-            return Res::Class;
-        }
-        if table.stdlib_imports.contains_key(name) || table.user_imports.contains_key(name) {
-            return Res::Module;
-        }
-        Res::Unresolved
-    }
-
-    /// Where a binding statement here puts `name`: the innermost function's
-    /// frame, else the file's globals.
-    fn binding(&self, name: &str) -> Res {
-        match self.frames.last() {
-            Some(frame) => frame.res(name).unwrap_or_default(),
-            None => match self.globals.slot(name) {
-                Some(slot) if self.globals.slots[slot as usize].function => Res::Function(slot),
-                Some(slot) => Res::Global(slot),
-                None => Res::Unresolved,
-            },
-        }
-    }
-
-    /// Bind each of `names` where it lives, and declare it from here on.
-    fn bind<'n>(&mut self, names: impl Iterator<Item = &'n String>) -> Vec<Res> {
-        names
-            .map(|name| {
-                self.flow.declared.insert(name.clone());
-                self.binding(name)
-            })
-            .collect()
-    }
-
-    /// Count a use of `name`, resolved to `res`, toward the frame that binds it
-    /// (a nested function's use counts as a read) or the import it names.
-    fn note(&mut self, name: &str, res: Res, read: bool) {
-        match res {
-            Res::Local(_) | Res::Cell(_) => {
-                let mut captured = false;
-                for frame in self.frames.iter().rev() {
-                    if frame.owns(name) {
-                        let usage = self.names.usage.frames.entry(frame.span.start);
-                        let usage = usage.or_default();
-                        usage.used.insert(name.to_string());
-                        if read || captured {
-                            usage.read.insert(name.to_string());
-                        }
-                        return;
-                    }
-                    captured = true;
-                }
-            }
-            Res::Module => {
-                self.names.usage.imports.insert(name.to_string());
-            }
-            _ => {}
-        }
-    }
-
-    /// Whether the declare-before-use rule sees `name` here. Every builtin is
-    /// readable; only a declared name is writable.
-    fn in_scope(&self, name: &str, write: bool) -> bool {
-        (!write && is_builtin(name))
-            || self.flow.declared.contains(name)
-            || (self.flow.in_function && self.visible.contains(name))
-    }
-
-    fn unknown(&mut self, span: Span) {
-        let mut visible: Vec<String> = self.flow.declared.iter().cloned().collect();
-        if self.flow.in_function {
-            visible.extend(self.visible.iter().cloned());
-        }
-        visible.sort();
-        visible.dedup();
-        let unknown = Unknown {
-            visible,
-            sees_self: self.flow.declared.contains("self"),
-            owners: self.flow.owners.clone(),
-        };
-        self.names.unknown.insert(span.start, unknown);
-    }
-
-    /// Record the variables `stmt` binds itself, where it starts.
-    fn declare_variables(&mut self, stmt: &Stmt) {
-        for (name, span) in stmt_bindings(stmt) {
-            self.declare(name, span, true);
-        }
-    }
-
-    fn declare(&mut self, name: &str, span: Span, variable: bool) {
-        self.names.declarations.push(Declaration {
-            name: name.to_string(),
-            span,
-            owner: self.flow.owners.last().copied(),
-            variable,
-        });
     }
 }
 
