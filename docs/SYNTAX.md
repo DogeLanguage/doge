@@ -505,7 +505,7 @@ oh no err!
   | --- | --- | --- |
   | `err.type` | `Str` | the category, one of `TypeError`, `DivisionByZero`, `Overflow`, `IndexOutOfBounds`, `KeyError`, `ValueError`, `IOError`, `AttrError`, `Bonk`, `AssertError`, `RecursionLimit` |
   | `err.message` | `Str` | the plain-English message: what went wrong, without the fix hint the uncaught report adds |
-  | `err.file` | `Str` | the script the error was raised in |
+  | `err.file` | `Str` | the script the error was raised in: its path inside the project (a dependency's under `<name>-<version>/`), or as given outside any project |
   | `err.line` | `Int` | the line it was raised at |
 
   An `Error` displays (and interpolates, and `str()`s) as its `message`, and

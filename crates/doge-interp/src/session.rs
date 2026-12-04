@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use doge_compiler as dc;
-use doge_runtime::{DogeResult, SourceMap, Value};
+use doge_runtime::{DogeResult, Value};
 
 use crate::{func_info, resolved_imports, ClassInfo, Ctx, Interp, ModuleRef, SessionScope, Unit};
 
@@ -52,9 +52,10 @@ impl Interp {
             .iter()
             .filter(|(name, _)| !cells.contains_key(*name))
             .filter_map(|(name, module)| match module {
-                ModuleRef::User(fid) => {
-                    Some((name.clone(), PathBuf::from(self.sources.path(*fid))))
-                }
+                ModuleRef::User(fid) => self
+                    .module_paths
+                    .get(fid)
+                    .map(|path| (name.clone(), PathBuf::from(path))),
                 ModuleRef::Stdlib(_) => None,
             })
             .collect();
@@ -132,7 +133,7 @@ impl Interp {
                 Some(&fid) if reuse => fids[file.file_id as usize] = fid,
                 _ => {
                     let fid = self.next_fid();
-                    self.reserve_file(fid, &file.path, fid);
+                    self.reserve_file(fid, &file.shown_path, fid);
                     fids[file.file_id as usize] = fid;
                     fresh.push((file, key));
                 }
@@ -144,11 +145,11 @@ impl Interp {
             self.integrate(Unit {
                 fid,
                 home: fid,
-                path: Arc::from(file.path.as_str()),
+                path: Arc::from(file.shown_path.as_str()),
                 stmts: Arc::from(file.script.stmts.as_slice()),
                 imports,
             });
-            self.set_source(fid, &file.path, &file.source);
+            self.set_source(fid, &file.shown_path, &file.source);
         }
         for &local in &program.init_order {
             if fresh.iter().any(|(file, _)| file.file_id == local) {
@@ -157,7 +158,9 @@ impl Interp {
             }
         }
         for (file, key) in fresh {
-            self.module_ids.insert(key, fids[file.file_id as usize]);
+            let fid = fids[file.file_id as usize];
+            self.module_ids.insert(key, fid);
+            self.module_paths.insert(fid, file.path.clone());
         }
         Ok(fids)
     }

@@ -102,8 +102,8 @@ such fix: make sure every recursive call moves toward a case that returns withou
 
 `bonk err` re-raises with the original stack, so the report shows where the error began, then the
 `bonk`, then the calls above it. An error from a pup (`pack.zoom`) shows the pup's own calls, then
-the `pack.fetch` that received it. The source lines are embedded at compile time, so there is never
-a Rust backtrace. Colour works as for compile errors ([CLI.md](CLI.md#diagnostics)). `doge test`
+the `pack.fetch` that received it. The source lines are embedded at compile time, without their
+comments, so there is never a Rust backtrace. Colour works as for compile errors ([CLI.md](CLI.md#diagnostics)). `doge test`
 shows a failing test's error in this same shape.
 
 The REPL reports a runtime error in this same shape too, then returns to the prompt. Each entry is

@@ -18,7 +18,8 @@ Subcommands, caching, install hints. No language semantics here.
   `doge update`); `lockfile.rs` reads and writes `doge.lock`; `git.rs` runs git (mirror, checkout).
 - `build.rs`: the cargo build and `spawn`/`install_binary`; `script_crate.rs`: the generated
   `Cargo.toml` (runtime source and features) and the embedded `Cargo.lock`; `cargo_failure.rs`:
-  a failed build as a doge bug or a setup error; `signal.rs`: exit codes of a signalled script.
+  a failed build as a doge bug or a setup error; `signal.rs`: exit codes of a signalled script;
+  `rustflags.rs`: cargo's rustflags, remapping this machine's paths out of the binary.
 - `cache.rs`: the cache root and key (`BuildInputs`, salted with `DOGE_RUNTIME_HASH`);
   `cache_gc.rs`: the daily sweep and `doge cache`; `file_lock.rs`: the OS lock on builds and fetches;
   `paths.rs`: the shown path of a script.
@@ -29,9 +30,8 @@ Subcommands, caching, install hints. No language semantics here.
 
 ## Rules specific to this crate
 
-- **Rust never leaks** (root rule 11): no rustc output, Rust type names, or Rust panics reach the user.
-  A rustc rejection or a panic from generated code is a compiler bug — report it as one
-  (`very bug. much sorry.`, exact text in `docs/ERRORS.md`), never raw. `main` installs
+- **Rust never leaks** (root rule 11): a rustc rejection or a generated-code panic is reported as
+  a compiler bug (`very bug. much sorry.`, `docs/ERRORS.md`). `main` installs
   `doge_runtime::report_panics_as_bugs` before anything else.
 - CLI behaviour changes update `docs/CLI.md` and the **writing-doge** skill in the same change (rule 3).
 - Cache keys must stay honest: anything that changes generated output must change the salt, or stale

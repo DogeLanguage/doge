@@ -262,9 +262,9 @@ Rules that make the generated Rust compile by construction (the "Rust never leak
   failing expression or statement, and the function it is in. The site is attached only when the
   call fails, so the path that succeeds pays one branch it already had; each call that an error
   leaves through adds its own site, which builds the stack an uncaught error reports. The interpreter
-  locates the same operations at the same ranges. Each file's source lines are embedded in `FILES`,
-  so the report shows them without any Rust backtrace, and `error_value` reads `err.file` and
-  `err.line` from the raise site. A parameter default fails at the call that needed it.
+  locates the same operations at the same ranges. Each file's source lines (`report_lines`, comments
+  removed) are embedded in `FILES` under its `shown_path`, so the report shows them without any
+  Rust backtrace, and `error_value` reads `err.file` and `err.line` from the raise site. A parameter default fails at the call that needed it.
 - Each function, object (constructor and methods), and closure is a unit in a module of its own
   (`mod u_<n>`, items `pub(crate)`, imported back into the crate root by `use u_<n>::*`), so rustc
   splits a large program into codegen units it optimizes on parallel threads. `run`, `main`, the

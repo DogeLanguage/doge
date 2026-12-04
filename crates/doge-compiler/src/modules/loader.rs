@@ -162,6 +162,32 @@ impl Loader<'_> {
             .is_some_and(|package| package.from_git)
     }
 
+    /// The path a runtime error report shows for the file at canonical `key`:
+    /// relative to its package's root under the package's
+    /// [`crate::ResolvedPackage::shown_as`], or `given` outside every package.
+    pub(super) fn shown_path(&self, key: &Path, given: &str) -> String {
+        let owner = key.parent().and_then(|home| self.owning_package(home));
+        let Some((package, inside)) = owner
+            .as_deref()
+            .and_then(|root| Some((self.deps.package(root)?, key.strip_prefix(root).ok()?)))
+        else {
+            return given.to_string();
+        };
+        let mut parts: Vec<String> = inside
+            .iter()
+            .map(|part| part.to_string_lossy().into_owned())
+            .collect();
+        if !package.shown_as.is_empty() {
+            parts.insert(0, package.shown_as.clone());
+        }
+        parts.join("/")
+    }
+
+    /// The entry's [`Loader::shown_path`].
+    pub(super) fn entry_shown_path(&self, given: &str) -> String {
+        self.shown_path(&self.entry_key, given)
+    }
+
     /// The canonical root of the package that owns the canonical directory `home`:
     /// the nearest ancestor (or `home` itself) present in the dependency map.
     /// `None` outside every resolved package (e.g. a bare script with no project).
@@ -257,6 +283,7 @@ impl Loader<'_> {
         };
 
         let path_str = target.to_string_lossy().into_owned();
+        let shown_path = self.shown_path(&key, &path_str);
         let (script, diags) = crate::parser::parse_recovering(&path_str, &source);
         self.diags.extend(diags);
 
@@ -280,6 +307,7 @@ impl Loader<'_> {
             from_git,
             name: name.to_string(),
             path: path_str,
+            shown_path,
             source,
             script,
             stdlib_imports,

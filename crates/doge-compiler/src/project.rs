@@ -27,6 +27,10 @@ pub struct ResolvedPackage {
     /// git package): its files' warnings are not shown, as cargo caps the lints of a
     /// dependency that is not local. Errors in it still are.
     pub from_git: bool,
+    /// What its files' paths start with in a runtime error report (and so in a
+    /// built binary): nothing for the project itself, `<name>-<version>` for a
+    /// dependency, so no build machine's directories show.
+    pub shown_as: String,
 }
 
 impl DependencyMap {
@@ -110,6 +114,8 @@ where
 #[derive(Default)]
 struct Graph {
     packages: HashMap<PathBuf, HashMap<String, PathBuf>>,
+    /// Each package's `<name>-<version>`, by canonical root.
+    labels: HashMap<PathBuf, String>,
     /// `(declaring package, path dependency)`, both canonical roots.
     path_edges: Vec<(PathBuf, PathBuf)>,
 }
@@ -128,12 +134,24 @@ impl Graph {
                 }
             }
         }
+        let mut labels = self.labels;
         let packages = self
             .packages
             .into_iter()
-            .map(|(root, aliases)| {
-                let from_git = !local.contains(&root);
-                (root, ResolvedPackage { aliases, from_git })
+            .map(|(package, aliases)| {
+                let from_git = !local.contains(&package);
+                let label = labels.remove(&package).unwrap_or_default();
+                let shown_as = if package == root {
+                    String::new()
+                } else {
+                    label
+                };
+                let resolved = ResolvedPackage {
+                    aliases,
+                    from_git,
+                    shown_as,
+                };
+                (package, resolved)
             })
             .collect();
         DependencyMap { packages }
@@ -165,6 +183,8 @@ where
     // Reserve the slot before recursing so a dependency cycle terminates instead
     // of looping; the real entry map replaces it once the deps are resolved.
     graph.packages.insert(canon.clone(), HashMap::new());
+    let label = format!("{}-{}", manifest.name, manifest.version);
+    graph.labels.insert(canon.clone(), label);
 
     let manifest_path = pkg.join(MANIFEST_NAME).to_string_lossy().into_owned();
     let mut aliases = HashMap::new();

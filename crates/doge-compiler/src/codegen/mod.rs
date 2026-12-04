@@ -37,8 +37,8 @@ pub fn generate_program(program: &Program) -> String {
         .files
         .iter()
         .map(|f| FileText {
-            path: f.path.clone(),
-            lines: crate::diagnostics::split_source_lines(&f.source),
+            path: f.shown_path.clone(),
+            lines: crate::report_lines(&f.source),
         })
         .collect();
     let codegen = Codegen { files };

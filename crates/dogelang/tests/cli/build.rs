@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-use crate::common::{cli_fixtures_dir, doge_cached};
+use crate::common::{cache_dir, cli_fixtures_dir, doge_cached};
 
 #[test]
 fn build_produces_standalone_binary() {
@@ -217,4 +217,66 @@ fn a_project_needing_a_newer_doge_says_so() {
         )),
         "{stderr}"
     );
+}
+
+/// A built binary carries the source lines its error reports show and nothing
+/// else of the build: no comment, and no directory of the machine (the home
+/// directory, the checkout, the cache, the project) in the script's path or in
+/// any path rustc embeds.
+#[test]
+fn a_built_binary_carries_no_comment_and_no_build_directory() {
+    let dir = scratch("build-no-paths");
+    let project = dir.join("kennel");
+    std::fs::create_dir_all(project.join("src")).expect("create the project");
+    std::fs::write(
+        project.join("doge.toml"),
+        "[package]\nname = \"kennel\"\nentry = \"src/main.doge\"\n",
+    )
+    .expect("write the manifest");
+    let entry = project.join("src").join("main.doge");
+    std::fs::write(
+        &entry,
+        "# a note only the author sees: hidden-bone-1\nsuch n = 0  # hidden-bone-2\nbark(1 / n)\nwow\n",
+    )
+    .expect("write the entry");
+    let binary = dir.join(format!("built{}", std::env::consts::EXE_SUFFIX));
+    let build = doge_cached()
+        .arg("build")
+        .arg(&entry)
+        .arg("-o")
+        .arg(&binary)
+        .current_dir(&dir)
+        .output()
+        .expect("the doge binary should run");
+    assert!(
+        build.status.success(),
+        "{}",
+        String::from_utf8_lossy(&build.stderr)
+    );
+
+    let bytes = std::fs::read(&binary).expect("read the built binary");
+    let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let mut private = vec!["hidden-bone".to_string()];
+    for path in [&workspace, &cache_dir(), &dir] {
+        private.push(path.to_string_lossy().into_owned());
+    }
+    for var in ["HOME", "USERPROFILE", "CARGO_HOME"] {
+        private.extend(std::env::var(var).ok().filter(|home| home.len() > 1));
+    }
+    for needle in &private {
+        assert!(
+            !bytes
+                .windows(needle.len())
+                .any(|bytes| bytes == needle.as_bytes()),
+            "the binary contains {needle:?}"
+        );
+    }
+
+    let run = Command::new(&binary)
+        .output()
+        .expect("the built binary should run");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert_eq!(run.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains("  src/main.doge:3:"), "{stderr}");
+    assert!(stderr.contains("  3 | bark(1 / n)\n"), "{stderr}");
 }

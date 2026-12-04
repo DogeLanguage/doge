@@ -68,6 +68,12 @@ dependencies, and the Rust standard library. Its notices are the ones in the
 `THIRD-PARTY-LICENSES` of the same doge release, which covers the runtime's dependencies too;
 ship that file and `LICENSE` with a binary you give to others.
 
+It also contains the source lines its error reports show, without their comments, under each
+file's path inside its project (a dependency's under `<name>-<version>/`; a script outside any
+project under the path it was given). No directory of the machine that built it is embedded:
+the build remaps the cargo home, the Rust toolchain, the doge cache, and the runtime source to
+`/cargo`, `/rust`, `/doge-cache`, and `/doge-runtime`.
+
 ## Projects and the manifest
 
 A **project** is a directory with a `doge.toml` manifest at its root. Everything a

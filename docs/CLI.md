@@ -352,10 +352,15 @@ starts the server automatically; the `doge.serverPath` setting points it at the
 The key is a hand-rolled FNV-1a 64-bit hash over what is built: the compiler
 version, a hash of the `doge-runtime` source, a hash of the embedded script
 lockfile, the generated Rust, the generated `Cargo.toml` (package name left out),
-and the `--target` triple. The generated Rust embeds every program file's path and
-source lines, so a source, codegen, runtime, dependency, or compiler change misses
-the stale entry. The entry's path is canonical, relative to the current directory
-when inside it, so `x.doge`, `./x.doge`, and `../dir/x.doge` share one entry.
+the `--target` triple, and the user's `RUSTFLAGS`. The generated Rust embeds every
+program file's path and source lines (without comments), so a source, codegen,
+runtime, dependency, or compiler change misses the stale entry. A script outside
+any project is named by its canonical path relative to the current directory when
+inside it, so `x.doge`, `./x.doge`, and `../here/x.doge` share one entry, and by
+the path as given otherwise; a project's files are named by their path inside the
+project, a dependency's under `<name>-<version>/`. Runtime error reports and
+`err.file` use these names in both engines; compile diagnostics name the path the
+file was read from.
 
 Each script is a tiny Cargo project at `<cache>/scripts/<hash>/` depending on
 `doge-runtime`: by path in a dev checkout while that source still matches the one
@@ -363,7 +368,11 @@ Each script is a tiny Cargo project at `<cache>/scripts/<hash>/` depending on
 runtime features the program needs are on (`howl`'s HTTP client only when some file
 imports `howl`); the release profile strips the binary, keeps overflow checks, and
 splits code generation into 16 units, so a large program builds on every core.
-Its Cargo.lock is the one `doge` was tested with, embedded in the binary. All
+Its Cargo.lock is the one `doge` was tested with, embedded in the binary. Cargo runs
+with `CARGO_ENCODED_RUSTFLAGS` set to a `--remap-path-prefix` for the cargo home, the
+Rust toolchain, the cache, and the runtime source, followed by the user's own
+`RUSTFLAGS` (rustflags from cargo config files do not apply), so a binary names no
+directory of the machine that built it. All
 scripts share `<cache>/target`, so the runtime compiles once; git dependencies live
 under `<cache>/deps`. A hit needs the binary plus a byte-identical stored
 `Cargo.toml` and `src/main.rs`, so collisions and torn writes just rebuild.

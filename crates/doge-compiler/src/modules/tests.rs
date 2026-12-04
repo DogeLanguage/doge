@@ -256,7 +256,67 @@ fn aliases(pairs: &[(&str, std::path::PathBuf)], from_git: bool) -> crate::Resol
             .map(|(alias, entry)| (alias.to_string(), entry.clone()))
             .collect(),
         from_git,
+        shown_as: String::new(),
     }
+}
+
+/// A runtime report names a project file by its path inside the project and a
+/// dependency's file under `<name>-<version>`, never by a directory of the
+/// machine; a compile diagnostic keeps the path the file was read from.
+#[test]
+fn shown_paths_start_at_the_package_root() {
+    let dir = TempDir::new("dep-shown-paths");
+    dir.write(
+        "dep/doge.toml",
+        "[package]\nname = \"greet\"\nversion = \"1.2.0\"\nentry = \"src/main.doge\"\n",
+    );
+    dir.write(
+        "dep/src/main.doge",
+        "such hi much n:\n    return n\nwow\nwow\n",
+    );
+    dir.write(
+        "app/doge.toml",
+        "[package]\nname = \"app\"\n\n[dependencies]\ngreet = { path = \"../dep\" }\n",
+    );
+    dir.write("app/lib/util.doge", "so K = 1\nwow\n");
+    let entry = dir.write(
+        "app/bin/main.doge",
+        "so greet\nso \"../lib/util.doge\"\nbark greet.hi(util.K)\nwow\n",
+    );
+    let source = std::fs::read_to_string(&entry).unwrap();
+    let app = dir.0.join("app");
+    let deps = crate::resolve_project(&app, &mut |_: &str, _: &crate::GitRev| {
+        Err::<std::path::PathBuf, String>("no git here".to_string())
+    })
+    .unwrap();
+
+    let program = load_program_with_deps(&entry, &source, deps).unwrap();
+    let shown: Vec<&str> = program
+        .files
+        .iter()
+        .map(|f| f.shown_path.as_str())
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            "bin/main.doge",
+            "greet-1.2.0/src/main.doge",
+            "lib/util.doge"
+        ]
+    );
+    assert_eq!(program.files[0].path, entry);
+}
+
+/// Outside every project a file is shown as it was given.
+#[test]
+fn a_bare_script_is_shown_as_given() {
+    let dir = TempDir::new("bare-shown-paths");
+    dir.write("helper.doge", "so K = 1\nwow\n");
+    let entry = dir.write("app.doge", "so helper\nbark helper.K\nwow\n");
+    let source = std::fs::read_to_string(&entry).unwrap();
+    let program = load_program(&entry, &source).unwrap();
+    assert_eq!(program.files[0].shown_path, program.files[0].path);
+    assert_eq!(program.files[1].shown_path, program.files[1].path);
 }
 
 /// A package from git keeps its warnings to itself, as cargo's `--cap-lints` does
