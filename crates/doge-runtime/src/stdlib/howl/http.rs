@@ -354,7 +354,7 @@ fn response_dict(url: &str, response: ureq::Response, limits: &Limits) -> DogeRe
     let mut body = Vec::new();
     response
         .into_reader()
-        .take(limits.max_bytes as u64 + 1)
+        .take((limits.max_bytes as u64).saturating_add(1))
         .read_to_end(&mut body)
         .map_err(|err| unreadable(connection_problem(&err, limits)))?;
     if body.len() > limits.max_bytes {

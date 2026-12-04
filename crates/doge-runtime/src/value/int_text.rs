@@ -4,19 +4,19 @@
 //! instead, so parsing rides `num-bigint`'s sub-quadratic multiplication. (Its
 //! printing already divides and conquers with a sub-quadratic division.)
 
-use num_bigint::{BigInt, BigUint, Sign};
+use num_bigint::{BigInt, Sign};
 
 /// Digit runs up to this length parse through `num-bigint` directly.
 const LEAF_PARSE_DIGITS: usize = 4096;
 
 /// The value of `digits` (most significant first), or `None` when one is not
 /// below `radix`.
-fn from_digit_values(digits: &[u8], radix: u32) -> Option<BigUint> {
+fn from_digit_values(digits: &[u8], radix: u32) -> Option<BigInt> {
     if digits.len() <= LEAF_PARSE_DIGITS || radix.is_power_of_two() {
-        return BigUint::from_radix_be(digits, radix);
+        return BigInt::from_radix_be(Sign::Plus, digits, radix);
     }
     let mut powers = vec![(
-        BigUint::from(radix).pow(LEAF_PARSE_DIGITS as u32),
+        BigInt::from(radix).pow(LEAF_PARSE_DIGITS as u32),
         LEAF_PARSE_DIGITS,
     )];
     while let Some((value, len)) = powers
@@ -29,9 +29,9 @@ fn from_digit_values(digits: &[u8], radix: u32) -> Option<BigUint> {
     Some(parse_halves(digits, radix, &powers))
 }
 
-fn parse_halves(digits: &[u8], radix: u32, powers: &[(BigUint, usize)]) -> BigUint {
+fn parse_halves(digits: &[u8], radix: u32, powers: &[(BigInt, usize)]) -> BigInt {
     let Some(((power, low_len), lower)) = powers.split_last() else {
-        return BigUint::from_radix_be(digits, radix).unwrap_or_default();
+        return BigInt::from_radix_be(Sign::Plus, digits, radix).unwrap_or_default();
     };
     if digits.len() <= *low_len {
         return parse_halves(digits, radix, lower);
@@ -52,7 +52,11 @@ pub(crate) fn parse_int_text(text: &str, radix: u32, prefixed: bool) -> Option<B
     };
     let digits = digit_values(body, radix)?;
     let magnitude = from_digit_values(&digits, radix)?;
-    Some(BigInt::from_biguint(sign, magnitude))
+    Some(if sign == Sign::Minus {
+        -magnitude
+    } else {
+        magnitude
+    })
 }
 
 fn split_sign(text: &str) -> (Sign, &str) {

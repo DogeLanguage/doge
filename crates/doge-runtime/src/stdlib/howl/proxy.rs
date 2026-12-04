@@ -46,11 +46,11 @@ pub(super) fn proxy_for(
     if is_loopback(&host) || bypasses(&no_proxy, &host, port) {
         return Ok(None);
     }
-    let scheme_end = proxy.find("://");
-    if let Some(end) = scheme_end.filter(|&end| !proxy[..end].eq_ignore_ascii_case("http")) {
+    let scheme = proxy.split_once("://").map(|(scheme, _)| scheme);
+    if let Some(scheme) = scheme.filter(|scheme| !scheme.eq_ignore_ascii_case("http")) {
         return Err(DogeError::value_error(format!(
             "howl can use only an http:// proxy, but the environment names {:?}",
-            &proxy[..end + 3]
+            format!("{scheme}://")
         ))
         .with_hint(PROXY_HINT));
     }
@@ -126,7 +126,9 @@ fn in_block(host: &str, net: &str, bits: &str) -> bool {
     if width != net_width || bits > width {
         return false;
     }
-    let mask = u128::MAX.checked_shl(128 - bits).unwrap_or(0);
+    let mask = u128::MAX
+        .checked_shl(u128::BITS.saturating_sub(bits))
+        .unwrap_or(0);
     host & mask == net & mask
 }
 

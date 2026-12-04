@@ -2,9 +2,8 @@
 //! rounded to infinity: Int quotients and negative Int powers are computed
 //! exactly and rounded once, and any other mix is a catchable `Overflow`.
 
-use bigdecimal::num_traits::CheckedDiv;
 use bigdecimal::{Signed, ToPrimitive, Zero};
-use num_bigint::{BigInt, BigUint};
+use num_bigint::BigInt;
 
 use super::arith::div_by_zero;
 use super::as_f64;
@@ -106,7 +105,8 @@ pub(super) fn int_negative_power(base: &Int, exp: &Int) -> f64 {
             if u64::from(n).saturating_mul(base.bits().saturating_sub(1))
                 < RECIPROCAL_ROUNDS_TO_ZERO_BITS =>
         {
-            magnitude_quotient(&BigUint::from(1u8), &base.magnitude().pow(n)).unwrap_or(0.0)
+            magnitude_quotient(&BigInt::from(1u8), &BigInt::from(base.magnitude().pow(n)))
+                .unwrap_or(0.0)
         }
         _ => 0.0,
     };
@@ -134,11 +134,12 @@ fn exact_quotient(x: &BigInt, y: &BigInt) -> Option<f64> {
         return Some(q);
     }
     let negative = x.is_negative() != y.is_negative();
-    let magnitude = magnitude_quotient(x.magnitude(), y.magnitude())?;
+    let magnitude = magnitude_quotient(&x.abs(), &y.abs())?;
     Some(if negative { -magnitude } else { magnitude })
 }
 
-fn magnitude_quotient(x: &BigUint, y: &BigUint) -> Option<f64> {
+/// `x / y` for non-negative `x` and `y`.
+fn magnitude_quotient(x: &BigInt, y: &BigInt) -> Option<f64> {
     if x.is_zero() {
         return Some(0.0);
     }
@@ -202,7 +203,7 @@ mod tests {
 
     fn quotient(x: impl Into<BigInt>, y: impl Into<BigInt>) -> Option<f64> {
         let (x, y) = (x.into(), y.into());
-        magnitude_quotient(x.magnitude(), y.magnitude())
+        magnitude_quotient(&x.abs(), &y.abs())
     }
 
     fn two_to(exp: u32) -> BigInt {
