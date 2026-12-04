@@ -60,9 +60,9 @@ pub fn crypto_token(n: &Value) -> DogeResult {
     }
     if n > MAX_TOKEN_BYTES {
         return Err(DogeError::value_error(format!(
-            "crypto.token draws at most {MAX_TOKEN_BYTES} bytes (1 MiB) at once, got {n}; \
-             for more, draw several tokens and join them with +"
-        )));
+            "crypto.token draws at most {MAX_TOKEN_BYTES} bytes (1 MiB) at once, got {n}"
+        ))
+        .with_hint("for more, draw several tokens and join them with +"));
     }
     let len = n as usize;
     let mut buf = try_vec_with_capacity(len, || {

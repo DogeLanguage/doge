@@ -8,36 +8,35 @@ Generated Rust is thin glue over this crate (root rule 5).
 - `value/`: `mod` (`Value`) + `int` (`i64` or `BigInt`) + `int_text` + `str` (`Str`, counting
   its characters) + `shared` (List/Dict/object cells, freed without recursion).
   `ordered_map.rs`: Dict's hash-indexed, insertion-ordered map.
-- `display.rs`: how every value prints; `stdout.rs`: buffered stdout for `bark`/`gib`.
+- `display.rs`: how values print; `stdout.rs`: buffered stdout.
 - `ops/`: `mod` + `arith` + `int` + `decimal` + `bits` + `compare` (equality, `in`, order) + `index`
   (indexing, slicing, `iter_value`, unpacking) + `float` (Int meets Float) + `size` (the 32 MiB
   per-number limit, checked first).
-- `builtins.rs`: the runtime side of every builtin, plus `bark` and string interpolation.
+- `builtins.rs`: every builtin's runtime side, `bark`, and string interpolation.
 - `functions.rs`: closure cells, `bind_positional`, and `Dispatch` (compiled method calls and calls
   through a value). `objects.rs`: fields, bound methods, method-call errors.
 - `args.rs`: the one way to read arguments: `needs` (the `{label} needs {expected}, got {value}` type
   error), typed readers (`str_arg`, …), `take`/`take_opt` (a method's exact argument count).
 - `methods/`: `mod` (dispatch and `METHOD_TABLES`) + `list` + `dict` + `bytes` + `str` + `sort`.
-- `codec.rs`: base64 and hex.
+- `codec.rs`: base64, hex.
 - `stdlib/`: `mod` + one `stdlib/<module>.rs` per [stdlib module](../../docs/STDLIB.md#modules),
-  + `serialize` (JSON and DSON share it). Two are
-  directories: `stdlib/howl/` (`mod` raw TCP, `http` the HTTP(S) client (`http` feature),
-  `no_http` its stand-in, `tests/{mod,http}`) and `stdlib/dson/` (`mod` API + emitter, `parse`,
-  `tests`).
+  + `serialize` (JSON and DSON share it). Directories: `stdlib/howl/` (`mod` raw TCP, `wait` its
+  sliced blocking calls, `http` the HTTP(S) client (`http` feature), `proxy`, `no_http` its
+  stand-in, `tests/{mod,http}`) and `stdlib/dson/` (`mod` API + emitter, `parse`, `tests`).
 - `natives.rs`: the builtin and stdlib wrappers, and `call_native`, both engines' one arity check.
   `pack.rs`: the concurrency boundary: a `Send` `Packed` mirror, deep copies, `spawn_pup`.
 - `error.rs`: `DogeError`/`ErrorKind`, an error's `Frame` stack (`AtSite`), the `Error` value's
   fields, `bonk`/`amaze` errors, the recursion guard, `os_problem` (OS-error wording).
   `report.rs`: the uncaught-error report both engines print (`finish_run`, `SourceMap`).
-  `color.rs`: `use_color`, the one colour rule.
+  `color.rs`: the one colour rule. `interrupt.rs`: the Ctrl-C stop loops and blocking waits check.
 - `bug.rs`: `report_panics_as_bugs`, the panic hook. `entry.rs`: `run_main` (a generated `main`:
   hook, arguments, big stack) and `on_big_stack`, shared with the `doge` binary.
 
 ## Rules specific to this crate
 
-- **Never panic on a user-program error** (root rule 2). Every fallible op returns
-  `Result<Value, DogeError>`. `unwrap()`/`expect()` only in tests.
-- New `Value` variant → let the exhaustive matches in `ops/` guide you to every site that must handle it.
+- **Never panic on a user-program error** (root rule 2): return `DogeResult`. `unwrap()`/`expect()`
+  only in tests.
+- New `Value` variant → the exhaustive matches in `ops/` lead to every site that must handle it.
 - A behaviour both engines need lives here: it is the lowest crate both reach.
 
 ## Sharp-edges guarantees (tested, root rule 11)

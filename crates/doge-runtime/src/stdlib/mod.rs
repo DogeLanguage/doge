@@ -24,8 +24,9 @@ pub(crate) fn os_str_arg<'a>(label: &str, what: &str, v: &'a Value) -> DogeResul
     let text = str_arg(label, v)?;
     if text.contains('\0') {
         return Err(DogeError::value_error(format!(
-            "{label}: {what} contains a NUL character (\\0), which the operating system cannot take; remove it"
-        )));
+            "{label}: {what} contains a NUL character (\\0), which the operating system cannot take"
+        ))
+        .with_hint("remove it"));
     }
     Ok(text)
 }
@@ -62,8 +63,9 @@ mod tests {
         assert_eq!(err.kind, ErrorKind::ValueError);
         assert_eq!(
             err.message,
-            "fetch.read: the path contains a NUL character (\\0), which the operating system cannot take; remove it"
+            "fetch.read: the path contains a NUL character (\\0), which the operating system cannot take"
         );
+        assert_eq!(err.hint(), Some("remove it"));
     }
 
     #[test]

@@ -125,7 +125,7 @@ nerd.pow(3, bytes([255])) TypeError: cannot ** an Int and a Bytes
 nerd.pow(3, [1]) TypeError: cannot ** an Int and a List
 nerd.pow(3, {a: 1}) TypeError: cannot ** an Int and a Dict
 nerd.pow(3, Shibe()) TypeError: cannot ** an Int and an Object
-nerd.pow(3, 2 ** 70) Overflow: the result of ** would be larger than 32 MiB (about 80 million digits), the size limit for one number; use a smaller exponent, or a Float if an approximate answer is enough
+nerd.pow(3, 2 ** 70) Overflow: the result of ** would be larger than 32 MiB (about 80 million digits), the size limit for one number | such fix: use a smaller exponent, or a Float if an approximate answer is enough
 nerd.pow(2.5, none) TypeError: cannot ** a Float and a None
 nerd.pow(2.5, true) TypeError: cannot ** a Float and a Bool
 nerd.pow(2.5, dec("1.5")) TypeError: cannot raise a Float to a Decimal: a Decimal power needs a non-negative Int exponent
@@ -1137,7 +1137,7 @@ json.parse(Shibe().wag) TypeError: json.parse needs a Str, got a Method
 json.parse(err) TypeError: json.parse needs a Str, got an Error
 json.parse(pack.bowl()) TypeError: json.parse needs a Str, got a Bowl
 json.parse("") ValueError: json.parse: much invalid. unexpected end of input at offset 0
-json.parse("1e999") Overflow: json.parse: the number 1e999 at offset 0 is past the largest Float (about 1.8e308); read it with {"numbers": "decimal"} or store it as a JSON string
+json.parse("1e999") Overflow: json.parse: the number 1e999 at offset 0 is past the largest Float (about 1.8e308) | such fix: read it with {"numbers": "decimal"} or store it as a JSON string
 json.parse("1very777") ValueError: json.parse: much invalid. expected end of input at offset 1
 json.parse("x", true) TypeError: json.parse needs a Dict for its options, got a Bool
 json.parse("x", 3) TypeError: json.parse needs a Dict for its options, got an Int
@@ -1178,7 +1178,7 @@ dson.parse(pack.bowl()) TypeError: dson.parse needs a Str, got a Bowl
 dson.parse("") ValueError: dson.parse: much invalid. expected a value at offset 0
 dson.parse("1e999") ValueError: dson.parse: much invalid. unexpected word 'e' at offset 1
 dson.parse("UTC") ValueError: dson.parse: much invalid. unexpected word 'UTC' at offset 0
-dson.parse("1very777") Overflow: dson.parse: the number 1very777 at offset 0 is past the largest Float (about 1.8e308); store it as a DSON string instead
+dson.parse("1very777") Overflow: dson.parse: the number 1very777 at offset 0 is past the largest Float (about 1.8e308) | such fix: store it as a DSON string instead
 dson.emit() TypeError: dson.emit takes 1 argument, got 0
 dson.emit(none, none) TypeError: dson.emit takes 1 argument, got 2
 dson.emit(dec("1.5")) TypeError: dson.emit cannot serialize a Decimal
@@ -1542,7 +1542,7 @@ crypto.token(0) ValueError: crypto.token needs a positive length, got 0
 crypto.token(-1) ValueError: crypto.token needs a positive length, got -1
 crypto.token(2 ** 70) ValueError: crypto.token needs an Int, but 1180591620717411303424 is too large
 crypto.token(10 ** 400) ValueError: crypto.token needs an Int, but 1000000000…0000000000 (401 digits) is too large
-crypto.token(253402300800) ValueError: crypto.token draws at most 1048576 bytes (1 MiB) at once, got 253402300800; for more, draw several tokens and join them with +
+crypto.token(253402300800) ValueError: crypto.token draws at most 1048576 bytes (1 MiB) at once, got 253402300800 | such fix: for more, draw several tokens and join them with +
 crypto.same(none) TypeError: crypto.same takes 2 arguments, got 1
 crypto.same(none, none, none) TypeError: crypto.same takes 2 arguments, got 3
 crypto.same(none, none) TypeError: crypto.same needs a Str or Bytes, got a None

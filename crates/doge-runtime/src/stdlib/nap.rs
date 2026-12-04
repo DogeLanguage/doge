@@ -44,7 +44,7 @@ pub fn nap_mono() -> DogeResult {
 /// A negative, non-finite, or absurdly large duration is a catchable
 /// `ValueError`.
 pub fn nap_rest(seconds: &Value) -> DogeResult {
-    std::thread::sleep(seconds_arg("nap.rest", seconds)?);
+    crate::interrupt::rest(seconds_arg("nap.rest", seconds)?)?;
     Ok(Value::None)
 }
 
@@ -153,8 +153,15 @@ fn offset_suffix(offset: i32) -> String {
 /// malformed is a catchable `ValueError`.
 pub fn nap_parse(text: &Value) -> DogeResult {
     let text = str_arg("nap.parse", text)?;
-    let secs = parse_rfc3339(text).map_err(|problem| {
-        DogeError::value_error(format!("cannot read \"{text}\" as a timestamp, {problem}"))
+    let secs = parse_rfc3339(text).map_err(|unreadable| {
+        let err = DogeError::value_error(format!(
+            "cannot read \"{text}\" as a timestamp, {}",
+            unreadable.problem
+        ));
+        match unreadable.fix {
+            Some(fix) => err.with_hint(fix),
+            None => err,
+        }
     })?;
     Ok(Value::Float(secs))
 }
@@ -188,11 +195,23 @@ fn number(text: &[u8], at: usize, width: usize) -> i64 {
 
 /// Unix seconds for an RFC 3339 `date-time`. `T` and `Z` may be lower case, as
 /// RFC 3339 §5.6 allows.
-fn parse_rfc3339(text: &str) -> Result<f64, String> {
+/// Why a timestamp does not read, and the fix when one applies.
+struct Unreadable {
+    problem: String,
+    fix: Option<&'static str>,
+}
+
+impl From<String> for Unreadable {
+    fn from(problem: String) -> Self {
+        Unreadable { problem, fix: None }
+    }
+}
+
+fn parse_rfc3339(text: &str) -> Result<f64, Unreadable> {
     let bytes = text.as_bytes();
     let layout_len = DATE_TIME_LAYOUT.len();
     if bytes.len() < layout_len || !fits(&bytes[..layout_len], DATE_TIME_LAYOUT) {
-        return Err(LAYOUT_HINT.to_string());
+        return Err(LAYOUT_HINT.to_string().into());
     }
     let (year, month, day) = (
         number(bytes, 0, 4),
@@ -210,7 +229,7 @@ fn parse_rfc3339(text: &str) -> Result<f64, String> {
         || minute > 59
         || second > 59
     {
-        return Err("that date or time does not exist".to_string());
+        return Err("that date or time does not exist".to_string().into());
     }
 
     let mut rest = &text[layout_len..];
@@ -219,7 +238,9 @@ fn parse_rfc3339(text: &str) -> Result<f64, String> {
         let digits = after_point.bytes().take_while(u8::is_ascii_digit).count();
         if digits == 0 {
             return Err(
-                "the fraction after the seconds' \".\" needs at least one digit".to_string(),
+                "the fraction after the seconds' \".\" needs at least one digit"
+                    .to_string()
+                    .into(),
             );
         }
         fraction = format!("0.{}", &after_point[..digits])
@@ -235,7 +256,7 @@ fn parse_rfc3339(text: &str) -> Result<f64, String> {
 }
 
 /// Seconds east of UTC for the time-offset that must end the text.
-fn utc_offset(rest: &str) -> Result<i64, String> {
+fn utc_offset(rest: &str) -> Result<i64, Unreadable> {
     let bytes = rest.as_bytes();
     let sign = match bytes.first() {
         Some(b'Z' | b'z') if bytes.len() == 1 => return Ok(0),
@@ -243,16 +264,19 @@ fn utc_offset(rest: &str) -> Result<i64, String> {
         Some(b'-') => -1,
         None => {
             return Err(
-                "it needs a time zone at the end: Z for UTC, or an offset like +02:00".to_string(),
+                "it needs a time zone at the end: Z for UTC, or an offset like +02:00"
+                    .to_string()
+                    .into(),
             )
         }
-        Some(_) => return Err(LAYOUT_HINT.to_string()),
+        Some(_) => return Err(LAYOUT_HINT.to_string().into()),
     };
     let numeric = &bytes[1..];
     if !OFFSET_LAYOUTS.iter().any(|layout| fits(numeric, layout)) {
-        return Err(format!(
-            "the offset \"{rest}\" is not one RFC 3339 knows; write it as +HH:MM, like +02:00"
-        ));
+        return Err(Unreadable {
+            problem: format!("the offset \"{rest}\" is not one RFC 3339 knows"),
+            fix: Some("write it as +HH:MM, like +02:00"),
+        });
     }
     let (hours, minutes) = (number(numeric, 0, 2), number(numeric, 3, 2));
     let seconds = if numeric.len() > 5 {
@@ -261,7 +285,7 @@ fn utc_offset(rest: &str) -> Result<i64, String> {
         0
     };
     if hours > 23 || minutes > 59 || seconds > 59 {
-        return Err(format!("the offset \"{rest}\" does not exist"));
+        return Err(format!("the offset \"{rest}\" does not exist").into());
     }
     Ok(sign * (hours * 3600 + minutes * 60 + seconds))
 }
@@ -571,7 +595,13 @@ mod tests {
         );
         assert_eq!(
             message("2000-01-01T00:00:00+0200"),
-            "cannot read \"2000-01-01T00:00:00+0200\" as a timestamp, the offset \"+0200\" is not one RFC 3339 knows; write it as +HH:MM, like +02:00"
+            "cannot read \"2000-01-01T00:00:00+0200\" as a timestamp, the offset \"+0200\" is not one RFC 3339 knows"
+        );
+        assert_eq!(
+            nap_parse(&Value::str("2000-01-01T00:00:00+0200"))
+                .unwrap_err()
+                .hint(),
+            Some("write it as +HH:MM, like +02:00")
         );
         assert_eq!(
             message("2000-01-01T00:00:00+24:00"),

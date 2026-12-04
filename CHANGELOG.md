@@ -30,7 +30,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   typed alone says which command to use.
 - The REPL imports your own modules (`so helper`, a project dependency, or a path), once per
   session, and runs `pack.zoom`.
-- Ctrl-C while a REPL snippet runs stops it and keeps the session; `pls` cannot catch it.
+- Ctrl-C while a REPL snippet runs stops it and keeps the session; `pls` cannot catch it. A
+  snippet waiting in `nap.rest`, `pack.fetch`, `pack.sniff`, a `howl` socket, or `chase.run` (whose
+  command is ended) stops within a moment, and so do the pups the session started.
 - Exponent literals: `1e300`, `2.5e-3`, `1E5` and `6.02e+23` are Floats.
 - A Float literal past the largest Float is a compile error (`very float. much big.`), reported by
   `doge check`, the language server and the REPL; the hint names `dec("...")` for exact values.
@@ -155,6 +157,10 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - Reports on stderr are separated by one blank line, as rustc separates diagnostics: a warning
   followed by a runtime error, one file's diagnostics followed by the next file's, a usage or file
   problem followed by another.
+- **Breaking:** a runtime error's `err.message` no longer contains the fix (`; use
+  fetch.read_bytes for binary data`, `; make the Float a Decimal with dec() …`); it states only
+  what went wrong, and the fix shows as `such fix:` when the error goes uncaught. Code that matched
+  the old message text must drop the fix part.
 
 ### Fixed
 

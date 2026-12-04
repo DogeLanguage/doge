@@ -1,6 +1,5 @@
 use std::cell::RefCell;
 use std::io::{self, Read};
-use std::net::IpAddr;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -11,6 +10,8 @@ use crate::display::brief;
 use crate::error::{os_problem, DogeError, DogeResult};
 use crate::ordered_map::OrderedMap;
 use crate::value::Value;
+
+use super::proxy::{proxy_for, PROXY_HINT};
 
 /// Bounds every HTTP request unless `opts` says otherwise, so a script never
 /// hangs forever on a stalled server. Raw TCP reads, by contrast, block until a
@@ -30,6 +31,9 @@ const OPTION_KEYS: &str = "\"headers\", \"body\", \"timeout\", \"max_bytes\", or
 /// The one response header that cannot be joined with commas (RFC 9110 §5.3):
 /// a cookie's own value may hold one.
 const SET_COOKIE: &str = "set-cookie";
+
+const HEADER_NAME_HINT: &str =
+    "a header name is letters, digits, and !#$%&'*+-.^_`|~, with no spaces or colons";
 
 /// How long a request may take, how much body it reads, and in which type.
 struct Limits {
@@ -172,23 +176,27 @@ fn check_header(name: &str, value: &str) -> DogeResult<()> {
     let is_token_char = |c: char| c.is_ascii_alphanumeric() || "!#$%&'*+-.^_`|~".contains(c);
     if name.is_empty() || !name.chars().all(is_token_char) {
         return Err(DogeError::value_error(format!(
-            "howl.request header {name:?} is not a valid header name; a name is letters, digits, and !#$%&'*+-.^_`|~, with no spaces or colons"
-        )));
+            "howl.request header {name:?} is not a valid header name"
+        ))
+        .with_hint(HEADER_NAME_HINT));
     }
     let problem = value.chars().find_map(|c| match c {
-        '\r' | '\n' | '\0' => Some(
-            "a line break or NUL, which would end the header early and let the rest pose as another header; remove it",
-        ),
+        '\r' | '\n' | '\0' => Some((
+            "a line break or NUL, which would end the header early and let the rest pose as another header",
+            "remove it",
+        )),
         '\t' | ' '..='~' => None,
-        c if c.is_ascii_control() => Some("a control character; remove it"),
-        _ => Some(
-            "a character outside ASCII, which a header cannot carry; percent-encode or base64 the value",
-        ),
+        c if c.is_ascii_control() => Some(("a control character", "remove it")),
+        _ => Some((
+            "a character outside ASCII, which a header cannot carry",
+            "percent-encode or base64 the value",
+        )),
     });
     match problem {
-        Some(problem) => Err(DogeError::value_error(format!(
+        Some((problem, fix)) => Err(DogeError::value_error(format!(
             "howl.request header {name:?} has a value holding {problem}"
-        ))),
+        ))
+        .with_hint(fix)),
         None => Ok(()),
     }
 }
@@ -222,8 +230,9 @@ fn agent(proxy: Option<&str>) -> DogeResult<ureq::Agent> {
     if let Some(proxy) = proxy {
         let parsed = ureq::Proxy::new(proxy).map_err(|_| {
             DogeError::value_error(format!(
-                "howl cannot use the proxy {proxy:?} from the environment; write it like http://proxy.example:8080"
+                "howl cannot use the proxy {proxy:?} from the environment"
             ))
+            .with_hint(PROXY_HINT)
         })?;
         builder = builder.proxy(parsed);
     }
@@ -234,125 +243,6 @@ fn agent(proxy: Option<&str>) -> DogeResult<ureq::Agent> {
             .push((proxy.map(str::to_string), agent.clone()))
     });
     Ok(agent)
-}
-
-/// The proxy `url` goes through, from `HTTPS_PROXY` or `HTTP_PROXY` by its
-/// scheme, unless `NO_PROXY` exempts its host; lower-case names win, as in curl
-/// and Python. Loopback is never proxied. `HTTP_PROXY` in upper case is ignored
-/// when `REQUEST_METHOD` is set: in a CGI script any client can set it (httpoxy).
-fn proxy_for(url: &str, env: &dyn Fn(&str) -> Option<String>) -> DogeResult<Option<String>> {
-    let Some((scheme, rest)) = url.split_once("://") else {
-        return Ok(None);
-    };
-    let cgi = env("REQUEST_METHOD").is_some();
-    let names: &[&str] = match scheme.to_ascii_lowercase().as_str() {
-        "https" => &["https_proxy", "HTTPS_PROXY"],
-        "http" if cgi => &["http_proxy"],
-        "http" => &["http_proxy", "HTTP_PROXY"],
-        _ => return Ok(None),
-    };
-    let Some(proxy) = names
-        .iter()
-        .find_map(|name| env(name).filter(|value| !value.is_empty()))
-    else {
-        return Ok(None);
-    };
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    let host_port = authority.rsplit('@').next().unwrap_or_default();
-    let (host, port) = split_host_port(host_port);
-    let default_port = if scheme.eq_ignore_ascii_case("https") {
-        443
-    } else {
-        80
-    };
-    let port = port.unwrap_or(default_port);
-    let no_proxy = env("no_proxy")
-        .or_else(|| env("NO_PROXY"))
-        .unwrap_or_default();
-    if is_loopback(&host) || bypasses(&no_proxy, &host, port) {
-        return Ok(None);
-    }
-    let scheme_end = proxy.find("://");
-    if let Some(end) = scheme_end.filter(|&end| !proxy[..end].eq_ignore_ascii_case("http")) {
-        return Err(DogeError::value_error(format!(
-            "howl can use only an http:// proxy, but the environment names {:?}; set it like http://proxy.example:8080",
-            &proxy[..end + 3]
-        )));
-    }
-    Ok(Some(proxy))
-}
-
-/// `host` lower-cased and without IPv6 brackets, and the port if one is given.
-fn split_host_port(host_port: &str) -> (String, Option<u16>) {
-    let (host, port) = match host_port.strip_prefix('[') {
-        Some(v6) => match v6.split_once(']') {
-            Some((host, rest)) => (host, rest.strip_prefix(':')),
-            None => (v6, None),
-        },
-        None => match host_port.rsplit_once(':') {
-            Some((host, port)) if !host.contains(':') => (host, Some(port)),
-            _ => (host_port, None),
-        },
-    };
-    (
-        host.trim_end_matches('.').to_ascii_lowercase(),
-        port.and_then(|port| port.parse().ok()),
-    )
-}
-
-fn is_loopback(host: &str) -> bool {
-    host == "localhost"
-        || host.ends_with(".localhost")
-        || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
-}
-
-/// Whether one comma-separated `NO_PROXY` entry covers `host:port`: `*` covers
-/// every host, `example.com` the domain and its subdomains, `.example.com` the
-/// subdomains only, an IP itself, `10.0.0.0/8` its block, and a `:port` suffix
-/// narrows any of them to that port.
-fn bypasses(no_proxy: &str, host: &str, port: u16) -> bool {
-    no_proxy.split(',').map(str::trim).any(|entry| {
-        if entry == "*" {
-            return true;
-        }
-        let (pattern, entry_port) = if entry.contains('/') {
-            (entry.to_ascii_lowercase(), None)
-        } else {
-            split_host_port(entry)
-        };
-        if pattern.is_empty() || entry_port.is_some_and(|wanted| wanted != port) {
-            return false;
-        }
-        if let Some((net, bits)) = pattern.split_once('/') {
-            return in_block(host, net, bits);
-        }
-        match pattern.strip_prefix('.') {
-            Some(domain) => host.ends_with(&format!(".{domain}")),
-            None => host == pattern || host.ends_with(&format!(".{pattern}")),
-        }
-    })
-}
-
-fn in_block(host: &str, net: &str, bits: &str) -> bool {
-    let (Ok(host), Ok(net), Ok(bits)) = (
-        host.parse::<IpAddr>(),
-        net.parse::<IpAddr>(),
-        bits.parse::<u32>(),
-    ) else {
-        return false;
-    };
-    let wide = |ip: IpAddr| -> (u128, u32) {
-        match ip {
-            IpAddr::V4(v4) => (u128::from(u32::from(v4)) << 96, 32),
-            IpAddr::V6(v6) => (u128::from(v6), 128),
-        }
-    };
-    let ((host, width), (net, net_width)) = (wide(host), wide(net));
-    if width != net_width || bits > width {
-        return false;
-    }
-    let mask = u128::MAX.checked_shl(128 - bits).unwrap_or(0);
-    host & mask == net & mask
 }
 
 /// A non-2xx status (`Error::Status`) is a normal result. A malformed URL is a
@@ -468,7 +358,8 @@ fn response_dict(url: &str, response: ureq::Response, limits: &Limits) -> DogeRe
         .read_to_end(&mut body)
         .map_err(|err| unreadable(connection_problem(&err, limits)))?;
     if body.len() > limits.max_bytes {
-        return Err(unreadable(body_too_large(limits.max_bytes)));
+        return Err(unreadable(body_too_large(limits.max_bytes))
+            .with_hint("raise the limit with {\"max_bytes\": n} in howl.request"));
     }
     let body = if limits.bytes {
         Value::bytes(body)
@@ -489,108 +380,12 @@ fn body_too_large(max_bytes: usize) -> String {
     } else {
         format!("{max_bytes} bytes")
     };
-    format!(
-        "the body is larger than {size}, the most howl reads; raise it with {{\"max_bytes\": n}} in howl.request"
-    )
+    format!("the body is larger than {size}, the most howl reads")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn env_of<'a>(pairs: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
-        move |name| {
-            pairs
-                .iter()
-                .find(|(key, _)| *key == name)
-                .map(|(_, value)| value.to_string())
-        }
-    }
-
-    fn proxy(url: &str, pairs: &[(&str, &str)]) -> Option<String> {
-        proxy_for(url, &env_of(pairs)).unwrap()
-    }
-
-    #[test]
-    fn the_scheme_picks_the_proxy_variable() {
-        let env = [
-            ("HTTPS_PROXY", "http://secure:1"),
-            ("HTTP_PROXY", "http://plain:2"),
-        ];
-        assert_eq!(
-            proxy("https://example.com/", &env).as_deref(),
-            Some("http://secure:1")
-        );
-        assert_eq!(
-            proxy("http://example.com/", &env).as_deref(),
-            Some("http://plain:2")
-        );
-        assert_eq!(proxy("http://example.com/", &[]), None);
-        let both = [
-            ("http_proxy", "http://lower:1"),
-            ("HTTP_PROXY", "http://upper:2"),
-        ];
-        assert_eq!(
-            proxy("http://example.com", &both).as_deref(),
-            Some("http://lower:1")
-        );
-    }
-
-    #[test]
-    fn cgi_ignores_an_upper_case_http_proxy() {
-        let env = [("HTTP_PROXY", "http://evil:1"), ("REQUEST_METHOD", "GET")];
-        assert_eq!(proxy("http://example.com/", &env), None);
-        let env = [("http_proxy", "http://ok:1"), ("REQUEST_METHOD", "GET")];
-        assert_eq!(
-            proxy("http://example.com/", &env).as_deref(),
-            Some("http://ok:1")
-        );
-    }
-
-    #[test]
-    fn no_proxy_and_loopback_go_direct() {
-        let with = |no_proxy: &'static str| [("HTTPS_PROXY", "http://p:1"), ("NO_PROXY", no_proxy)];
-        let direct = |url: &str, no_proxy: &'static str| proxy(url, &with(no_proxy)).is_none();
-        assert!(direct("https://example.com/", "*"));
-        assert!(direct("https://example.com/", "example.com"));
-        assert!(direct("https://api.Example.com/x", "example.com"));
-        assert!(!direct("https://example.com/", ".example.com"));
-        assert!(direct("https://a.example.com/", ".example.com"));
-        assert!(!direct("https://notexample.com/", "example.com"));
-        assert!(direct("https://example.com/", "other.org, example.com"));
-        assert!(direct("https://10.1.2.3/", "10.0.0.0/8"));
-        assert!(!direct("https://11.1.2.3/", "10.0.0.0/8"));
-        assert!(direct("https://[fd00::1]:8443/", "fd00::/8"));
-        assert!(direct("https://example.com:8443/", "example.com:8443"));
-        assert!(!direct("https://example.com/", "example.com:8443"));
-        assert!(direct("https://user@example.com/", "example.com"));
-        for loopback in [
-            "http://localhost:1/",
-            "https://127.0.0.1/",
-            "https://[::1]/",
-            "http://a.localhost/",
-        ] {
-            assert!(direct(loopback, ""), "{loopback}");
-        }
-    }
-
-    #[test]
-    fn only_an_http_proxy_is_usable() {
-        let env = [("HTTPS_PROXY", "socks5://p:1")];
-        let err = proxy_for("https://example.com/", &env_of(&env)).unwrap_err();
-        assert_eq!(
-            err.message,
-            "howl can use only an http:// proxy, but the environment names \"socks5://\"; set it like http://proxy.example:8080"
-        );
-        assert_eq!(
-            proxy(
-                "https://example.com/",
-                &[("HTTPS_PROXY", "proxy.local:3128")]
-            )
-            .as_deref(),
-            Some("proxy.local:3128")
-        );
-    }
 
     #[test]
     fn a_proxied_request_goes_to_the_proxy_in_absolute_form() {
@@ -631,21 +426,25 @@ mod tests {
     #[test]
     fn headers_are_checked_against_rfc_9110() {
         assert!(check_header("X-Request-Id", "abc 123\tdef").is_ok());
+        let bad_name = check_header("bad name", "x").unwrap_err();
         assert_eq!(
-            check_header("bad name", "x").unwrap_err().message,
-            "howl.request header \"bad name\" is not a valid header name; a name is letters, digits, and !#$%&'*+-.^_`|~, with no spaces or colons"
+            bad_name.message,
+            "howl.request header \"bad name\" is not a valid header name"
         );
+        assert_eq!(bad_name.hint(), Some(HEADER_NAME_HINT));
         assert!(check_header("", "x").is_err());
         assert!(check_header("X:Y", "x").is_err());
+        let injected = check_header("X-A", "a\r\nInjected: 1").unwrap_err();
         assert_eq!(
-            check_header("X-A", "a\r\nInjected: 1").unwrap_err().message,
-            "howl.request header \"X-A\" has a value holding a line break or NUL, which would end the header early and let the rest pose as another header; remove it"
+            injected.message,
+            "howl.request header \"X-A\" has a value holding a line break or NUL, which would end the header early and let the rest pose as another header"
         );
+        assert_eq!(injected.hint(), Some("remove it"));
         assert!(check_header("X-A", "a\0").is_err());
         assert!(check_header("X-A", "\u{7}")
             .unwrap_err()
             .message
-            .ends_with("a control character; remove it"));
+            .ends_with("a control character"));
         assert!(check_header("X-A", "café")
             .unwrap_err()
             .message

@@ -8,7 +8,7 @@ none
 a#b#c
 shibe.doge
 ValueError
-hunt.test: the pattern "ab(cd" is not valid: a group opened with ( is never closed at character 3; add the missing )
+hunt.test: the pattern "ab(cd" is not valid: a group opened with ( is never closed at character 3
 dogex costs $5
-hunt.replace: the replacement refers to group "1x", but the pattern has no such group; to put "x" right after group 1, write ${1}x ("$\{1}x" in a Doge string)
+hunt.replace: the replacement refers to group "1x", but the pattern has no such group
 2

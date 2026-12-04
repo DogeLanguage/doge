@@ -22,6 +22,10 @@ const SIGNIFICAND_BITS: i64 = 53;
 const QUOTIENT_BITS: i64 = SIGNIFICAND_BITS + 2;
 
 const EXP_BIAS: i64 = 1023;
+
+const MIX_HINT: &str = "make the Float a Decimal with dec() to keep the math exact";
+
+const QUOTIENT_HINT: &str = "use // for a whole-number result, or dec() for an exact Decimal";
 const MAX_EXP: i64 = EXP_BIAS;
 const MIN_NORMAL_EXP: i64 = 1 - EXP_BIAS;
 const MIN_SUBNORMAL_EXP: i64 = MIN_NORMAL_EXP - SIGNIFICAND_BITS + 1;
@@ -47,17 +51,17 @@ pub(super) fn float_operands(sym: &str, a: &Value, b: &Value) -> DogeResult<Opti
 #[cold]
 #[inline(never)]
 fn int_past_float(sym: &str, a: &Value, b: &Value) -> DogeError {
-    let hint = if sym == "**" {
-        ""
-    } else {
-        "; make the Float a Decimal with dec() to keep the math exact"
-    };
-    DogeError::overflow(format!(
-        "cannot {sym} {} and {}: {}, so it cannot mix with a Float{hint}",
+    let err = DogeError::overflow(format!(
+        "cannot {sym} {} and {}: {}, so it cannot mix with a Float",
         a.describe(),
         b.describe(),
         past_largest_float("the Int")
-    ))
+    ));
+    if sym == "**" {
+        err
+    } else {
+        err.with_hint(MIX_HINT)
+    }
 }
 
 /// `x / y` for a non-zero `y`, rounded once to the nearest Float. A quotient
@@ -70,9 +74,10 @@ pub(super) fn int_quotient(x: &Int, y: &Int) -> DogeResult<f64> {
     }
     exact_quotient(&x.big(), &y.big()).ok_or_else(|| {
         DogeError::overflow(format!(
-            "cannot / an Int and an Int: {}; use // for a whole-number result, or dec() for an exact Decimal",
+            "cannot / an Int and an Int: {}",
             past_largest_float("the result")
         ))
+        .with_hint(QUOTIENT_HINT)
     })
 }
 
@@ -307,8 +312,9 @@ mod tests {
         assert_eq!(err.kind, ErrorKind::Overflow);
         assert_eq!(
             err.message,
-            "cannot / an Int and an Int: the result is past the largest Float (about 1.8e308); use // for a whole-number result, or dec() for an exact Decimal"
+            "cannot / an Int and an Int: the result is past the largest Float (about 1.8e308)"
         );
+        assert_eq!(err.hint(), Some(QUOTIENT_HINT));
         assert_eq!(
             div(&Value::int(two_to(1024)), &int(1)).unwrap_err().kind,
             ErrorKind::Overflow
@@ -331,8 +337,9 @@ mod tests {
             assert_eq!(err.kind, ErrorKind::Overflow, "{sym}");
             assert_eq!(
                 err.message,
-                format!("cannot {sym} an Int and a Float: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float; make the Float a Decimal with dec() to keep the math exact")
+                format!("cannot {sym} an Int and a Float: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float")
             );
+            assert_eq!(err.hint(), Some(MIX_HINT), "{sym}");
             assert_eq!(
                 op(&float(0.5), &ten_to(400)).unwrap_err().kind,
                 ErrorKind::Overflow,

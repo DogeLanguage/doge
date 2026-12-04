@@ -223,24 +223,32 @@ fn commands_and_words_that_mean_leave_or_help() {
 }
 
 /// On a terminal (util-linux `script` provides one): Ctrl-C stops a running
-/// snippet without ending the session, and `pls` cannot catch it.
+/// snippet, even one waiting in `nap.rest`, without ending the session, and
+/// `pls` cannot catch it. Skipped only
+/// off CI without `script`; on CI (`CI` set) a missing `script` fails.
 #[cfg(target_os = "linux")]
 #[test]
 fn ctrl_c_stops_a_snippet_and_the_session_goes_on() {
     use std::time::Duration;
 
     let command = format!("{} repl", env!("CARGO_BIN_EXE_doge"));
-    let Ok(mut child) = std::process::Command::new("script")
+    let started = std::process::Command::new("script")
         .args(["-qec", &command, "/dev/null"])
         .env("DOGE_HISTORY", "")
         .env("TERM", "dumb")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .spawn()
-    else {
-        eprintln!("skipped: script(1) from util-linux is not installed");
-        return;
+        .spawn();
+    let mut child = match started {
+        Ok(child) => child,
+        Err(err)
+            if err.kind() == std::io::ErrorKind::NotFound && std::env::var_os("CI").is_none() =>
+        {
+            eprintln!("skipped: script(1) from util-linux is not installed");
+            return;
+        }
+        Err(err) => panic!("cannot start script(1) from util-linux, which CI must have: {err}"),
     };
     let mut stdin = child.stdin.take().expect("piped stdin");
     let mut send = |text: &str, wait: u64| {
@@ -257,14 +265,22 @@ fn ctrl_c_stops_a_snippet_and_the_session_goes_on() {
     );
     send("\u{3}", 500);
     send("bark 42\r", 500);
+    send("so nap\rnap.rest(30)\r", 1000);
+    send("\u{3}", 500);
+    send("bark 43\r", 500);
     send("\u{4}", 500);
     drop(stdin);
     let output = child.wait_with_output().expect("script should finish");
     let shown = String::from_utf8_lossy(&output.stdout);
-    assert!(shown.contains("very interrupt. much stop."), "{shown}");
+    assert_eq!(
+        shown.matches("very interrupt. much stop.").count(),
+        2,
+        "{shown}"
+    );
     assert!(
         !shown.contains("caught\r\n"),
         "pls must not catch ctrl-c:\n{shown}"
     );
     assert!(shown.contains("42"), "the session goes on:\n{shown}");
+    assert!(shown.contains("43"), "the rest stopped:\n{shown}");
 }

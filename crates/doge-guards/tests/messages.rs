@@ -1,4 +1,4 @@
-//! The runtime's error messages, recorded by calling each builtin, stdlib function, collection
+//! The runtime's error messages and fix hints, recorded by calling each builtin, stdlib function, collection
 //! method, and operator over a grid of sample values. The committed snapshot makes every message
 //! change a reviewed diff.
 
@@ -213,7 +213,10 @@ impl Shard {
             }
         };
         let message = portable(&err.message).replace('\n', "\\n");
-        let reported = format!("{}: {message}", err.kind.as_str());
+        let mut reported = format!("{}: {message}", err.kind.as_str());
+        if let Some(hint) = err.hint() {
+            reported.push_str(&format!(" | such fix: {hint}"));
+        }
         if self.seen.insert((callable.to_string(), reported.clone())) {
             self.lines
                 .push(format!("{} {reported}", describe(callable, args)));

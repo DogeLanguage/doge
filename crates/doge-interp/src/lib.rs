@@ -10,11 +10,10 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use doge_compiler as dc;
-use doge_runtime::{DogeError, DogeResult, ErrorKind, Frame, SourceTable, Value};
+use doge_runtime::{DogeError, DogeResult, Frame, SourceTable, Value};
 
 mod analyze;
 mod call;
@@ -27,6 +26,7 @@ mod session;
 mod tests;
 
 pub use dc::{ClassInfo, FuncInfo, ReplParse, SessionScope};
+pub use doge_runtime::{interrupt, take_interrupt};
 pub use session::Snippet;
 
 /// The compiled runtime's own binding cell, so closures capture by sharing
@@ -46,32 +46,6 @@ fn scope() -> Scope {
 
 fn cell(value: Value) -> Cell {
     Rc::new(RefCell::new(value))
-}
-
-static INTERRUPTED: AtomicBool = AtomicBool::new(false);
-
-/// Asks every interpreter in the process to stop at its next loop iteration or
-/// call: Ctrl-C in the REPL. The stop cannot be caught by `pls`/`oh no`.
-pub fn interrupt() {
-    INTERRUPTED.store(true, Ordering::Relaxed);
-}
-
-/// Whether an interrupt arrived since the last call, clearing it.
-pub fn take_interrupt() -> bool {
-    INTERRUPTED.swap(false, Ordering::Relaxed)
-}
-
-fn interrupted() -> bool {
-    INTERRUPTED.load(Ordering::Relaxed)
-}
-
-/// Unwinds the running code once an interrupt is pending. The session that asked
-/// for it reports the stop itself, so this error is never shown.
-fn check_interrupt() -> DogeResult<()> {
-    if interrupted() {
-        return Err(DogeError::new(ErrorKind::ValueError, "interrupted"));
-    }
-    Ok(())
 }
 
 /// A resolved `so` import; `User` holds the module's file id.

@@ -304,8 +304,9 @@ Pattern matching over a Str: the dog hunts a pattern through the text. Every mem
 takes the pattern as its first argument and the text to search as its second; both
 must be a Str, or it is a catchable `TypeError`. An invalid pattern is a catchable
 `ValueError` (`err.type == "ValueError"`), never a crash; its message names the
-problem, the character it starts at (counting from 1), and a fix:
-`the pattern "ab(cd" is not valid: a group opened with ( is never closed at character 3; add the missing )`.
+problem and the character it starts at (counting from 1),
+`the pattern "ab(cd" is not valid: a group opened with ( is never closed at character 3`,
+and an uncaught one adds a fix: `such fix: add the missing )`.
 Matches come back as the matching *substrings*, so character indexing is never a
 concern. Each thread keeps its 128 most recently used patterns compiled, so a
 pattern used in a loop is compiled once.

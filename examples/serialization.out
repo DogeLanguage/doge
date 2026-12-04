@@ -7,8 +7,8 @@ shibe
 such "name" is "kabosu", "age" is 7, "good" is yes, "tags" is so "doge" and "shibe" many wow
 7
 [true, false, none]
-Overflow: dson.parse: the number 1very77777777777 at offset 0 is past the largest Float (about 1.8e308); store it as a DSON string instead
-Overflow: json.parse: the number 1e999 at offset 1 is past the largest Float (about 1.8e308); read it with {"numbers": "decimal"} or store it as a JSON string
+Overflow: dson.parse: the number 1very77777777777 at offset 0 is past the largest Float (about 1.8e308)
+Overflow: json.parse: the number 1e999 at offset 1 is past the largest Float (about 1.8e308)
 0.0
 0.0
 caught ValueError

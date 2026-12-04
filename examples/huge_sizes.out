@@ -1,6 +1,6 @@
-Overflow: range(0, 4611686018427387904) would hold 4611686018427387904 Ints, more than fits in memory; count with a while loop instead
-ValueError: crypto.token draws at most 1048576 bytes (1 MiB) at once, got 4611686018427387904; for more, draw several tokens and join them with +
-ValueError: crypto.token draws at most 1048576 bytes (1 MiB) at once, got 1048577; for more, draw several tokens and join them with +
+Overflow: range(0, 4611686018427387904) would hold 4611686018427387904 Ints, more than fits in memory
+ValueError: crypto.token draws at most 1048576 bytes (1 MiB) at once, got 4611686018427387904
+ValueError: crypto.token draws at most 1048576 bytes (1 MiB) at once, got 1048577
 1048576
 Overflow: repeat count 4611686018427387904 produces a sequence that is too large
 Overflow: repeat count 4611686018427387904 produces a sequence that is too large
