@@ -19,20 +19,19 @@ mod modules;
 mod navigate;
 mod parser;
 mod project;
+mod resolve;
 mod semver;
+mod session;
 mod stdlib;
 mod symbols;
 mod token;
 
 pub use ast::{
-    capture_layout, celled_locals, child_funcdefs, dump, free_names, hoisted_names, self_append,
-    BinOp, BindError, BindPlan, CaptureLayout, Expr, FuncDefRef, InterpPart, Param, Params, Script,
-    Slot, Stmt, UnOp,
+    child_funcdefs, dump, hoisted_names, self_append, top_level_uses, BinOp, BindError, BindPlan,
+    Expr, FrameLayout, FuncDefRef, InterpPart, Param, Params, Res, Script, Slot, Stmt, UnOp,
 };
 pub use builtins::{builtin, is_builtin, BuiltinFn, BuiltinShape, BUILTINS};
-pub use check::{
-    check_snippet, ClassInfo, FuncInfo, ModuleInfo, SessionScope, KEYWORD_DYNAMIC_MESSAGE,
-};
+pub use check::{check_snippet, KEYWORD_DYNAMIC_MESSAGE};
 pub use complete::{complete, Completion, CompletionKind};
 pub use diagnostics::{
     arity_phrase, best_match, codes, explain, index_keys, split_source_lines, Code, Diagnostic,
@@ -54,6 +53,8 @@ pub use parser::{parse_repl, ReplParse, FRONT_END_STACK_BYTES, MAX_NESTING};
 pub use project::{
     discover_root, read_manifest, resolve_project, DependencyMap, FetchError, ResolvedPackage,
 };
+pub use resolve::{resolve_snippet, FileNames, GlobalSlot};
+pub use session::{ClassInfo, FuncInfo, ModuleInfo, SessionScope};
 pub use stdlib::{module as stdlib_module, Module, ModuleFn, MODULES, PACK_ZOOM_RUNTIME_FN};
 pub use symbols::walk_ancestry;
 pub use token::Span;

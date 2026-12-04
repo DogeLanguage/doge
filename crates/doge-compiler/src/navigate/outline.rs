@@ -70,7 +70,9 @@ impl Outliner<'_> {
                         children,
                     });
                 }
-                Stmt::ConstDecl { name, expr, span } => {
+                Stmt::ConstDecl {
+                    name, expr, span, ..
+                } => {
                     if let Some(name_span) = self.tokens.name_from(span.start, name) {
                         items.push(OutlineItem {
                             name: name.clone(),

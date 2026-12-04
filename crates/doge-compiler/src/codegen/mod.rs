@@ -2,8 +2,7 @@ pub(super) use std::cell::{Cell, RefCell};
 pub(super) use std::collections::{HashMap, HashSet};
 
 pub(super) use crate::ast::{
-    contains_call, hoisted_names, self_append, toplevel_hoisted, BinOp, Expr, InterpPart, Params,
-    Slot, Stmt, UnOp,
+    contains_call, self_append, BinOp, Expr, FrameLayout, InterpPart, Params, Res, Slot, Stmt, UnOp,
 };
 pub(super) use crate::builtins::BuiltinShape;
 pub(super) use crate::modules::Program;
@@ -97,6 +96,8 @@ struct Emit<'a> {
     /// The class whose method body is currently being emitted, so a `super` call
     /// can resolve against its parent.
     current_class: Option<u32>,
+    /// Where the method being emitted holds `self`, which a `super` call passes on.
+    self_res: Res,
     /// The whole-script function analysis: capture info and value ids.
     analysis: &'a Analysis,
     /// Set once any method-call site is compiled, so `call_method` is emitted.
@@ -112,9 +113,6 @@ struct Emit<'a> {
     /// Every `fn_id` turned into a `Value::function` somewhere: the function
     /// arms the dispatch table must carry.
     materialized: RefCell<HashSet<u32>>,
-    /// Names local to the code being emitted → how they are stored. Empty while
-    /// emitting `run`, where every bound name is an `Env` field.
-    locals: HashMap<String, Local>,
     /// Monotonic per-file counter naming `'pN` try labels, `attemptN` binders,
     /// and `'lN` loop labels.
     counter: u32,
@@ -188,44 +186,34 @@ impl Emit<'_> {
         self.index.class_in(self.file_id, name)
     }
 
-    /// The stdlib module imported as `name` in the current file, unless a local
-    /// of the same name shadows it.
-    fn module(&self, name: &str) -> Option<&'static Module> {
-        if self.locals.contains_key(name) {
-            None
-        } else {
-            self.table().stdlib_imports.get(name).copied()
+    /// The module `expr` names, when it is a name the resolver bound to one.
+    fn import(&self, expr: &Expr) -> Option<Import> {
+        let Expr::Ident {
+            name,
+            res: Res::Module,
+            ..
+        } = expr
+        else {
+            return None;
+        };
+        match self.table().stdlib_imports.get(name) {
+            Some(module) => Some(Import::Stdlib(module)),
+            None => self
+                .table()
+                .user_imports
+                .get(name)
+                .copied()
+                .map(Import::User),
         }
-    }
-
-    /// The user module imported as `name` in the current file (its `file_id`),
-    /// unless a local of the same name shadows it.
-    fn user_module(&self, name: &str) -> Option<u32> {
-        if self.locals.contains_key(name) {
-            None
-        } else {
-            self.table().user_imports.get(name).copied()
-        }
-    }
-
-    /// The dispatcher id for a bare function name used as a value: a top-level
-    /// function of the current file, or a builtin. Nested functions are ordinary
-    /// cell locals, so they are not handled here.
-    fn func_value_id(&self, name: &str) -> Option<u32> {
-        self.analysis
-            .top_func_ids
-            .get(&(self.file_id, name.to_string()))
-            .copied()
-            .or_else(|| self.analysis.builtin_ids.get(name).copied())
     }
 }
 
-/// How a name is stored in the code currently being emitted: a plain `Value`
-/// binding, or a shared `Cell` (because a nested closure captures it).
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Local {
-    Plain,
-    Cell,
+/// What a module name refers to.
+#[derive(Clone, Copy)]
+enum Import {
+    Stdlib(&'static Module),
+    /// A user module, by its file id.
+    User(u32),
 }
 
 impl Codegen {
@@ -298,8 +286,7 @@ impl Codegen {
             name: info.name.clone(),
             params: info.params.clone(),
             body: info.body.clone(),
-            captures: info.captures.clone(),
-            cell_names: info.cell_names.clone(),
+            frame: info.frame.clone(),
         }
     }
 }

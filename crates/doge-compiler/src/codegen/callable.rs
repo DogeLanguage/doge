@@ -1,16 +1,15 @@
 use super::*;
 
 /// One wrapper + body pair to emit: the two function names, the name a stack
-/// frame shows, then the leading captured cells, the value parameters, the
-/// body, and which of its names are `Cell`s.
+/// frame shows, the value parameters, the body, and how its frame holds each
+/// name (its captured cells lead the parameter list).
 struct CallableSpec<'a> {
     wrapper_name: String,
     body_name: String,
     label: String,
-    captures: &'a [String],
     params: &'a [String],
     body: &'a [Stmt],
-    cell_names: &'a HashSet<String>,
+    frame: &'a FrameLayout,
 }
 
 impl Codegen {
@@ -21,10 +20,9 @@ impl Codegen {
             wrapper_name: func_wrapper(emit.file_id, &info.name),
             body_name: func_body(emit.file_id, &info.name),
             label: info.name.clone(),
-            captures: &[],
             params: &info.params,
             body: &info.body,
-            cell_names: &info.cell_names,
+            frame: &info.frame,
         };
         self.emit_callable(spec, emit, out)
     }
@@ -33,14 +31,14 @@ impl Codegen {
     /// callable whose first parameter is the implicit `self` receiver.
     pub(super) fn method(&self, class: &Class, span: Span, emit: &mut Emit, out: &mut String) {
         let info = self.fn_info(emit, span);
+        emit.self_res = info.frame.params.first().copied().unwrap_or_default();
         let spec = CallableSpec {
             wrapper_name: format!("{METHOD_PREFIX}{}_{}", class.id, info.name),
             body_name: format!("{METHOD_BODY_PREFIX}{}_{}", class.id, info.name),
             label: format!("{}.{}", class.name, info.name),
-            captures: &[],
             params: &info.params,
             body: &info.body,
-            cell_names: &info.cell_names,
+            frame: &info.frame,
         };
         self.emit_callable(spec, emit, out)
     }
@@ -53,10 +51,9 @@ impl Codegen {
             wrapper_name: format!("{CLOSURE_PREFIX}{id}"),
             body_name: format!("{CLOSURE_BODY_PREFIX}{id}"),
             label: info.name.clone(),
-            captures: &info.captures,
             params: &info.params,
             body: &info.body,
-            cell_names: &info.cell_names,
+            frame: &info.frame,
         };
         self.emit_callable(spec, emit, out)
     }
@@ -70,11 +67,16 @@ impl Codegen {
             wrapper_name,
             body_name,
             label,
-            captures,
             params,
             body,
-            cell_names,
+            frame,
         } = spec;
+        let captures: Vec<String> = frame
+            .captures
+            .iter()
+            .map(|(name, _)| name.clone())
+            .collect();
+        let captures = captures.as_slice();
         let wrapper_params = signature(captures, params, false);
         out.push_str(&format!(
             "\npub(crate) fn {wrapper_name}({wrapper_params}) -> DogeResult<Value> {{\n"
@@ -99,42 +101,25 @@ impl Codegen {
             "\npub(crate) fn {body_name}({body_params}) -> DogeResult<Value> {{\n"
         ));
 
-        let mut locals: HashMap<String, Local> = HashMap::new();
-        // Captured cells arrive already shared, as `Cell` parameters.
-        for name in captures {
-            locals.insert(name.clone(), Local::Cell);
-        }
         // A value parameter a nested closure captures is rebound to a fresh cell.
-        for param in params {
-            if cell_names.contains(param) {
+        for (param, res) in params.iter().zip(&frame.params) {
+            if let Res::Cell(_) = res {
                 out.push_str(&format!(
                     "    let {NAME_PREFIX}{param} = Rc::new(RefCell::new({NAME_PREFIX}{param}));\n"
                 ));
-                locals.insert(param.clone(), Local::Cell);
-            } else {
-                locals.insert(param.clone(), Local::Plain);
             }
         }
-        // Body-hoisted names (including nested-function names) get a fresh binding:
-        // a `Cell` when captured or a function name, otherwise a plain `Value`.
-        for name in hoisted_names(body) {
-            if params.iter().any(|p| p == &name) {
-                continue;
-            }
-            if cell_names.contains(&name) {
-                out.push_str(&format!(
+        for (name, res) in &frame.locals {
+            match res {
+                Res::Cell(_) => out.push_str(&format!(
                     "    let {NAME_PREFIX}{name}: Cell = Rc::new(RefCell::new(Value::None));\n"
-                ));
-                locals.insert(name, Local::Cell);
-            } else {
-                out.push_str(&format!(
+                )),
+                _ => out.push_str(&format!(
                     "    let mut {NAME_PREFIX}{name}: Value = Value::None;\n"
-                ));
-                locals.insert(name, Local::Plain);
+                )),
             }
         }
 
-        emit.locals = locals;
         emit.func_label = label;
         emit.try_stack.clear();
         emit.loop_stack.clear();

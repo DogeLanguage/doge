@@ -88,6 +88,7 @@ impl Parser<'_> {
                 expr,
                 span,
                 name_spans,
+                slots: Vec::new(),
             });
         }
 
@@ -102,6 +103,7 @@ impl Parser<'_> {
                     expr,
                     span,
                     name_spans: vec![name_span],
+                    slots: Vec::new(),
                 })
             }
             TokenKind::Much | TokenKind::Colon => {
@@ -122,6 +124,7 @@ impl Parser<'_> {
                     params,
                     body,
                     span,
+                    frame: Box::default(),
                 })
             }
             _ => Err(self
@@ -152,7 +155,12 @@ impl Parser<'_> {
                 self.advance();
                 let expr = self.parse_expr()?;
                 self.eat(TokenKind::Newline)?;
-                Ok(Stmt::ConstDecl { name, expr, span })
+                Ok(Stmt::ConstDecl {
+                    name,
+                    expr,
+                    span,
+                    slot: Res::Unresolved,
+                })
             }
             TokenKind::Newline => {
                 self.advance();

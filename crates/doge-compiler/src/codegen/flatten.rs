@@ -53,8 +53,7 @@ impl Codegen {
     }
 
     fn names_module(&self, obj: &Expr, emit: &Emit) -> bool {
-        matches!(obj, Expr::Ident { name, .. }
-            if emit.module(name).is_some() || emit.user_module(name).is_some())
+        emit.import(obj).is_some()
     }
 }
 

@@ -1,21 +1,9 @@
-//! The free-name and nested-function queries that drive closure capture. They
-//! live next to the AST so codegen and `doge-interp` share them without
-//! depending on each other.
+//! Queries over the tree that several passes share: the expressions a node
+//! holds, the functions a body defines, and the shapes both engines special-case.
 
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 
-use super::{for_each_child_block, hoisted_names, BinOp, Expr, InterpPart, Params, Span, Stmt};
-
-/// Every identifier referenced anywhere in an expression (attribute names are
-/// dynamic, not variables, so they are not collected).
-pub fn expr_idents(expr: &Expr, out: &mut HashSet<String>) {
-    if let Expr::Ident { name, .. } = expr {
-        out.insert(name.clone());
-    }
-    for child in child_exprs(expr) {
-        expr_idents(child, out);
-    }
-}
+use super::{for_each_child_block, BinOp, Expr, FrameLayout, InterpPart, Params, Res, Span, Stmt};
 
 /// Whether evaluating `expr` calls anything: a function, method, constructor,
 /// or `super` method, any of which can run user code.
@@ -25,7 +13,7 @@ pub fn contains_call(expr: &Expr) -> bool {
 }
 
 /// The expressions directly inside `expr`, in evaluation order.
-fn child_exprs(expr: &Expr) -> Vec<&Expr> {
+pub(crate) fn child_exprs(expr: &Expr) -> Vec<&Expr> {
     match expr {
         Expr::List { items, .. } | Expr::Set { items, .. } => items.iter().collect(),
         Expr::Dict { entries, .. } => entries.iter().flat_map(|(k, v)| [k, v]).collect(),
@@ -77,104 +65,69 @@ fn child_exprs(expr: &Expr) -> Vec<&Expr> {
     }
 }
 
-/// Names referenced in a body, plus the free names of every nested function it
-/// contains (which the enclosing scope must supply). A nested function's own
-/// body is folded in through its free set, not descended into.
-pub fn collect_used(stmts: &[Stmt], used: &mut HashSet<String>) {
-    collect_names(stmts, used, true);
-}
-
-/// Like [`collect_used`], but a name only assigned with a plain `=` is not
-/// counted: the names a body reads.
-pub(crate) fn collect_reads(stmts: &[Stmt], read: &mut HashSet<String>) {
-    collect_names(stmts, read, false);
-}
-
-fn collect_names(stmts: &[Stmt], used: &mut HashSet<String>, plain_targets: bool) {
-    for stmt in stmts {
-        match stmt {
-            Stmt::Decl { expr, .. }
-            | Stmt::ConstDecl { expr, .. }
-            | Stmt::Bark { expr, .. }
-            | Stmt::Bonk { expr, .. }
-            | Stmt::ExprStmt { expr } => expr_idents(expr, used),
-            Stmt::Assign {
-                targets,
-                rest,
-                expr,
-                op,
-                ..
-            } => {
-                for target in targets.iter().chain(rest) {
-                    let plain = op.is_none() && matches!(target, Expr::Ident { .. });
-                    if plain_targets || !plain {
-                        expr_idents(target, used);
-                    }
-                }
-                expr_idents(expr, used);
+/// Every name a function body, nested functions included, uses from its file's
+/// top level: a global, a top-level function, an object, or a module.
+pub fn top_level_uses(body: &[Stmt]) -> BTreeSet<&str> {
+    fn expr<'a>(e: &'a Expr, out: &mut BTreeSet<&'a str>) {
+        if let Expr::Ident { name, res, .. } = e {
+            if matches!(
+                res,
+                Res::Global(_) | Res::Function(_) | Res::Class | Res::Module
+            ) {
+                out.insert(name);
             }
-            Stmt::If {
-                branches,
-                else_body,
-                ..
-            } => {
-                for (cond, body) in branches {
-                    expr_idents(cond, used);
-                    collect_names(body, used, plain_targets);
-                }
-                if let Some(body) = else_body {
-                    collect_names(body, used, plain_targets);
-                }
+        }
+        child_exprs(e)
+            .into_iter()
+            .for_each(|child| expr(child, out));
+    }
+    fn block<'a>(stmts: &'a [Stmt], out: &mut BTreeSet<&'a str>) {
+        for stmt in stmts {
+            for_each_stmt_expr(stmt, &mut |e| expr(e, out));
+            for_each_child_block(stmt, &mut |body| block(body, out));
+            if let Stmt::FuncDef { body, .. } = stmt {
+                block(body, out);
             }
-            Stmt::For { iter, body, .. } => {
-                expr_idents(iter, used);
-                collect_names(body, used, plain_targets);
-            }
-            Stmt::While { cond, body, .. } => {
-                expr_idents(cond, used);
-                collect_names(body, used, plain_targets);
-            }
-            Stmt::Try { body, handler, .. } => {
-                collect_names(body, used, plain_targets);
-                collect_names(handler, used, plain_targets);
-            }
-            Stmt::Return { expr, .. } => {
-                if let Some(expr) = expr {
-                    expr_idents(expr, used);
-                }
-            }
-            Stmt::Amaze { cond, message, .. } => {
-                expr_idents(cond, used);
-                if let Some(message) = message {
-                    expr_idents(message, used);
-                }
-            }
-            Stmt::FuncDef { params, body, .. } => {
-                for name in free_names(&params.binding_names(), body) {
-                    used.insert(name);
-                }
-            }
-            // Reference no names from the enclosing scope; listed explicitly so a
-            // new statement that can is not silently missed by capture analysis.
-            Stmt::Import { .. }
-            | Stmt::Bork { .. }
-            | Stmt::Continue { .. }
-            | Stmt::ObjDef { .. } => {}
         }
     }
+    let mut out = BTreeSet::new();
+    block(body, &mut out);
+    out
 }
 
-/// The names a function body references but does not bind: what it needs from
-/// an enclosing scope, or globals and builtins.
-pub fn free_names(params: &[String], body: &[Stmt]) -> HashSet<String> {
-    let mut bound: HashSet<String> = params.iter().cloned().collect();
-    for name in hoisted_names(body) {
-        bound.insert(name);
+/// Call `f` with each expression `stmt` holds itself, in evaluation order: not
+/// the ones in its blocks or in a nested function's or object's body. The match
+/// has no wildcard so a new expression-holding statement cannot be missed.
+pub(crate) fn for_each_stmt_expr<'a>(stmt: &'a Stmt, f: &mut impl FnMut(&'a Expr)) {
+    match stmt {
+        Stmt::Decl { expr, .. }
+        | Stmt::ConstDecl { expr, .. }
+        | Stmt::Bark { expr, .. }
+        | Stmt::Bonk { expr, .. }
+        | Stmt::ExprStmt { expr } => f(expr),
+        Stmt::Assign {
+            targets,
+            rest,
+            expr,
+            ..
+        } => {
+            f(expr);
+            targets.iter().chain(rest).for_each(f);
+        }
+        Stmt::If { branches, .. } => branches.iter().for_each(|(cond, _)| f(cond)),
+        Stmt::For { iter: expr, .. } | Stmt::While { cond: expr, .. } => f(expr),
+        Stmt::Return { expr, .. } => expr.iter().for_each(f),
+        Stmt::Amaze { cond, message, .. } => {
+            f(cond);
+            message.iter().for_each(f);
+        }
+        Stmt::Import { .. }
+        | Stmt::Try { .. }
+        | Stmt::Bork { .. }
+        | Stmt::Continue { .. }
+        | Stmt::FuncDef { .. }
+        | Stmt::ObjDef { .. } => {}
     }
-    let mut used = HashSet::new();
-    collect_used(body, &mut used);
-    used.retain(|name| !bound.contains(name));
-    used
 }
 
 /// A borrowed view of one `such name:` definition.
@@ -184,6 +137,7 @@ pub struct FuncDefRef<'a> {
     pub params: &'a Params,
     pub body: &'a [Stmt],
     pub span: Span,
+    pub frame: &'a FrameLayout,
 }
 
 impl<'a> FuncDefRef<'a> {
@@ -195,11 +149,13 @@ impl<'a> FuncDefRef<'a> {
                 params,
                 body,
                 span,
+                frame,
             } => Some(FuncDefRef {
                 name,
                 params,
                 body,
                 span: *span,
+                frame,
             }),
             _ => None,
         }
@@ -222,69 +178,6 @@ fn collect_child_funcdefs<'a>(stmts: &'a [Stmt], out: &mut Vec<FuncDefRef<'a>>) 
     }
 }
 
-/// The subset of a scope's own bound names that must be shared cells: every
-/// nested-function name, plus any local or parameter a nested closure captures.
-pub fn celled_locals(params: &[String], body: &[Stmt]) -> HashSet<String> {
-    let mut candidates: HashSet<String> = params.iter().cloned().collect();
-    for name in hoisted_names(body) {
-        candidates.insert(name);
-    }
-    let children = child_funcdefs(body);
-    let mut child_free: HashSet<String> = HashSet::new();
-    for child in &children {
-        child_free.extend(free_names(&child.params.binding_names(), child.body));
-    }
-    let funcnames: HashSet<&str> = children.iter().map(|child| child.name).collect();
-    candidates
-        .into_iter()
-        .filter(|name| funcnames.contains(name.as_str()) || child_free.contains(name))
-        .collect()
-}
-
-/// How one function's frame binds names, decided identically by codegen and the
-/// interpreter so both engines share every capture.
-#[derive(Debug, PartialEq)]
-pub struct CaptureLayout {
-    /// The value parameters the frame binds: `self` (methods only), each
-    /// parameter, then the variadic.
-    pub binding: Vec<String>,
-    /// Names taken from the enclosing frame's cells, sorted: the order closure
-    /// values carry them in.
-    pub captures: Vec<String>,
-    /// Every name that is a shared cell in this frame: its captures, its nested
-    /// function names, and the locals a nested closure captures.
-    pub cell_names: HashSet<String>,
-}
-
-/// The [`CaptureLayout`] of a function with `params` and `body`, defined in a
-/// frame whose cells are `enclosing_cells`. A method binds `self` first.
-pub fn capture_layout(
-    params: &Params,
-    is_method: bool,
-    body: &[Stmt],
-    enclosing_cells: &HashSet<String>,
-) -> CaptureLayout {
-    let mut binding = Vec::new();
-    if is_method {
-        binding.push("self".to_string());
-    }
-    binding.extend(params.binding_names());
-
-    let mut captures: Vec<String> = free_names(&binding, body)
-        .into_iter()
-        .filter(|name| enclosing_cells.contains(name))
-        .collect();
-    captures.sort();
-
-    let mut cell_names = celled_locals(&binding, body);
-    cell_names.extend(captures.iter().cloned());
-    CaptureLayout {
-        binding,
-        captures,
-        cell_names,
-    }
-}
-
 /// `name = name + tail`: the assignment both engines run as `name += tail`, so
 /// a value built piece by piece is appended to in place.
 pub fn self_append<'e>(target: &'e Expr, value: &'e Expr) -> Option<(&'e str, &'e Expr)> {
@@ -303,5 +196,102 @@ pub fn self_append<'e>(target: &'e Expr, value: &'e Expr) -> Option<(&'e str, &'
     match lhs.as_ref() {
         Expr::Ident { name: read, .. } if read == name => Some((name, rhs)),
         _ => None,
+    }
+}
+
+/// Every bound name in one scope (`such`/`so` declarations, `for` loop
+/// variables, `oh no` error names, nested function definitions) in first-seen
+/// order, each once. These become the scope's `Env` fields or hoisted locals.
+/// A nested function's own body is not descended into.
+pub fn hoisted_names(stmts: &[Stmt]) -> Vec<String> {
+    let mut names = Vec::new();
+    collect_hoisted(stmts, &mut names);
+    names
+}
+
+/// The top-level hoisted names for `Env` fields: like [`hoisted_names`] but a
+/// direct top-level `such name:` / `many Name:` is a static definition, not an
+/// `Env` field, so those direct definitions are skipped (a function nested inside
+/// a top-level `if`/`for` block is still a closure and does get a field).
+pub(crate) fn toplevel_hoisted(stmts: &[Stmt]) -> Vec<String> {
+    let mut names = Vec::new();
+    for stmt in stmts {
+        if matches!(stmt, Stmt::FuncDef { .. } | Stmt::ObjDef { .. }) {
+            continue;
+        }
+        collect_hoisted(std::slice::from_ref(stmt), &mut names);
+    }
+    names
+}
+
+pub(crate) fn collect_hoisted(stmts: &[Stmt], names: &mut Vec<String>) {
+    for stmt in stmts {
+        match stmt {
+            // A nested function binds its name in this scope; its body is its own.
+            Stmt::ConstDecl { name, .. } | Stmt::FuncDef { name, .. } => push_unique(names, name),
+            Stmt::Decl {
+                names: decl_names,
+                rest,
+                ..
+            } => {
+                for name in decl_names {
+                    push_unique(names, name);
+                }
+                if let Some(rest) = rest {
+                    push_unique(names, rest);
+                }
+            }
+            Stmt::For { vars, rest, .. } => {
+                for var in vars {
+                    push_unique(names, var);
+                }
+                if let Some(rest) = rest {
+                    push_unique(names, rest);
+                }
+            }
+            Stmt::Try { err_name, .. } => push_unique(names, err_name),
+            _ => {}
+        }
+        for_each_child_block(stmt, &mut |body| collect_hoisted(body, names));
+    }
+}
+
+/// The variable names one statement binds itself, each with where it is
+/// written: not its blocks' bindings, and not a function, object, or import.
+pub(crate) fn stmt_bindings(stmt: &Stmt) -> Vec<(&str, Span)> {
+    match stmt {
+        Stmt::ConstDecl { name, span, .. } => vec![(name, *span)],
+        Stmt::Decl {
+            names,
+            rest,
+            name_spans,
+            ..
+        } => names
+            .iter()
+            .chain(rest)
+            .map(String::as_str)
+            .zip(name_spans.iter().copied())
+            .collect(),
+        Stmt::For {
+            vars,
+            rest,
+            var_spans,
+            ..
+        } => vars
+            .iter()
+            .chain(rest)
+            .map(String::as_str)
+            .zip(var_spans.iter().copied())
+            .collect(),
+        Stmt::Try {
+            err_name, err_span, ..
+        } => vec![(err_name, *err_span)],
+        _ => Vec::new(),
+    }
+}
+
+pub(crate) fn push_unique(names: &mut Vec<String>, name: &str) {
+    if !names.iter().any(|n| n == name) {
+        names.push(name.to_string());
     }
 }

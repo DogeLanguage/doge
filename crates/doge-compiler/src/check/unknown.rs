@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::diagnostics::best_match;
+use crate::resolve::{Declaration, FileNames, Unknown};
 
 /// Words from other languages that are unknown names in doge, with the doge
 /// spelling and how to say it. A replacement in `Some` is a drop-in fix.
@@ -33,98 +34,23 @@ const FOREIGN_NAMES: &[(&str, Option<&str>, &str)] = &[
     ("require", None, "doge imports a module with so: so name"),
 ];
 
-/// Where each name in a file is bound: its spans, each with the function it
-/// belongs to (`None` for the top level) and whether it is a variable.
-#[derive(Default)]
-pub(super) struct Declarations(HashMap<String, Vec<Declaration>>);
-
-struct Declaration {
-    span: Span,
-    owner: Option<Span>,
-    variable: bool,
-}
-
-impl Declarations {
-    /// Where the top level first binds `name` as a variable.
-    pub(super) fn first_variable(&self, name: &str) -> Option<Span> {
-        self.0
-            .get(name)?
-            .iter()
-            .find(|d| d.owner.is_none() && d.variable)
-            .map(|d| d.span)
-    }
-
-    fn add(&mut self, name: &str, span: Span, owner: Option<Span>, variable: bool) {
-        self.0
-            .entry(name.to_string())
-            .or_default()
-            .push(Declaration {
-                span,
-                owner,
-                variable,
-            });
-    }
-
-    fn collect(&mut self, stmts: &[Stmt], owner: Option<Span>) {
-        for stmt in stmts {
-            for (name, span) in super::scopes::stmt_bindings(stmt) {
-                self.add(name, span, owner, true);
-            }
-            match stmt {
-                Stmt::FuncDef {
-                    name,
-                    params,
-                    body,
-                    span,
-                } => {
-                    self.add(name, *span, owner, false);
-                    self.function(params, body, *span);
-                }
-                Stmt::ObjDef {
-                    name,
-                    methods,
-                    span,
-                    ..
-                } => {
-                    self.add(name, *span, owner, false);
-                    for method in methods {
-                        if let Stmt::FuncDef {
-                            params, body, span, ..
-                        } = method
-                        {
-                            self.function(params, body, *span);
-                        }
-                    }
-                }
-                Stmt::Import { module, span, .. } => self.add(module, *span, owner, false),
-                _ => for_each_child_block(stmt, &mut |block| self.collect(block, owner)),
-            }
-        }
-    }
-
-    fn function(&mut self, params: &Params, body: &[Stmt], span: Span) {
-        for param in &params.params {
-            self.add(&param.name, param.span, Some(span), true);
-        }
-        self.collect(body, Some(span));
-    }
-}
-
-/// Every binding in `script`, for [`Checker::explain_unknown`].
-pub(super) fn declarations(script: &Script) -> Declarations {
-    let mut found = Declarations::default();
-    found.collect(&script.stmts, None);
-    found
+/// Where the top level first binds `name` as a variable.
+pub(super) fn first_variable(names: &FileNames, name: &str) -> Option<Span> {
+    names
+        .declarations
+        .iter()
+        .find(|d| d.name == name && d.owner.is_none() && d.variable)
+        .map(|d| d.span)
 }
 
 impl Checker<'_> {
-    pub(super) fn unknown_name(&self, name: &str, span: Span, ctx: &Ctx) -> Diagnostic {
+    pub(super) fn unknown_name(&self, name: &str, span: Span, unknown: &Unknown) -> Diagnostic {
         let diag = self.diag(
             codes::UNKNOWN_NAME,
             span,
             format!("doge does not know the name {name}"),
         );
-        self.explain_unknown(diag, name, span, ctx)
+        self.explain_unknown(diag, name, span, unknown)
     }
 
     /// Add the likeliest reason `name`, used at `span`, is unknown: another
@@ -135,23 +61,26 @@ impl Checker<'_> {
         diag: Diagnostic,
         name: &str,
         span: Span,
-        ctx: &Ctx,
+        unknown: &Unknown,
     ) -> Diagnostic {
         if let Some((_, doge, message)) = FOREIGN_NAMES.iter().find(|(word, ..)| *word == name) {
             return match doge {
-                Some(doge) if *doge != "self" || ctx.locals.contains(*doge) => diag
-                    .with_suggestion(self.lines, span, *doge, format!("{message}: write {doge}")),
+                Some(doge) if *doge != "self" || unknown.sees_self => diag.with_suggestion(
+                    self.lines,
+                    span,
+                    *doge,
+                    format!("{message}: write {doge}"),
+                ),
                 _ => diag.with_hint(*message),
             };
         }
-        if let Some((at, label, hint)) = self.declared_elsewhere(name, span, ctx) {
+        if let Some((at, label, hint)) = self.declared_elsewhere(name, span, &unknown.owners) {
             return diag.with_label(self.lines, at, label).with_hint(hint);
         }
         let keywords = ["true", "false", "none"];
-        let in_scope = ctx
-            .locals
+        let in_scope = unknown
+            .visible
             .iter()
-            .chain(self.globals.iter().filter(|_| ctx.in_function))
             .map(String::as_str)
             .chain(crate::builtins::BUILTINS.iter().map(|b| b.name))
             .chain(keywords);
@@ -169,12 +98,12 @@ impl Checker<'_> {
         &self,
         name: &str,
         span: Span,
-        ctx: &Ctx,
+        owners: &[Span],
     ) -> Option<(Span, String, String)> {
-        let found = self.declared.0.get(name)?;
-        let visible = |d: &Declaration| d.owner.is_none_or(|owner| ctx.owners.contains(&owner));
+        let mut found = self.names.declarations.iter().filter(|d| d.name == name);
+        let visible = |d: &&Declaration| d.owner.is_none_or(|owner| owners.contains(&owner));
         if let Some(later) = found
-            .iter()
+            .clone()
             .find(|d| visible(d) && d.span.start > span.start)
         {
             let what = if later.variable {
@@ -188,7 +117,7 @@ impl Checker<'_> {
                 format!("move this use below line {}", later.span.line),
             ));
         }
-        let other = found.iter().find(|d| !visible(d))?;
+        let other = found.find(|d| !visible(d))?;
         Some((
             other.span,
             format!("{name} belongs to another function here"),
@@ -199,26 +128,30 @@ impl Checker<'_> {
 
     /// A statement written in another language that parses as a doge expression:
     /// `print(x)`, `raise(x)`, `break`, when the name is not one of the script's.
-    pub(super) fn foreign_statement(&self, expr: &Expr, ctx: &Ctx) -> Result<(), Diagnostic> {
-        let (word, span, doge, args) = match expr {
-            Expr::Ident { name, span } if name == "break" => (name, *span, "bork", None),
+    pub(super) fn foreign_statement(&self, expr: &Expr) -> Result<(), Diagnostic> {
+        let (word, at, span, doge, args) = match expr {
+            Expr::Ident { name, span, .. } if name == "break" => (name, *span, *span, "bork", None),
             Expr::Call {
                 callee,
                 args,
                 kwargs,
                 span,
             } if kwargs.is_empty() && args.len() == 1 => match callee.as_ref() {
-                Expr::Ident { name, .. } if matches!(name.as_str(), "print" | "println") => {
-                    (name, *span, "bark", Some(&args[0]))
+                Expr::Ident { name, span: at, .. }
+                    if matches!(name.as_str(), "print" | "println") =>
+                {
+                    (name, *at, *span, "bark", Some(&args[0]))
                 }
-                Expr::Ident { name, .. } if matches!(name.as_str(), "raise" | "throw") => {
-                    (name, *span, "bonk", Some(&args[0]))
+                Expr::Ident { name, span: at, .. }
+                    if matches!(name.as_str(), "raise" | "throw") =>
+                {
+                    (name, *at, *span, "bonk", Some(&args[0]))
                 }
                 _ => return Ok(()),
             },
             _ => return Ok(()),
         };
-        if self.in_scope(word, ctx) {
+        if self.unknown_at(at).is_none() {
             return Ok(());
         }
         let fixed = match args {

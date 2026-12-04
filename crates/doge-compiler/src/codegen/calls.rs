@@ -13,7 +13,9 @@ impl Codegen {
         emit: &Emit,
     ) -> String {
         match callee {
-            Expr::Ident { name, .. } => self.named_call(name, args, kwargs, span, emit),
+            Expr::Ident { name, res, .. } => {
+                self.named_call((name, *res), (args, kwargs), span, emit)
+            }
             Expr::Attr { obj, name, .. } => self.member_call(obj, name, (args, kwargs), span, emit),
             // `f()()`, `xs[0]()`: called through the value the callee evaluates to.
             _ => {
@@ -24,39 +26,44 @@ impl Codegen {
         }
     }
 
-    /// `name(args)`: a local's value, a builtin, a top-level function, a
-    /// constructor, or a top-level variable's value, in that order of precedence.
+    /// `name(args)`, as the resolver bound `name`: a builtin, a top-level
+    /// function, or a constructor is called directly, a variable through its value.
     fn named_call(
         &self,
-        name: &str,
-        args: &[Expr],
-        kwargs: &[(String, Expr)],
+        (name, res): (&str, Res),
+        (args, kwargs): (&[Expr], &[(String, Expr)]),
         span: Span,
         emit: &Emit,
     ) -> String {
-        if emit.locals.contains_key(name) {
-            positional_only(kwargs);
-            let callee_val = self.resolve_read(emit, name);
-            return self.indirect_call(&callee_val, args, span, emit);
+        match res {
+            Res::Builtin(_) => {
+                positional_only(kwargs);
+                self.builtin_call(name, args, span, emit)
+            }
+            Res::Function(_) => {
+                let params =
+                    emit.table().funcs.get(name).expect(
+                        "compiler bug: a resolved top-level function is in its file's table",
+                    );
+                let (prelude, parts) = self.resolve_args(params, (args, kwargs), span, emit);
+                let target = func_wrapper(emit.file_id, name);
+                self.finish_call(emit, &prelude, parts, &target, span)
+            }
+            Res::Class => {
+                let class = emit
+                    .class(name)
+                    .expect("compiler bug: a resolved class is in its file's index");
+                self.constructor_call(class, (args, kwargs), span, emit)
+            }
+            Res::Local(_) | Res::Cell(_) | Res::Global(_) => {
+                positional_only(kwargs);
+                let callee_val = self.resolve_read(emit, name, res);
+                self.indirect_call(&callee_val, args, span, emit)
+            }
+            Res::Module | Res::Unresolved => {
+                unreachable!("compiler bug: the checker rejects calling {name}")
+            }
         }
-        if crate::builtins::is_builtin(name) {
-            positional_only(kwargs);
-            return self.builtin_call(name, args, span, emit);
-        }
-        if let Some(params) = emit.table().funcs.get(name) {
-            let (prelude, parts) = self.resolve_args(params, (args, kwargs), span, emit);
-            let target = func_wrapper(emit.file_id, name);
-            return self.finish_call(emit, &prelude, parts, &target, span);
-        }
-        if let Some(class) = emit.class(name) {
-            return self.constructor_call(class, (args, kwargs), span, emit);
-        }
-        if emit.module(name).is_some() || emit.user_module(name).is_some() {
-            unreachable!("compiler bug: the checker rejects calling a module");
-        }
-        positional_only(kwargs);
-        let callee_val = format!("env.{}.clone()", field_name(emit.file_id, name));
-        self.indirect_call(&callee_val, args, span, emit)
     }
 
     /// `obj.name(args)`: a member of an imported module (`nerd.sqrt(16)`,
@@ -69,16 +76,15 @@ impl Codegen {
         span: Span,
         emit: &Emit,
     ) -> String {
-        let base = match obj {
-            Expr::Ident { name: base, .. } => Some(base.as_str()),
-            _ => None,
-        };
-        if let Some(module) = base.and_then(|base| emit.module(base)) {
-            positional_only(kwargs);
-            return self.module_call(module, name, args, span, emit);
-        }
-        if let Some(fid) = base.and_then(|base| emit.user_module(base)) {
-            return self.user_module_call(fid, name, (args, kwargs), span, emit);
+        match emit.import(obj) {
+            Some(Import::Stdlib(module)) => {
+                positional_only(kwargs);
+                return self.module_call(module, name, args, span, emit);
+            }
+            Some(Import::User(fid)) => {
+                return self.user_module_call(fid, name, (args, kwargs), span, emit);
+            }
+            None => {}
         }
         positional_only(kwargs);
         emit.uses_method_call.set(true);
@@ -211,7 +217,7 @@ impl Codegen {
             .resolve_method(parent, method)
             .expect("compiler bug: the checker rejects super to a method no parent defines");
         let (prelude, mut parts) = self.resolve_args(params, (args, &[]), span, emit);
-        parts.insert(0, self.resolve_read(emit, "self"));
+        parts.insert(0, self.resolve_read(emit, "self", emit.self_res));
         let target = format!("{METHOD_PREFIX}{}_{method}", def.id);
         self.finish_call(emit, &prelude, parts, &target, span)
     }

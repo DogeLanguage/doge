@@ -3,17 +3,18 @@ use num_bigint::BigInt;
 use crate::token::Span;
 
 mod analysis;
+mod binding;
 mod dump;
 mod ops;
 mod params;
 #[cfg(test)]
 mod tests;
 
-pub use analysis::{
-    capture_layout, celled_locals, child_funcdefs, free_names, self_append, CaptureLayout,
-    FuncDefRef,
+pub(crate) use analysis::{
+    child_exprs, contains_call, for_each_stmt_expr, stmt_bindings, toplevel_hoisted,
 };
-pub(crate) use analysis::{collect_reads, collect_used, contains_call};
+pub use analysis::{child_funcdefs, hoisted_names, self_append, top_level_uses, FuncDefRef};
+pub use binding::{FrameLayout, Res};
 pub use dump::dump;
 pub use ops::{BinOp, UnOp};
 pub use params::{BindError, BindPlan, Slot};
@@ -60,12 +61,15 @@ pub enum Stmt {
         span: Span,
         /// Where each name is written: `names` in order, then `rest`.
         name_spans: Vec<Span>,
+        /// Where each name is bound, in the same order.
+        slots: Vec<Res>,
     },
     /// `so X = e`
     ConstDecl {
         name: String,
         expr: Expr,
         span: Span,
+        slot: Res,
     },
     /// `so math`, or the string-path form `so "lib/utils.doge"`. `module` is the
     /// binding name (the stem for a path import); `path` is the raw string of a
@@ -109,6 +113,8 @@ pub enum Stmt {
         span: Span,
         /// Where each loop variable is written: `vars` in order, then `rest`.
         var_spans: Vec<Span>,
+        /// Where each loop variable is bound, in the same order.
+        slots: Vec<Res>,
     },
     While {
         cond: Expr,
@@ -121,6 +127,7 @@ pub enum Stmt {
         params: Params,
         body: Vec<Stmt>,
         span: Span,
+        frame: Box<FrameLayout>,
     },
     /// `many Name [much Parent]: … wow`, a body of method definitions.
     ObjDef {
@@ -136,6 +143,7 @@ pub enum Stmt {
         handler: Vec<Stmt>,
         span: Span,
         err_span: Span,
+        err_slot: Res,
     },
     /// `return [e]`
     Return { expr: Option<Expr>, span: Span },
@@ -182,6 +190,7 @@ pub enum Expr {
     Ident {
         name: String,
         span: Span,
+        res: Res,
     },
     List {
         items: Vec<Expr>,
@@ -371,68 +380,5 @@ pub fn for_each_child_block<'a>(stmt: &'a Stmt, f: &mut impl FnMut(&'a [Stmt])) 
         | Stmt::Bork { .. }
         | Stmt::Continue { .. }
         | Stmt::ExprStmt { .. } => {}
-    }
-}
-
-/// Every bound name in one scope (`such`/`so` declarations, `for` loop
-/// variables, `oh no` error names, nested function definitions) in first-seen
-/// order, each once. These become the scope's `Env` fields or hoisted locals.
-/// A nested function's own body is not descended into.
-pub fn hoisted_names(stmts: &[Stmt]) -> Vec<String> {
-    let mut names = Vec::new();
-    collect_hoisted(stmts, &mut names);
-    names
-}
-
-/// The top-level hoisted names for `Env` fields: like [`hoisted_names`] but a
-/// direct top-level `such name:` / `many Name:` is a static definition, not an
-/// `Env` field, so those direct definitions are skipped (a function nested inside
-/// a top-level `if`/`for` block is still a closure and does get a field).
-pub(crate) fn toplevel_hoisted(stmts: &[Stmt]) -> Vec<String> {
-    let mut names = Vec::new();
-    for stmt in stmts {
-        if matches!(stmt, Stmt::FuncDef { .. } | Stmt::ObjDef { .. }) {
-            continue;
-        }
-        collect_hoisted(std::slice::from_ref(stmt), &mut names);
-    }
-    names
-}
-
-pub(crate) fn collect_hoisted(stmts: &[Stmt], names: &mut Vec<String>) {
-    for stmt in stmts {
-        match stmt {
-            // A nested function binds its name in this scope; its body is its own.
-            Stmt::ConstDecl { name, .. } | Stmt::FuncDef { name, .. } => push_unique(names, name),
-            Stmt::Decl {
-                names: decl_names,
-                rest,
-                ..
-            } => {
-                for name in decl_names {
-                    push_unique(names, name);
-                }
-                if let Some(rest) = rest {
-                    push_unique(names, rest);
-                }
-            }
-            Stmt::For { vars, rest, .. } => {
-                for var in vars {
-                    push_unique(names, var);
-                }
-                if let Some(rest) = rest {
-                    push_unique(names, rest);
-                }
-            }
-            Stmt::Try { err_name, .. } => push_unique(names, err_name),
-            _ => {}
-        }
-        for_each_child_block(stmt, &mut |body| collect_hoisted(body, names));
-    }
-}
-
-pub(crate) fn push_unique(names: &mut Vec<String>, name: &str) {
-    if !names.iter().any(|n| n == name) {
-        names.push(name.to_string());
     }
 }

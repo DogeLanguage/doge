@@ -3,7 +3,7 @@
 
 use super::bind::{At, Binder};
 use super::Target;
-use crate::ast::{Expr, FuncDefRef, InterpPart, Stmt};
+use crate::ast::{Expr, FuncDefRef, InterpPart, Res, Stmt};
 use crate::token::Span;
 
 impl Binder<'_> {
@@ -99,8 +99,15 @@ impl Binder<'_> {
 
     fn walk_expr(&mut self, at: At, expr: &Expr) {
         match expr {
-            Expr::Ident { name, span } => {
-                if let Some(target) = self.resolve(at.scope, name) {
+            Expr::Ident { name, span, res } => {
+                let builtin = match res {
+                    Res::Builtin(at) => crate::builtins::BUILTINS.get(*at as usize),
+                    _ => None,
+                };
+                let target = builtin
+                    .map(Target::Builtin)
+                    .or_else(|| self.resolve(at.scope, name));
+                if let Some(target) = target {
                     self.occur(at.file, *span, target, false, Some(at.scope));
                 }
             }

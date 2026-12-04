@@ -1,10 +1,9 @@
 use doge_compiler as dc;
 use doge_runtime::{
-    add, add_assign, assert_error, bonk_error, error_value, index_set, iter_value, unpack_value,
-    DogeResult, Value,
+    assert_error, bonk_error, error_value, index_set, iter_value, unpack_value, DogeResult, Value,
 };
 
-use crate::{cell, Ctx, Flow, Interp, Scope};
+use crate::{Ctx, Flow, Interp};
 
 impl Interp {
     pub(crate) fn exec_stmts(&mut self, stmts: &[dc::Stmt], cx: Ctx) -> DogeResult<Flow> {
@@ -23,9 +22,9 @@ impl Interp {
         let whole = stmt;
         match stmt {
             dc::Stmt::Decl {
-                names, rest, expr, ..
-            } => self.exec_decl((names, rest.as_deref()), expr, whole, cx),
-            dc::Stmt::ConstDecl { name, expr, .. } => self.exec_const(name, expr, cx),
+                names, expr, slots, ..
+            } => self.exec_decl((names.len(), slots), expr, whole, cx),
+            dc::Stmt::ConstDecl { expr, slot, .. } => self.exec_const(*slot, expr, cx),
             // Imports are resolved during integration; nothing to run.
             dc::Stmt::Import { .. } => Ok(Flow::Normal),
             dc::Stmt::Assign {
@@ -46,25 +45,25 @@ impl Interp {
             } => self.exec_if(branches, else_body.as_deref(), cx),
             dc::Stmt::For {
                 vars,
-                rest,
                 iter,
                 body,
+                slots,
                 ..
-            } => self.exec_for((vars, rest.as_deref()), iter, body, whole, cx),
+            } => self.exec_for((vars.len(), slots), iter, body, whole, cx),
             dc::Stmt::While { cond, body, .. } => self.exec_while(cond, body, cx),
             dc::Stmt::FuncDef { name, .. } => {
-                let value = self.make_function(name, cx);
-                self.bind_name(cx.frame, name, value);
+                let (value, binds) = self.make_function(name, cx);
+                self.store(cx, binds, value);
                 Ok(Flow::Normal)
             }
             // Registered during analysis; the compiler supports only top-level objects.
             dc::Stmt::ObjDef { .. } => Ok(Flow::Normal),
             dc::Stmt::Try {
                 body,
-                err_name,
                 handler,
+                err_slot,
                 ..
-            } => self.exec_try(body, err_name, handler, cx),
+            } => self.exec_try(body, *err_slot, handler, cx),
             dc::Stmt::Return { expr, .. } => self.exec_return(expr.as_ref(), cx),
             dc::Stmt::Bonk { expr, .. } => self.exec_bonk(expr, whole, cx),
             dc::Stmt::Amaze { cond, message, .. } => {
@@ -82,21 +81,21 @@ impl Interp {
     #[inline(never)]
     fn exec_decl(
         &mut self,
-        (names, rest): (&[String], Option<&str>),
+        targets: (usize, &[dc::Res]),
         expr: &dc::Expr,
         whole: &dc::Stmt,
         cx: Ctx,
     ) -> DogeResult<Flow> {
         let value = self.eval(expr, cx)?;
-        let bound = self.bind_destructure(names, rest, value, cx);
+        let bound = self.bind_destructure(targets, value, cx);
         self.at_stmt(bound, cx, whole)?;
         Ok(Flow::Normal)
     }
 
     #[inline(never)]
-    fn exec_const(&mut self, name: &str, expr: &dc::Expr, cx: Ctx) -> DogeResult<Flow> {
+    fn exec_const(&mut self, slot: dc::Res, expr: &dc::Expr, cx: Ctx) -> DogeResult<Flow> {
         let value = self.eval(expr, cx)?;
-        self.bind_name(cx.frame, name, value);
+        self.store(cx, slot, value);
         Ok(Flow::Normal)
     }
 
@@ -144,7 +143,7 @@ impl Interp {
     fn exec_try(
         &mut self,
         body: &[dc::Stmt],
-        err_name: &str,
+        err_slot: dc::Res,
         handler: &[dc::Stmt],
         cx: Ctx,
     ) -> DogeResult<Flow> {
@@ -153,7 +152,7 @@ impl Interp {
             Err(err) if doge_runtime::interrupted() => Err(err),
             Err(err) => {
                 let value = error_value(&err, &self.sources);
-                self.bind_name(cx.frame, err_name, value);
+                self.store(cx, err_slot, value);
                 self.exec_stmts(handler, cx)
             }
         }
@@ -196,7 +195,7 @@ impl Interp {
     #[inline(never)]
     fn exec_for(
         &mut self,
-        (vars, rest): (&[String], Option<&str>),
+        targets: (usize, &[dc::Res]),
         iter: &dc::Expr,
         body: &[dc::Stmt],
         head: &dc::Stmt,
@@ -205,7 +204,7 @@ impl Interp {
         let iterable = self.eval(iter, cx)?;
         for item in self.at(iter_value(iterable), cx, iter.span())? {
             self.at_stmt(doge_runtime::check_interrupt(), cx, head)?;
-            let bound = self.bind_destructure(vars, rest, item, cx);
+            let bound = self.bind_destructure(targets, item, cx);
             self.at_stmt(bound, cx, head)?;
             match self.exec_stmts(body, cx)? {
                 Flow::Normal | Flow::Continue => {}
@@ -216,26 +215,22 @@ impl Interp {
         Ok(Flow::Normal)
     }
 
+    /// Bind `value` to the `count` leading targets and an optional trailing
+    /// collector, `slots` holding each one's place in order.
     fn bind_destructure(
         &mut self,
-        names: &[String],
-        rest: Option<&str>,
+        (count, slots): (usize, &[dc::Res]),
         value: Value,
         cx: Ctx,
     ) -> DogeResult<()> {
-        if names.len() == 1 && rest.is_none() {
-            self.bind_name(cx.frame, &names[0], value);
+        let rest = slots.len() > count;
+        if let ([slot], false) = (slots, rest) {
+            self.store(cx, *slot, value);
             return Ok(());
         }
-        let mut values = unpack_value(value, names.len(), rest.is_some())?;
-        if let Some(rest) = rest {
-            let collector = values
-                .pop()
-                .expect("compiler bug: unpack_value with a rest target returns the rest list last");
-            self.bind_name(cx.frame, rest, collector);
-        }
-        for (name, value) in names.iter().zip(values) {
-            self.bind_name(cx.frame, name, value);
+        let values = unpack_value(value, count, rest)?;
+        for (slot, value) in slots.iter().zip(values) {
+            self.store(cx, *slot, value);
         }
         Ok(())
     }
@@ -255,11 +250,11 @@ impl Interp {
             // Augmented assignment is single-target (parser-guaranteed).
             return self.exec_augmented(&targets[0], (op, expr), whole, cx);
         }
-        if let ([target], None) = (targets, rest) {
+        if let ([target @ dc::Expr::Ident { res, .. }], None) = (targets, rest) {
             if let Some((name, tail)) = dc::self_append(target, expr) {
-                let old = self.read_name(cx, name)?;
+                let old = self.read_name(cx, name, *res)?;
                 let tail = self.eval(tail, cx)?;
-                let appended = self.append_to(cx, name, old, &tail);
+                let appended = self.append_to(cx, *res, old, &tail);
                 return self.at_stmt(appended, cx, whole);
             }
         }
@@ -293,14 +288,14 @@ impl Interp {
         let rhs = self.eval(rhs, cx)?;
         let at = target.span();
         match target {
-            dc::Expr::Ident { name, .. } => {
-                let current = self.read_name(cx, name)?;
+            dc::Expr::Ident { name, res, .. } => {
+                let current = self.read_name(cx, name, *res)?;
                 if op == dc::BinOp::Add {
-                    let appended = self.append_to(cx, name, current, &rhs);
+                    let appended = self.append_to(cx, *res, current, &rhs);
                     return self.at_stmt(appended, cx, whole);
                 }
                 let updated = self.at_stmt(self.binop(op, &current, &rhs), cx, whole)?;
-                self.store_name(cx, name, updated);
+                self.store(cx, *res, updated);
                 Ok(())
             }
             dc::Expr::Index { obj, index, .. } => {
@@ -321,23 +316,10 @@ impl Interp {
         }
     }
 
-    /// `name += tail` (or `name = name + tail`) with `old`, the value `name` held
-    /// when the statement read it: appends in place when nothing else shares it.
-    fn append_to(&self, cx: Ctx, name: &str, old: Value, tail: &Value) -> DogeResult<()> {
-        match self.lookup(cx, name) {
-            Some(cell) => add_assign(&mut cell.borrow_mut(), old, tail),
-            None => {
-                let updated = add(&old, tail)?;
-                self.store_name(cx, name, updated);
-                Ok(())
-            }
-        }
-    }
-
     fn assign_target(&mut self, target: &dc::Expr, value: Value, cx: Ctx) -> DogeResult<()> {
         match target {
-            dc::Expr::Ident { name, .. } => {
-                self.store_name(cx, name, value);
+            dc::Expr::Ident { res, .. } => {
+                self.store(cx, *res, value);
                 Ok(())
             }
             dc::Expr::Index { obj, index, .. } => {
@@ -354,23 +336,6 @@ impl Interp {
                 )
             }
             _ => Ok(()),
-        }
-    }
-
-    /// Reuses an existing cell so a closure that captured it keeps seeing updates.
-    pub(crate) fn bind_name(&self, frame: &Scope, name: &str, value: Value) {
-        if let Some(existing) = frame.borrow().get(name) {
-            *existing.borrow_mut() = value;
-            return;
-        }
-        frame.borrow_mut().insert(name.to_string(), cell(value));
-    }
-
-    fn store_name(&self, cx: Ctx, name: &str, value: Value) {
-        if let Some(existing) = self.lookup(cx, name) {
-            *existing.borrow_mut() = value;
-        } else {
-            cx.frame.borrow_mut().insert(name.to_string(), cell(value));
         }
     }
 }

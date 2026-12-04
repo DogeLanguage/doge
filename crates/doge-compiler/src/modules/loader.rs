@@ -310,6 +310,7 @@ impl Loader<'_> {
             shown_path,
             source,
             script,
+            names: FileNames::default(),
             stdlib_imports,
             user_imports,
         });

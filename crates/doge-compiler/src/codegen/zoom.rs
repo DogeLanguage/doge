@@ -6,7 +6,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use super::analysis::{Analysis, ArmSpec, FnInfo};
 use super::names::field_name;
-use crate::ast::{free_names, FuncDefRef, Stmt};
+use crate::ast::{top_level_uses, FuncDefRef, Stmt};
 use crate::modules::Program;
 use crate::symbols::ProgramIndex;
 
@@ -71,8 +71,8 @@ impl Resolver<'_> {
     }
 
     fn body(&self, info: &FnInfo, out: &mut Names) {
-        for name in free_names(&info.params, &info.body) {
-            self.name(info.file_id, &name, out);
+        for name in top_level_uses(&info.body) {
+            self.name(info.file_id, name, out);
         }
     }
 }

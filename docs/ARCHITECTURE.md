@@ -51,6 +51,8 @@ AST
    │  loader       (follow `so` imports; load user `.doge` modules; cycle detection)
    ▼
 Program (entry + modules)
+   │  resolver     (every name bound to its slot; every function's frame laid out)
+   ▼
    │  checks       (scopes, constants, control flow, module rules, every call site)
    ▼
    │  codegen      (emit one Rust source wiring every file together, using doge-runtime)
@@ -71,6 +73,13 @@ the prefix (`f1_square`, `g1_ANSWER`). A digit can't start a doge identifier, so
 with the entry's names. Every program embeds a per-file source table, so an uncaught runtime error
 reports the module and line it actually came from.
 
+The resolver (`resolve/`) is the one place that decides what a name means. It writes into the tree
+where every use and binding lives at run time (a `Res`: a frame slot or cell, a global slot, a
+top-level function, a builtin, an object, or a module) and lays out each function's frame
+(`FrameLayout`: parameters, captured cells, locals). It also applies declare-before-use and records
+which names each function reads. The checker reports from those findings, the lints count from
+them, and codegen and the interpreter read the slots, so no pass resolves a name on its own.
+
 The formatter (`fmt/`) works on the token stream, not the AST, so it keeps every comment; a check
 that the result lexes to the same tokens turns any difference into a compiler-bug report.
 
@@ -89,10 +98,11 @@ tokens → AST → (Program) → doge-interp: tree-walk → doge-runtime
 It reuses the whole front end (`parse_repl` for snippets, `load_snippet_modules` for the modules a
 snippet imports, `check_snippet` for a REPL session's accumulated scope) and calls the exact `doge-runtime` functions codegen would emit: the same
 operators, builtins, `builtin_method`, error model, and `Rc`/`RefCell` cells. It mirrors codegen's
-static facts (program-wide function ids with per-closure capture names, and a flattened class table
-with `super` resolved up the ancestry) and shares the code that decides them: captures come from
-`capture_layout` in `ast/analysis`, and method lookup walks parents with `walk_ancestry` from
-`symbols`. Closures, objects, and inheritance behave identically.
+static facts (program-wide function ids, and a flattened class table with `super` resolved up the
+ancestry) and shares the code that decides them: every name carries the resolver's slot, so a call
+is a vector of plain values and cells laid out as codegen lays out its locals, and method lookup
+walks parents with `walk_ancestry` from `symbols`. Closures, objects, and inheritance behave
+identically.
 Because behaviour lives in `doge-runtime`, the two engines cannot diverge: every `examples/*.doge`
 with a `.out` runs through both and must produce the same bytes. The interpreter recurses on the
 native stack (one Doge call nests several Rust frames), so the CLI runs it on a large-stack thread;
@@ -254,8 +264,9 @@ Rules that make the generated Rust compile by construction (the "Rust never leak
 [ERRORS.md](ERRORS.md)):
 
 - Hoisted names become fields or locals. Every `such`/`so` name, `for` variable, and `oh no` error
-  name is bound once: as an `Env` field at the top level, or as a `let mut v_<name>: Value =
-  Value::None;` inside the function that owns it. A binding never executed holds `none`.
+  name is bound once, where the resolver put it: as an `Env` field for a global slot, or as a
+  `let mut v_<name>: Value = Value::None;` inside the function whose frame owns it. A binding never
+  executed holds `none`.
 - Every identifier carries a `v_` prefix, so a Doge name that is a Rust keyword (`match`, `loop`,
   `type`) can never collide. The prefix is invisible to the user.
 - Every fallible call carries its static site: `.at(&SITES[n])` names the file, the range of the
@@ -318,8 +329,8 @@ Rules that make the generated Rust compile by construction (the "Rust never leak
   Arity and unknown-member errors are caught at compile time from the module table that mirrors the
   runtime.
 
-Nested functions are closures. A capture analysis over the AST (`capture_layout`, shared with the
-interpreter) decides which locals a nested function reads or writes; those become shared `Rc<RefCell<Value>>` cells, and the nested function is emitted as
+Nested functions are closures. The resolver's frame layout (shared with the interpreter) says which
+locals a nested function reads or writes; those become shared `Rc<RefCell<Value>>` cells, and the nested function is emitted as
 a `c_`/`cb_` pair that takes its captured cells as leading parameters. Functions are first-class
 values: every top-level function, closure, builtin, and module function has a numeric `fn_id`, and a
 `Value::Function` carries that id plus its captured cells. A call through a value runs the

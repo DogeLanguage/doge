@@ -5,12 +5,23 @@ impl Codegen {
     pub(super) fn stmt(&self, stmt: &Stmt, level: usize, emit: &mut Emit, out: &mut String) {
         let whole = stmt.error_span();
         match stmt {
-            Stmt::ConstDecl { name, expr, .. } => {
-                self.decl(Names::one(name), expr, whole, level, emit, out)
-            }
+            Stmt::ConstDecl {
+                name, expr, slot, ..
+            } => self.decl(Names::one(name, slot), expr, whole, level, emit, out),
             Stmt::Decl {
-                names, rest, expr, ..
-            } => self.decl(Names::new(names, rest), expr, whole, level, emit, out),
+                names,
+                rest,
+                expr,
+                slots,
+                ..
+            } => self.decl(
+                Names::new(names, rest, slots),
+                expr,
+                whole,
+                level,
+                emit,
+                out,
+            ),
             Stmt::Assign {
                 targets,
                 rest,
@@ -32,9 +43,10 @@ impl Codegen {
                 rest,
                 iter,
                 body,
+                slots,
                 ..
             } => {
-                let vars = Names::new(vars, rest);
+                let vars = Names::new(vars, rest, slots);
                 self.for_loop(vars, (iter, body), whole, level, emit, out)
             }
             Stmt::While { cond, body, .. } => self.while_loop(cond, body, level, emit, out),
@@ -42,8 +54,9 @@ impl Codegen {
                 body,
                 err_name,
                 handler,
+                err_slot,
                 ..
-            } => self.try_block(body, err_name, handler, level, emit, out),
+            } => self.try_block(body, (err_name, *err_slot), handler, level, emit, out),
             Stmt::Return { expr, .. } => self.return_stmt(expr.as_ref(), level, emit, out),
             Stmt::Bonk { expr, .. } => self.bonk(expr, whole, level, emit, out),
             Stmt::Amaze { cond, message, .. } => {
@@ -52,7 +65,9 @@ impl Codegen {
             Stmt::Bork { .. } => self.loop_jump("break", level, emit, out),
             Stmt::Continue { .. } => self.loop_jump("continue", level, emit, out),
             Stmt::ExprStmt { expr } => self.expr_stmt(expr, level, emit, out),
-            Stmt::FuncDef { name, span, .. } => self.nested_function(name, *span, level, emit, out),
+            Stmt::FuncDef {
+                name, span, frame, ..
+            } => self.nested_function((name, frame), *span, level, emit, out),
             Stmt::Import { .. } => {
                 unreachable!("compiler bug: the checker rejects an import below the top level")
             }
@@ -165,7 +180,7 @@ impl Codegen {
     fn try_block(
         &self,
         body: &[Stmt],
-        err_name: &str,
+        (err_name, err_slot): (&str, Res),
         handler: &[Stmt],
         level: usize,
         emit: &mut Emit,
@@ -185,7 +200,7 @@ impl Codegen {
         out.push_str(&format!("{pad}if let Err(e) = attempt{label} {{\n"));
         out.push_str(&format!(
             "{inner}{}\n",
-            self.emit_bind(emit, err_name, "error_value(&e, FILES)")
+            self.emit_bind(emit, err_name, err_slot, "error_value(&e, FILES)")
         ));
         self.block(handler, level, emit, out);
         out.push_str(&format!("{pad}}}\n"));
@@ -241,14 +256,13 @@ impl Codegen {
     /// cells it captured.
     fn nested_function(
         &self,
-        name: &str,
+        (name, frame): (&str, &FrameLayout),
         span: Span,
         level: usize,
         emit: &mut Emit,
         out: &mut String,
     ) {
         let pad = "    ".repeat(level);
-        let info = self.fn_info(emit, span);
         let id = emit
             .analysis
             .fn_info
@@ -256,17 +270,20 @@ impl Codegen {
             .and_then(|i| i.fn_id)
             .expect("compiler bug: nested function without an id");
         emit.materialized.borrow_mut().insert(id);
-        let caps: Vec<String> = info
+        let caps: Vec<String> = frame
             .captures
             .iter()
-            .map(|c| format!("{NAME_PREFIX}{c}.clone()"))
+            .map(|(c, _)| format!("{NAME_PREFIX}{c}.clone()"))
             .collect();
         let value = format!(
             "Value::function({id}u32, \"{}\", vec![{}])",
             escape_str(name),
             caps.join(", ")
         );
-        out.push_str(&format!("{pad}{}\n", self.emit_bind(emit, name, &value)));
+        out.push_str(&format!(
+            "{pad}{}\n",
+            self.emit_bind(emit, name, frame.binds, &value)
+        ));
     }
 
     /// The next number from the per-file counter that names labels and

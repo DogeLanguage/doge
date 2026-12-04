@@ -20,26 +20,31 @@ impl Codegen {
             Expr::Str { value, .. } => str_const(value, emit),
             Expr::Bool { value, .. } => format!("Value::Bool({value})"),
             Expr::None { .. } => "Value::None".to_string(),
-            Expr::Ident { name, .. } => {
-                if emit.locals.contains_key(name) {
-                    // A nested-function name is a `Cell` holding its function
-                    // value, so reading it yields that value with no special case.
-                    self.resolve_read(emit, name)
-                } else if let Some(id) = emit.func_value_id(name) {
+            Expr::Ident { name, res, .. } => match res {
+                // A nested-function name is a `Cell` holding its function value,
+                // so reading it yields that value with no special case.
+                Res::Local(_) | Res::Cell(_) | Res::Global(_) => {
+                    self.resolve_read(emit, name, *res)
+                }
+                Res::Function(_) | Res::Builtin(_) => {
+                    let id = match res {
+                        Res::Builtin(at) => emit.analysis.builtin_ids[*at as usize],
+                        _ => emit.analysis.top_func_ids[&(emit.file_id, name.clone())],
+                    };
                     emit.materialized.borrow_mut().insert(id);
                     format!("Value::function({id}u32, \"{}\", vec![])", escape_str(name))
-                } else if emit.class(name).is_some() {
-                    // A class name as a value: a callable that builds an instance,
-                    // materialized as a `Value::class` over its constructor arm.
+                }
+                // A class name as a value: a callable that builds an instance,
+                // materialized as a `Value::class` over its constructor arm.
+                Res::Class => {
                     let id = emit.analysis.ctor_ids[&(emit.file_id, name.clone())];
                     emit.materialized.borrow_mut().insert(id);
                     format!("Value::class({id}u32, \"{}\")", escape_str(name))
-                } else if emit.module(name).is_some() || emit.user_module(name).is_some() {
-                    unreachable!("compiler bug: the checker rejects a module used as a value")
-                } else {
-                    format!("env.{}.clone()", field_name(emit.file_id, name))
                 }
-            }
+                Res::Module | Res::Unresolved => {
+                    unreachable!("compiler bug: the checker rejects {name} as a value")
+                }
+            },
             Expr::List { items, .. } => {
                 let parts: Vec<String> = items.iter().map(|item| self.expr(item, emit)).collect();
                 format!("Value::list({})", sequence(parts, later_may_fail(items)))
@@ -127,8 +132,10 @@ impl Codegen {
             Expr::Attr { obj, name, .. } => {
                 // `module.member` as a value: a const calls its runtime fn, a function
                 // becomes a first-class function value.
-                if let Expr::Ident { name: base, .. } = obj.as_ref() {
-                    if let Some(module) = emit.module(base) {
+                if let (Expr::Ident { name: base, .. }, Some(import)) =
+                    (obj.as_ref(), emit.import(obj))
+                {
+                    if let Import::Stdlib(module) = import {
                         if let Some(const_fn) = module.const_fn(name) {
                             return format!("{const_fn}()");
                         }
@@ -140,7 +147,7 @@ impl Codegen {
                         emit.materialized.borrow_mut().insert(id);
                         return format!("Value::function({id}u32, \"{base}.{name}\", vec![])");
                     }
-                    if let Some(fid) = emit.user_module(base) {
+                    if let Import::User(fid) = import {
                         if emit.index.class_in(fid, name).is_some() {
                             // `utils.Shibe` as a value: the module's constructor arm,
                             // sharing its id so it equals the module's own `Shibe`.
@@ -233,24 +240,29 @@ impl Codegen {
     /// read) and a top-level variable when a later operand calls something (that
     /// call needs the whole `env`).
     pub(super) fn operand(&self, expr: &Expr, emit: &Emit, later_call: bool) -> String {
-        if let Expr::Ident { name, .. } = expr {
-            match emit.locals.get(name) {
-                Some(Local::Plain) => return format!("&{NAME_PREFIX}{name}"),
-                None if !later_call && self.is_env_value(name, emit) => {
-                    return format!("&env.{}", field_name(emit.file_id, name));
-                }
-                _ => {}
-            }
+        match expr {
+            Expr::Ident {
+                name,
+                res: res @ (Res::Local(_) | Res::Cell(_) | Res::Global(_)),
+                ..
+            } => self.variable_operand(emit, name, *res, later_call),
+            _ => format!("&{}", self.expr(expr, emit)),
         }
-        format!("&{}", self.expr(expr, emit))
     }
 
-    /// A name that reads as a plain `Env` field: not a function, class, or module.
-    fn is_env_value(&self, name: &str, emit: &Emit) -> bool {
-        emit.func_value_id(name).is_none()
-            && emit.class(name).is_none()
-            && emit.module(name).is_none()
-            && emit.user_module(name).is_none()
+    /// [`Codegen::operand`] for a variable the resolver bound to `res`.
+    pub(super) fn variable_operand(
+        &self,
+        emit: &Emit,
+        name: &str,
+        res: Res,
+        later_call: bool,
+    ) -> String {
+        match res {
+            Res::Local(_) => format!("&{NAME_PREFIX}{name}"),
+            Res::Global(_) if !later_call => format!("&env.{}", field_name(emit.file_id, name)),
+            _ => format!("&{}", self.resolve_read(emit, name, res)),
+        }
     }
 }
 

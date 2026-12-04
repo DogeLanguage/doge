@@ -324,7 +324,10 @@ significant digits and rounded there otherwise ([STDLIB.md](STDLIB.md#decimal)).
 
 Builtins such as `len`, `str`, `int`, and `range` are always in scope, with no
 import; the list and their exact behaviour are in
-[STDLIB.md](STDLIB.md#builtins-no-import-needed).
+[STDLIB.md](STDLIB.md#builtins-no-import-needed). A builtin's name reads as the
+builtin wherever no parameter or local of the function shadows it: a top-level
+`such len = 3` can be assigned (`len = 4`, `len += 1`), but `len` read as a value
+or called is still the builtin.
 
 ## 4. Variables and constants
 

@@ -12,7 +12,7 @@ use doge_runtime::{
     PackMode, Packed, PackedError, Reach, Value, ZoomTable,
 };
 
-use crate::{cell, Callable, Interp, ModuleRef, Template, Unit};
+use crate::{Callable, Interp, ModuleRef, Template, Unit};
 
 const NONE: &Value = &Value::None;
 
@@ -62,18 +62,18 @@ impl Interp {
     }
 
     /// The globals `roots` can reach (see `doge_runtime::snapshot_globals`), from
-    /// what each function and class of the session names.
+    /// what each function and class of the session names. Top-level functions are
+    /// not copied: the pup's replay defines them.
     fn reachable_globals(&self, roots: &[&Value]) -> DogeResult<Copied> {
         let mut slots: Vec<(u32, String, Value)> = Vec::new();
         for home in self.homes() {
-            let mut names: Vec<(String, Value)> = self
-                .globals(home)
-                .borrow()
-                .iter()
-                .map(|(name, value)| (name.clone(), value.borrow().clone()))
-                .collect();
-            names.sort_by(|a, b| a.0.cmp(&b.0));
-            slots.extend(names.into_iter().map(|(name, value)| (home, name, value)));
+            let funcs = &self.scope_of(home).funcs;
+            slots.extend(
+                self.globals(home)
+                    .bound()
+                    .filter(|(name, _)| !funcs.contains_key(name.as_str()))
+                    .map(|(name, value)| (home, name.clone(), value.clone())),
+            );
         }
         let index: HashMap<(u32, &str), u32> = slots
             .iter()
@@ -89,7 +89,7 @@ impl Interp {
             .iter()
             .map(|callable| {
                 match &**callable {
-                    Callable::User(template) => resolver.template(template, false),
+                    Callable::User(template) => resolver.template(template),
                     Callable::Ctor(class_id) => Names {
                         classes: BTreeSet::from([*class_id]),
                         ..Names::default()
@@ -106,7 +106,7 @@ impl Interp {
                 let mut names = Names::default();
                 names.classes.extend(class.parent);
                 for template in class.methods.values() {
-                    names.merge(resolver.template(template, true));
+                    names.merge(resolver.template(template));
                 }
                 names.lists()
             })
@@ -131,14 +131,9 @@ impl Interp {
     /// Only the copied globals are set; the rest keep what replaying left them.
     fn restore_globals(&mut self, globals: Copied) {
         for (home, name, packed) in globals {
-            let value = unpack_packed(packed);
-            let scope = self.globals(home);
-            let mut scope = scope.borrow_mut();
-            match scope.get(&name) {
-                Some(existing) => *existing.borrow_mut() = value,
-                None => {
-                    scope.insert(name, cell(value));
-                }
+            let globals = &mut self.scope_of_mut(home).globals;
+            if let Some(slot) = globals.slot(&name) {
+                globals.values[slot] = Some(unpack_packed(packed));
             }
         }
     }
@@ -190,22 +185,18 @@ impl Lists {
     }
 }
 
-/// Resolves a name free in a function body against its home file's top level.
+/// Finds what a name a function body uses from the top level refers to.
 struct Resolver<'a> {
     interp: &'a Interp,
     index: &'a HashMap<(u32, &'a str), u32>,
 }
 
 impl Resolver<'_> {
-    fn template(&self, template: &Template, is_method: bool) -> Names {
-        let mut params = template.params.binding_names();
-        if is_method {
-            params.push("self".to_string());
-        }
+    fn template(&self, template: &Template) -> Names {
         let home = self.interp.home_of[template.file_id as usize];
         let mut names = Names::default();
-        for name in dc::free_names(&params, &template.body) {
-            self.name(home, &name, &mut names);
+        for name in dc::top_level_uses(&template.body) {
+            self.name(home, name, &mut names);
         }
         names
     }

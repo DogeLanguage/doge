@@ -6,13 +6,14 @@ pub(super) use crate::modules::Program;
 pub(super) use crate::token::Span;
 
 use crate::diagnostics::Severity;
+use crate::resolve::{resolve_in_session, FileNames, Unknown};
+use crate::session::{self, SessionScope};
 use crate::symbols::{walk_ancestry, ProgramIndex};
 
 mod calls;
 mod lint;
 mod resolve;
 mod scopes;
-mod session;
 mod stmt;
 #[cfg(test)]
 mod tests;
@@ -21,7 +22,6 @@ mod unknown;
 use calls::CallSite;
 pub use calls::KEYWORD_DYNAMIC_MESSAGE;
 use resolve::Resolver;
-pub use session::{ClassInfo, FuncInfo, ModuleInfo, SessionScope};
 
 /// Check every file in a program. Each file is first checked in its own scope (a
 /// module's functions see only that module's names), and a non-entry module gets
@@ -41,7 +41,7 @@ pub fn check_program(program: &Program) -> Diagnostics {
         diags.extend(check_scopes(
             &file.path,
             lines,
-            &file.script,
+            (&file.script, &file.names),
             &SessionScope::empty(),
         ));
         if !file.is_entry {
@@ -63,7 +63,7 @@ pub fn check_program(program: &Program) -> Diagnostics {
             &file.path,
             &file.source,
             lines,
-            &file.script,
+            (&file.script, &file.names),
             true,
         ));
     }
@@ -148,8 +148,10 @@ fn check_one(
     imports: bool,
 ) -> Diagnostics {
     let lines = crate::diagnostics::split_source_lines(source);
-    let mut diags = Diagnostics::from(check_scopes(path, &lines, script, session));
     let index = session::snippet_index(script, session);
+    let mut script = script.clone();
+    let names = resolve_in_session(&mut script, &index, session);
+    let mut diags = Diagnostics::from(check_scopes(path, &lines, (&script, &names), session));
     let resolver = Resolver {
         index: &index,
         file_id: 0,
@@ -158,24 +160,25 @@ fn check_one(
         lines: &lines,
         warnings: Default::default(),
     };
-    diags.extend(resolver.file(script));
-    diags.extend(lint::file(path, source, &lines, script, imports));
+    diags.extend(resolver.file(&script));
+    diags.extend(lint::file(path, source, &lines, (&script, &names), imports));
     diags.sort(|_| 0);
     diags
 }
 
-/// The scope checks over one file: names declared before use, unique
-/// definitions, constants, control flow, and the inheritance graph.
+/// The scope checks over one file: names declared before use (as the resolver
+/// found them), unique definitions, constants, control flow, and the
+/// inheritance graph.
 fn check_scopes(
     path: &str,
     lines: &[String],
-    script: &Script,
+    (script, names): (&Script, &FileNames),
     session: &SessionScope,
 ) -> Vec<Diagnostic> {
     let mut checker = Checker {
         path,
         lines,
-        globals: session.globals.iter().cloned().collect(),
+        names,
         consts: session.consts.iter().cloned().collect(),
         classes: session
             .classes
@@ -193,20 +196,13 @@ fn check_scopes(
                 )
             })
             .collect(),
-        declared: unknown::declarations(script),
         diags: Vec::new(),
     };
-
-    // Pre-pass: every top-level name, and the top-level constants.
     for stmt in &script.stmts {
         match stmt {
-            Stmt::FuncDef { name, .. } => {
-                checker.globals.insert(name.clone());
-            }
             Stmt::ObjDef {
                 name, parent, span, ..
             } => {
-                checker.globals.insert(name.clone());
                 checker.classes.insert(
                     name.clone(),
                     ClassSig {
@@ -215,49 +211,18 @@ fn check_scopes(
                     },
                 );
             }
-            Stmt::Decl { names, rest, .. } => {
-                for name in names {
-                    checker.globals.insert(name.clone());
-                }
-                if let Some(rest) = rest {
-                    checker.globals.insert(rest.clone());
-                }
-            }
-            Stmt::Import { module, .. } => {
-                checker.globals.insert(module.clone());
-            }
             Stmt::ConstDecl { name, .. } => {
-                checker.globals.insert(name.clone());
                 checker.consts.insert(name.clone());
             }
-            // Introduce no top-level name; listed explicitly so a new statement
-            // that should be a global cannot be silently skipped here.
-            Stmt::Assign { .. }
-            | Stmt::Bark { .. }
-            | Stmt::If { .. }
-            | Stmt::For { .. }
-            | Stmt::While { .. }
-            | Stmt::Try { .. }
-            | Stmt::Return { .. }
-            | Stmt::Bonk { .. }
-            | Stmt::Amaze { .. }
-            | Stmt::Bork { .. }
-            | Stmt::Continue { .. }
-            | Stmt::ExprStmt { .. } => {}
+            _ => {}
         }
     }
 
     checker.check_unique_toplevel(script);
     checker.check_inheritance();
-
     let mut ctx = Ctx {
-        // Prior-session names are in scope at the top level from the first line;
-        // this snippet's own names are added by `check_stmt` as it reaches them,
-        // preserving declare-before-use *within* the snippet.
-        locals: session.globals.iter().cloned().collect(),
         in_function: false,
         loop_depth: 0,
-        owners: Vec::new(),
     };
     checker.check_stmts(&script.stmts, &mut ctx);
     checker.diags
@@ -266,15 +231,13 @@ fn check_scopes(
 struct Checker<'a> {
     path: &'a str,
     lines: &'a [String],
-    /// All top-level names, visible from inside any function body.
-    globals: HashSet<String>,
+    /// What resolving the file found: the names it does not know.
+    names: &'a FileNames,
     /// Names bound with `so … =`; reassigning any of them is an error.
     consts: HashSet<String>,
     /// Object definitions in this file, by name, with their parent, for validating
     /// the inheritance graph.
     classes: HashMap<String, ClassSig>,
-    /// Every name this file binds anywhere, for explaining an unknown one.
-    declared: unknown::Declarations,
     diags: Vec<Diagnostic>,
 }
 
@@ -283,15 +246,10 @@ struct ClassSig {
     span: Span,
 }
 
-/// The scope state threaded through a single function (or the top level).
-/// Branches share it, so a name bound in a block stays visible after it.
+/// Where in a function (or the top level) the check is.
 struct Ctx {
-    /// Names declared so far in this scope (params, then local declarations).
-    locals: HashSet<String>,
     in_function: bool,
     loop_depth: usize,
-    /// The functions enclosing this point, outermost first, by their spans.
-    owners: Vec<Span>,
 }
 
 impl Checker<'_> {
@@ -376,21 +334,18 @@ impl Checker<'_> {
         }
     }
 
-    /// Is `name` usable at this point? Locals (declared so far) and builtins are
-    /// always fine; top-level names are additionally visible inside functions.
-    fn in_scope(&self, name: &str, ctx: &Ctx) -> bool {
-        crate::builtins::is_builtin(name)
-            || ctx.locals.contains(name)
-            || (ctx.in_function && self.globals.contains(name))
+    /// The resolver's finding when `span`, a name, is not declared where it is.
+    fn unknown_at(&self, span: Span) -> Option<&Unknown> {
+        self.names.unknown.get(&span.start)
     }
 
-    fn undeclared_assign(&self, name: &str, span: Span, ctx: &Ctx) -> Diagnostic {
+    fn undeclared_assign(&self, name: &str, span: Span, unknown: &Unknown) -> Diagnostic {
         let diag = self.diag(
             codes::UNDECLARED_ASSIGN,
             span,
             format!("cannot assign to {name} before it is declared"),
         );
-        self.explain_unknown(diag, name, span, ctx)
+        self.explain_unknown(diag, name, span, unknown)
     }
 
     fn diag(&self, code: Code, span: Span, message: impl Into<String>) -> Diagnostic {

@@ -58,6 +58,15 @@ fn assign_to_undeclared_is_an_error() {
 }
 
 #[test]
+fn assigning_a_builtin_name_needs_a_declaration_first() {
+    let err = check_src("len = 5\nwow\n").unwrap_err();
+    assert_eq!(err.headline(), "very undeclared. much assign.");
+    let err = check_src("such f:\n    str += \"x\"\nwow\nwow\n").unwrap_err();
+    assert_eq!(err.message, "cannot assign to str before it is declared");
+    assert!(check_src("such len = 5\nlen = 6\nwow\n").is_ok());
+}
+
+#[test]
 fn very_assign_to_undeclared_is_an_error() {
     let err = check_src("very x = 1\nwow\n").unwrap_err();
     assert_eq!(err.headline(), "very undeclared. much assign.");
