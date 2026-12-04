@@ -4,9 +4,9 @@
 //! arguments and checks arity; anything reached through a value takes positional
 //! arguments only.
 
-use super::resolve::{Resolver, Scope};
+use super::resolve::{Import, Resolver, Scope};
 use super::*;
-use crate::ast::BindError;
+use crate::ast::{BindError, Res};
 use crate::diagnostics::arity_phrase;
 use crate::stdlib::Module;
 
@@ -33,17 +33,18 @@ impl Resolver<'_> {
         scope: &Scope<'s>,
     ) -> Result<(), Diagnostic> {
         match callee {
-            Expr::Ident { name, .. } => self.call_name(name, site, scope),
+            Expr::Ident { name, res, .. } => self.call_name(name, *res, site, scope),
             Expr::Attr { obj, name, .. } => {
-                if let Expr::Ident { name: base, .. } = obj.as_ref() {
-                    if let Some(module) = self.module(base, scope) {
+                match self.import(obj) {
+                    Some((base, Import::Stdlib(module))) => {
                         let hint = format!("{base}.{name} takes positional arguments only");
                         self.positional_only(site, &hint)?;
                         return self.stdlib_call(base, module, name, site, scope);
                     }
-                    if let Some(fid) = self.user_module(base, scope) {
+                    Some((base, Import::User(fid))) => {
                         return self.user_module_call(base, fid, name, site, scope);
                     }
+                    None => {}
                 }
                 self.positional_only(site, "pass these arguments positionally")?;
                 self.expr(obj, scope)?;
@@ -62,10 +63,11 @@ impl Resolver<'_> {
     fn call_name<'s>(
         &self,
         name: &str,
+        res: Res,
         site: CallSite<'s>,
         scope: &Scope<'s>,
     ) -> Result<(), Diagnostic> {
-        if scope.is_local(name) {
+        if res.is_frame() {
             match scope.nested.get(name) {
                 Some(params) => {
                     self.positional_only(site, &format!("call {name} without keyword arguments"))?;
@@ -75,7 +77,11 @@ impl Resolver<'_> {
             }
             return self.exprs(site.args, scope);
         }
-        if let Some(builtin) = crate::builtins::builtin(name) {
+        let builtin = match res {
+            Res::Builtin(at) => crate::builtins::BUILTINS.get(at as usize),
+            _ => None,
+        };
+        if let Some(builtin) = builtin {
             self.positional_only(site, &format!("{name} takes positional arguments only"))?;
             let got = site.args.len();
             if !builtin.accepts(got) {
@@ -89,13 +95,13 @@ impl Resolver<'_> {
             }
             return self.exprs(site.args, scope);
         }
-        if let Some(params) = self.table().funcs.get(name) {
+        if let (Res::Function(_), Some(params)) = (res, self.table().funcs.get(name)) {
             return self.bind(name, params, site, scope);
         }
-        if let Some(class) = self.class(name) {
+        if let (Res::Class, Some(class)) = (res, self.class(name)) {
             return self.bind(name, self.index.init_params(class), site, scope);
         }
-        if let Some(member) = self.first_member(name, scope) {
+        if let (Res::Module, Some(member)) = (res, self.first_member(name)) {
             return Err(self
                 .diag(
                     codes::MODULE_MISUSE,

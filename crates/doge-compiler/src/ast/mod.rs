@@ -3,16 +3,15 @@ use num_bigint::BigInt;
 use crate::token::Span;
 
 mod analysis;
+mod binding;
 mod dump;
 mod params;
 #[cfg(test)]
 mod tests;
 
-pub use analysis::{
-    capture_layout, celled_locals, child_funcdefs, free_names, self_append, CaptureLayout,
-    FuncDefRef,
-};
-pub(crate) use analysis::{collect_reads, collect_used, contains_call};
+pub(crate) use analysis::{child_exprs, contains_call, for_each_stmt_expr};
+pub use analysis::{child_funcdefs, self_append, FuncDefRef};
+pub use binding::{FrameLayout, Res};
 pub use dump::dump;
 pub use params::{BindError, BindPlan, Slot};
 
@@ -58,12 +57,15 @@ pub enum Stmt {
         span: Span,
         /// Where each name is written: `names` in order, then `rest`.
         name_spans: Vec<Span>,
+        /// Where each name is bound, in the same order.
+        slots: Vec<Res>,
     },
     /// `so X = e`
     ConstDecl {
         name: String,
         expr: Expr,
         span: Span,
+        slot: Res,
     },
     /// `so math`, or the string-path form `so "lib/utils.doge"`. `module` is the
     /// binding name (the stem for a path import); `path` is the raw string of a
@@ -107,6 +109,8 @@ pub enum Stmt {
         span: Span,
         /// Where each loop variable is written: `vars` in order, then `rest`.
         var_spans: Vec<Span>,
+        /// Where each loop variable is bound, in the same order.
+        slots: Vec<Res>,
     },
     While {
         cond: Expr,
@@ -119,6 +123,7 @@ pub enum Stmt {
         params: Params,
         body: Vec<Stmt>,
         span: Span,
+        frame: Box<FrameLayout>,
     },
     /// `many Name [much Parent]: … wow`, a body of method definitions.
     ObjDef {
@@ -134,6 +139,7 @@ pub enum Stmt {
         handler: Vec<Stmt>,
         span: Span,
         err_span: Span,
+        err_slot: Res,
     },
     /// `return [e]`
     Return { expr: Option<Expr>, span: Span },
@@ -180,6 +186,7 @@ pub enum Expr {
     Ident {
         name: String,
         span: Span,
+        res: Res,
     },
     List {
         items: Vec<Expr>,
@@ -492,6 +499,40 @@ pub(crate) fn collect_hoisted(stmts: &[Stmt], names: &mut Vec<String>) {
             _ => {}
         }
         for_each_child_block(stmt, &mut |body| collect_hoisted(body, names));
+    }
+}
+
+/// The variable names one statement binds itself, each with where it is
+/// written: not its blocks' bindings, and not a function, object, or import.
+pub(crate) fn stmt_bindings(stmt: &Stmt) -> Vec<(&str, Span)> {
+    match stmt {
+        Stmt::ConstDecl { name, span, .. } => vec![(name, *span)],
+        Stmt::Decl {
+            names,
+            rest,
+            name_spans,
+            ..
+        } => names
+            .iter()
+            .chain(rest)
+            .map(String::as_str)
+            .zip(name_spans.iter().copied())
+            .collect(),
+        Stmt::For {
+            vars,
+            rest,
+            var_spans,
+            ..
+        } => vars
+            .iter()
+            .chain(rest)
+            .map(String::as_str)
+            .zip(var_spans.iter().copied())
+            .collect(),
+        Stmt::Try {
+            err_name, err_span, ..
+        } => vec![(err_name, *err_span)],
+        _ => Vec::new(),
     }
 }
 

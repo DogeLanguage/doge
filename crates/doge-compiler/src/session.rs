@@ -1,9 +1,11 @@
 //! A REPL session's accumulated top level, and the [`ProgramIndex`] a snippet is
-//! resolved against: the session's definitions with the snippet's own on top.
+//! resolved and checked against: the session's definitions with the snippet's
+//! own on top.
 
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use super::*;
+use crate::ast::{Params, Script, Stmt};
 use crate::symbols::{file_table_of, ClassTable, FileTable, ProgramIndex};
 
 /// The accumulated top-level scope of a REPL session. A snippet is checked as if
@@ -13,7 +15,11 @@ use crate::symbols::{file_table_of, ClassTable, FileTable, ProgramIndex};
 /// checker and the runtime agree on what exists.
 #[derive(Default)]
 pub struct SessionScope {
+    /// The names in scope at the top level.
     pub globals: Vec<String>,
+    /// Every name the session's top level ever gave a global slot, in slot order:
+    /// a snippet's new globals are numbered after them.
+    pub global_slots: Vec<String>,
     pub consts: Vec<String>,
     pub classes: Vec<ClassInfo>,
     /// Top-level functions still bound to their definition.
@@ -57,7 +63,7 @@ impl SessionScope {
 /// and modules, minus any name the snippet binds again at its top level, plus the
 /// snippet's own definitions and imports. The snippet is file 0; each user module
 /// is a file after it.
-pub(super) fn snippet_index(script: &Script, session: &SessionScope) -> ProgramIndex {
+pub(crate) fn snippet_index(script: &Script, session: &SessionScope) -> ProgramIndex {
     let rebound = toplevel_names(script);
     let fresh = |name: &String| !rebound.contains(name.as_str());
 

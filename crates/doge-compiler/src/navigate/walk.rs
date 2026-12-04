@@ -99,7 +99,7 @@ impl Binder<'_> {
 
     fn walk_expr(&mut self, at: At, expr: &Expr) {
         match expr {
-            Expr::Ident { name, span } => {
+            Expr::Ident { name, span, .. } => {
                 if let Some(target) = self.resolve(at.scope, name) {
                     self.occur(at.file, *span, target, false, Some(at.scope));
                 }

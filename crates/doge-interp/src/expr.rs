@@ -30,7 +30,9 @@ impl Interp {
             dc::Expr::Str { value, .. } => Ok(self.str_literal(value)),
             dc::Expr::Bool { value, .. } => Ok(Value::Bool(*value)),
             dc::Expr::None { .. } => Ok(Value::None),
-            dc::Expr::Ident { name, span } => self.at(self.eval_ident(name, cx), cx, *span),
+            dc::Expr::Ident { name, span, res } => {
+                self.at(self.eval_ident(name, *res, cx), cx, *span)
+            }
             dc::Expr::List { items, .. } => self.eval_list(items, cx),
             dc::Expr::Dict { entries, span } => self.eval_dict(entries, *span, cx),
             dc::Expr::Binary { op, lhs, rhs, span } => self.eval_binary(*op, lhs, rhs, *span, cx),
@@ -172,27 +174,20 @@ impl Interp {
         }
     }
 
-    fn eval_ident(&self, name: &str, cx: Ctx) -> DogeResult<Value> {
-        if let Some(cell) = self.lookup(cx, name) {
-            return Ok(cell.borrow().clone());
-        }
-        if let Some(id) = self.builtin_ids.get(name) {
-            return Ok(Value::function(*id as u32, name, Vec::new()));
-        }
-        if let Some(cid) = self.class_id_in(cx.fid, name) {
-            let ctor = self.classes[cid as usize].ctor_fn_id;
-            return Ok(Value::class(ctor as u32, name));
-        }
+    fn eval_ident(&self, name: &str, res: dc::Res, cx: Ctx) -> DogeResult<Value> {
+        let found = match res {
+            dc::Res::Builtin(at) => self
+                .builtin_ids
+                .get(at as usize)
+                .map(|id| Value::function(*id as u32, name, Vec::new())),
+            dc::Res::Class => self.class_id_in(cx.fid, name).map(|cid| {
+                let ctor = self.classes[cid as usize].ctor_fn_id;
+                Value::class(ctor as u32, name)
+            }),
+            _ => self.slot_value(cx, res),
+        };
         // The checker rejects a module name used as a value; still no panic here.
-        Err(DogeError::type_error(format!(
-            "cannot use {name} as a value"
-        )))
-    }
-
-    pub(crate) fn read_name(&self, cx: Ctx, name: &str) -> DogeResult<Value> {
-        self.lookup(cx, name)
-            .map(|c| c.borrow().clone())
-            .ok_or_else(|| DogeError::type_error(format!("doge does not know the name {name}")))
+        found.ok_or_else(|| DogeError::type_error(format!("cannot use {name} as a value")))
     }
 
     fn eval_binary(
@@ -276,18 +271,20 @@ impl Interp {
         self.at(read, cx, span)
     }
 
-    /// `obj` names a module only when no local or global variable shadows it.
+    /// The module `obj` names, when the resolver bound it to one.
     pub(crate) fn module_base<'e>(
         &self,
         obj: &'e dc::Expr,
         cx: Ctx,
     ) -> Option<(ModuleRef, &'e str)> {
-        let dc::Expr::Ident { name, .. } = obj else {
+        let dc::Expr::Ident {
+            name,
+            res: dc::Res::Module,
+            ..
+        } = obj
+        else {
             return None;
         };
-        if self.lookup(cx, name).is_some() {
-            return None;
-        }
         Some((self.import_ref(cx.fid, name)?, name))
     }
 
@@ -318,7 +315,6 @@ impl Interp {
                     return Ok(Value::class(ctor as u32, &format!("{base}.{member}")));
                 }
                 self.global(mfid, member)
-                    .map(|c| c.borrow().clone())
                     .ok_or_else(|| DogeError::attr_error(format!("{base} has no member {member}")))
             }
         }

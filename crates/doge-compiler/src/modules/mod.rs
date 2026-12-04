@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 pub(super) use crate::ast::{Script, Stmt};
 pub(super) use crate::diagnostics::{Diagnostic, Diagnostics};
 pub(super) use crate::project::DependencyMap;
+pub(super) use crate::resolve::FileNames;
 pub(super) use crate::stdlib::{self, Module};
 pub(super) use crate::token::Span;
 
@@ -30,6 +31,16 @@ pub struct Program {
     pub init_order: Vec<u32>,
 }
 
+impl Program {
+    /// The program of `files`, every name in them resolved
+    /// ([`crate::FileNames`]): the only way a program is built.
+    pub(crate) fn resolved(files: Vec<ProgramFile>, init_order: Vec<u32>) -> Program {
+        let mut program = Program { files, init_order };
+        crate::resolve::resolve_program(&mut program);
+        program
+    }
+}
+
 /// One source file in the program, with its parsed script and resolved imports.
 pub struct ProgramFile {
     pub file_id: u32,
@@ -48,6 +59,8 @@ pub struct ProgramFile {
     pub shown_path: String,
     pub source: String,
     pub script: Script,
+    /// What resolving the script's names found.
+    pub names: FileNames,
     /// Imported stdlib modules: `(local name, table entry)`.
     pub stdlib_imports: Vec<(String, &'static Module)>,
     /// Imported user modules: `(local name, target file id)`.
@@ -117,6 +130,7 @@ fn load_from(
         shown_path: loader.entry_shown_path(entry.path),
         source: entry.source.to_string(),
         script: entry_script,
+        names: FileNames::default(),
         stdlib_imports,
         user_imports,
     };
@@ -135,7 +149,7 @@ fn load_from(
         .map(|s| s.expect("compiler bug: unfilled program file slot"))
         .collect();
 
-    Ok(Program { files, init_order })
+    Ok(Program::resolved(files, init_order))
 }
 
 /// Load the user modules a REPL snippet imports, resolving its `so` lines as a
@@ -215,13 +229,11 @@ pub fn single_file_program(
         shown_path: path.to_string(),
         source: source.to_string(),
         script,
+        names: FileNames::default(),
         stdlib_imports,
         user_imports: Vec::new(),
     };
-    Ok(Program {
-        files: vec![entry],
-        init_order: Vec::new(),
-    })
+    Ok(Program::resolved(vec![entry], Vec::new()))
 }
 
 /// A file whose `so` lines are being resolved: where diagnostics point, the

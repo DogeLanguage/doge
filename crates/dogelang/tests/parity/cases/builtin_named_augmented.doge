@@ -1,0 +1,14 @@
+such len = 5
+len -= 1
+bark len
+len += 1
+bark len
+len = len + 1
+bark len
+such f:
+    such str = "a"
+    str *= 2
+    return str
+wow
+bark f()
+wow

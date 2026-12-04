@@ -162,7 +162,11 @@ impl Parser<'_> {
             }
             TokenKind::Ident(name) => {
                 self.advance();
-                Ok(Expr::Ident { name, span })
+                Ok(Expr::Ident {
+                    name,
+                    span,
+                    res: Res::Unresolved,
+                })
             }
             TokenKind::Super => self.parse_super(span),
             TokenKind::LParen => {

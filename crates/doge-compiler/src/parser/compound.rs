@@ -36,6 +36,7 @@ impl Parser<'_> {
             handler,
             span,
             err_span,
+            err_slot: Res::Unresolved,
         })
     }
 
@@ -101,6 +102,7 @@ impl Parser<'_> {
             body,
             span,
             var_spans,
+            slots: Vec::new(),
         })
     }
 

@@ -1,10 +1,9 @@
-//! The resolution pass: every name use, assignment target, and call site checked
-//! against the program's symbols, scoped exactly as codegen resolves them (a
-//! function's own and enclosing frames shadow the file's top-level names). It
-//! runs after the scope checks, so every name it meets is declared.
+//! Every name use, assignment target, and call site checked against the
+//! program's symbols, as the resolver bound each name: what codegen and the
+//! interpreter will reach.
 
 use super::*;
-use crate::ast::{child_funcdefs, hoisted_names};
+use crate::ast::{child_funcdefs, Res};
 use crate::stdlib::Module;
 use crate::symbols::{Class, FileTable, ProgramIndex};
 
@@ -15,22 +14,18 @@ pub(super) struct Resolver<'a> {
     pub(super) lines: &'a [String],
 }
 
-/// Where a use sits: the names bound in each enclosing function frame (empty at
-/// the top level, whose names live in the file table), the nested functions the
-/// innermost body defines, and the class whose method body this directly is.
+/// Where a use sits: the nested functions the innermost body defines, and the
+/// class whose method body this directly is.
 #[derive(Default)]
 pub(super) struct Scope<'s> {
-    frames: Vec<HashSet<String>>,
     pub(super) nested: HashMap<&'s str, &'s Params>,
     pub(super) class: Option<u32>,
 }
 
-impl Scope<'_> {
-    /// Is `name` bound by a function frame here? A local shadows every top-level
-    /// meaning of the name: function, object, or module.
-    pub(super) fn is_local(&self, name: &str) -> bool {
-        self.frames.iter().any(|frame| frame.contains(name))
-    }
+/// What a module name refers to.
+pub(super) enum Import {
+    Stdlib(&'static Module),
+    User(u32),
 }
 
 impl Resolver<'_> {
@@ -40,17 +35,15 @@ impl Resolver<'_> {
         let mut out = Vec::new();
         for stmt in &script.stmts {
             match stmt {
-                Stmt::FuncDef { params, body, .. } => {
-                    self.function(params, body, &top, None, &mut out)
-                }
+                Stmt::FuncDef { body, .. } => self.function(body, None, &mut out),
                 Stmt::ObjDef { name, methods, .. } => {
                     let class = self
                         .class(name)
                         .expect("compiler bug: every top-level object is indexed")
                         .id;
                     for method in methods {
-                        if let Stmt::FuncDef { params, body, .. } = method {
-                            self.function(params, body, &top, Some(class), &mut out);
+                        if let Stmt::FuncDef { body, .. } = method {
+                            self.function(body, Some(class), &mut out);
                         }
                     }
                 }
@@ -61,25 +54,9 @@ impl Resolver<'_> {
         out
     }
 
-    /// Check a function body in its own frame: `self` for a method, its
-    /// parameters, and every name its body binds, on top of `enclosing`'s frames.
-    fn function<'s>(
-        &self,
-        params: &'s Params,
-        body: &'s [Stmt],
-        enclosing: &Scope<'s>,
-        class: Option<u32>,
-        out: &mut Vec<Diagnostic>,
-    ) {
-        let mut frame: HashSet<String> = params.binding_names().into_iter().collect();
-        if class.is_some() {
-            frame.insert("self".to_string());
-        }
-        frame.extend(hoisted_names(body));
-        let mut frames = enclosing.frames.clone();
-        frames.push(frame);
+    /// Check a function body, knowing the functions it nests directly.
+    fn function(&self, body: &[Stmt], class: Option<u32>, out: &mut Vec<Diagnostic>) {
         let scope = Scope {
-            frames,
             nested: child_funcdefs(body)
                 .into_iter()
                 .map(|def| (def.name, def.params))
@@ -159,7 +136,7 @@ impl Resolver<'_> {
                 }),
             ),
             Stmt::Bork { .. } | Stmt::Continue { .. } => {}
-            Stmt::FuncDef { params, body, .. } => self.function(params, body, scope, None, out),
+            Stmt::FuncDef { body, .. } => self.function(body, None, out),
             Stmt::Import { module, span, .. } => keep(
                 out,
                 Err(self
@@ -192,19 +169,16 @@ impl Resolver<'_> {
         scope: &Scope<'s>,
     ) -> Result<(), Diagnostic> {
         match target {
-            Expr::Ident { name, .. } => self.writable(name, ident_span, scope),
+            Expr::Ident { name, res, .. } => self.writable(name, *res, ident_span, scope),
             Expr::Index { obj, index, .. } => {
                 self.expr(obj, scope)?;
                 self.expr(index, scope)
             }
             Expr::Attr { obj, span, .. } => {
-                if let Expr::Ident { name: base, .. } = obj.as_ref() {
-                    if self.module(base, scope).is_some() || self.user_module(base, scope).is_some()
-                    {
-                        return Err(self
-                            .diag(codes::MODULE_REASSIGN, *span, "cannot assign into a module")
-                            .with_hint("a module's members are read-only"));
-                    }
+                if self.import(obj).is_some() {
+                    return Err(self
+                        .diag(codes::MODULE_REASSIGN, *span, "cannot assign into a module")
+                        .with_hint("a module's members are read-only"));
                 }
                 self.expr(obj, scope)
             }
@@ -213,7 +187,7 @@ impl Resolver<'_> {
     }
 
     /// A function, object, or module name is a fixed binding, not a variable.
-    fn writable(&self, name: &str, span: Span, scope: &Scope) -> Result<(), Diagnostic> {
+    fn writable(&self, name: &str, res: Res, span: Span, scope: &Scope) -> Result<(), Diagnostic> {
         let fixed = |code: Code, what: &str| {
             self.diag(
                 code,
@@ -225,19 +199,12 @@ impl Resolver<'_> {
         if scope.nested.contains_key(name) {
             return Err(fixed(codes::FUNCTION_REASSIGN, "a function"));
         }
-        if scope.is_local(name) {
-            return Ok(());
+        match res {
+            Res::Function(_) => Err(fixed(codes::FUNCTION_REASSIGN, "a function")),
+            Res::Class => Err(fixed(codes::OBJECT_REASSIGN, "an object definition")),
+            Res::Module => Err(fixed(codes::MODULE_REASSIGN, "a module")),
+            _ => Ok(()),
         }
-        if self.table().funcs.contains_key(name) {
-            return Err(fixed(codes::FUNCTION_REASSIGN, "a function"));
-        }
-        if self.class(name).is_some() {
-            return Err(fixed(codes::OBJECT_REASSIGN, "an object definition"));
-        }
-        if self.module(name, scope).is_some() || self.user_module(name, scope).is_some() {
-            return Err(fixed(codes::MODULE_REASSIGN, "a module"));
-        }
-        Ok(())
     }
 
     pub(super) fn exprs<'s>(&self, exprs: &'s [Expr], scope: &Scope<'s>) -> Result<(), Diagnostic> {
@@ -254,7 +221,7 @@ impl Resolver<'_> {
             | Expr::Str { .. }
             | Expr::Bool { .. }
             | Expr::None { .. } => Ok(()),
-            Expr::Ident { name, span } => self.value_name(name, *span, scope),
+            Expr::Ident { name, span, res } => self.value_name(name, *res, *span),
             Expr::List { items, .. } => self.exprs(items, scope),
             Expr::Dict { entries, .. } => {
                 for (key, value) in entries {
@@ -323,15 +290,11 @@ impl Resolver<'_> {
 
     /// A bare name read as a value: anything but a module, which is only a
     /// namespace for its members.
-    fn value_name(&self, name: &str, span: Span, scope: &Scope) -> Result<(), Diagnostic> {
-        if scope.is_local(name)
-            || crate::builtins::is_builtin(name)
-            || self.table().funcs.contains_key(name)
-            || self.class(name).is_some()
-        {
+    fn value_name(&self, name: &str, res: Res, span: Span) -> Result<(), Diagnostic> {
+        if res != Res::Module {
             return Ok(());
         }
-        match self.first_member(name, scope) {
+        match self.first_member(name) {
             Some(member) => Err(self
                 .diag(
                     codes::MODULE_MISUSE,
@@ -352,14 +315,14 @@ impl Resolver<'_> {
         span: Span,
         scope: &Scope<'s>,
     ) -> Result<(), Diagnostic> {
-        if let Expr::Ident { name: base, .. } = obj {
-            if let Some(module) = self.module(base, scope) {
+        match self.import(obj) {
+            Some((base, Import::Stdlib(module))) => {
                 if module.const_fn(name).is_some() || module.func(name).is_some() {
                     return Ok(());
                 }
-                return Err(self.unknown_member(base, name, module, span));
+                Err(self.unknown_member(base, name, module, span))
             }
-            if let Some(fid) = self.user_module(base, scope) {
+            Some((base, Import::User(fid))) => {
                 let table = self.index.file(fid);
                 if self.index.class_in(fid, name).is_some()
                     || table.consts.contains(name)
@@ -367,10 +330,10 @@ impl Resolver<'_> {
                 {
                     return Ok(());
                 }
-                return Err(self.unknown_user_member(base, fid, name, span));
+                Err(self.unknown_user_member(base, fid, name, span))
             }
+            None => self.expr(obj, scope),
         }
-        self.expr(obj, scope)
     }
 
     pub(super) fn table(&self) -> &FileTable {
@@ -381,33 +344,34 @@ impl Resolver<'_> {
         self.index.class_in(self.file_id, name)
     }
 
-    /// The stdlib module imported as `name` in this file, unless a local shadows it.
-    pub(super) fn module(&self, name: &str, scope: &Scope) -> Option<&'static Module> {
-        if scope.is_local(name) {
+    /// The module `expr` names, when it is a name the resolver bound to one.
+    pub(super) fn import<'e>(&self, expr: &'e Expr) -> Option<(&'e str, Import)> {
+        let Expr::Ident {
+            name,
+            res: Res::Module,
+            ..
+        } = expr
+        else {
             return None;
-        }
-        self.table().stdlib_imports.get(name).copied()
+        };
+        let table = self.table();
+        let found = match table.stdlib_imports.get(name) {
+            Some(module) => Import::Stdlib(module),
+            None => Import::User(*table.user_imports.get(name)?),
+        };
+        Some((name, found))
     }
 
-    /// The user module imported as `name` in this file (its file id), unless a
-    /// local shadows it.
-    pub(super) fn user_module(&self, name: &str, scope: &Scope) -> Option<u32> {
-        if scope.is_local(name) {
-            return None;
-        }
-        self.table().user_imports.get(name).copied()
-    }
-
-    /// The first member of the module imported as `name`, or `None` when `name`
-    /// is not a module here. Drives the "module, not a value/function" hints.
-    pub(super) fn first_member(&self, name: &str, scope: &Scope) -> Option<String> {
-        if let Some(module) = self.module(name, scope) {
+    /// The first member of the module imported as `name`. Drives the "module,
+    /// not a value/function" hints.
+    pub(super) fn first_member(&self, name: &str) -> Option<String> {
+        if let Some(module) = self.table().stdlib_imports.get(name) {
             return Some(module.first_member().to_string());
         }
-        let fid = self.user_module(name, scope)?;
+        let fid = self.table().user_imports.get(name)?;
         Some(
             self.index
-                .file(fid)
+                .file(*fid)
                 .members
                 .first()
                 .cloned()

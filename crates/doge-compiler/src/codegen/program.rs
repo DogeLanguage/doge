@@ -8,19 +8,19 @@ impl Codegen {
     pub(super) fn program(&self, program: &Program) -> String {
         let index = ProgramIndex::build(program);
         let analysis = analyze_program(program);
-        let env_fields = self.env_fields(program, &index);
+        let env_fields = self.env_fields(program);
 
         let mut emit = Emit {
             index: &index,
             file_id: 0,
             current_class: None,
+            self_res: Res::Unresolved,
             analysis: &analysis,
             uses_method_call: Cell::new(false),
             uses_call_value: Cell::new(false),
             uses_attr_read: Cell::new(false),
             uses_pup_entry: Cell::new(false),
             materialized: RefCell::new(HashSet::new()),
-            locals: HashMap::new(),
             counter: 0,
             try_stack: Vec::new(),
             loop_stack: Vec::new(),
@@ -118,24 +118,21 @@ impl Codegen {
         out
     }
 
-    /// The `Env` fields beyond the recursion depth: the entry's
-    /// `v_` fields, then each module's `g<id>_` constant fields. A direct top-level
-    /// function/object is a static definition, not a field.
-    fn env_fields(&self, program: &Program, index: &ProgramIndex) -> Vec<String> {
-        let entry = &program.files[0];
-        let mut env_fields: Vec<String> = toplevel_hoisted(&entry.script.stmts)
+    /// The `Env` fields beyond the recursion depth: every file's global
+    /// variables, the entry's as `v_` fields and each module's as `g<id>_`. A
+    /// top-level function is a static definition, not a field.
+    fn env_fields(&self, program: &Program) -> Vec<String> {
+        program
+            .files
             .iter()
-            .map(|name| field_name(0, name))
-            .collect();
-        for file in &program.files[1..] {
-            let table = index.file(file.file_id);
-            for name in &table.members {
-                if table.consts.contains(name) {
-                    env_fields.push(field_name(file.file_id, name));
-                }
-            }
-        }
-        env_fields
+            .flat_map(|file| {
+                file.names
+                    .globals
+                    .iter()
+                    .filter(|global| !global.function)
+                    .map(|global| field_name(file.file_id, &global.name))
+            })
+            .collect()
     }
 
     /// The body of `run`: first every module's constants in dependency order (so a

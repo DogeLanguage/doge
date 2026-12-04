@@ -14,7 +14,7 @@ impl Interp {
                 builtin.runtime_fn,
                 builtin.arity_range(),
             );
-            self.builtin_ids.insert(builtin.name.to_string(), id);
+            self.builtin_ids.push(id);
         }
         for module in dc::MODULES {
             for func in module.funcs {

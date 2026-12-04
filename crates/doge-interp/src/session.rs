@@ -9,7 +9,10 @@ use std::sync::Arc;
 use doge_compiler as dc;
 use doge_runtime::{DogeResult, Value};
 
-use crate::{func_info, resolved_imports, ClassInfo, Ctx, Interp, ModuleRef, SessionScope, Unit};
+use crate::{
+    func_info, global_names, resolved_imports, ClassInfo, Ctx, Interp, Locals, ModuleRef,
+    SessionScope, Unit,
+};
 
 /// The session's shared top level.
 const SESSION: u32 = 0;
@@ -46,11 +49,11 @@ impl Interp {
 
     /// The session's user-module imports: each live name and its module's file.
     pub fn user_imports(&self) -> Vec<(String, PathBuf)> {
-        let cells = self.scopes[SESSION as usize].globals.borrow();
-        let mut imports: Vec<(String, PathBuf)> = self.scopes[SESSION as usize]
+        let entry = &self.scopes[SESSION as usize];
+        let mut imports: Vec<(String, PathBuf)> = entry
             .imports
             .iter()
-            .filter(|(name, _)| !cells.contains_key(*name))
+            .filter(|(name, _)| !entry.globals.is_bound(name))
             .filter_map(|(name, module)| match module {
                 ModuleRef::User(fid) => self
                     .module_paths
@@ -67,14 +70,14 @@ impl Interp {
         let Snippet {
             path,
             source,
-            script,
+            mut script,
             modules,
         } = snippet;
         let fid = self.next_fid();
         self.reserve_file(fid, &path, SESSION);
         self.set_source(fid, &path, &source);
-        let globals = self.globals(SESSION);
-        let cx = Ctx::top(&globals, fid);
+        let top = Locals::default();
+        let cx = Ctx::top(&top, fid);
         let imported = self.import_modules(&modules, reuse);
         let module_fids = match script.stmts.iter().find_map(|stmt| match stmt {
             dc::Stmt::Import { span, .. } => Some(*span),
@@ -84,14 +87,20 @@ impl Interp {
             None => imported?,
         };
         let imports = resolved_imports(&modules.files[0], |local| module_fids[local as usize]);
+        let names = dc::resolve_snippet(&mut script, &self.snippet_scope(&modules));
 
         let stmts: Arc<[dc::Stmt]> = Arc::from(script.stmts);
-        let before: HashSet<String> = self.globals(SESSION).borrow().keys().cloned().collect();
+        let before: HashSet<String> = self
+            .globals(SESSION)
+            .bound()
+            .map(|(name, _)| name.clone())
+            .collect();
         self.integrate(Unit {
             fid,
             home: SESSION,
             path: Arc::from(path.as_str()),
             stmts: stmts.clone(),
+            globals: global_names(&names),
             imports,
         });
         let count = stmts.len();
@@ -147,6 +156,7 @@ impl Interp {
                 home: fid,
                 path: Arc::from(file.shown_path.as_str()),
                 stmts: Arc::from(file.script.stmts.as_slice()),
+                globals: global_names(&file.names),
                 imports,
             });
             self.set_source(fid, &file.shown_path, &file.source);
@@ -181,9 +191,12 @@ impl Interp {
             dc::Stmt::FuncDef { name, .. } => Some(name.clone()),
             _ => None,
         }));
-        self.globals(SESSION)
-            .borrow_mut()
-            .retain(|name, _| before.contains(name) || kept.contains(name));
+        let globals = &mut self.scopes[SESSION as usize].globals;
+        for (name, value) in globals.names.iter().zip(&mut globals.values) {
+            if !before.contains(name) && !kept.contains(name) {
+                *value = None;
+            }
+        }
     }
 
     /// The session's accumulated top-level scope, for seeding the checker of the
@@ -195,30 +208,30 @@ impl Interp {
     /// a parent's name now means something else.
     pub fn session_scope(&self) -> SessionScope {
         let entry = &self.scopes[SESSION as usize];
-        let cells = entry.globals.borrow();
-        let mut globals: Vec<String> = cells.keys().cloned().collect();
+        let cells = &entry.globals;
+        let mut globals: Vec<String> = cells.bound().map(|(name, _)| name.clone()).collect();
         globals.extend(entry.imports.keys().cloned());
         globals.extend(entry.class_ids.keys().cloned());
         let funcs = entry
             .funcs
             .iter()
             .filter(|(name, id)| {
-                cells.get(*name).is_some_and(|cell| {
-                    matches!(&*cell.borrow(), Value::Function(f) if f.fn_id as usize == **id)
-                })
+                cells.get(name).is_some_and(
+                    |value| matches!(value, Value::Function(f) if f.fn_id as usize == **id),
+                )
             })
             .map(|(name, id)| self.func_info(name, *id))
             .collect();
         let classes = entry
             .class_ids
             .iter()
-            .filter(|(name, _)| !cells.contains_key(*name))
+            .filter(|(name, _)| !cells.is_bound(name))
             .map(|(name, id)| self.class_info(name, *id))
             .collect();
         let mut modules = Vec::new();
         let mut user_modules = Vec::new();
         for (name, module) in &entry.imports {
-            if cells.contains_key(name) {
+            if cells.is_bound(name) {
                 continue;
             }
             match module {
@@ -231,6 +244,7 @@ impl Interp {
         }
         SessionScope {
             globals,
+            global_slots: cells.names.clone(),
             consts: self.session_consts.clone(),
             classes,
             funcs,

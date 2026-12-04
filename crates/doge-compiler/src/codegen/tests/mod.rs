@@ -1,6 +1,7 @@
 use super::*;
 use crate::modules::ProgramFile;
 use crate::parser::parse;
+use crate::resolve::FileNames;
 
 mod calls;
 mod expr;
@@ -62,8 +63,8 @@ fn unsited(out: &str) -> String {
 /// A two-file program built by hand (no filesystem): `app.doge` (file 0) imports
 /// `m.doge` (file 1) as `m`.
 fn two_file_program(entry_src: &str, module_src: &str) -> Program {
-    Program {
-        files: vec![
+    Program::resolved(
+        vec![
             ProgramFile {
                 file_id: 0,
                 is_entry: true,
@@ -73,6 +74,7 @@ fn two_file_program(entry_src: &str, module_src: &str) -> Program {
                 shown_path: "app.doge".into(),
                 source: entry_src.into(),
                 script: parse("app.doge", entry_src).unwrap(),
+                names: FileNames::default(),
                 stdlib_imports: vec![],
                 user_imports: vec![("m".into(), 1)],
             },
@@ -85,10 +87,11 @@ fn two_file_program(entry_src: &str, module_src: &str) -> Program {
                 shown_path: "m.doge".into(),
                 source: module_src.into(),
                 script: parse("m.doge", module_src).unwrap(),
+                names: FileNames::default(),
                 stdlib_imports: vec![],
                 user_imports: vec![],
             },
         ],
-        init_order: vec![1],
-    }
+        vec![1],
+    )
 }

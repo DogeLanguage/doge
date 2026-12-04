@@ -34,7 +34,9 @@ impl Binder<'_> {
                     self.bind(file, scope, name, *at, SymbolKind::Variable);
                 }
             }
-            Stmt::ConstDecl { name, expr, span } => {
+            Stmt::ConstDecl {
+                name, expr, span, ..
+            } => {
                 if let Some(at) = self.tokens[file as usize].name_from(span.start, name) {
                     let id = self.bind(file, scope, name, at, SymbolKind::Constant);
                     let value = source_text(&self.file(file).source, expr.span());

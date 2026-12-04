@@ -2,13 +2,13 @@
 //! ids without renumbering old ones, so function values created by earlier
 //! snippets keep working.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use doge_compiler as dc;
 use doge_runtime::Value;
 
-use crate::{cell, Callable, ClassData, Ctx, Interp, Template};
+use crate::{cell, Callable, ClassData, Ctx, Interp, Locals, Template};
 
 #[derive(Clone, Copy)]
 enum Owner {
@@ -18,10 +18,8 @@ enum Owner {
 
 impl Interp {
     pub(crate) fn analyze_file(&mut self, stmts: &[dc::Stmt], fid: u32) {
-        let empty = HashSet::new();
-
         for def in stmts.iter().filter_map(dc::FuncDefRef::of) {
-            let id = self.analyze_fn(def, fid, &empty);
+            let id = self.analyze_fn(def, fid);
             self.scope_of_mut(fid)
                 .funcs
                 .insert(def.name.to_string(), id);
@@ -57,7 +55,7 @@ impl Interp {
             let mut method_templates = HashMap::new();
             for def in methods.iter().filter_map(dc::FuncDefRef::of) {
                 let label = format!("{class_name}.{}", def.name);
-                let template = self.template(def, fid, (owner, &label), &empty);
+                let template = self.template(def, fid, (owner, &label));
                 method_templates.insert(def.name.to_string(), Rc::new(template));
             }
             let ctor_fn_id = self.callables.len();
@@ -70,8 +68,6 @@ impl Interp {
             });
         }
 
-        // Closures nested inside top-level blocks capture nothing: their enclosing
-        // scope is the file's run body, which holds no cells.
         for stmt in stmts {
             if matches!(
                 stmt,
@@ -81,7 +77,7 @@ impl Interp {
                     | dc::Stmt::Try { .. }
             ) {
                 for def in dc::child_funcdefs(std::slice::from_ref(stmt)) {
-                    let id = self.analyze_fn(def, fid, &empty);
+                    let id = self.analyze_fn(def, fid);
                     self.scope_of_mut(fid)
                         .block_funcs
                         .insert(def.name.to_string(), id);
@@ -90,13 +86,8 @@ impl Interp {
         }
     }
 
-    fn analyze_fn(
-        &mut self,
-        def: dc::FuncDefRef,
-        fid: u32,
-        enclosing_cells: &HashSet<String>,
-    ) -> usize {
-        let template = self.template(def, fid, (Owner::Function, def.name), enclosing_cells);
+    fn analyze_fn(&mut self, def: dc::FuncDefRef, fid: u32) -> usize {
+        let template = self.template(def, fid, (Owner::Function, def.name));
         self.callables.push(Rc::new(Callable::User(template)));
         self.callables.len() - 1
     }
@@ -107,26 +98,21 @@ impl Interp {
         def: dc::FuncDefRef,
         fid: u32,
         (owner, label): (Owner, &str),
-        enclosing_cells: &HashSet<String>,
     ) -> Template {
-        let (is_method, super_class) = match owner {
-            Owner::Function => (false, None),
-            Owner::Method { parent } => (true, parent),
+        let super_class = match owner {
+            Owner::Function => None,
+            Owner::Method { parent } => parent,
         };
-        let layout = dc::capture_layout(def.params, is_method, def.body, enclosing_cells);
         let nested = dc::child_funcdefs(def.body)
             .into_iter()
-            .map(|child| {
-                let id = self.analyze_fn(child, fid, &layout.cell_names);
-                (child.name.to_string(), id)
-            })
+            .map(|child| (child.name.to_string(), self.analyze_fn(child, fid)))
             .collect();
         Template {
             file_id: fid,
             label: Rc::from(label),
             params: def.params.clone(),
             body: Rc::from(def.body.to_vec().into_boxed_slice()),
-            capture_names: layout.captures,
+            frame: def.frame.clone(),
             nested,
             super_class,
         }
@@ -134,19 +120,21 @@ impl Interp {
 
     /// Functions nested in blocks are bound when their definition statement runs,
     /// not here.
-    pub(crate) fn hoist_functions(&mut self, stmts: &[dc::Stmt], cx: Ctx) {
-        for stmt in stmts {
-            if let dc::Stmt::FuncDef { name, .. } = stmt {
-                let id = *self.scope_of(cx.fid).funcs.get(name).expect(
-                    "compiler bug: analysis registers every top-level function before hoisting",
-                );
-                let value = self.function_value(id, name, cx);
-                cx.frame.borrow_mut().insert(name.clone(), cell(value));
-            }
+    pub(crate) fn hoist_functions(&mut self, stmts: &[dc::Stmt], fid: u32) {
+        let top = Locals::default();
+        for def in stmts.iter().filter_map(dc::FuncDefRef::of) {
+            let id = *self.scope_of(fid).funcs.get(def.name).expect(
+                "compiler bug: analysis registers every top-level function before hoisting",
+            );
+            let cx = Ctx::top(&top, fid);
+            let value = self.function_value(id, def.name, cx);
+            self.store(cx, def.frame.binds, value);
         }
     }
 
-    pub(crate) fn make_function(&self, name: &str, cx: Ctx) -> Value {
+    /// The value of the function a definition statement makes, and where the
+    /// statement binds it.
+    pub(crate) fn make_function(&self, name: &str, cx: Ctx) -> (Value, dc::Res) {
         let defined = match cx.func {
             Some(func) => &func.nested,
             None => &self.scope_of(cx.fid).block_funcs,
@@ -154,15 +142,25 @@ impl Interp {
         let id = *defined.get(name).expect(
             "compiler bug: analysis registers every nested function before its definition runs",
         );
-        self.function_value(id, name, cx)
+        let binds = match self.callables[id].as_ref() {
+            Callable::User(template) => template.frame.binds,
+            _ => dc::Res::Unresolved,
+        };
+        (self.function_value(id, name, cx), binds)
     }
 
+    /// A function value carrying the cells its closure captures from `cx`.
     fn function_value(&self, id: usize, name: &str, cx: Ctx) -> Value {
         let captures = match self.callables[id].as_ref() {
             Callable::User(template) => template
-                .capture_names
+                .frame
+                .captures
                 .iter()
-                .map(|name| self.lookup(cx, name).unwrap_or_else(|| cell(Value::None)))
+                .map(|(_, at)| match at {
+                    dc::Res::Cell(at) => cx.frame.cells.get(*at as usize).cloned(),
+                    _ => None,
+                })
+                .map(|captured| captured.unwrap_or_else(|| cell(Value::None)))
                 .collect(),
             _ => Vec::new(),
         };

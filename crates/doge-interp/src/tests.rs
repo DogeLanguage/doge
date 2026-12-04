@@ -734,7 +734,11 @@ fn stack_per_level(nest: Nest) -> usize {
         let program = dc::load_program("probe.doge", &source).expect("parses and loads");
         dc::check_program(&program).into_result().expect("checks");
         let mut interp = Interp::new();
-        let len = interp.builtin_ids["len"];
+        let at = dc::BUILTINS
+            .iter()
+            .position(|b| b.name == "len")
+            .expect("len");
+        let len = interp.builtin_ids[at];
         interp.callables[len] = Rc::new(Callable::Native(Native {
             name: "len".to_string(),
             arity: (1, 1),

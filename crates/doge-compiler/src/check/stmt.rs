@@ -21,21 +21,16 @@ impl Checker<'_> {
                 ..
             } => {
                 let result = self
-                    .check_expr(expr, ctx)
+                    .check_expr(expr)
                     .and_then(|()| self.check_distinct_targets(names, rest.as_deref(), *span));
                 self.report(result);
-                ctx.locals.extend(names.iter().cloned());
-                ctx.locals.extend(rest.iter().cloned());
             }
             Stmt::ConstDecl { name, expr, .. } => {
-                let result = self.check_expr(expr, ctx);
+                let result = self.check_expr(expr);
                 self.report(result);
-                ctx.locals.insert(name.clone());
                 self.consts.insert(name.clone());
             }
-            Stmt::Import { module, .. } => {
-                ctx.locals.insert(module.clone());
-            }
+            Stmt::Import { .. } => {}
             Stmt::Assign {
                 targets,
                 rest,
@@ -43,16 +38,16 @@ impl Checker<'_> {
                 span,
                 ..
             } => {
-                let result = self.check_expr(expr, ctx).and_then(|()| {
+                let result = self.check_expr(expr).and_then(|()| {
                     targets
                         .iter()
                         .chain(rest)
-                        .try_for_each(|target| self.check_assign_target(target, ctx, *span))
+                        .try_for_each(|target| self.check_assign_target(target, *span))
                 });
                 self.report(result);
             }
             Stmt::Bark { expr, .. } | Stmt::Bonk { expr, .. } => {
-                let result = self.check_expr(expr, ctx);
+                let result = self.check_expr(expr);
                 self.report(result);
             }
             Stmt::If {
@@ -61,7 +56,7 @@ impl Checker<'_> {
                 ..
             } => {
                 for (cond, body) in branches {
-                    let result = self.check_expr(cond, ctx);
+                    let result = self.check_expr(cond);
                     self.report(result);
                     self.check_stmts(body, ctx);
                 }
@@ -78,65 +73,35 @@ impl Checker<'_> {
                 ..
             } => {
                 let result = self
-                    .check_expr(iter, ctx)
+                    .check_expr(iter)
                     .and_then(|()| self.check_distinct_targets(vars, rest.as_deref(), *span));
                 self.report(result);
-                ctx.locals.extend(vars.iter().cloned());
-                ctx.locals.extend(rest.iter().cloned());
                 ctx.loop_depth += 1;
                 self.check_stmts(body, ctx);
                 ctx.loop_depth -= 1;
             }
             Stmt::While { cond, body, .. } => {
-                let result = self.check_expr(cond, ctx);
+                let result = self.check_expr(cond);
                 self.report(result);
                 ctx.loop_depth += 1;
                 self.check_stmts(body, ctx);
                 ctx.loop_depth -= 1;
             }
-            Stmt::FuncDef {
-                name,
-                params,
-                body,
-                span,
-            } => {
-                ctx.locals.insert(name.clone());
-                // A nested function sees the enclosing function's locals; a
-                // top-level function only sees globals (added inside check_function).
-                let enclosing = if ctx.in_function {
-                    ctx.locals.clone()
-                } else {
-                    HashSet::new()
-                };
-                let mut owners = ctx.owners.clone();
-                owners.push(*span);
-                self.check_function(params, body, false, &enclosing, owners);
-            }
-            Stmt::ObjDef { name, methods, .. } => {
-                ctx.locals.insert(name.clone());
+            Stmt::FuncDef { params, body, .. } => self.check_function(params, body),
+            Stmt::ObjDef { methods, .. } => {
                 for method in methods {
-                    if let Stmt::FuncDef {
-                        params, body, span, ..
-                    } = method
-                    {
-                        self.check_function(params, body, true, &HashSet::new(), vec![*span]);
+                    if let Stmt::FuncDef { params, body, .. } = method {
+                        self.check_function(params, body);
                     }
                 }
             }
-            Stmt::Try {
-                body,
-                err_name,
-                handler,
-                ..
-            } => {
+            Stmt::Try { body, handler, .. } => {
                 self.check_stmts(body, ctx);
-                ctx.locals.insert(err_name.clone());
                 self.check_stmts(handler, ctx);
             }
             Stmt::Return { expr, span } => {
                 let result = if ctx.in_function {
-                    expr.as_ref()
-                        .map_or(Ok(()), |expr| self.check_expr(expr, ctx))
+                    expr.as_ref().map_or(Ok(()), |expr| self.check_expr(expr))
                 } else {
                     Err(self
                         .diag(
@@ -149,10 +114,10 @@ impl Checker<'_> {
                 self.report(result);
             }
             Stmt::Amaze { cond, message, .. } => {
-                let result = self.check_expr(cond, ctx).and_then(|()| {
+                let result = self.check_expr(cond).and_then(|()| {
                     message
                         .as_ref()
-                        .map_or(Ok(()), |message| self.check_expr(message, ctx))
+                        .map_or(Ok(()), |message| self.check_expr(message))
                 });
                 self.report(result);
             }
@@ -182,8 +147,8 @@ impl Checker<'_> {
             }
             Stmt::ExprStmt { expr } => {
                 let result = self
-                    .foreign_statement(expr, ctx)
-                    .and_then(|()| self.check_expr(expr, ctx));
+                    .foreign_statement(expr)
+                    .and_then(|()| self.check_expr(expr));
                 self.report(result);
             }
         }
@@ -214,7 +179,7 @@ impl Checker<'_> {
                 let first = seen
                     .get(name)
                     .copied()
-                    .or_else(|| self.declared.first_variable(name));
+                    .or_else(|| unknown::first_variable(self.names, name));
                 found.push(self.name_clash(span, message, first));
             } else {
                 seen.insert(name, span);
@@ -250,38 +215,14 @@ impl Checker<'_> {
         self.diags.extend(found);
     }
 
-    /// Check a function or method body. Its scope starts from the enclosing
-    /// function's locals (empty for a top-level function or method, which only
-    /// see globals), plus `self` for a method, its parameters, and every
-    /// nested-function name it defines, the last so siblings can call each other
-    /// regardless of order.
-    pub(super) fn check_function(
-        &mut self,
-        params: &Params,
-        body: &[Stmt],
-        is_method: bool,
-        enclosing: &HashSet<String>,
-        owners: Vec<Span>,
-    ) {
+    /// Check a function or method body: its header, its nested functions' names,
+    /// and its statements.
+    pub(super) fn check_function(&mut self, params: &Params, body: &[Stmt]) {
         self.check_duplicate_params(params);
-        let binding = params.binding_names();
-        self.check_scope_collisions(&binding, body);
-
-        let mut locals = enclosing.clone();
-        if is_method {
-            locals.insert("self".to_string());
-        }
-        for param in &binding {
-            locals.insert(param.clone());
-        }
-        for name in nested_func_names(body) {
-            locals.insert(name);
-        }
+        self.check_scope_collisions(&params.binding_names(), body);
         let mut ctx = Ctx {
-            locals,
             in_function: true,
             loop_depth: 0,
-            owners,
         };
         self.check_stmts(body, &mut ctx);
     }
@@ -343,16 +284,10 @@ impl Checker<'_> {
     }
 
     /// Verify an assignment target: the name must already be declared, and must
-    /// not be a constant. Index/attr targets only require their object to be in
-    /// scope (checked as an ordinary read).
-    pub(super) fn check_assign_target(
-        &self,
-        target: &Expr,
-        ctx: &Ctx,
-        span: Span,
-    ) -> Result<(), Diagnostic> {
+    /// not be a constant. An item or field target only reads its object.
+    pub(super) fn check_assign_target(&self, target: &Expr, span: Span) -> Result<(), Diagnostic> {
         match target {
-            Expr::Ident { name, .. } => {
+            Expr::Ident { name, span: at, .. } => {
                 if self.consts.contains(name) {
                     return Err(self
                         .diag(
@@ -362,13 +297,12 @@ impl Checker<'_> {
                         )
                         .with_hint(format!("pick a new name, or declare {name} with such")));
                 }
-                if !self.in_scope(name, ctx) {
-                    return Err(self.undeclared_assign(name, span, ctx));
+                match self.unknown_at(*at) {
+                    Some(unknown) => Err(self.undeclared_assign(name, span, unknown)),
+                    None => Ok(()),
                 }
-                Ok(())
             }
-            // `xs[0] = …` / `x.name = …`: the object is read, so check it.
-            Expr::Index { .. } | Expr::Attr { .. } => self.check_expr(target, ctx),
+            Expr::Index { .. } | Expr::Attr { .. } => self.check_expr(target),
             // The parser already guaranteed a valid target shape.
             _ => Ok(()),
         }
@@ -392,96 +326,16 @@ impl Checker<'_> {
         Ok(())
     }
 
-    pub(super) fn check_expr(&self, expr: &Expr, ctx: &Ctx) -> Result<(), Diagnostic> {
-        match expr {
-            Expr::Int { .. }
-            | Expr::Float { .. }
-            | Expr::Str { .. }
-            | Expr::Bool { .. }
-            | Expr::None { .. } => Ok(()),
-            Expr::Ident { name, span } => {
-                if self.in_scope(name, ctx) {
-                    Ok(())
-                } else {
-                    Err(self.unknown_name(name, *span, ctx))
-                }
-            }
-            Expr::List { items, .. } => {
-                for item in items {
-                    self.check_expr(item, ctx)?;
-                }
-                Ok(())
-            }
-            Expr::Dict { entries, .. } => {
-                for (key, value) in entries {
-                    self.check_expr(key, ctx)?;
-                    self.check_expr(value, ctx)?;
-                }
-                Ok(())
-            }
-            Expr::Binary { lhs, rhs, .. } => {
-                self.check_expr(lhs, ctx)?;
-                self.check_expr(rhs, ctx)
-            }
-            Expr::Unary { operand, .. } => self.check_expr(operand, ctx),
-            Expr::Call {
-                callee,
-                args,
-                kwargs,
-                ..
-            } => {
-                self.check_expr(callee, ctx)?;
-                for arg in args {
-                    self.check_expr(arg, ctx)?;
-                }
-                for (_, value) in kwargs {
-                    self.check_expr(value, ctx)?;
-                }
-                Ok(())
-            }
-            Expr::Index { obj, index, .. } => {
-                self.check_expr(obj, ctx)?;
-                self.check_expr(index, ctx)
-            }
-            Expr::Slice {
-                obj,
-                start,
-                end,
-                step,
-                ..
-            } => {
-                self.check_expr(obj, ctx)?;
-                for part in [start, end, step].into_iter().flatten() {
-                    self.check_expr(part, ctx)?;
-                }
-                Ok(())
-            }
-            Expr::Ternary {
-                cond,
-                then,
-                otherwise,
-                ..
-            } => {
-                self.check_expr(cond, ctx)?;
-                self.check_expr(then, ctx)?;
-                self.check_expr(otherwise, ctx)
-            }
-            // Attribute names are dynamic; only the object is a name to resolve.
-            Expr::Attr { obj, .. } => self.check_expr(obj, ctx),
-            Expr::SuperCall { args, .. } => {
-                for arg in args {
-                    self.check_expr(arg, ctx)?;
-                }
-                Ok(())
-            }
-            Expr::StrInterp { parts, .. } => {
-                for part in parts {
-                    if let InterpPart::Expr(hole) = part {
-                        self.check_expr(hole, ctx)?;
-                    }
-                }
-                Ok(())
+    /// The first name in `expr`, in evaluation order, the resolver found
+    /// undeclared where it is used.
+    pub(super) fn check_expr(&self, expr: &Expr) -> Result<(), Diagnostic> {
+        if let Expr::Ident { name, span, .. } = expr {
+            if let Some(unknown) = self.unknown_at(*span) {
+                return Err(self.unknown_name(name, *span, unknown));
             }
         }
+        crate::ast::child_exprs(expr)
+            .into_iter()
+            .try_for_each(|child| self.check_expr(child))
     }
 }

@@ -1,6 +1,6 @@
 use super::snippet;
 use crate::ast::{Param, Params};
-use crate::check::{ClassInfo, FuncInfo, SessionScope};
+use crate::session::{ClassInfo, FuncInfo, SessionScope};
 use crate::token::Span;
 
 fn params(names: &[&str]) -> Params {

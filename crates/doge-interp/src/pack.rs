@@ -10,7 +10,7 @@ use doge_runtime::{
     PackMode, Packed, PackedError, Value,
 };
 
-use crate::{cell, Interp, Unit};
+use crate::{Interp, Unit};
 
 const NONE: &Value = &Value::None;
 
@@ -60,11 +60,10 @@ impl Interp {
     /// exactly as the compiled snapshot does.
     fn snapshot_globals(&self) -> Packed {
         let homes = self.homes().into_iter().map(|fid| {
-            let globals = self.globals(fid);
-            let globals = globals.borrow();
-            let pairs = globals
-                .iter()
-                .map(|(name, value)| (name.clone(), pack_snapshot(&value.borrow())))
+            let pairs = self
+                .globals(fid)
+                .bound()
+                .map(|(name, value)| (name.clone(), pack_snapshot(value)))
                 .collect();
             Packed::Dict(pairs)
         });
@@ -79,15 +78,10 @@ impl Interp {
             let Packed::Dict(pairs) = packed else {
                 continue;
             };
-            let scope = self.globals(fid);
-            let mut scope = scope.borrow_mut();
+            let globals = &mut self.scope_of_mut(fid).globals;
             for (name, packed) in pairs {
-                let value = unpack_packed(packed);
-                match scope.get(&name) {
-                    Some(existing) => *existing.borrow_mut() = value,
-                    None => {
-                        scope.insert(name, cell(value));
-                    }
+                if let Some(slot) = globals.slot(&name) {
+                    globals.values[slot] = Some(unpack_packed(packed));
                 }
             }
         }

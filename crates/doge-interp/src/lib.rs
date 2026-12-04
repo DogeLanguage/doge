@@ -20,6 +20,7 @@ mod call;
 mod exec;
 mod expr;
 mod literals;
+mod names;
 mod natives;
 mod pack;
 mod session;
@@ -37,12 +38,52 @@ type Cell = doge_runtime::Cell;
 /// The path of a REPL session's snippets until a session names them.
 const REPL_PATH: &str = "<repl>";
 
-/// A function call gets a fresh scope seeded with its captures and parameters; a
-/// file's top level keeps one persistent scope (the REPL session's globals).
-type Scope = Rc<RefCell<HashMap<String, Cell>>>;
+/// A running function's names, in the slots the resolver gave them: its plain
+/// values, and its cells (the captured ones first). A file's top level has none.
+#[derive(Default)]
+struct Locals {
+    values: RefCell<Vec<Value>>,
+    cells: Vec<Cell>,
+}
 
-fn scope() -> Scope {
-    Rc::new(RefCell::new(HashMap::new()))
+/// A home file's globals, in the slots the resolver numbered.
+#[derive(Default)]
+struct Globals {
+    names: Vec<String>,
+    by_name: HashMap<String, u32>,
+    /// `None` for a name a failed REPL snippet left unbound.
+    values: Vec<Option<Value>>,
+}
+
+impl Globals {
+    fn slot(&self, name: &str) -> Option<usize> {
+        self.by_name.get(name).map(|&slot| slot as usize)
+    }
+
+    fn get(&self, name: &str) -> Option<&Value> {
+        self.values.get(self.slot(name)?)?.as_ref()
+    }
+
+    fn is_bound(&self, name: &str) -> bool {
+        self.get(name).is_some()
+    }
+
+    /// Bound names with their values, in slot order.
+    fn bound(&self) -> impl Iterator<Item = (&String, &Value)> {
+        self.names
+            .iter()
+            .zip(&self.values)
+            .filter_map(|(name, value)| Some((name, value.as_ref()?)))
+    }
+
+    /// Take on the slots `names` numbers beyond the ones here, unbound.
+    fn extend(&mut self, names: &[String]) {
+        for name in names.iter().skip(self.names.len()) {
+            self.by_name.insert(name.clone(), self.names.len() as u32);
+            self.names.push(name.clone());
+            self.values.push(None);
+        }
+    }
 }
 
 fn cell(value: Value) -> Cell {
@@ -59,7 +100,7 @@ enum ModuleRef {
 /// A home file's top level. Only a home's entry in `Interp::scopes` is used.
 #[derive(Default)]
 struct FileScope {
-    globals: Scope,
+    globals: Globals,
     imports: HashMap<String, ModuleRef>,
     /// The `fn_id` of each function defined inside a top-level block.
     block_funcs: HashMap<String, usize>,
@@ -76,19 +117,21 @@ struct Unit {
     home: u32,
     path: Arc<str>,
     stmts: Arc<[dc::Stmt]>,
+    /// The home's globals in slot order once this unit is in.
+    globals: Vec<String>,
     imports: Vec<(String, ModuleRef)>,
 }
 
 /// `func` is the user function whose body is running, `None` at a file's top level.
 #[derive(Clone, Copy)]
 struct Ctx<'a> {
-    frame: &'a Scope,
+    frame: &'a Locals,
     fid: u32,
     func: Option<&'a Template>,
 }
 
 impl<'a> Ctx<'a> {
-    fn top(frame: &'a Scope, fid: u32) -> Ctx<'a> {
+    fn top(frame: &'a Locals, fid: u32) -> Ctx<'a> {
         Ctx {
             frame,
             fid,
@@ -104,9 +147,8 @@ struct Template {
     label: Rc<str>,
     params: dc::Params,
     body: Rc<[dc::Stmt]>,
-    /// Names the captured cells a closure value carries, in the same order, so a
-    /// call can rebuild the captured scope.
-    capture_names: Vec<String>,
+    /// How a call's frame holds each name.
+    frame: dc::FrameLayout,
     /// Each function the body defines, to its `fn_id`.
     nested: HashMap<String, usize>,
     /// For a method, its class's parent, which `super` resolves against.
@@ -159,8 +201,9 @@ pub struct Interp {
     home_of: Vec<u32>,
     /// Indexed by file id, like `files`.
     scopes: Vec<FileScope>,
-    /// Stable for the session, so builtin function values keep working.
-    builtin_ids: HashMap<String, usize>,
+    /// Each builtin's `fn_id`, by its position in the compiler's table. Stable for
+    /// the session, so builtin function values keep working.
+    builtin_ids: Vec<usize>,
     module_fn_ids: HashMap<(String, String), usize>,
     /// Each file's path and lines, for `err.file` and uncaught reports.
     sources: SourceTable,
@@ -214,7 +257,7 @@ impl Interp {
             classes: Vec::new(),
             home_of: Vec::new(),
             scopes: Vec::new(),
-            builtin_ids: HashMap::new(),
+            builtin_ids: Vec::new(),
             module_fn_ids: HashMap::new(),
             sources: SourceTable::default(),
             depth: 0,
@@ -256,23 +299,17 @@ impl Interp {
         &mut self.scopes[home]
     }
 
-    fn globals(&self, fid: u32) -> Scope {
-        self.scope_of(fid).globals.clone()
+    fn globals(&self, fid: u32) -> &Globals {
+        &self.scope_of(fid).globals
     }
 
     fn import_ref(&self, fid: u32, name: &str) -> Option<ModuleRef> {
         self.scope_of(fid).imports.get(name).copied()
     }
 
-    fn lookup(&self, cx: Ctx, name: &str) -> Option<Cell> {
-        if let Some(c) = cx.frame.borrow().get(name) {
-            return Some(c.clone());
-        }
-        self.global(cx.fid, name)
-    }
-
-    fn global(&self, fid: u32, name: &str) -> Option<Cell> {
-        self.scope_of(fid).globals.borrow().get(name).cloned()
+    /// The value of top-level `name` of file `fid`, when it is bound.
+    fn global(&self, fid: u32, name: &str) -> Option<Value> {
+        self.globals(fid).get(name).cloned()
     }
 
     fn class_id_in(&self, fid: u32, name: &str) -> Option<u32> {
@@ -318,6 +355,7 @@ impl Interp {
                 home: file.file_id,
                 path: Arc::from(file.shown_path.as_str()),
                 stmts: Arc::from(file.script.stmts.as_slice()),
+                globals: global_names(&file.names),
                 imports,
             });
             self.set_source(file.file_id, &file.shown_path, &file.source);
@@ -349,27 +387,27 @@ impl Interp {
                 .insert(name.clone(), *module);
         }
         self.analyze_file(&unit.stmts, unit.fid);
-        self.hoist_file(&unit.stmts, unit.fid);
+        self.hoist_file(unit);
     }
 
-    /// Pre-binds hoisted names to `none`, mirroring the compiler's `Env` fields.
-    fn hoist_file(&mut self, stmts: &[dc::Stmt], fid: u32) {
-        let globals = self.globals(fid);
-        for name in dc::hoisted_names(stmts) {
-            globals
-                .borrow_mut()
-                .entry(name)
-                .or_insert_with(|| cell(Value::None));
+    /// Pre-binds the unit's names to `none`, mirroring the compiler's `Env` fields.
+    fn hoist_file(&mut self, unit: &Unit) {
+        let globals = &mut self.scope_of_mut(unit.fid).globals;
+        globals.extend(&unit.globals);
+        for name in dc::hoisted_names(&unit.stmts) {
+            if let Some(slot) = globals.slot(&name) {
+                globals.values[slot].get_or_insert(Value::None);
+            }
         }
-        self.hoist_functions(stmts, Ctx::top(&globals, fid));
+        self.hoist_functions(&unit.stmts, unit.fid);
     }
 
     /// Run a module's constant initializers in its own scope during integration.
     fn init_module(&mut self, stmts: &[dc::Stmt], fid: u32) -> DogeResult<()> {
-        let globals = self.globals(fid);
+        let top = Locals::default();
         for stmt in stmts {
             if matches!(stmt, dc::Stmt::ConstDecl { .. }) {
-                self.exec_stmt(stmt, Ctx::top(&globals, fid))?;
+                self.exec_stmt(stmt, Ctx::top(&top, fid))?;
             }
         }
         Ok(())
@@ -380,7 +418,7 @@ impl Interp {
             return Err(err);
         }
         let entry = &program.files[0];
-        let globals = self.globals(0);
+        let top = Locals::default();
         for stmt in &entry.script.stmts {
             if matches!(
                 stmt,
@@ -388,7 +426,7 @@ impl Interp {
             ) {
                 continue;
             }
-            match self.exec_stmt(stmt, Ctx::top(&globals, 0))? {
+            match self.exec_stmt(stmt, Ctx::top(&top, 0))? {
                 Flow::Normal => {}
                 // The checker rejects top-level `return`/`bork`/`continue`.
                 _ => break,
@@ -412,6 +450,15 @@ fn resolved_imports(
         .iter()
         .map(|(name, target)| (name.clone(), ModuleRef::User(fid_of(*target))));
     stdlib.chain(user).collect()
+}
+
+/// The names of a file's globals, in slot order.
+fn global_names(names: &dc::FileNames) -> Vec<String> {
+    names
+        .globals
+        .iter()
+        .map(|global| global.name.clone())
+        .collect()
 }
 
 fn func_info(name: &str, template: &Template) -> FuncInfo {

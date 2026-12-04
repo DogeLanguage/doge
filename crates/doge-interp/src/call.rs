@@ -6,7 +6,7 @@ use doge_runtime::{
     ErrorKind, Value,
 };
 
-use crate::{cell, scope, Callable, Ctx, Flow, Interp, ModuleRef, NativeTarget, Template};
+use crate::{cell, Callable, Ctx, Flow, Interp, Locals, ModuleRef, NativeTarget, Template};
 
 type EvaluatedArgs = (Vec<Value>, Vec<(String, Value)>);
 
@@ -23,7 +23,7 @@ impl Interp {
         cx: Ctx,
     ) -> DogeResult<Value> {
         let called = match callee {
-            dc::Expr::Ident { name, .. } => self.call_name(name, (args, kwargs), cx),
+            dc::Expr::Ident { name, res, .. } => self.call_name((name, *res), (args, kwargs), cx),
             dc::Expr::Attr { obj, name, .. } => match self.module_base(obj, cx) {
                 Some((module, base)) => {
                     return self.call_module_member(module, (base, name), (args, kwargs), span, cx)
@@ -40,32 +40,36 @@ impl Interp {
 
     fn call_name(
         &mut self,
-        name: &str,
+        (name, res): (&str, dc::Res),
         (args, kwargs): (&[dc::Expr], &[(String, dc::Expr)]),
         cx: Ctx,
     ) -> DogeResult<Value> {
-        // A bound name shadows a builtin or class of the same name.
-        match self.lookup(cx, name) {
-            Some(cell) => {
-                let value = cell.borrow().clone();
-                self.call_with(value, (args, kwargs), cx)
-            }
-            None => self.call_unbound(name, (args, kwargs), cx),
+        match self.slot_value(cx, res) {
+            Some(value) => self.call_with(value, (args, kwargs), cx),
+            None => self.call_static((name, res), (args, kwargs), cx),
         }
     }
 
     /// A builtin or a class called by name.
     #[inline(never)]
-    fn call_unbound(
+    fn call_static(
         &mut self,
-        name: &str,
+        (name, res): (&str, dc::Res),
         (args, kwargs): (&[dc::Expr], &[(String, dc::Expr)]),
         cx: Ctx,
     ) -> DogeResult<Value> {
-        if let Some(id) = self.builtin_ids.get(name).copied() {
+        let builtin = match res {
+            dc::Res::Builtin(at) => self.builtin_ids.get(at as usize).copied(),
+            _ => None,
+        };
+        let class = match res {
+            dc::Res::Class => self.class_id_in(cx.fid, name),
+            _ => None,
+        };
+        if let Some(id) = builtin {
             let args = self.eval_positional(args, kwargs, cx)?;
             self.call_id(id, Vec::new(), args, Vec::new(), name)
-        } else if let Some(class_id) = self.class_id_in(cx.fid, name) {
+        } else if let Some(class_id) = class {
             let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
             self.construct(class_id, args, kwargs, name)
         } else {
@@ -102,12 +106,9 @@ impl Interp {
     /// test runner drives each `test`-prefixed function through this, after
     /// [`Interp::run`](crate::Interp::run) has run the file's top-level code.
     pub fn call_entry_function(&mut self, name: &str) -> DogeResult<Value> {
-        let value = self
-            .global(0, name)
-            .map(|cell| cell.borrow().clone())
-            .ok_or_else(|| {
-                DogeError::new(ErrorKind::ValueError, format!("no function named {name}"))
-            })?;
+        let value = self.global(0, name).ok_or_else(|| {
+            DogeError::new(ErrorKind::ValueError, format!("no function named {name}"))
+        })?;
         self.call_value(value, Vec::new(), Vec::new())
     }
 
@@ -233,8 +234,9 @@ impl Interp {
         }
     }
 
-    /// A call's scope: its captures, `self`, its parameters, and every name its
-    /// body hoists.
+    /// A call's frame: its captured cells, then a fresh cell for each of its own
+    /// that a nested function captures, every slot `none` until `self` and the
+    /// parameters fill theirs.
     #[inline(never)]
     fn call_frame(
         &self,
@@ -242,29 +244,35 @@ impl Interp {
         captures: &[crate::Cell],
         bound: Vec<Value>,
         self_value: Option<Value>,
-    ) -> crate::Scope {
-        let frame = scope();
+    ) -> Locals {
+        let layout = &template.frame;
+        let mut cells = Vec::with_capacity(layout.cells as usize);
+        cells.extend(captures.iter().cloned());
+        cells.resize_with(layout.cells as usize, || cell(Value::None));
+        let mut values = vec![Value::None; layout.values as usize];
+        for (slot, value) in layout
+            .params
+            .iter()
+            .zip(self_value.into_iter().chain(bound))
         {
-            let mut f = frame.borrow_mut();
-            for (name, captured) in template.capture_names.iter().zip(captures) {
-                f.insert(name.clone(), captured.clone());
-            }
-            if let Some(self_value) = self_value {
-                f.insert("self".to_string(), cell(self_value));
-            }
-            for (name, value) in template.params.binding_names().iter().zip(bound) {
-                f.insert(name.clone(), cell(value));
+            match slot {
+                dc::Res::Local(at) => {
+                    if let Some(place) = values.get_mut(*at as usize) {
+                        *place = value;
+                    }
+                }
+                dc::Res::Cell(at) => {
+                    if let Some(place) = cells.get_mut(*at as usize) {
+                        *place = cell(value);
+                    }
+                }
+                _ => {}
             }
         }
-        // Like the compiler's hoisted `Env` fields; nested-function values bind when
-        // their statement runs.
-        for name in dc::hoisted_names(&template.body) {
-            frame
-                .borrow_mut()
-                .entry(name)
-                .or_insert_with(|| cell(Value::None));
+        Locals {
+            values: std::cell::RefCell::new(values),
+            cells,
         }
-        frame
     }
 
     /// Binds as [`dc::Params::bind_plan`] plans it, one value per binding slot. A
@@ -298,7 +306,7 @@ impl Interp {
     /// call that needed it.
     fn eval_default(&mut self, default: &dc::Expr) -> DogeResult<Value> {
         let sited = std::mem::replace(&mut self.unsited, true);
-        let value = self.eval(default, Ctx::top(&scope(), 0));
+        let value = self.eval(default, Ctx::top(&Locals::default(), 0));
         self.unsited = sited;
         value
     }
@@ -311,8 +319,8 @@ impl Interp {
         }
         let class_id = object_class_id(&recv)?;
         match self.resolve_method(class_id, name) {
-            Some((template, def_class)) => {
-                let label = format!("{}.{name}", self.classes[def_class as usize].name);
+            Some((template, _)) => {
+                let label = template.label.clone();
                 self.call_user(&template, &[], args, Vec::new(), Some(recv), &label)
             }
             None => Err(doge_runtime::no_such_method(&recv, name)),
@@ -327,21 +335,21 @@ impl Interp {
         span: dc::Span,
         cx: Ctx,
     ) -> DogeResult<Value> {
-        let (template, def_class, self_value) = self.super_target(method, cx).expect(
+        let (template, self_value) = self.super_target(method, cx).expect(
             "compiler bug: the checker allows super only in a method whose parent class defines it",
         );
         let args = self.eval_positional(args, &[], cx)?;
-        let label = format!("{}.{method}", self.classes[def_class as usize].name);
+        let label = template.label.clone();
         let called = self.call_user(&template, &[], args, Vec::new(), Some(self_value), &label);
         self.at(called, cx, span)
     }
 
-    /// The method, the class defining it, and the receiver.
-    fn super_target(&self, method: &str, cx: Ctx) -> Option<(Rc<Template>, u32, Value)> {
-        let parent = cx.func?.super_class?;
-        let (template, def_class) = self.resolve_method(parent, method)?;
-        let self_value = self.lookup(cx, "self")?.borrow().clone();
-        Some((template, def_class, self_value))
+    /// The method and the receiver.
+    fn super_target(&self, method: &str, cx: Ctx) -> Option<(Rc<Template>, Value)> {
+        let func = cx.func?;
+        let (template, _) = self.resolve_method(func.super_class?, method)?;
+        let self_value = self.slot_value(cx, *func.frame.params.first()?)?;
+        Some((template, self_value))
     }
 
     /// The nearest definition up the ancestry, with the class that defines it.
@@ -402,7 +410,7 @@ impl Interp {
                     let label = format!("{base}.{member}");
                     self.construct(class_id, args, kwargs, &label)
                 } else {
-                    match self.global(mfid, member).map(|c| c.borrow().clone()) {
+                    match self.global(mfid, member) {
                         Some(value) => self.call_value(value, args, kwargs),
                         None => Err(no_member()),
                     }

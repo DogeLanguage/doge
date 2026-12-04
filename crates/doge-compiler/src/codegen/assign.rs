@@ -1,25 +1,28 @@
 use super::*;
 
 /// The names one binding statement writes: `names` in order, then the `rest`
-/// collector that takes the surplus as a List.
+/// collector that takes the surplus as a List, with where each is bound.
 #[derive(Clone, Copy)]
 pub(super) struct Names<'a> {
     names: &'a [String],
     rest: Option<&'a String>,
+    slots: &'a [Res],
 }
 
 impl<'a> Names<'a> {
-    pub(super) fn new(names: &'a [String], rest: &'a Option<String>) -> Self {
+    pub(super) fn new(names: &'a [String], rest: &'a Option<String>, slots: &'a [Res]) -> Self {
         Names {
             names,
             rest: rest.as_ref(),
+            slots,
         }
     }
 
-    pub(super) fn one(name: &'a String) -> Self {
+    pub(super) fn one(name: &'a String, slot: &'a Res) -> Self {
         Names {
             names: std::slice::from_ref(name),
             rest: None,
+            slots: std::slice::from_ref(slot),
         }
     }
 }
@@ -45,15 +48,22 @@ impl Codegen {
         out: &mut String,
     ) {
         let pad = "    ".repeat(level);
-        if let ([name], None) = (names.names, names.rest) {
-            out.push_str(&format!("{pad}{}\n", self.emit_bind(emit, name, value)));
+        if let ([name], None, [res]) = (names.names, names.rest, names.slots) {
+            out.push_str(&format!(
+                "{pad}{}\n",
+                self.emit_bind(emit, name, *res, value)
+            ));
             return;
         }
         let shape = (names.names.len(), names.rest.is_some());
         let n = self.emit_unpack(emit, level, value, shape, whole, out);
-        for (i, name) in names.names.iter().chain(names.rest).enumerate() {
+        let bound = names.names.iter().chain(names.rest).zip(names.slots);
+        for (i, (name, res)) in bound.enumerate() {
             let slot = format!("vals{n}[{i}].clone()");
-            out.push_str(&format!("{pad}{}\n", self.emit_bind(emit, name, &slot)));
+            out.push_str(&format!(
+                "{pad}{}\n",
+                self.emit_bind(emit, name, *res, &slot)
+            ));
         }
     }
 
@@ -70,7 +80,7 @@ impl Codegen {
     ) {
         if let ([target], None) = (targets, rest) {
             if let Some((name, tail)) = self_append(target, expr) {
-                self.emit_append(emit, level, (name, tail), whole, out);
+                self.emit_append(emit, level, (name, target_res(target), tail), whole, out);
                 return;
             }
         }
@@ -101,18 +111,18 @@ impl Codegen {
     ) {
         let pad = "    ".repeat(level);
         match target {
-            Expr::Ident { name, .. } if op == BinOp::Add => {
-                self.emit_append(emit, level, (name, expr), whole, out);
+            Expr::Ident { name, res, .. } if op == BinOp::Add => {
+                self.emit_append(emit, level, (name, *res, expr), whole, out);
             }
-            Expr::Ident { .. } => {
-                let cur = self.operand(target, emit, contains_call(expr));
+            Expr::Ident { name, res, .. } => {
+                let cur = self.variable_operand(emit, name, *res, contains_call(expr));
                 let rhs = self.operand(expr, emit, false);
                 let call = format!("{}({cur}, {rhs})", binop_call(op));
                 let value = self.fail(emit, call, whole);
-                let Expr::Ident { name, .. } = target else {
-                    unreachable!("compiler bug: matched an Ident target above")
-                };
-                out.push_str(&format!("{pad}{}\n", self.emit_bind(emit, name, &value)));
+                out.push_str(&format!(
+                    "{pad}{}\n",
+                    self.emit_bind(emit, name, *res, &value)
+                ));
             }
             Expr::Index { obj, index, .. } => {
                 let recv = self.expr(obj, emit);
@@ -150,8 +160,11 @@ impl Codegen {
     ) {
         let pad = "    ".repeat(level);
         match target {
-            Expr::Ident { name, .. } => {
-                out.push_str(&format!("{pad}{}\n", self.emit_bind(emit, name, value)));
+            Expr::Ident { name, res, .. } => {
+                out.push_str(&format!(
+                    "{pad}{}\n",
+                    self.emit_bind(emit, name, *res, value)
+                ));
             }
             Expr::Index { obj, index, .. } => {
                 let recv = self.expr(obj, emit);
@@ -244,18 +257,18 @@ impl Codegen {
         &self,
         emit: &mut Emit,
         level: usize,
-        (name, tail): (&str, &Expr),
+        (name, res, tail): (&str, Res, &Expr),
         whole: Span,
         out: &mut String,
     ) {
         let pad = "    ".repeat(level);
         let n = self.next_label(emit);
-        let old = self.resolve_read(emit, name);
+        let old = self.resolve_read(emit, name, res);
         let tail = self.expr(tail, emit);
-        let place = match emit.locals.get(name) {
-            Some(Local::Cell) => format!("&mut {NAME_PREFIX}{name}.borrow_mut()"),
-            Some(Local::Plain) => format!("&mut {NAME_PREFIX}{name}"),
-            None => format!("&mut env.{}", field_name(emit.file_id, name)),
+        let place = match res {
+            Res::Cell(_) => format!("&mut {NAME_PREFIX}{name}.borrow_mut()"),
+            Res::Local(_) => format!("&mut {NAME_PREFIX}{name}"),
+            _ => format!("&mut env.{}", field_name(emit.file_id, name)),
         };
         let call = format!("add_assign({place}, old{n}, &tail{n})");
         let call = self.fail(emit, call, whole);
@@ -264,25 +277,33 @@ impl Codegen {
         ));
     }
 
-    /// A binding statement `name = value` (or the equivalent cell/env write). A
-    /// `Cell` local is written through `cell_set`; a plain local or an `Env` field
-    /// is a direct assignment.
-    pub(super) fn emit_bind(&self, emit: &Emit, name: &str, value: &str) -> String {
-        match emit.locals.get(name) {
-            Some(Local::Cell) => format!("cell_set(&{NAME_PREFIX}{name}, {value});"),
-            Some(Local::Plain) => format!("{NAME_PREFIX}{name} = {value};"),
-            None => format!("env.{} = {value};", field_name(emit.file_id, name)),
+    /// A binding statement `name = value`, where the resolver put `name`: a
+    /// `Cell` local is written through `cell_set`; a plain local or an `Env`
+    /// field is a direct assignment.
+    pub(super) fn emit_bind(&self, emit: &Emit, name: &str, res: Res, value: &str) -> String {
+        match res {
+            Res::Cell(_) => format!("cell_set(&{NAME_PREFIX}{name}, {value});"),
+            Res::Local(_) => format!("{NAME_PREFIX}{name} = {value};"),
+            Res::Global(_) => format!("env.{} = {value};", field_name(emit.file_id, name)),
+            other => unreachable!("compiler bug: {name} binds as {other:?}, not a variable"),
         }
     }
 
-    /// The Rust expression that reads a name currently in scope: a plain local
-    /// clones, a `Cell` local reads through `cell_get`, and anything else is an
-    /// `Env` field.
-    pub(super) fn resolve_read(&self, emit: &Emit, name: &str) -> String {
-        match emit.locals.get(name) {
-            Some(Local::Cell) => format!("cell_get(&{NAME_PREFIX}{name})"),
-            Some(Local::Plain) => format!("{NAME_PREFIX}{name}.clone()"),
-            None => format!("env.{}.clone()", field_name(emit.file_id, name)),
+    /// The Rust expression that reads variable `name`: a plain local clones, a
+    /// `Cell` local reads through `cell_get`, and a global is an `Env` field.
+    pub(super) fn resolve_read(&self, emit: &Emit, name: &str, res: Res) -> String {
+        match res {
+            Res::Cell(_) => format!("cell_get(&{NAME_PREFIX}{name})"),
+            Res::Local(_) => format!("{NAME_PREFIX}{name}.clone()"),
+            _ => format!("env.{}.clone()", field_name(emit.file_id, name)),
         }
+    }
+}
+
+/// Where an assignment's name target writes.
+fn target_res(target: &Expr) -> Res {
+    match target {
+        Expr::Ident { res, .. } => *res,
+        _ => Res::Unresolved,
     }
 }

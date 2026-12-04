@@ -1,11 +1,10 @@
 //! Warnings: code after a `return`/`bork`/`continue`/`bonk` that can never run,
 //! an import nothing uses, and a local variable nothing reads. Each is certain:
-//! a name read anywhere it could be seen counts as used, so no warning is a
-//! guess.
+//! every use the resolver bound to the name counts, so no warning is a guess.
 
-use super::scopes::stmt_bindings;
 use super::*;
-use crate::ast::{collect_reads, collect_used, free_names};
+use crate::ast::stmt_bindings;
+use crate::resolve::{FileNames, FrameUse};
 
 /// Every warning in one file. `imports` is false for a REPL snippet, whose
 /// imports later snippets may use.
@@ -13,13 +12,14 @@ pub(super) fn file(
     path: &str,
     source: &str,
     lines: &[String],
-    script: &Script,
+    (script, names): (&Script, &FileNames),
     imports: bool,
 ) -> Vec<Diagnostic> {
     let mut lint = Lint {
         path,
         source,
         lines,
+        names,
         found: Vec::new(),
     };
     lint.unreachable(&script.stmts);
@@ -34,6 +34,7 @@ struct Lint<'a> {
     path: &'a str,
     source: &'a str,
     lines: &'a [String],
+    names: &'a FileNames,
     found: Vec<Diagnostic>,
 }
 
@@ -74,18 +75,9 @@ impl Lint<'_> {
     }
 
     fn unused_imports(&mut self, stmts: &[Stmt]) {
-        let mut used = HashSet::new();
-        collect_used(stmts, &mut used);
-        for stmt in stmts {
-            if let Stmt::ObjDef { methods, .. } = stmt {
-                for method in methods.iter().filter_map(crate::ast::FuncDefRef::of) {
-                    used.extend(free_names(&method.params.binding_names(), method.body));
-                }
-            }
-        }
         for stmt in stmts {
             if let Stmt::Import { module, span, .. } = stmt {
-                if !used.contains(module) {
+                if !self.names.usage.imports.contains(module) {
                     let diag = self
                         .diag(
                             codes::UNUSED_IMPORT,
@@ -108,8 +100,8 @@ impl Lint<'_> {
     fn functions(&mut self, stmts: &[Stmt]) {
         for stmt in stmts {
             match stmt {
-                Stmt::FuncDef { body, .. } => {
-                    self.unused_locals(body);
+                Stmt::FuncDef { body, span, .. } => {
+                    self.unused_locals(body, *span);
                     self.functions(body);
                 }
                 Stmt::ObjDef { methods, .. } => self.functions(methods),
@@ -122,11 +114,10 @@ impl Lint<'_> {
     /// `oh no` error names are left out (the syntax requires them: a callback's
     /// arity is fixed, and a handler always names its error), and so is a name
     /// starting with `_`.
-    fn unused_locals(&mut self, body: &[Stmt]) {
-        let mut read = HashSet::new();
-        collect_reads(body, &mut read);
-        let mut used = HashSet::new();
-        collect_used(body, &mut used);
+    fn unused_locals(&mut self, body: &[Stmt], span: Span) {
+        let none = FrameUse::default();
+        let usage = self.names.usage.frames.get(&span.start).unwrap_or(&none);
+        let (read, used) = (&usage.read, &usage.used);
         let mut bindings: Vec<(&str, Span)> = Vec::new();
         collect_bindings(body, &mut bindings);
         let mut reported = HashSet::new();
