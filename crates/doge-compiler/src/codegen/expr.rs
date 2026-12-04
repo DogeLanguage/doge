@@ -1,19 +1,23 @@
 use super::*;
 
 impl Codegen {
-    /// Codegen an expression to a Rust expression string. Every fallible runtime
-    /// call is routed through [`Codegen::fail`].
-    pub(super) fn expr(&self, expr: &Expr, emit: &Emit) -> String {
+    /// One expression node as a Rust expression string, its operands through
+    /// [`Codegen::expr`]. Every fallible runtime call is routed through
+    /// [`Codegen::fail`].
+    pub(super) fn expr_node(&self, expr: &Expr, emit: &Emit) -> String {
         let span = expr.span();
         match expr {
             // A literal that fits an i64 emits the cheap `Value::int` fast path; one
-            // larger than i64 is reconstructed at runtime from its digit string.
+            // larger than i64 is built once from its digit string.
             Expr::Int { value, .. } => match i64::try_from(value) {
                 Ok(n) => format!("Value::int({n}i64)"),
-                Err(_) => format!("Value::int_lit(\"{value}\")"),
+                Err(_) => {
+                    let at = emit.constants.borrow_mut().ints.intern(value.to_string());
+                    format!("int_const({at})")
+                }
             },
             Expr::Float { value, .. } => format!("Value::Float({value:?}f64)"),
-            Expr::Str { value, .. } => format!("Value::str(\"{}\")", escape_str(value)),
+            Expr::Str { value, .. } => str_const(value, emit),
             Expr::Bool { value, .. } => format!("Value::Bool({value})"),
             Expr::None { .. } => "Value::None".to_string(),
             Expr::Ident { name, .. } => {
@@ -38,7 +42,7 @@ impl Codegen {
             }
             Expr::List { items, .. } => {
                 let parts: Vec<String> = items.iter().map(|item| self.expr(item, emit)).collect();
-                format!("Value::list(vec![{}])", parts.join(", "))
+                format!("Value::list({})", sequence(parts, later_may_fail(items)))
             }
             Expr::Dict { entries, .. } => {
                 let mut pairs = Vec::with_capacity(entries.len());
@@ -49,7 +53,11 @@ impl Codegen {
                         self.expr(value, emit)
                     ));
                 }
-                let call = format!("Value::dict_from_pairs(vec![{}])", pairs.join(", "));
+                let later = entries
+                    .iter()
+                    .skip(1)
+                    .any(|(key, value)| may_fail(key) || may_fail(value));
+                let call = format!("Value::dict_from_pairs({})", sequence(pairs, later));
                 self.fail(emit, call, span)
             }
             Expr::Binary { op, lhs, rhs, .. } => self.binary(*op, lhs, rhs, span, emit),
@@ -156,14 +164,30 @@ impl Codegen {
             }
             Expr::SuperCall { method, args, .. } => self.super_call(method, args, span, emit),
             Expr::StrInterp { parts, .. } => {
+                let holes = parts.iter().filter_map(|part| match part {
+                    InterpPart::Expr(hole) => Some(hole),
+                    InterpPart::Lit(_) => None,
+                });
+                let held = later_may_fail(holes);
+                let mut prelude = String::new();
                 let pieces: Vec<String> = parts
                     .iter()
-                    .map(|part| match part {
-                        InterpPart::Lit(text) => format!("Value::str(\"{}\")", escape_str(text)),
+                    .enumerate()
+                    .map(|(at, part)| match part {
+                        InterpPart::Lit(text) => str_const(text, emit),
+                        InterpPart::Expr(hole) if held => {
+                            prelude.push_str(&format!("let __h{at} = {}; ", self.expr(hole, emit)));
+                            format!("__h{at}")
+                        }
                         InterpPart::Expr(hole) => self.expr(hole, emit),
                     })
                     .collect();
-                format!("interp(&[{}])", pieces.join(", "))
+                let call = format!("interp(&[{}])", pieces.join(", "));
+                if held {
+                    format!("{{ {prelude}{call} }}")
+                } else {
+                    call
+                }
             }
         }
     }
@@ -220,4 +244,10 @@ impl Codegen {
             && emit.module(name).is_none()
             && emit.user_module(name).is_none()
     }
+}
+
+/// A Str literal, shared from the constant pool rather than built again.
+fn str_const(text: &str, emit: &Emit) -> String {
+    let at = emit.constants.borrow_mut().strs.intern(text.to_string());
+    format!("str_const({at})")
 }

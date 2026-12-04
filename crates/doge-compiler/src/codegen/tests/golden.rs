@@ -3,7 +3,8 @@ use super::gen_with_sites as gen;
 #[test]
 fn golden_hello_output() {
     let out = gen("such age = 7\nbark \"age is \" + str(age)\nwow\n");
-    let expected = r#"#![allow(warnings)]
+    let expected = [
+        r#"#![allow(warnings)]
 #![forbid(unsafe_code)]
 use doge_runtime::*;
 
@@ -21,7 +22,9 @@ static FILES: &[(&str, &[&str])] = &[
     ("examples/hello.doge", L0),
 ];
 
-struct Env {
+"#,
+        &str_pool(&["age is "]),
+        r#"struct Env {
     depth: usize,
     v_age: Value,
 }
@@ -39,17 +42,20 @@ fn main() -> std::process::ExitCode {
 
 fn run(env: &mut Env) -> DogeResult<()> {
     env.v_age = Value::int(7i64);
-    let _ = bark(&add(&Value::str("age is "), &to_str(&env.v_age)).at(&SITES[0])?).at(&SITES[1])?;
+    let _ = bark(&add(&str_const(0), &to_str(&env.v_age)).at(&SITES[0])?).at(&SITES[1])?;
     Ok(())
 }
-"#;
+"#,
+    ]
+    .concat();
     assert_eq!(out, expected);
 }
 
 #[test]
 fn golden_function_shape() {
     let out = gen("such greet much name:\n    return name\nwow\nbark greet(\"kabosu\")\nwow\n");
-    let expected = r#"#![allow(warnings)]
+    let expected = [
+        r#"#![allow(warnings)]
 #![forbid(unsafe_code)]
 use doge_runtime::*;
 
@@ -69,7 +75,9 @@ static FILES: &[(&str, &[&str])] = &[
     ("examples/hello.doge", L0),
 ];
 
-struct Env {
+"#,
+        &str_pool(&["kabosu"]),
+        r#"struct Env {
     depth: usize,
 }
 
@@ -84,22 +92,29 @@ fn main() -> std::process::ExitCode {
 }
 
 fn run(env: &mut Env) -> DogeResult<()> {
-    let _ = bark(&f_greet(Value::str("kabosu"), &mut *env).at(&SITES[0])?).at(&SITES[1])?;
+    let _ = bark(&f_greet(str_const(0), &mut *env).at(&SITES[0])?).at(&SITES[1])?;
     Ok(())
 }
 
-fn f_greet(v_name: Value, env: &mut Env) -> DogeResult<Value> {
-    enter_call(&mut env.depth)?;
-    let result = b_greet(v_name, env);
-    exit_call(&mut env.depth);
-    result
-}
+mod u_0 {
+    use super::*;
 
-fn b_greet(mut v_name: Value, env: &mut Env) -> DogeResult<Value> {
-    return Ok(v_name.clone());
-    Ok(Value::None)
+    pub(crate) fn f_greet(v_name: Value, env: &mut Env) -> DogeResult<Value> {
+        enter_call(&mut env.depth)?;
+        let result = b_greet(v_name, env);
+        exit_call(&mut env.depth);
+        result
+    }
+
+    pub(crate) fn b_greet(mut v_name: Value, env: &mut Env) -> DogeResult<Value> {
+        return Ok(v_name.clone());
+        Ok(Value::None)
+    }
 }
-"#;
+use u_0::*;
+"#,
+    ]
+    .concat();
     assert_eq!(out, expected);
 }
 
@@ -107,7 +122,8 @@ fn b_greet(mut v_name: Value, env: &mut Env) -> DogeResult<Value> {
 fn object_golden_shape() {
     let src = "many Shibe:\n    such init much name, age:\n        self.name = name\n        self.age = age\n    wow\n\n    such speak:\n        bark self.name + \" says bork\"\n    wow\nwow\n\nsuch kabosu = Shibe(\"kabosu\", 18)\nkabosu.speak()\nwow\n";
     let out = gen(src);
-    let expected = r#"#![allow(warnings)]
+    let expected = [
+        r#"#![allow(warnings)]
 #![forbid(unsafe_code)]
 use doge_runtime::*;
 
@@ -141,7 +157,9 @@ static FILES: &[(&str, &[&str])] = &[
     ("examples/hello.doge", L0),
 ];
 
-struct Env {
+"#,
+        &str_pool(&["kabosu", " says bork"]),
+        r#"struct Env {
     depth: usize,
     v_kabosu: Value,
 }
@@ -158,41 +176,46 @@ fn main() -> std::process::ExitCode {
 }
 
 fn run(env: &mut Env) -> DogeResult<()> {
-    env.v_kabosu = n_0(Value::str("kabosu"), Value::int(18i64), &mut *env).at(&SITES[0])?;
+    env.v_kabosu = n_0(str_const(0), Value::int(18i64), &mut *env).at(&SITES[0])?;
     let _ = call_method(env.v_kabosu.clone(), "speak", vec![], &mut *env).at(&SITES[1])?;
     Ok(())
 }
 
-fn n_0(v_name: Value, v_age: Value, env: &mut Env) -> DogeResult<Value> {
-    let obj = Value::object(0u32, "Shibe");
-    mf_0_init(obj.clone(), v_name, v_age, env)?;
-    Ok(obj)
-}
+mod u_0 {
+    use super::*;
 
-fn mf_0_init(v_self: Value, v_name: Value, v_age: Value, env: &mut Env) -> DogeResult<Value> {
-    enter_call(&mut env.depth)?;
-    let result = mb_0_init(v_self, v_name, v_age, env);
-    exit_call(&mut env.depth);
-    result
-}
+    pub(crate) fn n_0(v_name: Value, v_age: Value, env: &mut Env) -> DogeResult<Value> {
+        let obj = Value::object(0u32, "Shibe");
+        mf_0_init(obj.clone(), v_name, v_age, env)?;
+        Ok(obj)
+    }
 
-fn mb_0_init(mut v_self: Value, mut v_name: Value, mut v_age: Value, env: &mut Env) -> DogeResult<Value> {
-    attr_set(&v_self.clone(), "name", v_name.clone()).at(&SITES[2])?;
-    attr_set(&v_self.clone(), "age", v_age.clone()).at(&SITES[3])?;
-    Ok(Value::None)
-}
+    pub(crate) fn mf_0_init(v_self: Value, v_name: Value, v_age: Value, env: &mut Env) -> DogeResult<Value> {
+        enter_call(&mut env.depth)?;
+        let result = mb_0_init(v_self, v_name, v_age, env);
+        exit_call(&mut env.depth);
+        result
+    }
 
-fn mf_0_speak(v_self: Value, env: &mut Env) -> DogeResult<Value> {
-    enter_call(&mut env.depth)?;
-    let result = mb_0_speak(v_self, env);
-    exit_call(&mut env.depth);
-    result
-}
+    pub(crate) fn mb_0_init(mut v_self: Value, mut v_name: Value, mut v_age: Value, env: &mut Env) -> DogeResult<Value> {
+        attr_set(&v_self.clone(), "name", v_name.clone()).at(&SITES[2])?;
+        attr_set(&v_self.clone(), "age", v_age.clone()).at(&SITES[3])?;
+        Ok(Value::None)
+    }
 
-fn mb_0_speak(mut v_self: Value, env: &mut Env) -> DogeResult<Value> {
-    let _ = bark(&add(&attr_get_or_bind(&v_self, "name", &class_has_method).at(&SITES[4])?, &Value::str(" says bork")).at(&SITES[5])?).at(&SITES[6])?;
-    Ok(Value::None)
+    pub(crate) fn mf_0_speak(v_self: Value, env: &mut Env) -> DogeResult<Value> {
+        enter_call(&mut env.depth)?;
+        let result = mb_0_speak(v_self, env);
+        exit_call(&mut env.depth);
+        result
+    }
+
+    pub(crate) fn mb_0_speak(mut v_self: Value, env: &mut Env) -> DogeResult<Value> {
+        let _ = bark(&{ let mut chain = attr_get_or_bind(&v_self, "name", &class_has_method).at(&SITES[4])?; chain = add(&chain, &str_const(1)).at(&SITES[5])?; chain }).at(&SITES[6])?;
+        Ok(Value::None)
+    }
 }
+use u_0::*;
 
 static DISPATCH: Dispatch<Env> = Dispatch {
     classes: &[
@@ -218,7 +241,9 @@ fn ma_0_speak(recv: Value, args: Vec<Value>, env: &mut Env) -> DogeResult<Value>
     let [] = bind_positional("Shibe.speak", args, 0usize, &[], false)?;
     mf_0_speak(recv, env)
 }
-"#;
+"#,
+    ]
+    .concat();
     assert_eq!(out, expected);
 }
 
@@ -227,4 +252,15 @@ fn lines_static_escapes_quotes() {
     let out = gen("bark \"hi\"\nwow\n");
     assert!(out.contains("static L0: &[&str] = &["));
     assert!(out.contains(r#"    "bark \"hi\"","#));
+}
+
+/// The Str constant pool a generated program emits for `texts`.
+fn str_pool(texts: &[&str]) -> String {
+    let entries: String = texts.iter().map(|t| format!("    \"{t}\",\n")).collect();
+    format!(
+        "static STRS: [&str; {}] = [\n{entries}];\nthread_local! {{\n    static STR_POOL: Vec<Value> = \
+         STRS.iter().map(|text| Value::str(text)).collect();\n}}\nfn str_const(at: usize) -> Value \
+         {{\n    STR_POOL.with(|pool| pool[at].clone())\n}}\n\n",
+        texts.len()
+    )
 }

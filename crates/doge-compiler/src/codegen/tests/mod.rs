@@ -7,6 +7,7 @@ mod expr;
 mod golden;
 mod modules;
 mod objects;
+mod shape;
 mod stmt;
 
 /// The generated program without its site markers, for tests about shape; the

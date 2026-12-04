@@ -17,6 +17,7 @@ mod callable;
 mod calls;
 mod dispatch;
 mod expr;
+mod flatten;
 mod names;
 mod program;
 mod stmt;
@@ -25,6 +26,7 @@ mod tests;
 
 use analysis::*;
 use assign::Names;
+use flatten::{later_may_fail, may_fail, sequence};
 use names::*;
 
 /// Turn a [`Program`] that passed `check_program` into a complete Rust source
@@ -123,9 +125,13 @@ struct Emit<'a> {
     /// empty at a file's top level.
     func_label: String,
     /// Every site a failure is located at, the program's `SITES` table.
-    sites: RefCell<SiteTable>,
+    sites: RefCell<Interned>,
+    /// The program's constant pools.
+    constants: RefCell<Constants>,
     /// Which site a fallible call emitted now reports.
     site_mode: Cell<SiteMode>,
+    /// The chain link currently held in the `chain` local, emitted as that name.
+    chain_head: Cell<Option<*const Expr>>,
 }
 
 /// Where a failing call is located in its error's stack.
@@ -140,11 +146,33 @@ enum SiteMode {
     Unsited,
 }
 
-/// The `SITES` entries, each emitted once however many calls share it.
+/// Entries of an emitted table (`SITES`, the constant pools), each emitted once
+/// however many uses share it.
 #[derive(Default)]
-struct SiteTable {
+struct Interned {
     entries: Vec<String>,
     index: HashMap<String, usize>,
+}
+
+impl Interned {
+    /// The position of `entry`, added at the end when it is new.
+    fn intern(&mut self, entry: String) -> usize {
+        if let Some(&at) = self.index.get(&entry) {
+            return at;
+        }
+        let at = self.entries.len();
+        self.entries.push(entry.clone());
+        self.index.insert(entry, at);
+        at
+    }
+}
+
+/// The literals built once per thread instead of at every evaluation: Str text,
+/// and the digits of each Int too large for an `i64`.
+#[derive(Default)]
+struct Constants {
+    strs: Interned,
+    ints: Interned,
 }
 
 impl Emit<'_> {
@@ -207,7 +235,7 @@ impl Codegen {
 
     /// The site table, then each file's embedded source lines and the `FILES`
     /// index an uncaught error's report reads, so it never shows a Rust backtrace.
-    fn emit_source_tables(&self, sites: &SiteTable, out: &mut String) {
+    fn emit_source_tables(&self, sites: &Interned, out: &mut String) {
         out.push_str(&format!(
             "static SITES: [Frame; {}] = [\n",
             sites.entries.len()

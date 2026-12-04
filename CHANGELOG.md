@@ -161,6 +161,12 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   fetch.read_bytes for binary data`, `; make the Float a Decimal with dec() …`); it states only
   what went wrong, and the fix shows as `such fix:` when the error goes uncaught. Code that matched
   the old message text must drop the fix part.
+- A large program builds on every core: each function, object, and closure is generated as a
+  unit rustc optimizes in parallel. A 6,700-line project builds in about 9 s instead of 25 s on
+  12 cores (14 s on 4).
+- A compiled program builds each Str literal, and each Int literal too large for 64 bits, once
+  instead of at every evaluation, so a loop that uses Str literals as Dict keys, in comparisons,
+  or in appends runs up to about twice as fast.
 
 ### Fixed
 
@@ -195,6 +201,10 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   call, the module's file) instead of its own, both uncaught and in `err.line`/`err.file`.
 - `doge test` reports an error raised inside an imported module at the module's line, not the test
   file's.
+- A long chain of operators or calls (`1 + 1 + … + 1`, `b.add(x).add(y)…`, `grid[i][j]…`) and a
+  long List, Dict, argument list, or interpolated Str whose items can fail build in time
+  proportional to their length: a 1000-term sum took about four minutes to build, and a List of
+  200 Dicts about a minute; both now take seconds.
 
 ### Security
 

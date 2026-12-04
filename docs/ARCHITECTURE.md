@@ -217,6 +217,16 @@ static FILES: &[(&str, &[&str])] = &[
     ("examples/hello.doge", L0),
 ];
 
+static STRS: [&str; 1] = [
+    "age is ",
+];
+thread_local! {
+    static STR_POOL: Vec<Value> = STRS.iter().map(|text| Value::str(text)).collect();
+}
+fn str_const(at: usize) -> Value {
+    STR_POOL.with(|pool| pool[at].clone())
+}
+
 struct Env {
     depth: usize,
     v_age: Value,
@@ -235,7 +245,7 @@ fn main() -> std::process::ExitCode {
 
 fn run(env: &mut Env) -> DogeResult<()> {
     env.v_age = Value::int(7i64);
-    let _ = bark(&add(&Value::str("age is "), &to_str(&env.v_age)).at(&SITES[0])?).at(&SITES[1])?;
+    let _ = bark(&add(&str_const(0), &to_str(&env.v_age)).at(&SITES[0])?).at(&SITES[1])?;
     Ok(())
 }
 ```
@@ -255,6 +265,10 @@ Rules that make the generated Rust compile by construction (the "Rust never leak
   locates the same operations at the same ranges. Each file's source lines are embedded in `FILES`,
   so the report shows them without any Rust backtrace, and `error_value` reads `err.file` and
   `err.line` from the raise site. A parameter default fails at the call that needed it.
+- Each function, object (constructor and methods), and closure is a unit in a module of its own
+  (`mod u_<n>`, items `pub(crate)`, imported back into the crate root by `use u_<n>::*`), so rustc
+  splits a large program into codegen units it optimizes on parallel threads. `run`, `main`, the
+  tables, and dispatch stay at the root.
 - Each function is a wrapper + body pair. `f_<name>` counts the call against the recursion limit
   (`enter_call`), calls `b_<name>`, then `exit_call`s on every exit path, so the depth is always
   restored, even when the body returns via `?`. User arguments are passed before the shared `&mut env`
@@ -268,6 +282,17 @@ Rules that make the generated Rust compile by construction (the "Rust never leak
   top-level one only when no later operand of the same call needs `env`), and
   `x += y` or `x = x + y` calls `add_assign`, which appends to an unshared Str or List
   in place.
+- A Str literal, and an Int literal too large for an `i64`, is built once per thread: its text sits
+  in the `STRS` (or `INTS`) table, the values are built on first use, and each use shares one
+  (`str_const(n)`, an `Rc` count increment) instead of allocating it again. Only immutable
+  values are pooled; a List or Dict literal is built fresh at every evaluation.
+- A generated statement holds few values across its failure exits, however long the source:
+  rustc gives each exit its own drops of the values the statement holds, so `n` values across `n`
+  exits compile in quadratic time. An operator or postfix chain of two or more links
+  (`a + b + c`, `x.f().g()`, `grid[i][j]`) is a block with one `chain` local and a statement per
+  link. A List, Dict, or argument vector whose later items can fail is pushed item by item; a
+  direct call's arguments and an interpolation's holes are bound to `let`s in order. The
+  `codegen/tests/shape.rs` tests hold this for 1000-long sources.
 - All logic lives in `doge-runtime`. Codegen emits only wiring (`add`, `eq`, `index_get`,
   `iter_value`, `bark`, `range`, `enter_call`, and so on), each fallible call threaded with `?` or the
   labeled-break form. `and`/`or` become short-circuiting Rust block expressions that yield a Bool.
@@ -314,6 +339,28 @@ A method read off a value (`such f = a.speak`) has no `fn_id` (dispatch is name-
 a List or Dict). Indirect calls go through `call_value`: `Dispatch` routes a bound method like a
 direct method call and anything else to its function arm. Both engines share this, so a stored method behaves the same
 compiled or interpreted.
+
+The generated crate's release profile (`script_crate::cargo_manifest` in `dogelang`) is
+`opt-level = 3`, `codegen-units = 16`, no LTO, overflow checks on, stripped. Measured on a 12-core
+i7-1265U: building a 6,700-line, 114-file project (wall / CPU seconds; 4 cores via `taskset`) and
+a small script, and running `bench/*.doge` (median CPU of 11 runs, as a ratio to the chosen
+profile):
+
+| Profile | Project build | Small build | Run time |
+| --- | --- | --- | --- |
+| one module (no units), `opt-level = 3` | 25.4 / 26.4 (25.6 on 4 cores) | 0.2 | |
+| **units, 16 codegen units, `opt-level = 3`** | **9.3 / 53 (14.4 on 4 cores)** | **0.2** | **1** |
+| units, 1 codegen unit | 24.3 / 24.4 | 0.3 | 0.97 to 1.08 |
+| units, 4 codegen units | 13.4 / 37 (14.6 on 4 cores) | 0.2 | 0.96 to 1.05 |
+| units, `opt-level = 2` | 9.4 / 55 | 0.2 | 0.98 to 1.05 |
+| units, `opt-level = 1` | 8.5 / 48 | 0.2 | 1.00 to 1.35 |
+| units, `lto = "thin"` | 15.9 / 135 | 2.6 | 0.80 to 0.99 |
+| units, `lto = "fat"` | 42.6 / 59 | 3.7 | 0.65 to 1.06 |
+
+Splitting is what makes a large build fast; 16 units is fastest on 12 cores and as fast as 4 on
+4 cores, and costs no run time. A lower `opt-level` saves under a tenth of the build and loses up
+to a third of the run time. LTO speeds the hot loops by up to a third but makes every first run
+of a small script ten times slower to build, which a `doge bark` edit-run loop pays each time.
 
 ## 6. Dependency resolution boundary
 

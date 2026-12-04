@@ -4,6 +4,7 @@ impl Codegen {
     /// The driver that assembles the whole Rust source: gather per-file analysis,
     /// then emit each section (run body, functions, objects, closures, source
     /// tables, `Env`/`main`, dispatch) and concatenate them in a fixed order.
+    /// Each function, object, and closure is a unit in a module of its own.
     pub(super) fn program(&self, program: &Program) -> String {
         let index = ProgramIndex::build(program);
         let analysis = analyze_program(program);
@@ -24,16 +25,18 @@ impl Codegen {
             try_stack: Vec::new(),
             loop_stack: Vec::new(),
             func_label: String::new(),
-            sites: RefCell::new(SiteTable::default()),
+            sites: RefCell::new(Interned::default()),
+            constants: RefCell::new(Constants::default()),
             site_mode: Cell::new(SiteMode::Own),
+            chain_head: Cell::new(None),
         };
 
         let run_body = self.emit_run_body(program, &mut emit);
 
-        let mut funcs_src = String::new();
-        self.emit_toplevel_funcs(program, &mut emit, &mut funcs_src);
-        self.emit_objects(program, &mut emit, &mut funcs_src);
-        self.emit_closures(&analysis, &mut emit, &mut funcs_src);
+        let mut units = Vec::new();
+        self.emit_toplevel_funcs(program, &mut emit, &mut units);
+        self.emit_objects(program, &mut emit, &mut units);
+        self.emit_closures(&analysis, &mut emit, &mut units);
 
         // Dispatch arms emit parameter defaults, which are self-contained
         // literals: clear any leftover try/loop context so a fallible default
@@ -50,6 +53,17 @@ impl Codegen {
         out.push_str("#![forbid(unsafe_code)]\n");
         out.push_str("use doge_runtime::*;\n\n");
         self.emit_source_tables(&emit.sites.borrow(), &mut out);
+        let constants = emit.constants.borrow();
+        emit_pool(
+            &constants.strs,
+            ["STRS", "STR_POOL", "str_const", "Value::str"],
+            &mut out,
+        );
+        emit_pool(
+            &constants.ints,
+            ["INTS", "INT_POOL", "int_const", "Value::int_lit"],
+            &mut out,
+        );
         self.emit_env_and_main(&env_fields, &mut out);
 
         out.push_str("fn run(env: &mut Env) -> DogeResult<()> {\n");
@@ -57,7 +71,9 @@ impl Codegen {
         out.push_str("    Ok(())\n");
         out.push_str("}\n");
 
-        out.push_str(&funcs_src);
+        for (at, unit) in units.iter().enumerate() {
+            emit_unit(at, unit, &mut out);
+        }
         out.push_str(&dispatch);
         out.push_str(&pup_support);
         out
@@ -149,12 +165,14 @@ impl Codegen {
     }
 
     /// Every file's top-level functions, mangled by file id.
-    fn emit_toplevel_funcs(&self, program: &Program, emit: &mut Emit, out: &mut String) {
+    fn emit_toplevel_funcs(&self, program: &Program, emit: &mut Emit, units: &mut Vec<String>) {
         for file in &program.files {
             self.enter_file(emit, file.file_id);
             for stmt in &file.script.stmts {
                 if let Stmt::FuncDef { span, .. } = stmt {
-                    self.function(*span, emit, out);
+                    let mut unit = String::new();
+                    self.function(*span, emit, &mut unit);
+                    units.push(unit);
                 }
             }
         }
@@ -163,7 +181,7 @@ impl Codegen {
     /// Each object contributes a constructor plus a wrapper/body pair per method,
     /// mangled by its program-wide class id. The index lists classes in
     /// file-then-source order, matching each file's `ObjDef` order.
-    fn emit_objects(&self, program: &Program, emit: &mut Emit, out: &mut String) {
+    fn emit_objects(&self, program: &Program, emit: &mut Emit, units: &mut Vec<String>) {
         let index = emit.index;
         for file in &program.files {
             self.enter_file(emit, file.file_id);
@@ -177,21 +195,23 @@ impl Codegen {
                 let Stmt::ObjDef { methods, .. } = stmt else {
                     unreachable!("compiler bug: class list and ObjDef filter disagree")
                 };
-                self.constructor(index, class, out);
+                let mut unit = String::new();
+                self.constructor(index, class, &mut unit);
                 emit.current_class = Some(class.id);
                 for method in methods {
                     if let Stmt::FuncDef { span, .. } = method {
-                        self.method(class, *span, emit, out);
+                        self.method(class, *span, emit, &mut unit);
                     }
                 }
                 emit.current_class = None;
+                units.push(unit);
             }
         }
     }
 
     /// Every closure (nested function, at any depth, in any file) emitted as a
     /// `c_`/`cb_` pair, ordered by id for stable output.
-    fn emit_closures(&self, analysis: &Analysis, emit: &mut Emit, out: &mut String) {
+    fn emit_closures(&self, analysis: &Analysis, emit: &mut Emit, units: &mut Vec<String>) {
         let mut closures: Vec<&FnInfo> = analysis
             .fn_info
             .values()
@@ -200,7 +220,48 @@ impl Codegen {
         closures.sort_by_key(|info| info.fn_id);
         for info in closures {
             self.enter_file(emit, info.file_id);
-            self.closure(info, emit, out);
+            let mut unit = String::new();
+            self.closure(info, emit, &mut unit);
+            units.push(unit);
         }
     }
+}
+
+/// One unit in a module of its own, which rustc can optimize on its own thread.
+/// A unit reaches every other item through the crate root's imports.
+fn emit_unit(at: usize, unit: &str, out: &mut String) {
+    out.push_str(&format!("\nmod {UNIT_PREFIX}{at} {{\n    use super::*;\n"));
+    for line in unit.lines() {
+        if !line.is_empty() {
+            out.push_str("    ");
+            out.push_str(line);
+        }
+        out.push('\n');
+    }
+    out.push_str(&format!("}}\nuse {UNIT_PREFIX}{at}::*;\n"));
+}
+
+/// A constant pool: the literals' text in a static table, the values built from
+/// it once per thread on first use, and the accessor every use site calls, which
+/// shares a value instead of building it again.
+fn emit_pool(pool: &Interned, [table, values, accessor, build]: [&str; 4], out: &mut String) {
+    if pool.entries.is_empty() {
+        return;
+    }
+    out.push_str(&format!(
+        "static {table}: [&str; {}] = [\n",
+        pool.entries.len()
+    ));
+    for entry in &pool.entries {
+        out.push_str(&format!("    \"{}\",\n", escape_str(entry)));
+    }
+    out.push_str("];\n");
+    out.push_str("thread_local! {\n");
+    out.push_str(&format!(
+        "    static {values}: Vec<Value> = {table}.iter().map(|text| {build}(text)).collect();\n"
+    ));
+    out.push_str("}\n");
+    out.push_str(&format!(
+        "fn {accessor}(at: usize) -> Value {{\n    {values}.with(|pool| pool[at].clone())\n}}\n\n"
+    ));
 }

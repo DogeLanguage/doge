@@ -3,7 +3,7 @@ use super::gen;
 #[test]
 fn default_is_filled_at_a_direct_call() {
     let out = gen("such greet much name, mood = \"happy\":\n    return name\nwow\nbark greet(\"kabosu\")\nwow\n");
-    assert!(out.contains("f_greet(Value::str(\"kabosu\"), Value::str(\"happy\"), &mut *env)"));
+    assert!(out.contains("f_greet(str_const(0), str_const(1), &mut *env)"));
 }
 
 #[test]
@@ -12,7 +12,7 @@ fn variadic_packs_the_surplus_into_a_list() {
         "such party much host, many rest:\n    return host\nwow\nparty(\"a\", \"b\", \"c\")\nwow\n",
     );
     assert!(out.contains(
-        "f_party(Value::str(\"a\"), Value::list(vec![Value::str(\"b\"), Value::str(\"c\")]), &mut *env)"
+        "f_party(str_const(0), Value::list(vec![str_const(1), str_const(2)]), &mut *env)"
     ));
 }
 
@@ -32,7 +32,7 @@ fn dispatcher_arm_fills_defaults_and_packs_variadic() {
     // Called through a value, so the arm, not the call site, fills the default.
     let out = gen("such greet much name, mood = \"happy\":\n    return name\nwow\nsuch g = greet\nbark g(\"kabosu\")\nwow\n");
     assert!(out.contains(
-        "let [b0, b1] = bind_positional(\"greet\", args, 1usize, &[|| Ok(Value::str(\"happy\"))], false)?;"
+        "let [b0, b1] = bind_positional(\"greet\", args, 1usize, &[|| Ok(str_const(1))], false)?;"
     ));
     assert!(out.contains("f_greet(b0, b1, env)"));
 }

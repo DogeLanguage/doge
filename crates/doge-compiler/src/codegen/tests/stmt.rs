@@ -59,13 +59,13 @@ fn try_block_shape() {
 #[test]
 fn bonk_returns_err() {
     let out = gen("bonk \"nope\"\nwow\n");
-    assert!(out.contains("return Err(bonk_error(&Value::str(\"nope\")));"));
+    assert!(out.contains("return Err(bonk_error(&str_const(0)));"));
 }
 
 #[test]
 fn bonk_in_try_breaks_to_label() {
     let out = gen("pls\n    bonk \"nope\"\noh no err!\n    bark err\nwow\n");
-    assert!(out.contains("break 'p0 Err(bonk_error(&Value::str(\"nope\")));"));
+    assert!(out.contains("break 'p0 Err(bonk_error(&str_const(0)));"));
 }
 
 #[test]
@@ -96,7 +96,7 @@ fn fn_local_vs_global_resolution() {
 fn bare_return_and_missing_return_yield_none() {
     let out = gen("such f:\n    return\nwow\nf()\nwow\n");
     assert!(out.contains("return Ok(Value::None);"));
-    assert!(out.contains("    Ok(Value::None)\n}\n"));
+    assert!(out.contains("        Ok(Value::None)\n    }\n"));
 }
 
 /// Every failure is located at a static site: the failing expression or

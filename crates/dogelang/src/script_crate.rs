@@ -80,7 +80,9 @@ fn runtime_dependency(runtime: Option<&Path>, features: &[&str]) -> String {
 /// The empty `[workspace]` makes the generated crate its own workspace root, so it
 /// never attaches to a repo workspace when the cache happens to live inside one.
 /// The release profile matches the workspace's: overflow checks stay on, and the
-/// binary is stripped.
+/// binary is stripped. Codegen units are pinned at 16 (cargo's release default):
+/// with each definition in its own module, rustc optimizes a large program on
+/// every core. docs/ARCHITECTURE.md §5 has the measurements behind the profile.
 pub fn cargo_manifest(package: &str, runtime: Option<&Path>, features: &[&str]) -> String {
     format!(
         "[package]\n\
@@ -96,6 +98,7 @@ pub fn cargo_manifest(package: &str, runtime: Option<&Path>, features: &[&str]) 
          [profile.release]\n\
          strip = true\n\
          overflow-checks = true\n\
+         codegen-units = 16\n\
          \n\
          [[bin]]\n\
          name = \"{package}\"\n\
@@ -135,10 +138,12 @@ mod tests {
     }
 
     #[test]
-    fn the_release_profile_strips_and_checks_overflow() {
+    fn the_release_profile_strips_checks_overflow_and_splits_codegen() {
         let manifest = cargo_manifest("doge_script_abc", None, &[]);
         assert!(
-            manifest.contains("[profile.release]\nstrip = true\noverflow-checks = true\n"),
+            manifest.contains(
+                "[profile.release]\nstrip = true\noverflow-checks = true\ncodegen-units = 16\n"
+            ),
             "{manifest}"
         );
     }

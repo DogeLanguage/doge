@@ -23,21 +23,22 @@ fn rust_keyword_idents_are_mangled() {
 #[test]
 fn string_escapes_survive() {
     let out = gen("such s = \"a\\\"b\\nc\"\nwow\n");
-    assert!(out.contains("Value::str(\"a\\\"b\\nc\")"));
+    assert!(out.contains("static STRS: [&str; 1] = [\n    \"a\\\"b\\nc\",\n];"));
 
     // Control chars from \r, \0 and a \u{…} scalar are re-escaped, never emitted raw.
     let out = gen("such s = \"x\\r\\0\\u{1b}\"\nwow\n");
-    assert!(out.contains("Value::str(\"x\\r\\u{0}\\u{1b}\")"));
+    assert!(out.contains("    \"x\\r\\u{0}\\u{1b}\",\n"));
     // A printable \u{…} scalar stays raw UTF-8 in the Rust literal.
     let out = gen("such s = \"\\u{1f436}\"\nwow\n");
-    assert!(out.contains("Value::str(\"🐶\")"));
+    assert!(out.contains("    \"🐶\",\n"));
 }
 
 #[test]
 fn interpolation_emits_an_interp_call() {
     let out = gen("such name = \"kabosu\"\nbark \"hi {name}, {1 + 1}\"\nwow\n");
     assert!(out.contains("interp(&["));
-    assert!(out.contains("Value::str(\"hi \")"));
+    assert!(out.contains("    \"hi \",\n"));
+    assert!(out.contains("str_const(1)"));
     assert!(out.contains("add("));
 }
 
@@ -46,5 +47,29 @@ fn interpolation_literal_escapes_survive() {
     // A literal `"` inside the interpolated text must stay escaped in the
     // generated Rust string literal.
     let out = gen("bark \"a \\\" {1}\"\nwow\n");
-    assert!(out.contains("Value::str(\"a \\\" \")"));
+    assert!(out.contains("    \"a \\\" \",\n"));
+}
+
+#[test]
+fn literals_are_built_once_from_a_constant_pool() {
+    let out = gen(
+        "for i in range(3):\n    bark \"wow\" + \"wow\"\n    bark 123456789012345678901234567890\nwow\n",
+    );
+    assert!(
+        out.contains("static STRS: [&str; 1] = [\n    \"wow\",\n];"),
+        "{out}"
+    );
+    assert!(out.contains("add(&str_const(0), &str_const(0))"), "{out}");
+    assert!(out.contains("static INTS: [&str; 1] = [\n    \"123456789012345678901234567890\",\n];"));
+    assert!(out.contains("bark(&int_const(0))"), "{out}");
+    assert_eq!(
+        out.matches("Value::str(").count(),
+        1,
+        "only the pool builds a Str"
+    );
+    assert_eq!(
+        out.matches("Value::int_lit(").count(),
+        1,
+        "only the pool parses an Int"
+    );
 }
