@@ -9,7 +9,7 @@ use std::sync::mpsc::Receiver;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use crate::error::DogeResult;
-use crate::interrupt::{interrupts_caught, received, start};
+use crate::interrupt::{check_interrupt, interrupts_caught, received, start};
 
 /// Reads one line for `gib`, given its prompt: `Ok(None)` at end of input.
 pub type LineReader = Box<dyn FnMut(&str) -> io::Result<Option<String>>>;
@@ -155,7 +155,8 @@ impl Waiting {
         )
     }
 
-    /// Waits for more input unless an interrupt arrives first.
+    /// Waits for more input unless an interrupt arrives first. Input that
+    /// arrives with an interrupt stays unread for the next read.
     fn fill(&mut self) -> DogeResult<io::Result<()>> {
         let reading = match self.under_way.take() {
             Some(reading) => reading,
@@ -171,10 +172,12 @@ impl Waiting {
                 return Err(stop);
             }
         };
-        Ok(read.and_then(|read| read).map(|bytes| {
+        let filled = read.and_then(|read| read).map(|bytes| {
             self.at_end = bytes.is_empty();
             self.unread.extend(bytes);
-        }))
+        });
+        check_interrupt()?;
+        Ok(filled)
     }
 }
 
