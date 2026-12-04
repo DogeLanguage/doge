@@ -25,7 +25,7 @@ bark d.values()
 bark d.items()
 bark d.has("name")
 bark d.has("tail")
-bark d.remove("kind")
+bark d.pop("kind")
 bark d
 d.clear()
 bark d

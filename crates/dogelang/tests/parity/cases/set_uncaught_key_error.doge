@@ -1,0 +1,8 @@
+such names = {"kabosu", "cheems"}
+such drop much name:
+    names.remove(name)
+wow
+drop("cheems")
+bark names
+drop("walter")
+wow

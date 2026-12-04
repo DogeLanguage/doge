@@ -84,9 +84,25 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   checked scripts import; `--format json` covers them all (#86).
 - `doge fmt` and `doge check` warn on stderr about a directory given that holds no `.doge` file,
   naming it, and still exit 0.
+- A Set type: `{1, 2}` literals, `set()` and `set(items)`, the methods `add`, `remove`, `clear`,
+  `copy`, and `is_subset`, and the operators `|`, `&`, `-`, and `^` (union, intersection,
+  difference, symmetric difference). A Set is insertion-ordered, its `==` ignores order, and a Set
+  literal of literals may be a parameter default. Mixing `key: value` and bare items in one `{…}`
+  is the compile error E0214.
+- Dict keys may be an Int, Bool, or `none` as well as a Str (`{1: "one", true: "yes"}`). Any other
+  key is a catchable `TypeError` wherever it is used; `json.emit` and `dson.emit` refuse a Dict with
+  a non-Str key and a Set, with a hint.
+- `Dict.get(key, default)`, `Dict.pop(key)` / `pop(key, default)`, `Dict.copy()`, and
+  `Dict.update(other)`; `List.pop(i)`, `List.extend(items)`, `List.copy()`, and `List.count(x)`.
+- `List.sort(key, reverse)`: a `true` `reverse` sorts descending and keeps equal elements in their
+  original order.
+- `<`, `<=`, `>`, and `>=` compare two Lists in the order `sort` gives them (`[1, 2] < [1, 3]`).
 
 ### Changed
 
+- **Breaking:** `x in d` on a Dict with an `x` that cannot be a key (a Float, a List, …) is a
+  catchable `TypeError` instead of `false`; test with a key type, or convert first with `int(x)` or
+  `str(x)`.
 - **Breaking:** a decimal Int with a leading zero (`010`) is a compile error naming both readings;
   write `0o10` or `10`. A number glued to a keyword (`1if`) is an error too; put a space between.
 - The front-end API returns every diagnostic: `parse`, `load`, and `format` fail with
@@ -176,6 +192,11 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   dependency's under `<name>-<version>/`) and a script outside any project as it was given, in
   both engines; a report's source line shows without its comment. Script builds pass doge's own
   rustflags plus your `RUSTFLAGS`, so rustflags set in a cargo config file no longer apply.
+
+### Deprecated
+
+- `Dict.remove(key)`: write `Dict.pop(key)`, which returns the value the same way. It still works,
+  and the first call in a run prints warning W0801 on stderr.
 
 ### Fixed
 

@@ -89,7 +89,8 @@ Dynamic value types (all runtime-checked):
 | Bool | `true`, `false` |
 | None | `none` |
 | List | `["kabosu", "cheems"]` |
-| Dict | `{"name": "kabosu", "age": 18}` |
+| Dict | `{"name": "kabosu", "age": 18}`, `{1: "one", true: "yes"}`; `{}` is an empty Dict. Keys are Int, Str, Bool, or `none` |
+| Set | `{"kabosu", "cheems"}`, distinct elements of those same key types; `set()` is an empty Set, `set(items)` builds one (see [STDLIB.md](STDLIB.md#set-methods)) |
 | Function | `such name much params:` definitions |
 | Object | instances of `many Name:` definitions |
 | Class | a `many Name:` definition used as a value — a callable that builds an instance (see §8) |
@@ -102,7 +103,18 @@ Dynamic value types (all runtime-checked):
 Operators: `+ - * / // % ** == != < <= > >= in and or not`, the bitwise
 operators `& | ^ ~ << >>`, membership `x in xs` and `x not in xs`, indexing
 `xs[0]`, slicing `xs[1:3]`, string concatenation with `+`. Truthiness follows
-Python (empty string/list/dict, `0`, `none`, `false` are falsy).
+Python (empty string/list/dict/set, `0`, `none`, `false` are falsy).
+
+Braces make a Dict or a Set, decided by the first item: `{k: v, …}` is a Dict and
+`{a, b, …}` a Set, and mixing the two forms in one literal is a compile error. `{}`
+is an empty Dict. A Dict key or Set element must be an Int, Str, Bool, or `none`;
+anything else is a catchable `TypeError` when the literal runs.
+
+`<`, `<=`, `>`, `>=` compare two numbers by value, two Strs or two Bytes
+lexicographically, and two Lists in the order `sort` gives them, item by item
+with a prefix first (`[1, 2] < [1, 3]`, `[1] < [1, 0]`). Any other pair, or two
+Lists whose items at one position `sort` could not order together, is a catchable
+`TypeError`.
 
 `*` repeats a Str or List when its other operand is an Int, in either order:
 `"ab" * 3` and `3 * "ab"` are both `"ababab"`, while `[0] * 3` is
@@ -121,8 +133,9 @@ so it never wraps); a negative exponent or any Float operand yields a Float, and
 the exact value `1 / (base ** n)` rounded once, so `10 ** -400` is `0.0`. A power past the size limit for
 one number (see §3, numeric semantics) is a catchable `Overflow`.
 
-The bitwise operators `& | ^ << >>` and unary `~` work on Ints only (anything
-else is a catchable type error). Their precedence follows Python: loosest to
+The bitwise operators `& | ^ << >>` and unary `~` work on Ints (anything else is
+a catchable type error), except that `|`, `&`, `^`, and `-` on two Sets are union,
+intersection, symmetric difference, and difference ([STDLIB.md](STDLIB.md#set-methods)). Their precedence follows Python: loosest to
 tightest `|`, `^`, `&`, then the shifts `<< >>`, all sitting between the
 comparisons and `+`/`-`. `>>` is an arithmetic (sign-preserving) shift. Because an
 Int is arbitrary precision, `<<` never drops significant bits — `1 << 70` is a real
@@ -208,8 +221,9 @@ itself.
 Membership: `x in xs` and its negation `x not in xs` test whether `x` is
 contained in `xs`, always yielding a Bool. What "contained" means follows the
 right-hand type: a List tests element membership (using `==`, so `1 in [1.0]` is
-`true`), a Dict tests whether `x` is one of its keys, and a Str tests whether `x`
-is a substring. `in` does not chain, so write `a in b and b in c`, not
+`true`), a Dict tests whether `x` is one of its keys and a Set whether it is one of
+its elements (`x` must then be a key type: `1.5 in d` is a catchable `TypeError`),
+and a Str tests whether `x` is a substring. `in` does not chain, so write `a in b and b in c`, not
 `a in b in c`. `not` binds looser than membership, so `not x in xs` means
 `not (x in xs)` — the same as `x not in xs`. Any other right-hand type, and a
 non-Str left-hand side of a Str test, is a catchable type error (`pls`/`oh no`).
@@ -420,7 +434,7 @@ Parameters, defaults, keyword arguments, and variadics:
 
 - A parameter may carry a **default**: `much name, mood = "happy"`. A default must
   be a literal — a number, string, bool, `none`, a unary minus on a number, or a
-  list/dict of literals — so it names nothing and has no side effects. It is
+  list/dict/set of literals (`much tags = {"a"}`; `set()` is a call, so not a default) — so it names nothing and has no side effects. It is
   evaluated **fresh at every call**, so a `[]` default never leaks between calls.
   Required (no-default) parameters must come before defaulted ones.
 - A call may pass **keyword arguments** after its positional ones:

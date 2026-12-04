@@ -1,0 +1,83 @@
+# such sets. much unique.
+
+such seen = {"kabosu", "cheems"}
+seen.add("walter")
+seen.add("cheems")
+bark seen
+bark len(seen)
+bark "cheems" in seen
+bark "doge" not in seen
+
+such odds = {1, 3, 5, 7}
+such small = {1, 2, 3}
+bark odds | small
+bark odds & small
+bark odds - small
+bark odds ^ small
+bark {3, 1} == {1, 3}
+bark {1} == [1]
+
+such empty = set()
+bark empty
+bark set([3, 1, 3, 2])
+bark set("doge")
+if not empty:
+    bark "an empty Set is falsy"
+
+such grown = {1}
+grown |= {2, 3}
+bark grown
+grown -= {1}
+bark grown
+
+such copy = seen.copy()
+copy.remove("walter")
+bark copy
+bark copy.is_subset(seen)
+bark seen.is_subset(copy)
+copy.clear()
+bark copy
+
+for name in {"b", "a", "b"}:
+    bark name
+
+such add = seen.add
+add("doge")
+bark seen
+
+such tag much tags = {"wow", "much"}:
+    tags.add("such")
+    return tags
+wow
+bark tag()
+bark tag()
+
+such mixed = {1, "1", true, none}
+bark mixed
+bark len(mixed)
+
+pls
+    seen.remove("nobody")
+oh no err!
+    bark err.type + ": " + err.message
+
+pls
+    bark {[1, 2]}
+oh no err!
+    bark err.type + ": " + err.message
+
+pls
+    bark 1.5 in seen
+oh no err!
+    bark err.type + ": " + err.message
+
+pls
+    bark odds | [9]
+oh no err!
+    bark err.type + ": " + err.message
+
+pls
+    bark seen[0]
+oh no err!
+    bark err.type + ": " + err.message
+wow

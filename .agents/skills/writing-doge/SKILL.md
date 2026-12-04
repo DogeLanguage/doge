@@ -121,9 +121,10 @@ bark s.speak()
 - **Escapes** recognized in strings: `\n \t \r \0 \" \\ \{ \} \xNN \u{…}` (`\xNN` = two hex digits
   `00`–`7f`; `\u{…}` = 1–6 hex, a Unicode scalar). CRLF wire protocols write `"…\r\n"`; any other `\c`
   is a lex error.
-- **Truthiness** follows Python: `0`, `""`, `[]`, `{}`, `none`, `false` are falsy. `and`/`or`
+- **Truthiness** follows Python: `0`, `""`, `[]`, `{}`, `set()`, `none`, `false` are falsy. `and`/`or`
   short-circuit and yield a **Bool**, not the operand.
-- **Membership:** `x in xs` (list element / dict key / substring), `x not in xs`.
+- **Membership:** `x in xs` (element / dict key / substring), `x not in xs`.
+- **`{1, 2}` is a Set, `{}` an empty Dict** (empty Set: `set()`). Keys: Int, Str, Bool, `none`.
 - **Ternary:** `a if cond else b` (the `else` is required).
 - **Destructuring:** `such a, b = [1, 2]`, swap `a, b = b, a`, rest `such head, many rest = xs`.
 - **Augmented assignment** covers every arithmetic and bitwise operator
@@ -139,7 +140,7 @@ bark s.speak()
   `TypeError`, `DivisionByZero`, `Overflow`, `IndexOutOfBounds`, `KeyError`, `ValueError`, `IOError`,
   `AttrError`, `Bonk`, `AssertError`, `RecursionLimit`. Re-raise unchanged with `bonk err`.
 - **Collection methods** are called on the value, not imported: `xs.append(1)`, `xs.sort()`,
-  `d.keys()`, `b.hex()`, `s.from_hex()`. A List or Dict method read without a call
+  `d.keys()`, `b.hex()`, `s.from_hex()`. A List, Dict, or Set method read without a call
   (`such push = xs.append`) is a bound method, a first-class value that mutates `xs` when called.
   Bytes and Str methods can only be called directly.
 - **Imports & modules** live at the top level. The math module is `nerd` (there is no `math`); others
@@ -177,11 +178,9 @@ wow
 
 ## Workflow for a new program or feature
 
-1. **Sketch the shape first** in your head: which top-level functions/objects, which stdlib modules.
-   Grep `examples/` for a `.doge` that already does something similar and match its style — the examples
-   are the living style guide.
-2. **Write the script.** Keep `wow` discipline: every `such f`/`many N` and the file itself. Prefer the
-   flavored construct (`bark`, `pls`/`oh no`, `amaze`) over hand-rolling.
+1. **Sketch the shape first**: which top-level functions/objects, which stdlib modules. Grep
+   `examples/` for a similar `.doge` and match its style.
+2. **Write the script.** Keep `wow` discipline: every `such f`/`many N` and the file itself.
 3. **Validate:** run `doge check` for fast syntax feedback, then `doge bark` to run it. If you touched
    the language itself (this repo), a feature ships an `examples/*.doge` that runs as an integration
    test — a `.out` sibling asserts its stdout.

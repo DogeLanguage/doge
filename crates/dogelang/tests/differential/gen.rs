@@ -416,7 +416,7 @@ impl Case {
                 0 => "keys()".to_string(),
                 1 => "values()".to_string(),
                 2 => format!("has({})", self.str_literal()),
-                _ => format!("remove({})", self.str_literal()),
+                _ => format!("pop({})", self.str_literal()),
             };
             return self.line(indent, &format!("bark {dict}.{call}"));
         }

@@ -11,7 +11,7 @@ value *means* belongs in `doge-runtime`, not here.
 - `lexer/`: `mod` + `scan` + `strings`. Indentation-aware; fuses `oh no` into one token.
 - `parser/`: `mod` (`MAX_NESTING`, `parse_repl`) + `stmt` + `compound` + `targets` + `expr` +
   `primary` + `foreign` (other languages' syntax) + `recover` (error recovery).
-- `ast/`: `mod` + `params` + `dump` + `analysis`: spans, `for_each_child_block`, hoisting, and
+- `ast/`: `mod` + `ops` + `params` + `dump` + `analysis`: spans, `for_each_child_block`, hoisting, and
   capture facts, shared by check, codegen, **and** the interpreter.
 - `symbols.rs`: `ProgramIndex` (per-file `FileTable`, classes, methods, effective `init`) and
   `walk_ancestry`.
@@ -25,8 +25,8 @@ value *means* belongs in `doge-runtime`, not here.
   `BuiltinFn` table `BUILTINS`. Both are the single source for check, codegen, and the interpreter.
 - `codegen/` (Rust): `mod` + `program` + `names` + `analysis` + `callable` + `stmt` + `assign` +
   `expr` + `flatten` + `calls` + `dispatch`.
-- `fmt/`: `mod`, the token-stream formatter behind `doge fmt`.
-- `complete.rs`: LSP completion over the keyword, builtin, and module tables and AST scope facts.
+- `fmt/`: `mod`, the token-stream formatter (`doge fmt`).
+- `complete.rs`: LSP completion over the keyword, builtin, module tables and AST scope facts.
 - `navigate/`: `mod` (`Navigation`) + `bind` + `declare` + `walk` + `locate` + `outline` + `hover`
   + `docs` (`stdlib_docs.tsv`: guard `hover_docs` writes it).
 - `diagnostics/`: `mod` (`Diagnostic`, `Suggestion`), `list` (`Diagnostics`), `codes`, `render`

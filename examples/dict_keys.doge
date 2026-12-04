@@ -1,0 +1,65 @@
+# such keys. much variety.
+so json
+
+such labels = {1: "one", true: "yes", none: "nothing", "1": "text one"}
+bark labels
+bark labels[1]
+bark labels[true]
+bark labels[none]
+bark labels["1"]
+bark 1 in labels
+bark false in labels
+bark labels.keys()
+
+such by_id = {}
+by_id[7] = "kabosu"
+by_id[42] = "cheems"
+by_id[7] = "kabosu again"
+bark by_id
+for id in by_id:
+    bark "{id}: {by_id[id]}"
+
+such scores = {"kabosu": 18, "cheems": 3}
+bark scores.get("kabosu")
+bark scores.get("walter")
+bark scores.get("walter", 0)
+bark scores.pop("cheems")
+bark scores.pop("cheems", -1)
+bark scores
+
+such backup = scores.copy()
+backup["walter"] = 11
+bark scores
+bark backup
+
+such base = {"a": 1, "b": 2}
+base.update({"c": 3, "a": 10})
+bark base
+
+bark json.emit({"name": "kabosu"})
+
+pls
+    bark json.emit(labels)
+oh no err!
+    bark err.type + ": " + err.message
+
+pls
+    such bad = {1.5: "float"}
+oh no err!
+    bark err.type + ": " + err.message
+
+pls
+    bark 2.0 in labels
+oh no err!
+    bark err.type + ": " + err.message
+
+pls
+    scores.pop("nobody")
+oh no err!
+    bark err.type + ": " + err.message
+
+pls
+    base.update([["d", 4]])
+oh no err!
+    bark err.type + ": " + err.message
+wow
