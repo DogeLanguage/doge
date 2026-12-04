@@ -1,19 +1,19 @@
-//! The resolving half of the binder: every use in a body, against the frames
-//! around it.
+//! The resolving half of the binder: every use in a body, as the resolver
+//! bound it.
 
 use super::bind::{At, Binder};
 use super::Target;
 use crate::ast::{Expr, FuncDefRef, InterpPart, Res, Stmt};
 use crate::token::Span;
 
-impl Binder<'_> {
-    pub(super) fn walk_stmts(&mut self, at: At, stmts: &[Stmt]) {
+impl<'p> Binder<'p> {
+    pub(super) fn walk_stmts(&mut self, at: At, stmts: &'p [Stmt]) {
         for stmt in stmts {
             self.walk_stmt(at, stmt);
         }
     }
 
-    fn walk_stmt(&mut self, at: At, stmt: &Stmt) {
+    fn walk_stmt(&mut self, at: At, stmt: &'p Stmt) {
         match stmt {
             Stmt::Decl { expr, .. }
             | Stmt::ConstDecl { expr, .. }
@@ -37,10 +37,15 @@ impl Binder<'_> {
                 expr,
                 ..
             } => {
-                for target in targets.iter().chain(rest) {
-                    self.walk_expr(at, target);
-                }
                 self.walk_expr(at, expr);
+                for target in targets.iter().chain(rest) {
+                    match target {
+                        Expr::Ident { name, span, res } => {
+                            self.walk_name(at, name, *span, *res, true)
+                        }
+                        _ => self.walk_expr(at, target),
+                    }
+                }
             }
             Stmt::If {
                 branches,
@@ -67,56 +72,61 @@ impl Binder<'_> {
                 self.walk_stmts(at, body);
                 self.walk_stmts(at, handler);
             }
-            Stmt::FuncDef { span, body, .. } => self.walk_function(at, *span, body, at.class),
+            Stmt::FuncDef { .. } => {
+                if let Some(def) = FuncDefRef::of(stmt) {
+                    self.walk_function(at, def, at.class);
+                }
+            }
             Stmt::ObjDef { methods, span, .. } => {
                 let class = self.defined.get(&(at.file, span.start)).copied();
                 for method in methods.iter().filter_map(FuncDefRef::of) {
-                    self.walk_function(at, method.span, method.body, class);
+                    self.walk_function(at, method, class);
                 }
             }
             Stmt::Import { .. } | Stmt::Bork { .. } | Stmt::Continue { .. } => {}
         }
     }
 
-    fn walk_function(&mut self, at: At, span: Span, body: &[Stmt], class: Option<usize>) {
-        let Some(&id) = self.defined.get(&(at.file, span.start)) else {
+    fn walk_function(&mut self, at: At, def: FuncDefRef<'p>, class: Option<usize>) {
+        let Some(&id) = self.defined.get(&(at.file, def.span.start)) else {
             return;
         };
-        let Some(&frame) = self.frames.get(&id) else {
+        let Some(&frame) = self.bodies.get(&id) else {
             return;
         };
-        self.declare_body(at.file, frame, body);
-        let class = class.filter(|_| !self.nav.scopes[frame].names.contains_key("self"));
-        self.walk_stmts(
-            At {
-                file: at.file,
-                scope: frame,
-                class,
-            },
-            body,
-        );
+        self.stack.push((frame, def.frame));
+        self.declare_body(at.file, frame, def.body);
+        let inner = At {
+            file: at.file,
+            frame,
+            class,
+        };
+        self.walk_stmts(inner, def.body);
+        self.stack.pop();
+    }
+
+    /// A plain name use, written (`write`) or read, as the resolver bound it.
+    fn walk_name(&mut self, at: At, name: &str, span: Span, res: Res, write: bool) {
+        let target = match res {
+            Res::Builtin(index) => crate::builtins::BUILTINS
+                .get(index as usize)
+                .map(Target::Builtin),
+            _ => self.symbol(at.file, name, res).map(Target::Symbol),
+        };
+        if let Some(target) = target {
+            self.record(at.file, span, target, false, write, Some(at.frame));
+        }
     }
 
     fn walk_expr(&mut self, at: At, expr: &Expr) {
         match expr {
-            Expr::Ident { name, span, res } => {
-                let builtin = match res {
-                    Res::Builtin(at) => crate::builtins::BUILTINS.get(*at as usize),
-                    _ => None,
-                };
-                let target = builtin
-                    .map(Target::Builtin)
-                    .or_else(|| self.resolve(at.scope, name));
-                if let Some(target) = target {
-                    self.occur(at.file, *span, target, false, Some(at.scope));
-                }
-            }
+            Expr::Ident { name, span, res } => self.walk_name(at, name, *span, *res, false),
             Expr::Attr { obj, name, span } => {
                 self.walk_expr(at, obj);
                 if let Some(target) = self.member(at, obj, name) {
                     if let Some(name_at) = self.tokens[at.file as usize].name_before(span.end, name)
                     {
-                        self.occur(at.file, name_at, target, false, None);
+                        self.occur(at, name_at, target);
                     }
                 }
             }
@@ -140,7 +150,7 @@ impl Binder<'_> {
                     let name_at =
                         self.tokens[at.file as usize].name_before(value.span().start, name);
                     if let (Some(param), Some(name_at)) = (param, name_at) {
-                        self.occur(at.file, name_at, Target::Symbol(param), false, None);
+                        self.occur(at, name_at, Target::Symbol(param));
                     }
                 }
             }
@@ -152,7 +162,7 @@ impl Binder<'_> {
                 let target = parent.and_then(|p| self.method_of(p, method));
                 let name_at = self.tokens[at.file as usize].name_from(span.start, method);
                 if let (Some(target), Some(name_at)) = (target, name_at) {
-                    self.occur(at.file, name_at, Target::Symbol(target), false, None);
+                    self.occur(at, name_at, Target::Symbol(target));
                 }
             }
             Expr::StrInterp { parts, .. } => {

@@ -1,7 +1,7 @@
 {
   "name": "doge",
   "displayName": "Doge Language",
-  "description": "Rainbow syntax highlighting and the Doge language server for .doge scripts: diagnostics, completion, hover, go to definition, references, rename, outline, and formatting. such language. much wow.",
+  "description": "Rainbow syntax highlighting and the Doge language server for .doge scripts: diagnostics, completion, hover, go to definition, references, highlights, rename, outline, and formatting. such language. much wow.",
   "version": "0.3.0",
   "publisher": "DogeLanguage",
   "license": "Apache-2.0",

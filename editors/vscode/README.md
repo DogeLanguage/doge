@@ -9,7 +9,7 @@ mirrors the doge meme, and runs the Doge language server (`doge lsp`) for:
 - **Hover**: function and object headers with the `#` comments above them, and
   the documentation of every builtin and stdlib member.
 - **Go to definition**, **find references**, and **rename** (F2), across the files
-  of your workspace.
+  of your workspace, and **highlights** of every use of the name under the cursor.
 - **Outline** (the symbols of a file) and **formatting** (`doge fmt`).
 - **Quick fixes** (`Ctrl+.`): the one-edit fix of a misspelt name, another
   language's spelling, an unused variable or import, applied from the light bulb.

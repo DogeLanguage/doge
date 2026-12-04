@@ -183,6 +183,55 @@ fn rename_refuses_builtins_stdlib_imports_and_conflicts() {
     client.shutdown();
 }
 
+const SHADOWED: &str =
+    "such total = 1\nsuch f much n:\n    return n + total\nwow\nbark total\nwow\n";
+
+#[test]
+fn navigation_follows_the_resolver_through_shadowing() {
+    let workspace = Workspace::new("shadowed");
+    let main = workspace.file("main.doge", SHADOWED);
+    let mut client = Client::start(json!({}), Some(&workspace.root));
+    client.open(&main, SHADOWED);
+    let marks: Vec<(u64, u64, u64)> = client
+        .at("textDocument/documentHighlight", &main, 4, 6, json!({}))
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .iter()
+        .map(|h| {
+            let start = &h["range"]["start"];
+            (
+                start["line"].as_u64().unwrap_or_default(),
+                start["character"].as_u64().unwrap_or_default(),
+                h["kind"].as_u64().unwrap_or_default(),
+            )
+        })
+        .collect();
+    assert_eq!(marks, vec![(0, 5, 3), (2, 15, 2), (4, 5, 2)]);
+    let global = client.at("textDocument/definition", &main, 2, 16, json!({}));
+    assert_eq!(
+        global["range"]["start"],
+        json!({ "line": 0, "character": 5 })
+    );
+    let param = client.at("textDocument/definition", &main, 2, 11, json!({}));
+    assert_eq!(
+        param["range"]["start"],
+        json!({ "line": 1, "character": 12 })
+    );
+    let capture = client.at(
+        "textDocument/rename",
+        &main,
+        2,
+        11,
+        json!({ "newName": "total" }),
+    );
+    assert_eq!(
+        capture["error"],
+        "doge cannot rename n to total: the use of total on line 3 would then mean the renamed n"
+    );
+    client.shutdown();
+}
+
 #[test]
 fn document_symbols_outline_the_file() {
     let workspace = Workspace::new("symbols");

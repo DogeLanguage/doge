@@ -17,7 +17,7 @@ The `doge` binary and its build cache. Internals of the compile pipeline it driv
 | `doge update [dependency]` | resolve the project's git dependencies again (all, or the one named) and rewrite `doge.lock` |
 | `doge cache clean` \| `doge cache dir` | empty the build cache, or print where it is |
 | `doge explain <code>` | print the [error index](../crates/doge-compiler/ERROR_INDEX.md) entry for a diagnostic code (`E0301`) or a runtime error kind (`ValueError`) |
-| `doge lsp [--stdio]` | start the language server (LSP over stdin/stdout) for editors: diagnostics, completion, hover, go to definition, references, rename, outline, formatting |
+| `doge lsp [--stdio]` | start the language server (LSP over stdin/stdout) for editors: diagnostics, completion, hover, go to definition, references, highlights, rename, outline, formatting |
 | `doge repl` (or bare `doge`) | start the interactive interpreter; a bare `doge` with stdin not a terminal runs the piped script instead (`doge < script.doge`, like `doge bark -`) |
 | `doge help [command]` | print help for `doge` or one command, as `--help` does |
 
@@ -314,16 +314,20 @@ append that flag). Editors spawn it to get:
   with the `#` comment lines just above its definition, an object's header and
   `init`, a constant's value, and for a builtin or stdlib member its call shape,
   what it returns, and its STDLIB.md description.
-- **Go to definition** and **find references**: names resolve exactly as the
-  compiler scopes them, into imported files through `module.name` and keyword
+- **Go to definition**, **find references**, and **document highlights**: every
+  name means what the compiler's resolver binds it to, into imported files through `module.name` and keyword
   arguments. References to a top-level function, object, or constant cover every
   `.doge` file in the workspace folders. A method is found through `self.` and
   `super.`; a call on any other value is decided at run time, so it is not listed.
+  Highlights mark each place in the file that binds or assigns the name as a write
+  and every other use as a read.
 - **Rename**: a variable, parameter, function, object, or constant, in every file
   that names it (keyword arguments included). Doge refuses to rename a builtin, a
   stdlib member, an import (rename the file instead), or a method (its calls are
   found at run time), and refuses a new name that is not a plain name, is a
-  builtin, is already defined in that scope, or would capture a use.
+  builtin or `self`, is already defined in that scope, would make a use of the
+  renamed name mean another binding, or would make a use of another binding of
+  the new name mean the renamed one.
 - **Outline** (document symbols): functions with their nested functions, objects
   with their methods, constants, and top-level variables.
 - **Formatting**: the whole document, exactly as `doge fmt` formats it.

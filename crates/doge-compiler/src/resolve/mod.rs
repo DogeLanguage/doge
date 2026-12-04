@@ -44,6 +44,16 @@ pub struct FileNames {
     pub(crate) usage: Usage,
 }
 
+impl FileNames {
+    /// The global slot the file's top level binds `name` to, if it binds it.
+    pub fn global_slot(&self, name: &str) -> Option<u32> {
+        self.globals
+            .iter()
+            .position(|slot| slot.name == name)
+            .map(|at| at as u32)
+    }
+}
+
 /// A name used where the declare-before-use rule does not see it, with what was
 /// in scope there, to explain it.
 #[derive(Debug, Clone)]

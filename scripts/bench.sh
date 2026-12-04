@@ -3,29 +3,32 @@ set -euo pipefail
 
 usage() {
   cat <<'USAGE'
-Usage: scripts/bench.sh [--runs N] [--save] [NAME...]
+Usage: scripts/bench.sh [--runs N] [--save | --save-all] [NAME...]
 
 Builds doge with --release, then times every bench/*.doge (or only the NAMEs
 given): the compiled binary run directly, and the interpreter (DOGE_INTERP=1),
 each the median of N runs (default 5). Prints a table against bench/baseline.tsv;
 a ratio above 1.00 is slower than the baseline.
 
-  --runs N   runs per measurement (default 5)
-  --save     write the measurements to bench/baseline.tsv for the next
-             comparison. Without NAMEs it rewrites the whole file, headed by
-             this machine's CPU, OS, and rustc. With NAMEs it updates (or adds)
-             only those rows and keeps every other row and the header; it
-             refuses when the header names another CPU or rustc, since the
-             rows would then not compare. Each row records its run count and
-             the date it was measured.
+  --runs N    runs per measurement (default 5)
+  --save      write measurements to bench/baseline.tsv for the next
+              comparison, keeping its header and every row not measured. With
+              NAMEs it updates (or adds) those rows; without, it measures and
+              adds only the benches the file has no row for. It refuses when
+              the header names another CPU or rustc, since the rows would then
+              not compare. Without a baseline file it writes a new one.
+  --save-all  measure every bench and rewrite the whole file, headed by this
+              machine's CPU, OS, and rustc.
 
-Timings only compare on the same machine: re-measure the baseline (--save on an
+Each saved row records its run count and the date it was measured. Timings only
+compare on the same machine: re-measure the baseline (--save-all on an
 unchanged checkout) before comparing on a different one.
 USAGE
 }
 
 runs=5
 save=0
+all=0
 names=()
 while (($#)); do
   case "$1" in
@@ -35,6 +38,10 @@ while (($#)); do
       shift
       ;;
     --save) save=1 ;;
+    --save-all)
+      save=1
+      all=1
+      ;;
     -h | --help)
       usage
       exit 0
@@ -47,6 +54,11 @@ while (($#)); do
   esac
   shift
 done
+
+if ((all)) && ((${#names[@]})); then
+  echo "bench: --save-all measures every bench; use --save to update only NAMEs" >&2
+  exit 2
+fi
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 root=$PWD
@@ -66,27 +78,41 @@ header_of() {
   grep -m1 "^# $1:" "$baseline" || true
 }
 
+baseline_of() {
+  [[ -f "$baseline" ]] || return 0
+  awk -F'\t' -v name="$1" -v col="$2" '$1 == name { print $col }' "$baseline"
+}
+
 columns=$'bench\tcompiled_ms\tinterp_ms\truns\tdate'
-if ((save)) && ((${#names[@]})) && [[ -f "$baseline" ]]; then
+merge=0
+if ((save)) && ! ((all)) && [[ -f "$baseline" ]]; then
+  merge=1
   for key in cpu rustc; do
     if [[ "$(header_of "$key")" != "$(machine_header | grep "^# $key:")" ]]; then
-      echo "bench: $baseline was measured with another $key; re-measure every row with --save and no NAMEs" >&2
+      echo "bench: $baseline was measured with another $key; re-measure every row with --save-all" >&2
       exit 2
     fi
   done
 fi
 
-cargo build --release --locked -p dogelang
-doge=$root/target/release/doge
-
-explicit=${#names[@]}
-today=$(date -u +%Y-%m-%d)
-if ((explicit == 0)); then
+if ((${#names[@]} == 0)); then
   for file in bench/*.doge; do
     name=${file##*/}
-    names+=("${name%.doge}")
+    name=${name%.doge}
+    if ((merge)) && [[ -n "$(baseline_of "$name" 1)" ]]; then
+      continue
+    fi
+    names+=("$name")
   done
+  if ((${#names[@]} == 0)); then
+    echo "bench: every bench has a row in $baseline; name the benches to re-measure, or use --save-all"
+    exit 0
+  fi
 fi
+
+cargo build --release --locked -p dogelang
+doge=$root/target/release/doge
+today=$(date -u +%Y-%m-%d)
 
 # Median wall time of N runs of the command, in milliseconds.
 median_ms() {
@@ -98,11 +124,6 @@ median_ms() {
     times+=("$(awk -v s="$start" -v e="$end" 'BEGIN { printf "%.1f", (e - s) * 1000 }')")
   done
   printf '%s\n' "${times[@]}" | sort -n | awk '{ v[NR] = $1 } END { print v[int((NR + 1) / 2)] }'
-}
-
-baseline_of() {
-  [[ -f "$baseline" ]] || return 0
-  awk -F'\t' -v name="$1" -v col="$2" '$1 == name { print $col }' "$baseline"
 }
 
 ratio() {
@@ -126,7 +147,7 @@ for name in "${names[@]}"; do
   results+=("$name"$'\t'"$compiled"$'\t'"$interp"$'\t'"$runs"$'\t'"$today")
 done
 
-if ((save)) && ((explicit)) && [[ -f "$baseline" ]]; then
+if ((merge)); then
   kept=$(awk -F'\t' -v names=" ${names[*]} " '/^#/ || $1 == "bench" { next } index(names, " " $1 " ") == 0' "$baseline")
   {
     grep '^#' "$baseline"
@@ -134,7 +155,7 @@ if ((save)) && ((explicit)) && [[ -f "$baseline" ]]; then
     { [[ -z "$kept" ]] || echo "$kept"; printf '%s\n' "${results[@]}"; } | sort
   } >"$baseline.new"
   mv "$baseline.new" "$baseline"
-  echo "bench: updated ${names[*]} in $baseline"
+  echo "bench: saved ${names[*]} in $baseline"
 elif ((save)); then
   {
     echo "# Median wall ms of each row's runs, measured by scripts/bench.sh --save."

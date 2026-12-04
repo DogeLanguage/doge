@@ -222,6 +222,46 @@ fn commands_and_words_that_mean_leave_or_help() {
     assert!(stderr.contains("the repl has no command :what"), "{stderr}");
 }
 
+#[test]
+fn piped_reports_stand_apart_and_colour_their_headlines() {
+    let (_, stderr, _) = repl(":what\nbark nope\n:huh\n");
+    let command = "very command. much confuse.\n\n  the repl has no command";
+    let fix = "such fix: type :help to see the commands\n";
+    assert!(
+        stderr.starts_with(&format!("{command} :what\n\n{fix}\n")),
+        "{stderr}"
+    );
+    assert!(
+        stderr.ends_with(&format!("\n\n{command} :huh\n\n{fix}")),
+        "{stderr}"
+    );
+    let output = doge()
+        .args(["--color", "always", "repl"])
+        .env("DOGE_HISTORY", "")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .and_then(|mut child| {
+            child
+                .stdin
+                .take()
+                .expect("piped stdin")
+                .write_all(b":what\n")?;
+            child.wait_with_output()
+        })
+        .expect("the repl should run");
+    let coloured = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        coloured.starts_with("\x1b[1;31mvery command. much confuse.\x1b[0m"),
+        "{coloured}"
+    );
+    assert!(
+        coloured.contains("\x1b[1;32msuch fix:\x1b[0m"),
+        "{coloured}"
+    );
+}
+
 /// On a terminal (util-linux `script` provides one): Ctrl-C stops a running
 /// snippet, even one waiting in `nap.rest`, without ending the session, and
 /// `pls` cannot catch it. Skipped only

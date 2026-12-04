@@ -208,9 +208,13 @@ fn a_script_killed_by_a_signal_exits_with_128_plus_the_signal() {
     let script = dir.join("waits.doge");
     std::fs::write(&script, "such line = gib()\nbark \"much signalled\"\nwow\n")
         .expect("write the script");
-    for (signal, number) in [("TERM", 15), ("ABRT", 6)] {
+    for (signal, number, color) in [
+        ("TERM", 15, "never"),
+        ("TERM", 15, "always"),
+        ("ABRT", 6, "never"),
+    ] {
         let doge = doge_cached()
-            .arg("bark")
+            .args(["--color", color, "bark"])
             .arg(&script)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -228,9 +232,13 @@ fn a_script_killed_by_a_signal_exits_with_128_plus_the_signal() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert_eq!(output.status.code(), Some(128 + number), "{stderr}");
         if number == 15 {
+            let headline = match color {
+                "always" => "\x1b[1;31mvery stop. much signal.\x1b[0m",
+                _ => "very stop. much signal.",
+            };
             assert_eq!(
                 stderr,
-                "very stop. much signal.\n\n  your script was stopped by signal 15 (SIGTERM).\n"
+                format!("{headline}\n\n  your script was stopped by signal 15 (SIGTERM).\n")
             );
         } else {
             assert!(stderr.starts_with("very bug. much sorry."), "{stderr}");

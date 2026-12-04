@@ -1,17 +1,38 @@
-//! Builds a [`Navigation`] in two passes. The first declares every file's
-//! top-level names, objects, methods, and parameters, so a use in any file can
-//! resolve into any other. The second walks every body: on entering a function
-//! it declares the names that body binds (crossing blocks, as hoisting does),
-//! then resolves each use against the frames around it.
+//! Builds a [`Navigation`] from what the resolver wrote into each file's tree,
+//! in two passes. The first declares every file's top-level names, objects,
+//! methods, and parameters, so a use in any file can resolve into any other.
+//! The second walks every body: on entering a function it declares the names
+//! that body binds, then turns each use's [`Res`] into the symbol it binds to,
+//! following a captured cell out to the frame that owns it.
 
 use std::collections::HashMap;
 
 use super::locate::Tokens;
-use super::{ImportOf, Navigation, Occurrence, Scope, Symbol, SymbolKind, Target};
-use crate::ast::{Expr, FuncDefRef};
+use super::{Frame, ImportOf, Navigation, Occurrence, Symbol, SymbolKind, Target};
+use crate::ast::{Expr, FrameLayout, FuncDefRef, Res};
 use crate::modules::{Program, ProgramFile};
 use crate::symbols::walk_ancestry;
 use crate::token::Span;
+
+/// Where a name lives, as the resolver placed it: a slot of one function
+/// frame, a slot of a file's globals, or an object or import of a file's top
+/// level, which the resolver finds by name.
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub(super) enum Binding {
+    Slot {
+        frame: usize,
+        cell: bool,
+        index: u32,
+    },
+    Global {
+        file: u32,
+        slot: u32,
+    },
+    Named {
+        file: u32,
+        name: String,
+    },
+}
 
 pub(super) struct Binder<'p> {
     pub(super) program: &'p Program,
@@ -20,16 +41,23 @@ pub(super) struct Binder<'p> {
     /// The symbol each function or object statement defines, by file and the
     /// statement's start.
     pub(super) defined: HashMap<(u32, u32), usize>,
-    /// The body scope of each function or method symbol.
-    pub(super) frames: HashMap<usize, usize>,
+    /// The body frame of each function or method symbol.
+    pub(super) bodies: HashMap<usize, usize>,
+    /// The symbol each binding holds.
+    pub(super) bindings: HashMap<Binding, usize>,
+    /// The object each method's `self` binding is an instance of.
+    pub(super) receivers: HashMap<Binding, usize>,
+    /// The function frames around the walk, innermost last, each with its
+    /// layout.
+    pub(super) stack: Vec<(usize, &'p FrameLayout)>,
 }
 
-/// Where a body is being walked: its innermost scope, and the object whose
-/// method it is (or sits inside), which `self.name` and `super` resolve against.
+/// Where a body is being walked: its file, its innermost frame, and the object
+/// whose method it is (or sits inside), which `super` resolves against.
 #[derive(Clone, Copy)]
 pub(super) struct At {
     pub(super) file: u32,
-    pub(super) scope: usize,
+    pub(super) frame: usize,
     pub(super) class: Option<usize>,
 }
 
@@ -44,10 +72,13 @@ impl<'p> Binder<'p> {
                 .map(|f| Tokens::of(&f.path, &f.source))
                 .collect(),
             defined: HashMap::new(),
-            frames: HashMap::new(),
+            bodies: HashMap::new(),
+            bindings: HashMap::new(),
+            receivers: HashMap::new(),
+            stack: Vec::new(),
         };
         for file in &program.files {
-            let top = binder.new_scope(None);
+            let top = binder.new_frame(None);
             binder.nav.tops.push(top);
             binder.declare_body(file.file_id, top, &file.script.stmts);
         }
@@ -57,7 +88,7 @@ impl<'p> Binder<'p> {
         for file in &program.files {
             let at = At {
                 file: file.file_id,
-                scope: binder.nav.tops[file.file_id as usize],
+                frame: binder.nav.tops[file.file_id as usize],
                 class: None,
             };
             binder.walk_stmts(at, &file.script.stmts);
@@ -69,43 +100,87 @@ impl<'p> Binder<'p> {
         &self.program.files[file_id as usize]
     }
 
-    pub(super) fn new_scope(&mut self, parent: Option<usize>) -> usize {
-        self.nav.scopes.push(Scope {
-            parent,
-            names: HashMap::new(),
-        });
-        self.nav.scopes.len() - 1
+    pub(super) fn new_frame(&mut self, parent: Option<usize>) -> usize {
+        self.nav.frames.push(Frame { parent });
+        self.nav.frames.len() - 1
     }
 
-    pub(super) fn occur(
+    /// A use of `target` reached through `.` or a keyword argument.
+    pub(super) fn occur(&mut self, at: At, span: Span, target: Target) {
+        self.record(at.file, span, target, false, false, None);
+    }
+
+    pub(super) fn record(
         &mut self,
         file: u32,
         span: Span,
         target: Target,
         definition: bool,
-        scope: Option<usize>,
+        write: bool,
+        frame: Option<usize>,
     ) {
         self.nav.occurrences.push(Occurrence {
             file_id: file,
             span,
             target,
             definition,
-            scope,
+            write,
+            frame,
         });
     }
 
-    /// Bind `name` in `scope` at `span`: a new symbol, or another definition of
-    /// the one already there (`such x` again, or a parameter redeclared).
+    /// Where `res`, as the resolver wrote it for `name` in the innermost frame
+    /// of file `file`, lives: a captured cell is followed out to the frame that
+    /// owns it.
+    pub(super) fn binding(&self, file: u32, name: &str, res: Res) -> Option<Binding> {
+        match res {
+            Res::Local(_) | Res::Cell(_) => {
+                let mut depth = self.stack.len().checked_sub(1)?;
+                let mut res = res;
+                loop {
+                    let (frame, layout) = self.stack[depth];
+                    let captured = match res {
+                        Res::Cell(index) => layout.captures.get(index as usize),
+                        _ => None,
+                    };
+                    match captured {
+                        Some((_, outer)) => {
+                            depth = depth.checked_sub(1)?;
+                            res = *outer;
+                        }
+                        None => return slot(frame, res),
+                    }
+                }
+            }
+            Res::Global(slot) | Res::Function(slot) => Some(Binding::Global { file, slot }),
+            Res::Class | Res::Module => Some(Binding::Named {
+                file,
+                name: name.to_string(),
+            }),
+            Res::Builtin(_) | Res::Unresolved => None,
+        }
+    }
+
+    /// The symbol a name use resolved to `res` binds to, if any.
+    pub(super) fn symbol(&self, file: u32, name: &str, res: Res) -> Option<usize> {
+        self.binding(file, name, res)
+            .and_then(|binding| self.bindings.get(&binding).copied())
+    }
+
+    /// Bind `name` at `span` in `frame`, held in `binding` (none for a method):
+    /// a new symbol, or another definition of the one already there (`such x`
+    /// again, or a parameter redeclared).
     pub(super) fn bind(
         &mut self,
         file: u32,
-        scope: usize,
+        binding: Option<Binding>,
+        frame: Option<usize>,
         name: &str,
         span: Span,
         kind: SymbolKind,
     ) -> usize {
-        if let Some(&existing) = self.nav.scopes[scope].names.get(name) {
-            self.occur(file, span, Target::Symbol(existing), true, Some(scope));
+        if let Some(&existing) = binding.as_ref().and_then(|b| self.bindings.get(b)) {
+            self.record(file, span, Target::Symbol(existing), true, true, frame);
             return existing;
         }
         let source = &self.file(file).source;
@@ -127,13 +202,15 @@ impl<'p> Binder<'p> {
             doc: leading_comments(source, span.line).filter(|_| documented),
             owner: None,
             import: None,
-            scope,
+            frame,
             params: Vec::new(),
             parent: None,
             methods: Vec::new(),
         });
-        self.nav.scopes[scope].names.insert(name.to_string(), id);
-        self.occur(file, span, Target::Symbol(id), true, Some(scope));
+        if let Some(binding) = binding {
+            self.bindings.insert(binding, id);
+        }
+        self.record(file, span, Target::Symbol(id), true, true, frame);
         id
     }
 
@@ -153,46 +230,50 @@ impl<'p> Binder<'p> {
         })
     }
 
-    pub(super) fn resolve(&self, scope: usize, name: &str) -> Option<Target> {
-        let mut at = Some(scope);
-        while let Some(current) = at {
-            if let Some(&id) = self.nav.scopes[current].names.get(name) {
-                return Some(Target::Symbol(id));
-            }
-            at = self.nav.scopes[current].parent;
-        }
-        crate::builtins::builtin(name).map(Target::Builtin)
+    /// What `name` names at the top level of file `file` to other files: a
+    /// function, an object, or a constant.
+    fn exported(&self, file: u32, name: &str) -> Option<usize> {
+        let slot = self.file(file).names.global_slot(name);
+        let binding = match slot {
+            Some(slot) => Binding::Global { file, slot },
+            None => Binding::Named {
+                file,
+                name: name.to_string(),
+            },
+        };
+        let id = *self.bindings.get(&binding)?;
+        matches!(
+            self.nav.symbols[id].kind,
+            SymbolKind::Function | SymbolKind::Object | SymbolKind::Constant
+        )
+        .then_some(id)
     }
 
     /// What `obj.name` names statically: a module's member, or a method of the
-    /// object `self` is.
+    /// object a method's `self` is.
     pub(super) fn member(&self, at: At, obj: &Expr, name: &str) -> Option<Target> {
-        let Expr::Ident { name: base, .. } = obj else {
+        let Expr::Ident {
+            name: base, res, ..
+        } = obj
+        else {
             return None;
         };
-        match self.resolve(at.scope, base) {
-            Some(Target::Symbol(id)) => match self.nav.symbols[id].import? {
-                ImportOf::Stdlib(module) => {
-                    let member = module
-                        .funcs
-                        .iter()
-                        .map(|f| f.name)
-                        .chain(module.consts.iter().map(|(n, _)| *n))
-                        .find(|member| *member == name)?;
-                    Some(Target::StdlibMember(module, member))
-                }
-                ImportOf::File(file) => {
-                    let top = self.nav.tops[file as usize];
-                    let id = *self.nav.scopes[top].names.get(name)?;
-                    matches!(
-                        self.nav.symbols[id].kind,
-                        SymbolKind::Function | SymbolKind::Object | SymbolKind::Constant
-                    )
-                    .then_some(Target::Symbol(id))
-                }
-            },
-            None if base == "self" => self.method_of(at.class?, name).map(Target::Symbol),
-            _ => None,
+        let binding = self.binding(at.file, base, *res)?;
+        if let Some(&class) = self.receivers.get(&binding) {
+            return self.method_of(class, name).map(Target::Symbol);
+        }
+        let id = *self.bindings.get(&binding)?;
+        match self.nav.symbols[id].import? {
+            ImportOf::Stdlib(module) => {
+                let member = module
+                    .funcs
+                    .iter()
+                    .map(|f| f.name)
+                    .chain(module.consts.iter().map(|(n, _)| *n))
+                    .find(|member| *member == name)?;
+                Some(Target::StdlibMember(module, member))
+            }
+            ImportOf::File(file) => self.exported(file, name).map(Target::Symbol),
         }
     }
 
@@ -200,7 +281,7 @@ impl<'p> Binder<'p> {
     /// the effective `init`'s of an object.
     pub(super) fn callee_params(&self, at: At, callee: &Expr) -> Vec<usize> {
         let target = match callee {
-            Expr::Ident { name, .. } => self.resolve(at.scope, name),
+            Expr::Ident { name, res, .. } => self.symbol(at.file, name, *res).map(Target::Symbol),
             Expr::Attr { obj, name, .. } => self.member(at, obj, name),
             _ => None,
         };
@@ -216,6 +297,16 @@ impl<'p> Binder<'p> {
             .map(|f| self.nav.symbols[f].params.clone())
             .unwrap_or_default()
     }
+}
+
+/// The binding of `frame`'s own slot `res`, if `res` is a slot.
+pub(super) fn slot(frame: usize, res: Res) -> Option<Binding> {
+    let (cell, index) = match res {
+        Res::Cell(index) => (true, index),
+        Res::Local(index) => (false, index),
+        _ => return None,
+    };
+    Some(Binding::Slot { frame, cell, index })
 }
 
 /// A function's header as written: `such greet much name, mood = "happy"`.

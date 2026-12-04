@@ -1,59 +1,89 @@
-//! The declaring half of the binder: the names a body binds, with their ranges.
+//! The declaring half of the binder: the names a body binds, with their ranges,
+//! each held where the resolver put it.
 
-use super::bind::{function_detail, source_text, Binder};
+use super::bind::{function_detail, slot, source_text, Binder, Binding};
 use super::{ImportOf, SymbolKind, Target};
-use crate::ast::{for_each_child_block, FuncDefRef, Stmt};
+use crate::ast::{for_each_child_block, FuncDefRef, Res, Stmt};
 use crate::modules::ProgramFile;
 use crate::token::Span;
 
 impl Binder<'_> {
-    /// Declare every name `stmts` binds in `scope`, crossing blocks but not
+    /// Declare every name `stmts` bind in `frame`, crossing blocks but not
     /// another function's body.
-    pub(super) fn declare_body(&mut self, file: u32, scope: usize, stmts: &[Stmt]) {
+    pub(super) fn declare_body(&mut self, file: u32, frame: usize, stmts: &[Stmt]) {
         for stmt in stmts {
-            self.declare_stmt(file, scope, stmt);
-            for_each_child_block(stmt, &mut |block| self.declare_body(file, scope, block));
+            self.declare_stmt(file, frame, stmt);
+            for_each_child_block(stmt, &mut |block| self.declare_body(file, frame, block));
         }
     }
 
-    fn declare_stmt(&mut self, file: u32, scope: usize, stmt: &Stmt) {
+    /// Bind `name`, which the resolver put at `res`, in `frame`.
+    fn bind_at(
+        &mut self,
+        file: u32,
+        frame: usize,
+        res: Res,
+        name: &str,
+        span: Span,
+        kind: SymbolKind,
+    ) -> usize {
+        let binding = self.binding(file, name, res);
+        self.bind(file, binding, Some(frame), name, span, kind)
+    }
+
+    fn declare_stmt(&mut self, file: u32, frame: usize, stmt: &Stmt) {
         match stmt {
             Stmt::Decl {
                 names,
                 rest,
                 name_spans: spans,
+                slots,
                 ..
             }
             | Stmt::For {
                 vars: names,
                 rest,
                 var_spans: spans,
+                slots,
                 ..
             } => {
-                for (name, at) in names.iter().chain(rest).zip(spans) {
-                    self.bind(file, scope, name, *at, SymbolKind::Variable);
+                for ((name, at), res) in names.iter().chain(rest).zip(spans).zip(slots) {
+                    self.bind_at(file, frame, *res, name, *at, SymbolKind::Variable);
                 }
             }
             Stmt::ConstDecl {
-                name, expr, span, ..
+                name,
+                expr,
+                span,
+                slot,
             } => {
                 if let Some(at) = self.tokens[file as usize].name_from(span.start, name) {
-                    let id = self.bind(file, scope, name, at, SymbolKind::Constant);
+                    let id = self.bind_at(file, frame, *slot, name, at, SymbolKind::Constant);
                     let value = source_text(&self.file(file).source, expr.span());
                     self.nav.symbols[id].detail = format!("so {name} = {value}");
                 }
             }
             Stmt::Try {
-                err_name, err_span, ..
+                err_name,
+                err_span,
+                err_slot,
+                ..
             } => {
-                self.bind(file, scope, err_name, *err_span, SymbolKind::Variable);
+                self.bind_at(
+                    file,
+                    frame,
+                    *err_slot,
+                    err_name,
+                    *err_span,
+                    SymbolKind::Variable,
+                );
             }
             Stmt::Import { module, path, span } => {
-                self.declare_import(file, scope, module, path.is_some(), *span)
+                self.declare_import(file, frame, module, path.is_some(), *span)
             }
             Stmt::FuncDef { .. } => {
                 if let Some(def) = FuncDefRef::of(stmt) {
-                    self.declare_function(file, scope, def, SymbolKind::Function, None);
+                    self.declare_function(file, frame, def, None);
                 }
             }
             Stmt::ObjDef {
@@ -65,16 +95,14 @@ impl Binder<'_> {
                 let Some(at) = self.tokens[file as usize].name_from(span.start, name) else {
                     return;
                 };
-                let id = self.bind(file, scope, name, at, SymbolKind::Object);
+                let id = self.bind_at(file, frame, Res::Class, name, at, SymbolKind::Object);
                 self.defined.insert((file, span.start), id);
                 self.nav.symbols[id].detail = match parent {
                     Some(parent) => format!("many {name} much {parent}"),
                     None => format!("many {name}"),
                 };
                 for method in methods.iter().filter_map(FuncDefRef::of) {
-                    if let Some(m) =
-                        self.declare_function(file, scope, method, SymbolKind::Method, Some(id))
-                    {
+                    if let Some(m) = self.declare_function(file, frame, method, Some(id)) {
                         self.nav.symbols[id].methods.push(m);
                     }
                 }
@@ -92,7 +120,7 @@ impl Binder<'_> {
         }
     }
 
-    fn declare_import(&mut self, file: u32, scope: usize, module: &str, by_path: bool, span: Span) {
+    fn declare_import(&mut self, file: u32, frame: usize, module: &str, by_path: bool, span: Span) {
         let tokens = &self.tokens[file as usize];
         let at = if by_path {
             tokens.string_from(span.start)
@@ -102,7 +130,7 @@ impl Binder<'_> {
         let Some(at) = at else {
             return;
         };
-        let id = self.bind(file, scope, module, at, SymbolKind::Module);
+        let id = self.bind_at(file, frame, Res::Module, module, at, SymbolKind::Module);
         let program_file = self.file(file);
         let import = program_file
             .stdlib_imports
@@ -121,30 +149,46 @@ impl Binder<'_> {
         symbol.detail = source_text(&program_file.source, span);
     }
 
-    /// Declare a function or method: its name in `scope` (a method's in no
-    /// scope: it is reached through `self.` or `super.`), its body's frame, and
-    /// its parameters in that frame.
+    /// Declare a function, or a method of `class`: its name where the resolver
+    /// binds it (a method's nowhere: it is reached through `self.` or
+    /// `super.`), its body's frame, and its parameters in that frame. A
+    /// method's frame, like the resolver's, sees only the file's top level.
     fn declare_function(
         &mut self,
         file: u32,
-        scope: usize,
+        frame: usize,
         def: FuncDefRef<'_>,
-        kind: SymbolKind,
         class: Option<usize>,
     ) -> Option<usize> {
         let at = self.tokens[file as usize].name_from(def.span.start, def.name)?;
-        let frame = self.new_scope(Some(scope));
-        let id = match kind {
-            SymbolKind::Method => {
-                let method_scope = self.new_scope(None);
-                let id = self.bind(file, method_scope, def.name, at, kind);
-                self.nav.symbols[id].owner = class;
+        let id = match class {
+            Some(class) => {
+                let id = self.bind(file, None, None, def.name, at, SymbolKind::Method);
+                self.nav.symbols[id].owner = Some(class);
                 id
             }
-            _ => self.bind(file, scope, def.name, at, kind),
+            None => self.bind_at(
+                file,
+                frame,
+                def.frame.binds,
+                def.name,
+                at,
+                SymbolKind::Function,
+            ),
         };
+        let parent = match class {
+            Some(_) => self.nav.tops[file as usize],
+            None => frame,
+        };
+        let body = self.new_frame(Some(parent));
         self.defined.insert((file, def.span.start), id);
-        self.frames.insert(id, frame);
+        self.bodies.insert(id, body);
+        let mut bound = def.frame.params.iter();
+        if let Some(class) = class {
+            if let Some(receiver) = bound.next().and_then(|res| slot(body, *res)) {
+                self.receivers.insert(receiver, class);
+            }
+        }
         let mut params: Vec<(String, Span)> = def
             .params
             .params
@@ -157,8 +201,16 @@ impl Binder<'_> {
             }
         }
         let detail = function_detail(&self.file(file).source, &def);
-        for (name, span) in params {
-            let param = self.bind(file, frame, &name, span, SymbolKind::Parameter);
+        for ((name, span), res) in params.into_iter().zip(bound) {
+            let binding = slot(body, *res);
+            let param = self.bind(
+                file,
+                binding,
+                Some(body),
+                &name,
+                span,
+                SymbolKind::Parameter,
+            );
             self.nav.symbols[param].owner = Some(id);
             self.nav.symbols[id].params.push(param);
         }
@@ -169,7 +221,6 @@ impl Binder<'_> {
     /// Resolve each object's `much Parent` to the object of that name in the
     /// same file, the only place a parent may live.
     pub(super) fn link_parents(&mut self, file: &ProgramFile) {
-        let top = self.nav.tops[file.file_id as usize];
         for stmt in &file.script.stmts {
             let Stmt::ObjDef {
                 parent: Some(parent),
@@ -182,7 +233,11 @@ impl Binder<'_> {
             let Some(&child) = self.defined.get(&(file.file_id, span.start)) else {
                 continue;
             };
-            let Some(&parent_id) = self.nav.scopes[top].names.get(parent) else {
+            let named = Binding::Named {
+                file: file.file_id,
+                name: parent.clone(),
+            };
+            let Some(&parent_id) = self.bindings.get(&named) else {
                 continue;
             };
             if self.nav.symbols[parent_id].kind != SymbolKind::Object {
@@ -191,7 +246,8 @@ impl Binder<'_> {
             self.nav.symbols[child].parent = Some(parent_id);
             let after = self.nav.symbols[child].span.end;
             if let Some(at) = self.tokens[file.file_id as usize].name_from(after, parent) {
-                self.occur(file.file_id, at, Target::Symbol(parent_id), false, None);
+                let parent = Target::Symbol(parent_id);
+                self.record(file.file_id, at, parent, false, false, None);
             }
         }
     }

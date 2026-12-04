@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use super::*;
@@ -95,6 +96,94 @@ fn rename_conflicts_name_the_problem() {
 }
 
 #[test]
+fn a_parameter_and_a_local_shadow_the_global_of_the_same_name() {
+    let source = "such total = 10\nsuch add much total:\n    return total + 1\nwow\nsuch report:\n    such total = 2\n    return total\nwow\nbark total\nwow\n";
+    let (_, nav) = nav(source);
+    let global = symbol_at(&nav, 0, offset(source, "total", 0));
+    assert_eq!(reference_lines(&nav, global), vec![1, 9]);
+    let param = symbol_at(&nav, 0, offset(source, "total", 1));
+    assert_eq!(nav.symbols[param].kind, SymbolKind::Parameter);
+    assert_eq!(reference_lines(&nav, param), vec![2, 3]);
+    let local = symbol_at(&nav, 0, offset(source, "total", 3));
+    assert_eq!(reference_lines(&nav, local), vec![6, 7]);
+}
+
+#[test]
+fn nested_functions_of_the_same_name_stay_apart() {
+    let source = "such outer:\n    such helper:\n        return 1\n    wow\n    return helper()\nwow\nsuch other:\n    such helper:\n        return 2\n    wow\n    such deeper:\n        return helper()\n    wow\n    return deeper()\nwow\nsuch helper:\n    return 3\nwow\nbark helper()\nwow\n";
+    let (_, nav) = nav(source);
+    let first = symbol_at(&nav, 0, offset(source, "helper", 0));
+    assert_eq!(reference_lines(&nav, first), vec![2, 5]);
+    let captured = symbol_at(&nav, 0, offset(source, "helper", 3));
+    assert_eq!(reference_lines(&nav, captured), vec![8, 12]);
+    let global = symbol_at(&nav, 0, offset(source, "helper", 5));
+    assert_eq!(nav.symbols[global].kind, SymbolKind::Function);
+    assert_eq!(reference_lines(&nav, global), vec![16, 19]);
+}
+
+#[test]
+fn a_loop_variable_binds_where_its_loop_runs() {
+    let source = "such i = 100\nsuch count much items:\n    such n = 0\n    for i in items:\n        n += i\n    return n + i\nwow\nfor i in [1]:\n    bark i\nbark i\nwow\n";
+    let (_, nav) = nav(source);
+    let local = symbol_at(&nav, 0, offset(source, "i", 2));
+    assert_eq!(reference_lines(&nav, local), vec![4, 5, 6]);
+    let global = symbol_at(&nav, 0, offset(source, "i", 0));
+    assert_eq!(reference_lines(&nav, global), vec![1, 8, 9, 10]);
+}
+
+#[test]
+fn a_method_and_a_free_function_of_the_same_name_stay_apart() {
+    let source = "such speak:\n    return \"free\"\nwow\nmany Dog:\n    such speak:\n        return \"woof\"\n    wow\n    such both:\n        return self.speak() + speak()\n    wow\nwow\nbark speak()\nwow\n";
+    let (_, nav) = nav(source);
+    let free = symbol_at(&nav, 0, offset(source, "speak", 0));
+    assert_eq!(reference_lines(&nav, free), vec![1, 9, 12]);
+    let method = symbol_at(&nav, 0, offset(source, "speak", 1));
+    assert_eq!(nav.symbols[method].kind, SymbolKind::Method);
+    assert_eq!(reference_lines(&nav, method), vec![5, 9]);
+}
+
+#[test]
+fn rename_refuses_to_capture_a_use_of_another_binding() {
+    let source = "such total = 1\nsuch limit = 5\nsuch f much n:\n    return n + total\nwow\nsuch outer:\n    such count = 0\n    such inner:\n        return limit + count\n    wow\n    for k in [1]:\n        count += k\n    return inner()\nwow\nwow\n";
+    let (_, nav) = nav(source);
+    let n = symbol_at(&nav, 0, offset(source, "n", 0));
+    assert_eq!(
+        nav.rename_conflict(n, "total").as_deref(),
+        Some("the use of total on line 4 would then mean the renamed n")
+    );
+    let count = symbol_at(&nav, 0, offset(source, "count", 0));
+    assert_eq!(
+        nav.rename_conflict(count, "limit").as_deref(),
+        Some("the use of limit on line 9 would then mean the renamed count")
+    );
+    assert_eq!(
+        nav.rename_conflict(count, "k").as_deref(),
+        Some("k is already defined here")
+    );
+    assert_eq!(
+        nav.rename_conflict(count, "inner").as_deref(),
+        Some("inner is already defined here")
+    );
+    assert_eq!(nav.rename_conflict(count, "tally"), None);
+    let inner = symbol_at(&nav, 0, offset(source, "inner", 0));
+    assert_eq!(nav.rename_conflict(inner, "total"), None);
+}
+
+#[test]
+fn highlights_mark_writes_and_reads_in_the_open_file() {
+    let source = "such x = 1\nx = x + 1\nbark x\nbark len(\"ab\") + len(\"c\")\nwow\n";
+    let (_, nav) = nav(source);
+    let marks: Vec<(u32, bool)> = nav
+        .highlights(0, offset(source, "x", 2))
+        .iter()
+        .map(|o| (o.span.line, o.write))
+        .collect();
+    assert_eq!(marks, vec![(1, true), (2, true), (2, false), (3, false)]);
+    let builtin = nav.highlights(0, offset(source, "len", 1));
+    assert_eq!(builtin.len(), 2);
+}
+
+#[test]
 fn hover_shows_signatures_docs_and_stdlib_text() {
     let source = "so nerd\n# Says hello.\nsuch greet much name, mood = \"happy\", many rest:\n    return len(name) + nerd.sqrt(4)\nwow\ngreet(\"doge\", mood = \"sleepy\")\nwow\n";
     let (program, nav) = nav(source);
@@ -180,6 +269,22 @@ fn members_and_keyword_arguments_resolve_into_the_imported_file() {
         Some(ImportOf::File(1))
     ));
     assert!(nav.rename_refusal(module).is_some());
+}
+
+#[test]
+fn an_imported_member_and_a_local_of_the_same_name_stay_apart() {
+    let utils = "such pad much text:\n    return text\nwow\nwow\n";
+    let main = "so utils\nsuch pad = \"-\"\nbark utils.pad(\"x\") + pad\nwow\n";
+    let project = Project::new("shadow", &[("utils.doge", utils), ("main.doge", main)]);
+    let program = crate::load(&project.path("main.doge"), main).expect("the project loads");
+    let nav = Navigation::build(&program);
+    let member = symbol_at(&nav, 0, offset(main, "pad", 1));
+    assert_eq!(nav.symbols[member].file_id, 1);
+    let files: Vec<u32> = nav.references(member).iter().map(|o| o.file_id).collect();
+    assert_eq!(files, vec![0, 1]);
+    let local = symbol_at(&nav, 0, offset(main, "pad", 2));
+    assert_eq!(nav.symbols[local].file_id, 0);
+    assert_eq!(reference_lines(&nav, local), vec![2, 3]);
 }
 
 #[test]

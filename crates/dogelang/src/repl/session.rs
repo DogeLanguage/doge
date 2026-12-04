@@ -118,7 +118,9 @@ impl Session {
 
     fn command_error(&mut self, detail: &str, fix: &str) {
         self.failed = true;
-        eprintln!("{COMMAND_HEADLINE}\n\n  {detail}\n\nsuch fix: {fix}");
+        crate::style::eprint_report(&format!(
+            "{COMMAND_HEADLINE}\n\n  {detail}\n\nsuch fix: {fix}"
+        ));
     }
 
     /// `:load`: the script runs into the session as one snippet; its imports
@@ -248,10 +250,10 @@ impl Session {
             }
             Err(err) if interrupted => {
                 self.failed = true;
-                eprintln!(
+                crate::style::eprint_report(&format!(
                     "{INTERRUPT_HEADLINE}\n\n  ctrl-c stopped the snippet{}",
                     self.stop_site(&err)
-                );
+                ));
             }
             Err(err) => {
                 self.failed = true;
