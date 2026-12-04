@@ -15,31 +15,26 @@ impl Walk<'_> {
         let Expr::Ident { name, span, res } = target else {
             return self.expr(target);
         };
-        if !self.in_scope(name, true) {
-            self.unknown(*span);
-        }
-        *res = match self.frame_res(name) {
-            Some(found) => found,
-            None => self.global(name, true),
-        };
-        self.note(name, *res, augmented);
+        *res = self.lookup(name, *span, true, augmented);
     }
 
     /// A name read as a value.
     pub(super) fn read(&mut self, name: &str, span: Span) -> Res {
-        if !self.in_scope(name, false) {
-            self.unknown(span);
-        }
-        let res = match self.frame_res(name) {
-            Some(found) => found,
-            None => self.global(name, false),
-        };
-        self.note(name, res, true);
-        res
+        self.lookup(name, span, false, true)
     }
 
-    fn frame_res(&self, name: &str) -> Option<Res> {
-        self.frames.last()?.res(name)
+    /// `name`, used at `span`, written (`write`) or read as a value (`read`) or
+    /// both, as the innermost frame or the file's top level binds it.
+    fn lookup(&mut self, name: &str, span: Span, write: bool, read: bool) -> Res {
+        if !self.in_scope(name, write) {
+            self.unknown(span);
+        }
+        let res = match self.frames.last().and_then(|frame| frame.res(name)) {
+            Some(found) => found,
+            None => self.global(name, write),
+        };
+        self.note(name, res, read);
+        res
     }
 
     /// A name no function frame binds, as the file's top level means it: a
