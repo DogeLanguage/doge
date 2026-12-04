@@ -88,6 +88,7 @@ natives! {
         to_int(x; base);
         to_float(x);
         to_bytes(x);
+        to_char(n);
         to_decimal(x);
         nerd_abs(x);
         nerd_sqrt(x);

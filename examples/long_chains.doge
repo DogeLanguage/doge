@@ -1,5 +1,4 @@
 # such chain. much link. Long operator and call chains keep their order and errors.
-so strings
 
 such log = []
 
@@ -25,7 +24,7 @@ many Builder:
         return self
     wow
     such done:
-        return strings.join(self.parts, "-")
+        return self.parts.join("-")
     wow
 wow
 
@@ -50,7 +49,7 @@ bark make_adder(10)(20)(30) + make_adder(1)(1)(1)
 
 such rows = [{"id": note("r1", 1), "name": "kabosu"}, {"id": note("r2", 2), "name": "cheems"}, {"id": note("r3", 3), "name": "walter"}]
 bark rows[2]["name"] + " " + str(rows[0]["id"] + rows[1]["id"] + rows[2]["id"])
-bark "{note("i1", 1) + 1} then {note("i2", 2) * 2} then {strings.beeg(rows[1]["name"]) + "!"}"
+bark "{note("i1", 1) + 1} then {note("i2", 2) * 2} then {rows[1]["name"].upper() + "!"}"
 
 such total much many xs:
     such sum = 0

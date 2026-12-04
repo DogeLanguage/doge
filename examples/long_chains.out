@@ -14,7 +14,7 @@ walter 6
 2 then 4 then CHEEMS!
 20
 ["x", "y", "z", "w", "r1", "r2", "r3", "i1", "i2", "a1", "a2", "a3", "a4"]
-TypeError at line 66
+TypeError at line 65
 KeyError: no such key: "nope"
 AttrError
 DivisionByZero after ["e1", "e2"]

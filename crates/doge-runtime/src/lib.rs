@@ -48,8 +48,8 @@ mod value;
 
 pub use bug::{bug_report, report_panics_as_bugs};
 pub use builtins::{
-    bark, gib, interp, len, range, set_line_reader, to_bytes, to_decimal, to_float, to_int, to_str,
-    LineReader,
+    bark, gib, interp, len, range, set_line_reader, to_bytes, to_char, to_decimal, to_float,
+    to_int, to_str, LineReader,
 };
 pub use color::{use_color, CLICOLOR_FORCE, NO_COLOR};
 pub use display::Repr;

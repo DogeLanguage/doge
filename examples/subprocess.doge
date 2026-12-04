@@ -1,7 +1,6 @@
 # very run. much subprocess. wow output.
 so chase
 so fetch
-so strings
 
 # Run a program and read its captured output and exit code.
 such hello = chase.run("printf", ["much wow"], none)
@@ -27,7 +26,7 @@ bark greeted["stdout"]  # much env
 # A working directory to run in.
 fetch.make_dir("chase_scratch")
 fetch.write(fetch.join("chase_scratch", "kabosu.txt"), "wow")
-bark strings.trim(chase.run("ls", [], none, {"cwd": "chase_scratch"})["stdout"])
+bark chase.run("ls", [], none, {"cwd": "chase_scratch"})["stdout"].trim()
 fetch.remove_dir("chase_scratch")
 
 # Raw Bytes output, for programs that do not write text; stdin can be Bytes too.

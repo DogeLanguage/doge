@@ -1,13 +1,12 @@
 so nerd
-so strings
 
 bark nerd.sqrt(16)
 bark nerd.min(3, 2.5)
 bark nerd.round(2.5)
 bark nerd.pi
-bark strings.beeg("wow")
-bark strings.split("a,b,c", ",")
-bark strings.join(["much", "wow"], " ")
-bark strings.index("kabosu", "bos")
-bark strings.index("kabosu", "zzz")
+bark "wow".upper()
+bark "a,b,c".split(",")
+bark ["much", "wow"].join(" ")
+bark "kabosu".index_of("bos")
+bark "kabosu".index_of("zzz")
 wow

@@ -1,0 +1,85 @@
+# such text. much method. Str methods, List.join, char(), and none for absent.
+
+such line = "  kabosu, cheems,walter  "
+such names = []
+for name in line.trim().split(","):
+    names.append(name.trim())
+bark names
+bark names.join(" & ").upper()
+bark names.join()
+bark "  much   wow\tdoge \n".split()
+bark "a,,b".split(",")
+bark "first\r\nsecond\nthird\n".lines()
+bark "[" + "  pad  ".trim_start() + "|" + "  pad  ".trim_end() + "]"
+
+# Prefix and suffix tests.
+such file = "kabosu.doge"
+bark file.starts_with("kabosu")
+bark file.ends_with(".doge")
+bark file.ends_with(".py")
+
+# Every search is index_of, giving none when absent.
+bark "much wow".index_of("wow")
+bark "much wow".index_of("bork")
+bark "wow wow".index_of("wow", 1)
+bark "héllo wörld".index_of("w", -5)
+bark [1, 2, 1].index_of(1, 1)
+bark [1, 2, 1].index_of(3)
+bark bytes("--X--X").index_of(bytes("X"), 3)
+such missing = "doge".index_of("cat")
+if missing == none:
+    bark "no cat in doge"
+
+bark "banana".count("an")
+bark "a-b-c".replace("-", " ")
+bark "Straße".upper()
+bark "WÖW".lower()
+
+bark "7".pad_start(3, "0")
+bark "[" + "wow".pad_end(6) + "]"
+bark "[" + "ab".center(7, "*") + "]"
+bark "much".pad_start(2)
+
+bark "{"A".code()} {char(66)} {char("🐕".code())}"
+bark "2024".is_digit()
+bark "20.24".is_digit()
+bark "dögé".is_alpha()
+bark "doge42".is_alnum()
+bark " \t".is_space()
+bark "WOW".is_upper()
+bark "wow".is_lower()
+bark "".is_lower()
+
+pls
+    bark "x".split("")
+oh no e!
+    bark e.type + ": " + e.message
+pls
+    bark "x".count("")
+oh no e!
+    bark e.type + ": " + e.message
+pls
+    bark "doge".code()
+oh no e!
+    bark e.type + ": " + e.message
+pls
+    bark "x".pad_start(3, "ab")
+oh no e!
+    bark e.type + ": " + e.message
+pls
+    bark ["a", 1].join(", ")
+oh no e!
+    bark e.type + ": " + e.message
+pls
+    bark char(55296)
+oh no e!
+    bark e.type + ": " + e.message
+pls
+    bark char(-1)
+oh no e!
+    bark e.type + ": " + e.message
+pls
+    bark bytes("ab").find(bytes("a"))
+oh no e!
+    bark e.type + ": " + e.message
+wow

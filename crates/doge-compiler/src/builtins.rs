@@ -87,6 +87,14 @@ pub const BUILTINS: &[BuiltinFn] = &[
         hint: "bytes(thing)",
     },
     BuiltinFn {
+        name: "char",
+        runtime_fn: "to_char",
+        min_arity: 1,
+        max_arity: 1,
+        shape: BuiltinShape::Fallible,
+        hint: "char(code_point)",
+    },
+    BuiltinFn {
         name: "dec",
         runtime_fn: "to_decimal",
         min_arity: 1,

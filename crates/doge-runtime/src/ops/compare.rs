@@ -254,7 +254,16 @@ pub fn ne(a: &Value, b: &Value) -> DogeResult {
 /// The position of the first element equal to `target`. Shared by `in`,
 /// `List.contains`, `List.index_of`, and `List.remove` so their rule is identical.
 pub(crate) fn position_of(items: &[Value], target: &Value) -> DogeResult<Option<usize>> {
-    for (at, element) in items.iter().enumerate() {
+    position_from(items, target, 0)
+}
+
+/// [`position_of`], looking only at `start` and after.
+pub(crate) fn position_from(
+    items: &[Value],
+    target: &Value,
+    start: usize,
+) -> DogeResult<Option<usize>> {
+    for (at, element) in items.iter().enumerate().skip(start) {
         if try_values_equal(element, target)? {
             return Ok(Some(at));
         }

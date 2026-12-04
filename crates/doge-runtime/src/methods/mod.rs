@@ -16,6 +16,12 @@ use bytes::bytes_method;
 use dict::dict_method;
 use list::list_method;
 use str::str_method;
+pub(crate) use str::{char_index_of, join, replace, split};
+
+/// A search's result: the position, or `none` when absent.
+fn found_at(position: Option<usize>) -> Value {
+    position.map_or(Value::None, Value::int)
+}
 
 /// `call` calls a function value through the engine's own call path, which the
 /// runtime cannot reach by itself; `List.sort` uses it for its key function.

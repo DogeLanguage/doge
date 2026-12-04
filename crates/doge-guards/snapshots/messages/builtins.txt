@@ -91,6 +91,26 @@ bytes(Shibe) TypeError: cannot turn a Class into Bytes
 bytes(Shibe().wag) TypeError: cannot turn a Method into Bytes
 bytes(err) TypeError: cannot turn an Error into Bytes
 bytes(pack.bowl()) TypeError: cannot turn a Bowl into Bytes
+char() TypeError: char takes 1 argument, got 0
+char(none, none) TypeError: char takes 1 argument, got 2
+char(none) TypeError: char needs an Int code point, got a None
+char(true) TypeError: char needs an Int code point, got a Bool
+char(2.5) TypeError: char needs an Int code point, got a Float
+char(dec("1.5")) TypeError: char needs an Int code point, got a Decimal
+char("x") TypeError: char needs an Int code point, got a Str
+char(bytes([255])) TypeError: char needs an Int code point, got a Bytes
+char([1]) TypeError: char needs an Int code point, got a List
+char({a: 1}) TypeError: char needs an Int code point, got a Dict
+char(Shibe()) TypeError: char needs an Int code point, got an Object
+char(wag) TypeError: char needs an Int code point, got a Function
+char(Shibe) TypeError: char needs an Int code point, got a Class
+char(Shibe().wag) TypeError: char needs an Int code point, got a Method
+char(err) TypeError: char needs an Int code point, got an Error
+char(pack.bowl()) TypeError: char needs an Int code point, got a Bowl
+char(-1) ValueError: char needs a code point from 0 to 1114111, got -1 | such fix: use a code point from 0 to 1114111, outside the surrogates 55296 to 57343
+char(2 ** 70) ValueError: char needs a code point from 0 to 1114111, got 1180591620717411303424 | such fix: use a code point from 0 to 1114111, outside the surrogates 55296 to 57343
+char(10 ** 400) ValueError: char needs a code point from 0 to 1114111, got 1000000000…0000000000 (401 digits) | such fix: use a code point from 0 to 1114111, outside the surrogates 55296 to 57343
+char(253402300800) ValueError: char needs a code point from 0 to 1114111, got 253402300800 | such fix: use a code point from 0 to 1114111, outside the surrogates 55296 to 57343
 dec() TypeError: dec takes 1 argument, got 0
 dec(none, none) TypeError: dec takes 1 argument, got 2
 dec(none) TypeError: cannot turn a None into a Decimal

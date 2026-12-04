@@ -1,5 +1,10 @@
+//! The text helpers that Str and List methods replace. Each delegates to the
+//! method's own code, so a call behaves exactly like its method form apart from
+//! `strings.index`, which gives `-1` rather than `none` when absent.
+
 use crate::args::str_arg;
 use crate::error::{DogeError, DogeResult};
+use crate::methods::{char_index_of, join, replace, split};
 use crate::value::Value;
 
 pub fn strings_beeg(s: &Value) -> DogeResult {
@@ -14,31 +19,19 @@ pub fn strings_trim(s: &Value) -> DogeResult {
     Ok(Value::str(str_arg("strings.trim", s)?.trim()))
 }
 
-/// Empty pieces are kept (`"a,,b"` splits into three). An empty separator is a
-/// catchable `ValueError`.
 pub fn strings_split(s: &Value, sep: &Value) -> DogeResult {
-    let s = str_arg("strings.split", s)?;
-    let sep = str_arg("strings.split", sep)?;
-    if sep.is_empty() {
-        return Err(DogeError::value_error("cannot split on an empty Str"));
-    }
-    Ok(Value::list(s.split(sep).map(Value::str).collect()))
+    split(str_arg("strings.split", s)?, str_arg("strings.split", sep)?)
 }
 
 pub fn strings_join(parts: &Value, sep: &Value) -> DogeResult {
-    let items = match parts {
-        Value::List(items) => items.borrow(),
-        _ => return Err(DogeError::type_error("strings.join needs a List of Str")),
+    let Value::List(items) = parts else {
+        return Err(DogeError::type_error(format!(
+            "strings.join needs a List of Str, got {}",
+            parts.describe()
+        )));
     };
-    let mut pieces = Vec::with_capacity(items.len());
-    for item in items.iter() {
-        match item {
-            Value::Str(piece) => pieces.push(piece.to_string()),
-            _ => return Err(DogeError::type_error("strings.join needs a List of Str")),
-        }
-    }
     let sep = str_arg("strings.join", sep)?;
-    Ok(Value::str(pieces.join(sep)))
+    join("strings.join", &items.borrow(), sep)
 }
 
 pub fn strings_contains(s: &Value, needle: &Value) -> DogeResult {
@@ -47,25 +40,20 @@ pub fn strings_contains(s: &Value, needle: &Value) -> DogeResult {
     Ok(Value::Bool(s.contains(needle)))
 }
 
-/// A character offset, or -1 when absent.
 pub fn strings_index(s: &Value, sub: &Value) -> DogeResult {
-    let s = str_arg("strings.index", s)?;
+    let Value::Str(text) = s else {
+        return Err(crate::args::needs("strings.index", "a Str", s));
+    };
     let sub = str_arg("strings.index", sub)?;
-    let offset = s
-        .split_once(sub)
-        .map_or(-1, |(before, _)| before.chars().count() as i64);
-    Ok(Value::int(offset))
+    Ok(char_index_of(text, sub, 0).map_or(Value::int(-1), Value::int))
 }
 
-/// An empty `from` is a catchable `ValueError`.
 pub fn strings_replace(s: &Value, from: &Value, to: &Value) -> DogeResult {
-    let s = str_arg("strings.replace", s)?;
-    let from = str_arg("strings.replace", from)?;
-    let to = str_arg("strings.replace", to)?;
-    if from.is_empty() {
-        return Err(DogeError::value_error("cannot replace an empty Str"));
-    }
-    Ok(Value::str(s.replace(from, to)))
+    replace(
+        str_arg("strings.replace", s)?,
+        str_arg("strings.replace", from)?,
+        str_arg("strings.replace", to)?,
+    )
 }
 
 #[cfg(test)]

@@ -69,9 +69,10 @@ fn no_init_class_takes_no_args() {
 #[test]
 fn class_as_value_constructs_a_class_value() {
     // A bare class name used as a value builds a `Value::class` over its
-    // constructor arm; its id follows the eight builtins.
+    // constructor arm; its id follows the builtins.
     let out = gen("many Shibe:\n    such go:\n        bark 1\n    wow\nwow\nsuch g = Shibe\nwow\n");
-    assert!(out.contains("env.v_g = Value::class(8u32, \"Shibe\");"));
+    let id = crate::builtins::BUILTINS.len();
+    assert!(out.contains(&format!("env.v_g = Value::class({id}u32, \"Shibe\");")));
 }
 
 #[test]
@@ -80,8 +81,9 @@ fn calling_a_class_value_dispatches_to_the_constructor() {
     // `init` and calls the class's `n_<id>` constructor.
     let out =
         gen("many Shibe:\n    such init much n:\n        self.n = n\n    wow\nwow\nsuch g = Shibe\nsuch s = g(1)\nwow\n");
-    assert!(out.contains("Value::class(8u32, \"Shibe\")"));
-    assert!(out.contains("        (8u32, fa_8),\n"));
+    let id = crate::builtins::BUILTINS.len();
+    assert!(out.contains(&format!("Value::class({id}u32, \"Shibe\")")));
+    assert!(out.contains(&format!("        ({id}u32, fa_{id}),\n")));
     assert!(out.contains("let [b0] = bind_positional(\"Shibe\", args, 1usize, &[], false)?;"));
     assert!(out.contains("    n_0(b0, env)\n"));
 }
