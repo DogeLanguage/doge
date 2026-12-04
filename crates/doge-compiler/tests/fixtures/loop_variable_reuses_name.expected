@@ -1,0 +1,9 @@
+very twice. much name. (error E0302)
+
+  tests/fixtures/loop_variable_reuses_name.doge:2:5
+  1 | such i = 0
+    |      - first declared here
+  2 | for i in [1, 2]:
+    |     ^ i already names another variable here
+
+such fix: a loop variable or caught error's name needs a name of its own: rename it

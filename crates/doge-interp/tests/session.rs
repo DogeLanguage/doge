@@ -137,3 +137,29 @@ fn pack_zoom_runs_in_a_repl_session() {
         Ok("15".to_string())
     );
 }
+
+#[test]
+fn a_recursive_closure_holds_no_reference_to_itself() {
+    const MAKE: &str = "such make:\n    such rec much n:\n        if n == 0:\n            return 0\n        return rec(n - 1)\n    wow\n    return rec\nwow\n";
+    let held = on_big_stack(|| {
+        let mut interp = Interp::new();
+        let mut last = None;
+        for source in [MAKE, "make()\n"] {
+            let dc::ReplParse::Complete(script) = dc::parse_repl("repl.doge", source) else {
+                panic!("snippet did not parse: {source:?}");
+            };
+            last = interp
+                .eval_snippet(snippet("repl.doge", source, script))
+                .expect("runs");
+        }
+        let Some(Value::Function(rec)) = last else {
+            panic!("make() returns rec");
+        };
+        (rec.captures.len(), std::rc::Rc::strong_count(&rec))
+    });
+    assert_eq!(
+        held,
+        (0, 1),
+        "rec captures nothing, so only its value holds it"
+    );
+}

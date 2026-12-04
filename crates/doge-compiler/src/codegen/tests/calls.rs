@@ -121,3 +121,36 @@ fn a_sort_key_reaches_its_arm_through_the_dispatch_table() {
     assert!(out.contains("fn fa_0(f: &FunctionData, args: Vec<Value>, env: &mut Env)"));
     assert!(!out.contains("fn call_value"));
 }
+
+#[test]
+fn a_recursive_closure_rebuilds_itself_instead_of_capturing_its_cell() {
+    let out = gen("such outer:\n    such rec much n:\n        return rec(n)\n    wow\n    return rec\nwow\nwow\n");
+    assert!(
+        out.contains("fn cb_1(mut v_n: Value, env: &mut Env)"),
+        "{out}"
+    );
+    assert!(
+        out.contains("let v_rec = Value::function(1u32, \"rec\", vec![]);"),
+        "{out}"
+    );
+    assert!(
+        out.contains("cell_set(&v_rec, Value::function(1u32, \"rec\", vec![]));"),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_loop_renews_the_cells_its_body_declares_and_binds_its_variable_afresh() {
+    let out = gen("such f:\n    such fs = []\n    for k in [1]:\n        such j = k\n        such h:\n            return [k, j]\n        wow\n        fs.append(h)\n    return fs\nwow\nwow\n");
+    assert!(out.contains("v_j = new_cell(Value::None);\n"), "{out}");
+    assert!(out.contains("v_h = new_cell(Value::None);\n"), "{out}");
+    assert!(out.contains("v_k = new_cell(item);"), "{out}");
+}
+
+#[test]
+fn a_function_in_a_top_level_loop_captures_its_pass_s_global_cells() {
+    let out = gen("such fs = []\nfor k in [1]:\n    such h:\n        return k\n    wow\n    fs.append(h)\nwow\n");
+    assert!(out.contains("    v_k: Option<Cell>,\n"), "{out}");
+    assert!(out.contains("env.v_k = Some(new_cell(item));"), "{out}");
+    assert!(out.contains("vec![global_cell(&env.v_k, \"k\")?]"), "{out}");
+}

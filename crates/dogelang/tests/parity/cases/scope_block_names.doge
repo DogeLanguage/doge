@@ -3,12 +3,9 @@ if true:
     such inner = 2
 for i in range(3):
     such loopvar = i
-bark i
-bark inner
-bark loopvar
 such f:
     g = g + 1
-    return g
+    return [g, inner, loopvar]
 wow
 bark f()
 such make:
@@ -28,5 +25,5 @@ for k in range(3):
         return k
     wow
     fs.append(h)
-bark fs[0]()
+bark [fs[0](), fs[2]()]
 wow

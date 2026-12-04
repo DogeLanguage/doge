@@ -10,6 +10,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Added
 
+- `NameError`, a catchable runtime error kind: a function, method, or module reading a global
+  before the top-level line that sets it has run (`doge has not set later yet`).
+- Warning W0303 (`very shadow. much builtin.`) for a binding that takes a builtin's name.
 - Every compile error in one run: the lexer, parser, and checker recover after an error, so
   `doge check`, `bark`, `build`, `test`, the REPL, and the language server report every problem in
   file and position order (one per statement, nothing from a block whose header is broken). A text
@@ -107,6 +110,25 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Changed
 
+- **Breaking:** a variable read where some path has not set it is a compile error (E0311,
+  `very unset. much maybe.`) instead of reading `none`: set only inside an `if`, a loop that may run
+  zero times, or a `pls` that may fail first. Declare it before the block (`such found = none`) and
+  assign it inside. A nested function counts as reading what it captures wherever it is used.
+- **Breaking:** a second `such` of a name its scope may already hold is an error (E0302) instead of
+  a reassignment; drop `such` to reassign. Declaring it on separate branches stays fine.
+- **Breaking:** a loop variable or a caught error's name exists only inside its loop or handler,
+  and may not reuse a variable, parameter, constant, or function name of its scope or the variable
+  of a loop around it (E0302). Read a value after the loop through a variable declared before it.
+- **Breaking:** a binding with a builtin's name means that binding in its whole scope: after a
+  top-level `such len = 3`, `len` is the variable in every function of the file, and calling it
+  fails. Functions and objects may now take a builtin's name too. Each such binding warns (W0303).
+- **Breaking:** a `so` constant cannot be bound again in its scope by `so`, `such`, a loop variable,
+  a caught error's name, or unpacking (E0304). A function may now use the name for a parameter or a
+  local of its own.
+- Each loop pass binds its variables, and every name its body declares, afresh, so a function made
+  in a loop keeps that pass's values (it used to see the last pass's).
+- Every top-level `such` or `so`, even one inside an `if` or loop, is a global every function of the
+  file sees.
 - **Breaking:** `List.index_of` gives `none` when the item is absent instead of raising a
   `ValueError`, matching every other search: test the result with `== none` instead of wrapping
   the call in `pls`/`oh no`.
@@ -226,6 +248,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Fixed
 
+- A nested function that calls itself no longer keeps itself alive through the cell holding it, so
+  calling the function that defines it in a loop no longer leaks memory.
+- A global that nothing has set yet stays unset in a `pack.zoom` pup instead of arriving as `none`.
 - Both engines evaluate an assignment left to right with its target first: the object and index
   of `xs[i] = f()` before `f()`, the current value of `x += f()` before `f()`, and every target of
   `a[i], b.n = pair` before `pair`. The interpreter used to run the right side first.

@@ -1,0 +1,11 @@
+very error. much broken. (NameError)
+
+  late_binding_and_unset.doge:31:12 in early
+  31 |     return missing
+     |            ^^^^^^^ doge has not set missing yet
+
+  from late_binding_and_unset.doge:33:6
+  33 | bark early()
+     |      -------
+
+such fix: make sure the line that sets missing runs before this one

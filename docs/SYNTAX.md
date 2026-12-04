@@ -324,10 +324,12 @@ significant digits and rounded there otherwise ([STDLIB.md](STDLIB.md#decimal)).
 
 Builtins such as `len`, `str`, `int`, and `range` are always in scope, with no
 import; the list and their exact behaviour are in
-[STDLIB.md](STDLIB.md#builtins-no-import-needed). A builtin's name reads as the
-builtin wherever no parameter or local of the function shadows it: a top-level
-`such len = 3` can be assigned (`len = 4`, `len += 1`), but `len` read as a value
-or called is still the builtin.
+[STDLIB.md](STDLIB.md#builtins-no-import-needed). Any binding may take a
+builtin's name, and then means the binding in its whole scope: after a top-level
+`such len = 3`, `len` is that variable everywhere in the file (functions
+included), and a parameter named `range` is the parameter throughout its
+function. Shadowing a builtin is a warning (`very shadow. much builtin.`), since
+the builtin is out of reach there.
 
 ## 4. Variables and constants
 
@@ -343,6 +345,39 @@ Declaring with `such` is required before use; assigning to an undeclared name is
 error (catches typos, unlike Python). Augmented assignment (`age += 1`, and every
 other `op=` from §3) is reassignment too, so the name must already be declared
 and a `so` constant cannot be its target.
+
+Scopes are the file's top level and each function body; an `if`, loop, or
+`pls` block does not start one, so a name declared inside a block is visible
+after it. The rules:
+
+- **A name is read only where it is set.** Doge checks every path to a read at
+  compile time: a variable set only inside an `if`, inside a loop that may run
+  zero times, or inside a `pls` body that may fail first is not set after it
+  (`very unset. much maybe.`). `if true:` and a `while true:` left by `bork`
+  count as always taken. Declare such a variable before the block and assign it
+  inside:
+
+  ```doge fragment
+  such found = none
+  for dog in dogs:
+      if dog.good:
+          found = dog
+          bork
+  bark found
+  ```
+
+- **`such` declares a name once per scope.** A second `such x` where `x` may
+  already be declared is an error; drop `such` to reassign (`x = 5`). Declaring
+  the same name on separate branches (`if … such x = 1 else: such x = 2`) is
+  fine, and so is a `such` inside a loop body, which binds afresh on each pass.
+- **Every top-level binding is a global.** A `such` or `so` at the top level,
+  even inside a block, is visible to every function of the file. A function may
+  run before the top level sets a global it reads; that read is a catchable
+  `NameError` (`doge has not set later yet`) instead of a value.
+- **A `so` constant is bound once.** No other `so`, `such`, loop variable,
+  caught error's name, or unpacking in the same scope may rebind it, and nothing
+  may assign it. A function may still use the name for a parameter or a local
+  of its own, which hides the constant inside that function.
 
 Evaluation runs left to right, and an assignment evaluates its target before
 its right side: in `xs[i] = f()` the list `xs` and the index `i` are evaluated
@@ -376,8 +411,8 @@ p, q[0], dog.age = values             # any assignable target: name, item, field
   or more targets: `a, b = b, a` works, while `such z = 1, 2` is an error (write
   `such z = [1, 2]`). Augmented assignment (`+=` …) stays single-target, and `so`
   constants are single-name.
-- Each destructuring name is a fresh binding like any `such`/`for` variable, so
-  the same name may not appear twice in one target list.
+- Each destructuring name is a binding like any `such`/`for` variable, so the
+  same name may not appear twice in one target list.
 
 ## 5. Control flow
 
@@ -412,6 +447,23 @@ A `for` header may name several loop variables (`for k, v in …:`), or a traili
 `many rest` collector, to destructure each element as it is visited — the same
 unpacking rule as multiple assignment (§4.1). An element that does not match the
 variable count is a catchable runtime error.
+
+A loop variable exists only inside its loop: reading it after the loop is an
+unknown name, and two loops may use the same variable name. It needs a name of
+its own, though: it may not reuse a name its scope binds otherwise (a variable,
+parameter, constant, or function) or the variable of a loop around it. Each
+pass binds the loop variables, and every name the body declares, afresh, so a
+function made in the body keeps that pass's values:
+
+```doge
+such shouts = []
+for name in ["kabosu", "cheems"]:
+    such shout:
+        return name + "!"
+    wow
+    shouts.append(shout)
+bark shouts[0]()    # kabosu!
+```
 
 ## 6. Functions
 
@@ -470,12 +522,14 @@ Scope and calling rules:
 
 - Functions nest. A `such name:` may be defined inside another function; it is
   local to the enclosing body, just like a `such` variable.
-- A function name is unique within its scope. It may not repeat, shadow another
-  name in the same scope (a parameter, variable, or sibling function), or take a
-  builtin's name. A function name is a fixed binding — reassigning it is an error.
-- Functions may read and reassign top-level names. A `such`, `for` variable, or
-  caught error introduced inside a function is local to that function; its parameters
-  are locals too.
+- A function name is unique within its scope. It may not repeat or shadow another
+  name in the same scope (a parameter, variable, or sibling function). It may
+  take a builtin's name, with a warning (§3). A function name is a fixed
+  binding — reassigning it is an error.
+- Functions may read and reassign every top-level name of their file, wherever
+  the top level declares it. A `such`, `for` variable, or caught error introduced
+  inside a function is local to that function; its parameters are locals too.
+  Inside its own body a nested function's name always means the function itself.
 - Closures capture enclosing variables by sharing. A nested function reads and
   writes the enclosing variables it mentions, and the sharing is live in both
   directions: a reassignment inside the closure is visible outside, and a later
@@ -484,9 +538,18 @@ Scope and calling rules:
   never share (a counter factory hands out independent counters).
 - Missing or bare `return` yields `none`. Falling off the end of a body returns
   `none`, and `return` with no value does the same.
+- A nested function is used only where everything it captures is set: calling
+  it, or passing it on, before a variable it reads is set is a compile error.
 - Recursion is depth-limited. A call chain more than 1000 calls deep stops with a
   catchable error rather than exhausting the machine. A closure calling itself
-  through its captured name counts the same way.
+  counts the same way.
+- Values are freed by reference counting, with no garbage collector. A
+  recursive nested function holds no reference to itself, so it is freed with
+  the call that made it. A cycle of references is never freed: two nested
+  functions that call each other, a closure stored in a list or object it
+  captures, or a collection or object that contains itself. Such a cycle lives
+  until the program ends, which matters only when a long-running loop creates
+  one on every pass.
 
 Functions are values:
 
@@ -520,7 +583,9 @@ oh no err!
 ```
 
 - `pls` opens the try block bare. `oh no <name>!` binds the error and
-  opens the handler; the header ends with `!` instead of `:`.
+  opens the handler; the header ends with `!` instead of `:`. The name exists
+  only inside the handler, like a loop variable (§5), and is bound afresh each
+  time the handler runs.
 - Errors are structured values. `oh no err!` binds `err` to an `Error` carrying
   four fields:
 

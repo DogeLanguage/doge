@@ -1,0 +1,11 @@
+very twice. much name. (error E0302)
+
+  tests/fixtures/redeclare_such.doge:2:6
+  1 | such total = 1
+    |      ----- first declared here
+  2 | such total = total + 1
+    |      ^^^^^ total is already declared
+
+such fix: to change it, drop such: total = …
+  2 | total = total + 1
+    | ~~~~~

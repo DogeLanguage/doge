@@ -1,0 +1,9 @@
+very unknown. much name. (error E0301)
+
+  tests/fixtures/loop_variable_after_loop.doge:3:6
+  1 | for item in [1, 2]:
+    |     ---- item exists only inside this loop
+  3 | bark item
+    |      ^^^^ doge does not know the name item
+
+such fix: a loop variable exists only inside its loop: to keep its value, declare a variable first (such last = none before the loop) and assign it inside

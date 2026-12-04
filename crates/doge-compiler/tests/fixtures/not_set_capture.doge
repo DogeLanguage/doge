@@ -1,0 +1,10 @@
+such report much c:
+    if c:
+        such label = "big"
+    such show:
+        return label
+    wow
+    return show()
+wow
+bark report(true)
+wow
