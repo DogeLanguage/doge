@@ -224,7 +224,7 @@ where
 }
 
 /// The callee's captures and the globals its code can reach are snapshotted in
-/// (see [`crate::zoom`]); each argument is transferred in.
+/// (see [`snapshot_globals`]); each argument is transferred in.
 pub fn pack_zoom(
     entry: PupEntry,
     table: &ZoomTable,
