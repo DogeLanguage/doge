@@ -167,6 +167,8 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - A compiled program builds each Str literal, and each Int literal too large for 64 bits, once
   instead of at every evaluation, so a loop that uses Str literals as Dict keys, in comparisons,
   or in appends runs up to about twice as fast.
+- The interpreter behind `doge repl` and `doge test` also builds each Str literal and big Int
+  literal once instead of at every evaluation; `bench/literals.doge` runs about 20% faster on it.
 - A built binary no longer contains your comments or any directory of the machine that built
   it: it embeds only the code of each source line its error reports show, and the build remaps
   the cargo home, Rust toolchain, doge cache, and runtime source paths rustc would embed. Runtime

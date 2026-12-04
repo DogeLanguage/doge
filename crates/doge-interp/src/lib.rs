@@ -19,6 +19,7 @@ mod analyze;
 mod call;
 mod exec;
 mod expr;
+mod literals;
 mod natives;
 mod pack;
 mod session;
@@ -179,6 +180,7 @@ pub struct Interp {
     module_ids: HashMap<PathBuf, u32>,
     /// The path each of those modules was read from, by file id, for `:reload`.
     module_paths: HashMap<u32, String>,
+    literals: literals::Literals,
 }
 
 impl Default for Interp {
@@ -222,6 +224,7 @@ impl Interp {
             units: Vec::new(),
             module_ids: HashMap::new(),
             module_paths: HashMap::new(),
+            literals: literals::Literals::default(),
         };
         interp.reserve_file(0, REPL_PATH, 0);
         interp.register_natives();

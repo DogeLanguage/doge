@@ -8,10 +8,10 @@
 - `analyze.rs`: program-wide fn ids, closure captures (the compiler's `capture_layout`), and the
   flattened class table.
 - `exec.rs`: statements and `Flow`.
-- `expr.rs`: operators via a binop map.
+- `expr.rs`: operators via a binop map; `literals.rs`: the Str and big Int constant pool.
 - `call.rs`: functions, methods, constructors, `super`, `bind_args` (`Params::bind_plan`).
-- `natives.rs`: registers each builtin and stdlib member from the compiler's `BUILTINS`/`MODULES`
-  tables, called through the runtime's `natives` registry.
+- `natives.rs`: registers the compiler's `BUILTINS`/`MODULES` tables in the runtime's `natives`
+  registry.
 - `session.rs`: REPL snippets (own files, file 0's scope), modules, the checker's scope.
 - `pack.rs`: `pack.zoom` replays the units in a fresh interpreter on the pup's thread.
 

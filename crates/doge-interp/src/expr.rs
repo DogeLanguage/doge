@@ -16,9 +16,16 @@ impl Interp {
     /// from an operand already carries its site.
     pub(crate) fn eval(&mut self, expr: &dc::Expr, cx: Ctx) -> DogeResult<Value> {
         match expr {
-            dc::Expr::Int { value, .. } => Ok(Value::int(value)),
+            dc::Expr::Int { value, .. } => Ok(match i64::try_from(value) {
+                Ok(small) => Value::int(small),
+                Err(_) => self.literals.shared(
+                    std::ptr::from_ref(value) as usize,
+                    || Value::int(value),
+                    |pooled| matches!(pooled, Value::Int(n) if *n.big() == *value),
+                ),
+            }),
             dc::Expr::Float { value, .. } => Ok(Value::Float(*value)),
-            dc::Expr::Str { value, .. } => Ok(Value::str(value)),
+            dc::Expr::Str { value, .. } => Ok(self.str_literal(value)),
             dc::Expr::Bool { value, .. } => Ok(Value::Bool(*value)),
             dc::Expr::None { .. } => Ok(Value::None),
             dc::Expr::Ident { name, span } => self.at(self.eval_ident(name, cx), cx, *span),
@@ -92,13 +99,21 @@ impl Interp {
                 let mut rendered = Vec::with_capacity(parts.len());
                 for part in parts {
                     match part {
-                        dc::InterpPart::Lit(text) => rendered.push(Value::str(text)),
+                        dc::InterpPart::Lit(text) => rendered.push(self.str_literal(text)),
                         dc::InterpPart::Expr(hole) => rendered.push(self.eval(hole, cx)?),
                     }
                 }
                 Ok(interp(&rendered))
             }
         }
+    }
+
+    fn str_literal(&mut self, text: &str) -> Value {
+        self.literals.shared(
+            text.as_ptr() as usize,
+            || Value::str(text),
+            |pooled| matches!(pooled, Value::Str(s) if s.as_str() == text),
+        )
     }
 
     fn eval_opt(&mut self, expr: &Option<Box<dc::Expr>>, cx: Ctx) -> DogeResult<Value> {
