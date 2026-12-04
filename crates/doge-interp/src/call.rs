@@ -68,7 +68,7 @@ impl Interp {
         };
         if let Some(id) = builtin {
             let args = self.eval_positional(args, kwargs, cx)?;
-            self.call_id(id, Vec::new(), args, Vec::new(), name)
+            self.call_id(id, &[], args, Vec::new(), name)
         } else if let Some(class_id) = class {
             let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
             self.construct(class_id, args, kwargs, name)
@@ -157,7 +157,7 @@ impl Interp {
         let func = callee_function(&value)?;
         self.call_id(
             func.fn_id as usize,
-            func.captures.clone(),
+            &func.captures,
             args,
             kwargs,
             &func.name,
@@ -167,7 +167,7 @@ impl Interp {
     fn call_id(
         &mut self,
         id: usize,
-        captures: Vec<crate::Cell>,
+        captures: &[crate::Cell],
         args: Vec<Value>,
         kwargs: Vec<(String, Value)>,
         label: &str,
@@ -188,7 +188,7 @@ impl Interp {
                 }
             }
             Callable::User(template) => {
-                self.call_user(template, &captures, args, kwargs, None, label)
+                self.call_user(template, captures, args, kwargs, None, label)
             }
             Callable::Ctor(class_id) => self.construct(*class_id, args, kwargs, label),
         }
@@ -400,7 +400,7 @@ impl Interp {
                     .module_fn_ids
                     .get(&(m.name.to_string(), member.to_string()))
                 {
-                    Some(id) => self.call_id(*id, Vec::new(), args, Vec::new(), member),
+                    Some(id) => self.call_id(*id, &[], args, Vec::new(), member),
                     None => Err(no_member()),
                 }
             }
