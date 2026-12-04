@@ -78,8 +78,10 @@ pub(crate) fn check_exit() -> DogeResult<()> {
     }
 }
 
+/// Only `doge test` traps an exit, so the hint speaks to a test.
 fn exit_error(code: u8) -> DogeError {
     DogeError::value_error(format!("env.exit({code}) ended the program early"))
+        .with_hint("end a test by returning from it, or fail it with amaze or bonk")
 }
 
 /// Ends the process with `code` (`0` when it is `none`) after writing out

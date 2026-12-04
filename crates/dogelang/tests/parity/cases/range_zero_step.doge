@@ -1,0 +1,5 @@
+# A zero step is an uncaught ValueError with a hint.
+such r = range(0, 10, 3)
+bark r
+bark range(0, 10, 0)
+wow

@@ -8,25 +8,52 @@ implemented in Rust inside `doge-runtime`.
 
 | Builtin | Meaning |
 |---|---|
-| `len(x)` | character count of a Str, byte count of a Bytes, element count of a List/Dict/Set |
+| `len(x)` | character count of a Str, byte count of a Bytes, element count of a List/Dict/Set/Range |
 | `str(x)` | convert to Str (the same display form `bark` prints; a Float is the shortest text that reads back as it, see [SYNTAX.md](SYNTAX.md) §3) |
-| `int(x)` / `int(text, base)` | convert to Int: a whole number of any size up to the 32 MiB limit per number from a Str, a Float/Decimal truncated toward zero, a Bool to 0/1. A NaN is a catchable `ValueError` and an infinity a catchable `Overflow`. With a `base` from 2 to 36, `text` (a Str) is read in that base, letters standing for digits past 9 in any case, after an optional `0b`, `0o`, or `0x` naming the base: `int("ff", 16)` and `int("0xff", 16)` are `255`. A base outside 2 to 36 is a catchable `ValueError` |
+| `int(x)` / `int(text, base)` | convert to Int: a whole number of any size up to the 32 MiB limit per number from a Str, a Float/Decimal truncated toward zero, a Bool to 0/1. A NaN is a catchable `ValueError` and an infinity a catchable `Overflow`. With a `base` from 2 to 36 (also `base = 16`), `text` (a Str) is read in that base, letters standing for digits past 9 in any case: `int("ff", 16)` is `255`. The base names the digits, so the text has no `0x`, `0o`, or `0b` prefix: `int("0xff", 16)` is a catchable `ValueError` whose hint is `int("ff", 16)`. A base outside 2 to 36 is a catchable `ValueError` |
 | `float(x)` | convert to Float; an Int or Decimal past the largest Float (about 1.8e308) is a catchable `Overflow`, never infinity. A Str (surrounding whitespace ignored) reads as an IEEE 754 double: any Int or Float literal (`"42"`, `"2.5e-3"`, `"1E5"`) with an optional sign, or a point with digits on one side only (`"5."`, `".5"`). `"inf"`, `"infinity"`, and `"nan"` (any case, optional sign) are infinity and NaN, a number past the largest Float (`"1e999"`) is infinity, and one too small is `0.0` |
 | `dec(x)` | convert to an exact Decimal: a Str/Int exactly, a Float via its shortest decimal form (so `dec(0.1)` is `0.1`, not binary noise), a Decimal unchanged. A Decimal is always finite: `dec` of an infinite Float is a catchable `Overflow`, of a NaN a `ValueError` |
 | `char(n)` | the one-character Str for the Unicode code point `n`, the inverse of [`s.code()`](#str-methods): `char(66)` is `"B"`. A surrogate (55296 to 57343) or a number outside 0 to 1114111 is a catchable `ValueError` |
 | `bytes(x)` | convert to Bytes: a Str is UTF-8-encoded, a List of Ints (each 0–255) becomes those bytes, a Bytes is returned unchanged |
-| `range(n)` / `range(a, b)` | a List of Ints `0 … n-1`, or `a … b-1` |
+| `range(n)` / `range(a, b)` / `range(a, b, step)` | a lazy [Range](#ranges) of the Ints `0 … n-1`, or from `a` up to but not including `b`, `step` apart (down when `step` is negative) |
 | `gib()` / `gib("prompt")` | read one line from standard input as a Str, or `none` at end of input |
-| `set()` / `set(items)` | a new Set: empty, or the distinct elements of anything a `for` loop walks (a List, Str, Dict's keys, Set, or Bytes), in first-seen order. An element that is not a [key type](#set-methods) is a catchable `TypeError` |
+| `set()` / `set(items)` | a new Set: empty, or the distinct elements of anything a `for` loop walks (a List, Str, Dict's keys, Set, Range, or Bytes), in first-seen order. An element that is not a [key type](#set-methods) is a catchable `TypeError` |
+| `list()` / `list(items)` | a new List: empty, or every element of anything a `for` loop walks, in order: `list(range(3))` is `[0, 1, 2]` |
+| `type(x)` | the type name as a Str, the one error messages use: `"Int"`, `"Float"`, `"Decimal"`, `"Str"`, `"Bytes"`, `"Bool"`, `"None"`, `"List"`, `"Dict"`, `"Set"`, `"Range"`, `"Function"`, `"Class"`, `"Method"`, `"Error"`, `"Socket"`, `"Pup"`, `"Bowl"`; for an object, its class name (`"Shibe"`, also for a class from a module) |
+| `isa(x, Class)` | `true` when `x` is an object of `Class` or of a class inheriting from it at any depth, `false` for every other value. A second argument that is not a class is a catchable `TypeError` (a compile error when it is a literal or a function's name); built-in types are tested by name: `type(x) == "Int"` |
+| `sorted(items)` / `sorted(items, key = f, reverse = true)` | a new List of the elements in [`xs.sort`](#list-methods) order: by `f(element)` when `key` is given, descending (keeping equal elements in their order) when `reverse` is `true` |
+| `sum(items)` | the numbers added in order, starting from `0`, so `sum([])` is `0` and the result has the type `+` gives. A Str element is a catchable `TypeError` whose hint is `parts.join("")` |
+| `min(items)` / `min(items, key = f)` | the first smallest element in [`xs.sort`](#list-methods) order (by `f(element)` with a `key`), so a NaN is the smallest only when every element is one. An empty argument is a catchable `ValueError` |
+| `max(items)` / `max(items, key = f)` | the first largest element in sort order, so a NaN, which sorts last, is the largest. An empty argument is a catchable `ValueError` |
+| `enumerate(items)` / `enumerate(items, start = 1)` | a List of `[index, element]` pairs, counting from `start` (`0` when omitted) |
+| `zip(xs, ys, …)` | a List of Lists: the first elements of each argument, then the second, and so on, stopping at the end of the shortest. `zip(xs, xs[1:])` pairs neighbours; `zip()` is `[]` |
 
 A Str given to `int`, `float`, or `dec` may have surrounding whitespace and `_`
 between two digits (`int("1_000_000")`, `float("1_000.5")`); a `_` anywhere else
 makes it unreadable, a catchable `ValueError`.
 
-`range` bounds must be Ints, and the List is empty when the end is not past the
-start. A bound outside the 64-bit range is a catchable `ValueError`; a List too
-large to fit in memory (`range(0, 2**62)`) is a catchable `Overflow`, raised before
-any Int is built — count with a `while` loop instead.
+Every builtin that takes `items` walks it the way a `for` loop does: a List's
+elements, a Str's characters, a Dict's keys, a Set's or Range's elements, a
+Bytes' Ints. Anything else is a catchable `TypeError`. A builtin's optional
+parameters (`key`, `reverse`, `start`, `base`, `prompt`, `items` of `set` and
+`list`) may be passed by name, checked when the program compiles; its required
+ones are passed by position.
+
+#### Ranges
+
+`range(...)` makes a **Range**, type `"Range"`: its Ints are made as they are
+walked, so `range(0, 2**62)` costs nothing until something walks it. A Range
+works with `for`, `len`, `in` (answered by arithmetic, without walking), indexing
+(`r[-1]`), and slicing, which gives another Range (`range(10)[::2]` is
+`range(0, 10, 2)`), and with every builtin that takes `items`. It has no methods
+and cannot be changed. It prints as `range(0, 10)`, with the step when it is not 1
+(`range(0, 10, 3)`). Two Ranges are equal when they make the same Ints; a Range
+never equals a List, so write `list(range(3))` where a List is needed.
+
+Bounds and step must be Ints within 64 bits: a Float is a catchable `TypeError`,
+a bound or step outside 64 bits or a zero step a catchable `ValueError`. Making a
+List of a Range too long to fit in memory (`list(range(0, 2**62))`) is a catchable
+`Overflow`, raised before any Int is built.
 
 `gib` reads a single line of user input. An optional prompt (which must be a Str)
 is printed first, without a trailing newline, so the user types on the same line;
@@ -319,11 +346,11 @@ catchable `TypeError`, like any other unserializable value.
 
 | Module | Members |
 |---|---|
-| `nerd` | `abs`, `sqrt`, `floor`, `ceil`, `round`, `min`, `max`, `pow`, `log`, `exp`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `isnan`, `isinf`; constants `pi`, `e`, `inf`, `nan` |
+| `nerd` | `abs`, `sqrt`, `floor`, `ceil`, `round`, `min` and `max` (deprecated), `pow`, `log`, `exp`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `isnan`, `isinf`; constants `pi`, `e`, `inf`, `nan` |
 | `strings` | `beeg`, `smoll`, `trim`, `split`, `join`, `contains`, `index`, `replace`: deprecated, replaced by [Str methods](#str-methods) |
 | `hunt` | `test`, `find`, `find_all`, `groups`, `replace` — regular-expression matching |
 | `fetch` | `read`, `write`, `append`, `read_bytes`, `write_bytes`, `exists`, `delete`, `list`, `make_dir`, `remove_dir`, `rename`, `copy`, `stat`, `join`, `basename`, `ext` — files, directories, metadata, and path helpers |
-| `env` | `args`, `get` — command-line arguments and environment variables |
+| `env` | `args`, `get`, `exit`, `whine`, `slurp` — command-line arguments, environment variables, the exit code, stderr, and all of stdin |
 | `howl` | `listen`, `connect`, `accept`, `port`, `peer`, `send`, `send_bytes`, `recv`, `recv_bytes`, `recv_line`, `set_timeout`, `close`, `get`, `post`, `request` — TCP sockets and an HTTP(S) client |
 | `json` | `parse`, `emit` — JSON to and from Doge values |
 | `dson` | `parse`, `emit` — DSON (Doge Serialized Object Notation) to and from Doge values |
@@ -353,7 +380,8 @@ outside -1 to 1, and `sin`/`cos`/`tan` of an infinity.
 | `abs(x)` | same type as `x` | the magnitude; an Int stays an arbitrary-precision Int |
 | `sqrt(x)` | `Float` | the square root; a negative `x`, `-inf` included, is a catchable `ValueError` (NaN gives NaN) |
 | `floor(x)` / `ceil(x)` / `round(x)` | `Int` | round down, up, or half away from zero; an Int passes through, a Decimal rounds exactly. As for `int()`, a NaN is a catchable `ValueError` and an infinity a catchable `Overflow` |
-| `min(a, b)` / `max(a, b)` | the winner, unchanged | the smaller or larger number, keeping its own type; a tie returns `a`, except that `-0.0` counts as below `0` (IEEE 754 `minimum`/`maximum`), and a NaN on either side gives NaN |
+| `round(x, digits)` | same type as `x` | half away from zero to `digits` places after the point, or before it when `digits` is negative (`nerd.round(1234, -2)` is `1200`). A Float rounds its shortest decimal form, the digits `bark` shows, so `nerd.round(2.675, 2)` is `2.68` and agrees with `dec`; a NaN or infinity passes through. A Decimal rounds exactly. `digits` must be an Int, else a catchable `TypeError` |
+| `min(a, b)` / `max(a, b)` | the winner, unchanged | **deprecated**, a compile warning that rewrites the call to the builtin [`min([a, b])`/`max([a, b])`](#builtins-no-import-needed). Until removed: the smaller or larger number, keeping its own type; a tie returns `a`, except that `-0.0` counts as below `0` (IEEE 754 `minimum`/`maximum`), and a NaN on either side gives NaN, where the builtins order a NaN as sorting does |
 | `pow(base, exp)` | like `**` | the `**` operator as a function: Int to a non-negative Int stays an Int, Decimal to an Int stays exact, any other mix is a Float |
 | `log(x)` / `log(x, base)` | `Float` | the natural logarithm, or the logarithm in `base` (above 0 and not 1); bases 2 and 10 are exact on their powers (`nerd.log(1000, 10)` is `3.0`), and an Int past the largest Float still has a logarithm |
 | `exp(x)` | `Float` | e to the power `x` |
@@ -369,7 +397,7 @@ so nerd
 
 bark nerd.sqrt(16)      # 4.0
 bark nerd.round(2.5)    # 3
-bark nerd.max(3, 7.5)   # 7.5
+bark nerd.round(2.675, 2)   # 2.68
 bark nerd.pow(2, 100)   # 1267650600228229401496703205376
 bark nerd.log(1024, 2)  # 10.0
 bark nerd.isnan(nerd.nan)   # true
@@ -504,6 +532,9 @@ fetch.remove_dir("logs")
 |---|---|---|
 | `args()` | `List` of `Str` | the script's command-line arguments, excluding the program name |
 | `get(name)` | `Str` or `none` | the value of environment variable `name`, or `none` when it is unset |
+| `exit()` / `exit(code)` | never returns | end the program now with exit code `code` (`0` when omitted) |
+| `whine(x)` | `none` | write `x` as `bark` shows it, and a newline, to standard error |
+| `slurp()` | `Str` | all the standard input `gib` has not read, as one Str; `""` at the end of input |
 
 `env.args()` reflects the arguments after the script when run with
 `doge bark script.doge alpha beta` (`["alpha", "beta"]`), or the arguments to a
@@ -511,6 +542,29 @@ standalone `doge build` binary. `env.get(name)` needs a Str name; an unset
 variable reads back as `none`. A name no variable can have (empty, or holding `=`
 or a NUL) and a value that is not UTF-8 text are catchable `ValueError`s, never a
 `none` that would read as unset.
+
+`env.exit(code)` writes out everything printed so far, then ends the whole
+program, from a pup too, with `code`, an Int from 0 to 255; anything else is a
+catchable `ValueError` (outside 0 to 255) or `TypeError` (not an Int). `pls`
+cannot catch the exit itself. In the REPL it ends the session with that code;
+under `doge test` it fails the test that called it (`very exit. much early.`)
+and the run goes on.
+
+`env.whine(x)` is the stderr twin of `bark`: the dog barks to stdout and whines
+to stderr. What `bark` printed before it is written out first, so the two keep
+their order on one terminal. `env.slurp()` reads to the end of standard input,
+after any lines `gib` took; input that is not UTF-8 text is a catchable `IOError`.
+
+```doge
+so env
+
+such lines = env.slurp().lines()
+if not lines:
+    env.whine("much empty. very sad. no input given")
+    env.exit(2)
+bark "read {len(lines)} lines"
+wow
+```
 
 ### `howl` — TCP sockets and HTTP
 

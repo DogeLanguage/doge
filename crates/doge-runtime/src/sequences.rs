@@ -88,12 +88,12 @@ fn key_fn(key: &Value) -> Option<&Value> {
 
 /// `[index, element]` pairs, counting from `start` (`0` when it is `none`).
 pub fn enumerate(items: &Value, start: &Value) -> DogeResult {
+    let elements = iter_arg("enumerate", items.clone())?;
     let first = match start {
         Value::None => Value::int(0),
         Value::Int(_) => start.clone(),
         other => return Err(needs("enumerate", "an Int start", other)),
     };
-    let elements = iter_arg("enumerate", items.clone())?;
     let mut pairs = Vec::with_capacity(elements.len());
     let mut index = first;
     for element in elements {

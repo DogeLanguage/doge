@@ -72,7 +72,7 @@ for name in shibes:
     bark greet(name)
 
 pls
-    such n = int(gib("age? "))   # gib reads a line; int/str/float/dec/bytes/len/range are builtins
+    such n = int(gib("age? "))   # gib reads a line; int, len, sorted, … are builtins
 oh no err!
     bark "very error: " + err    # err is a structured Error; str()s to its message
 ```
@@ -104,7 +104,7 @@ bark s.speak()
 - **Numbers.** `Int` is arbitrary precision (never wraps; past 32 MiB per Int/Decimal, e.g.
   `(2 ** 62) ** 4000000000`, it is a catchable `Overflow`). `/` → Float, `//` → integer, `**` → power
   (right-assoc). Int literals also come as `0xff`, `0o755`, `0b1010`; a single `_` may separate digits
-  (`1_000_000`, `0.000_1`, `1e1_0`); `9lives`, `1if`, and `010` (write `0o10` or `10`) are errors. A Float
+  (`1_000_000`); `9lives`, `1if`, and `010` are errors. A Float
   literal may take an exponent (`2.5e-3`, `1E5`, `1e300`; always a Float), and
   a Float prints as the shortest text that reads back, scientific below 0.0001 or from 1e16 (`1e-5`,
   `1e16`), plain otherwise (`0.0001`, `3.0`). Floats are IEEE 754 doubles: `10.0 ** 400` is `inf`,
@@ -131,11 +131,13 @@ bark s.speak()
   (`+= -= *= /= //= %= **= &= |= ^= <<= >>=`) on any assignable target — `count += 1`, `xs[i] *= 2`,
   `dog.age += 1`. The target must already be declared (it is a reassignment), and a `so` constant
   cannot be its target.
-- **Functions are values** (`such g = greet`, then `g(...)`); so are classes and bound methods (`such push = xs.append`).
+- **Functions are values** (`such g = greet`); so are classes and bound methods (`xs.append`).
 - **Keyword arguments** (`greet("k", mood = "sleepy")`) work **only** when Doge knows the function at
-  compile time: a top-level function, a constructor, or an imported module function. On a **method, a
-  stored function value, a nested function, or a builtin, pass positionally**: a keyword there is a
-  compile error (`doge check` and the REPL report it too).
+  compile time: a top-level function, a constructor, an imported module function, or a builtin's
+  optional parameters (`sorted(xs, reverse = true)`). On a **method, a stored function value, or a
+  nested function, pass positionally**: a keyword there is a compile error.
+- **`range(...)` is lazy, not a List**: `list(range(n))` makes one. Checks: `type(x) == "Int"`,
+  `isa(x, Animal)`.
 - **Errors are structured.** `oh no err!` binds `err` with `.type` `.message` `.file` `.line`. Types:
   `TypeError`, `DivisionByZero`, `Overflow`, `IndexOutOfBounds`, `KeyError`, `ValueError`, `IOError`,
   `AttrError`, `Bonk`, `AssertError`, `RecursionLimit`. Re-raise unchanged with `bonk err`.

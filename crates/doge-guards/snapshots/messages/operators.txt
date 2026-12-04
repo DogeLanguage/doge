@@ -156,8 +156,8 @@ a, b =("1very777") ValueError: expected 2 values to unpack, but got 8
 <=(none, none) TypeError: cannot compare a None and a None
 >(none, none) TypeError: cannot compare a None and a None
 >=(none, none) TypeError: cannot compare a None and a None
-in(none, none) TypeError: in wants a List, Dict, Set, Str, or Bytes on the right, not a None
-not in(none, none) TypeError: in wants a List, Dict, Set, Str, or Bytes on the right, not a None
+in(none, none) TypeError: in wants a List, Dict, Set, Range, Str, or Bytes on the right, not a None
+not in(none, none) TypeError: in wants a List, Dict, Set, Range, Str, or Bytes on the right, not a None
 [](none, none) TypeError: cannot index a None
 [] =(none, none) TypeError: cannot index into a None
 +(none, true) TypeError: cannot + a None and a Bool
@@ -176,8 +176,8 @@ not in(none, none) TypeError: in wants a List, Dict, Set, Str, or Bytes on the r
 <=(none, true) TypeError: cannot compare a None and a Bool
 >(none, true) TypeError: cannot compare a None and a Bool
 >=(none, true) TypeError: cannot compare a None and a Bool
-in(none, true) TypeError: in wants a List, Dict, Set, Str, or Bytes on the right, not a Bool
-not in(none, true) TypeError: in wants a List, Dict, Set, Str, or Bytes on the right, not a Bool
+in(none, true) TypeError: in wants a List, Dict, Set, Range, Str, or Bytes on the right, not a Bool
+not in(none, true) TypeError: in wants a List, Dict, Set, Range, Str, or Bytes on the right, not a Bool
 +(none, 3) TypeError: cannot + a None and an Int
 -(none, 3) TypeError: cannot - a None and an Int
 *(none, 3) TypeError: cannot * a None and an Int
@@ -194,8 +194,8 @@ not in(none, true) TypeError: in wants a List, Dict, Set, Str, or Bytes on the r
 <=(none, 3) TypeError: cannot compare a None and an Int
 >(none, 3) TypeError: cannot compare a None and an Int
 >=(none, 3) TypeError: cannot compare a None and an Int
-in(none, 3) TypeError: in wants a List, Dict, Set, Str, or Bytes on the right, not an Int
-not in(none, 3) TypeError: in wants a List, Dict, Set, Str, or Bytes on the right, not an Int
+in(none, 3) TypeError: in wants a List, Dict, Set, Range, Str, or Bytes on the right, not an Int
+not in(none, 3) TypeError: in wants a List, Dict, Set, Range, Str, or Bytes on the right, not an Int
 +(none, 2.5) TypeError: cannot + a None and a Float
 -(none, 2.5) TypeError: cannot - a None and a Float
 *(none, 2.5) TypeError: cannot * a None and a Float
@@ -212,8 +212,8 @@ not in(none, 3) TypeError: in wants a List, Dict, Set, Str, or Bytes on the righ
 <=(none, 2.5) TypeError: cannot compare a None and a Float
 >(none, 2.5) TypeError: cannot compare a None and a Float
 >=(none, 2.5) TypeError: cannot compare a None and a Float
-in(none, 2.5) TypeError: in wants a List, Dict, Set, Str, or Bytes on the right, not a Float
-not in(none, 2.5) TypeError: in wants a List, Dict, Set, Str, or Bytes on the right, not a Float
+in(none, 2.5) TypeError: in wants a List, Dict, Set, Range, Str, or Bytes on the right, not a Float
+not in(none, 2.5) TypeError: in wants a List, Dict, Set, Range, Str, or Bytes on the right, not a Float
 +(none, dec("1.5")) TypeError: cannot + a None and a Decimal
 -(none, dec("1.5")) TypeError: cannot - a None and a Decimal
 *(none, dec("1.5")) TypeError: cannot * a None and a Decimal
@@ -230,8 +230,8 @@ not in(none, 2.5) TypeError: in wants a List, Dict, Set, Str, or Bytes on the ri
 <=(none, dec("1.5")) TypeError: cannot compare a None and a Decimal
 >(none, dec("1.5")) TypeError: cannot compare a None and a Decimal
 >=(none, dec("1.5")) TypeError: cannot compare a None and a Decimal
-in(none, dec("1.5")) TypeError: in wants a List, Dict, Set, Str, or Bytes on the right, not a Decimal
-not in(none, dec("1.5")) TypeError: in wants a List, Dict, Set, Str, or Bytes on the right, not a Decimal
+in(none, dec("1.5")) TypeError: in wants a List, Dict, Set, Range, Str, or Bytes on the right, not a Decimal
+not in(none, dec("1.5")) TypeError: in wants a List, Dict, Set, Range, Str, or Bytes on the right, not a Decimal
 +(none, "x") TypeError: cannot + a None and a Str
 -(none, "x") TypeError: cannot - a None and a Str
 *(none, "x") TypeError: cannot * a None and a Str
@@ -332,8 +332,8 @@ not in(none, bytes([255])) TypeError: can only check if an Int or Bytes is in a 
 <=(none, Shibe()) TypeError: cannot compare a None and an Object
 >(none, Shibe()) TypeError: cannot compare a None and an Object
 >=(none, Shibe()) TypeError: cannot compare a None and an Object
-in(none, Shibe()) TypeError: in wants a List, Dict, Set, Str, or Bytes on the right, not an Object
-not in(none, Shibe()) TypeError: in wants a List, Dict, Set, Str, or Bytes on the right, not an Object
+in(none, Shibe()) TypeError: in wants a List, Dict, Set, Range, Str, or Bytes on the right, not an Object
+not in(none, Shibe()) TypeError: in wants a List, Dict, Set, Range, Str, or Bytes on the right, not an Object
 +(true, none) TypeError: cannot + a Bool and a None
 -(true, none) TypeError: cannot - a Bool and a None
 *(true, none) TypeError: cannot * a Bool and a None

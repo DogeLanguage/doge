@@ -83,8 +83,8 @@ pub use pack::{
     PackedError, PackedKey, PupEntry,
 };
 pub use report::{
-    finish_run, finish_run_with_color, uncaught_report, Deprecation, SourceMap, SourceTable,
-    DEPRECATED_HEADLINE,
+    early_exit_report, finish_run, finish_run_with_color, uncaught_report, Deprecation, SourceMap,
+    SourceTable, DEPRECATED_HEADLINE,
 };
 pub use sequences::{enumerate, max, min, sorted, sum, to_list, zip};
 pub use stdlib::chase::chase_run;

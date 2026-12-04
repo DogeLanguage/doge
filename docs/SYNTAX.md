@@ -91,6 +91,7 @@ Dynamic value types (all runtime-checked):
 | List | `["kabosu", "cheems"]` |
 | Dict | `{"name": "kabosu", "age": 18}`, `{1: "one", true: "yes"}`; `{}` is an empty Dict. Keys are Int, Str, Bool, or `none` |
 | Set | `{"kabosu", "cheems"}`, distinct elements of those same key types; `set()` is an empty Set, `set(items)` builds one (see [STDLIB.md](STDLIB.md#set-methods)) |
+| Range | `range(10)`, `range(0, 10, 3)`: Ints made as they are walked, never stored; works with `for`, `len`, `in`, indexing and slicing; `list(r)` makes a List (see [STDLIB.md](STDLIB.md#ranges)) |
 | Function | `such name much params:` definitions |
 | Object | instances of `many Name:` definitions |
 | Class | a `many Name:` definition used as a value — a callable that builds an instance (see §8) |
@@ -103,7 +104,12 @@ Dynamic value types (all runtime-checked):
 Operators: `+ - * / // % ** == != < <= > >= in and or not`, the bitwise
 operators `& | ^ ~ << >>`, membership `x in xs` and `x not in xs`, indexing
 `xs[0]`, slicing `xs[1:3]`, string concatenation with `+`. Truthiness follows
-Python (empty string/list/dict/set, `0`, `none`, `false` are falsy).
+Python (empty string/list/dict/set/range, `0`, `none`, `false` are falsy).
+
+`type(x)` names a value's type as a Str from the table above (`type(3.0) == "Float"`),
+or an object's class (`"Shibe"`); `isa(x, Class)` tests whether `x` is an object of
+`Class` or of a class inheriting from it (see §8 and
+[STDLIB.md](STDLIB.md#builtins-no-import-needed)).
 
 Braces make a Dict or a Set, decided by the first item: `{k: v, …}` is a Dict and
 `{a, b, …}` a Set, and mixing the two forms in one literal is a compile error. `{}`
@@ -271,7 +277,8 @@ a Float is `0.0`. `bark` prints them as `inf`, `-inf`, and `NaN`, and `float()` 
 `"inf"`, `"infinity"`, and `"nan"` in any case, with an optional sign. NaN equals
 nothing, not even itself (`nan == nan` is `false`, `nan in [nan]` is `false`), and it
 has no order, so `<`, `<=`, `>`, `>=` with a NaN on either side are `false`. Sorting
-puts every NaN after all the other numbers, and `nerd.min`/`nerd.max` of a NaN are NaN.
+puts every NaN after all the other numbers, so `max` of numbers with a NaN among them is NaN
+and `min` is the smallest other number.
 Infinity compares and sorts like any other number. No Int is NaN or infinite, so `int()`,
 `nerd.floor`, `nerd.ceil`, and `nerd.round` of a NaN are a catchable `ValueError` and of an
 infinity a catchable `Overflow`. Float `/`, `//`, and `%` by zero are a catchable
@@ -445,11 +452,13 @@ Parameters, defaults, keyword arguments, and variadics:
   keyword name must match a parameter and may appear once, and arguments evaluate
   left to right as written even when keywords reorder them. Keyword arguments work
   where doge knows the function at compile time — a top-level function, a
-  constructor (`Shibe(name = "doge")`), or an imported module function
-  (`utils.pad(s, width = 4)`). On a method call, a call through a stored function
-  value, a nested function, or a builtin, pass arguments positionally: a keyword
-  there is a compile error, reported by `doge check`, the editor, and the REPL as
-  well as by a build.
+  constructor (`Shibe(name = "doge")`), an imported module function
+  (`utils.pad(s, width = 4)`), or a builtin's optional parameters
+  (`sorted(xs, reverse = true)`, `enumerate(xs, start = 1)`; a builtin's required
+  parameters are positional). On a method call, a call through a stored function
+  value, or a nested function, pass arguments positionally: a keyword there is a
+  compile error, reported by `doge check`, the editor, and the REPL as well as by a
+  build.
 - A trailing `many rest` parameter is **variadic**: it gathers every surplus
   positional argument into a List (empty when there are none). It comes last, takes
   no default, and cannot be filled by keyword. Defaults and variadics apply to every
@@ -592,6 +601,11 @@ Fields + methods, `self`, `init` constructor, and single inheritance. The rules:
   indirect call. `bark`ing a class prints `<class Shibe>`, and two class values
   are equal when they name the same class (`Shibe == Shibe`, but not `Shibe ==
   Corgi`). A class value is always truthy.
+- `isa(x, Animal)` is `true` when `x` is an object of `Animal` or of a class that
+  inherits from it, at any depth, and `false` for any other value; a module's
+  class works too (`isa(x, util.Thing)`). `type(x)` is an object's class name,
+  `"Shibe"`, the plain name also for a module's class, so use `isa` when two
+  modules each define a class of one name. `type(Shibe)` is `"Class"`.
 - A method read as a value (`such f = kabosu.speak`) is a **bound method**: the
   method captured together with the receiver it was read off, so `f(...)` dispatches
   exactly as `kabosu.speak(...)` — checked at run time against the method's

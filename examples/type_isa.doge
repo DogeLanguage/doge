@@ -1,0 +1,55 @@
+# type(x) names a value's type; isa(x, Class) follows inheritance.
+
+many Animal:
+    such init much name:
+        self.name = name
+    wow
+wow
+
+many Shibe much Animal:
+    such speak:
+        return self.name + " says bork"
+    wow
+wow
+
+many Pup much Shibe:
+    such speak:
+        return self.name + " says yip"
+    wow
+wow
+
+many Cat:
+    such init:
+        self.lives = 9
+    wow
+wow
+
+such kabosu = Shibe("kabosu")
+such cheems = Pup("cheems")
+
+for value in [42, 2.5, dec("1.5"), "wow", bytes("hi"), true, none, [1], {"a": 1}, {1}, range(3)]:
+    bark type(value)
+bark type(kabosu)
+bark type(Shibe)
+bark type(kabosu.speak)
+bark type(len)
+
+# A type test compares names; a class test takes the class itself.
+bark type(3.0) == "Float"
+bark isa(kabosu, Animal)
+bark isa(cheems, Animal)
+bark isa(cheems, Shibe)
+bark isa(kabosu, Pup)
+bark isa(Cat(), Animal)
+bark isa(42, Animal)
+
+# The class can come from a variable; a non-class there is caught when it runs.
+such kinds = [Animal, Cat]
+for kind in kinds:
+    bark isa(cheems, kind)
+such not_a_class = "Animal"
+pls
+    bark isa(cheems, not_a_class)
+oh no err!
+    bark err.type + ": " + err.message
+wow

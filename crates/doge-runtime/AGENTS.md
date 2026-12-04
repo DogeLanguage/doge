@@ -6,17 +6,18 @@ Generated Rust is thin glue over this crate (root rule 5).
 ## Layout
 
 - `value/`: `mod` (`Value`) + `int` (`i64` or `BigInt`) + `int_text` + `str` (`Str`, with its
-  character count) + `key` (Dict keys, Set elements) + `shared` (cells freed without recursion).
+  character count) + `key` (Dict keys, Set elements) + `range` + `shared` (cells freed without
+  recursion).
   `ordered_map.rs`: Dict/Set insertion-ordered map.
 - `display.rs`: printing values. `stdout.rs`: buffered stdout.
 - `ops/`: `mod` + `arith` + `int` + `decimal` + `bits` + `sets` + `compare`
   (equality, `in`, order) + `index` (indexing, slicing, iteration, unpacking) + `float` (Int
   meets Float) + `size` (the per-number limit).
-- `builtins.rs`: every builtin's runtime side, `bark`, string interpolation.
-- `functions.rs`: closure cells, `bind_positional`, and `Dispatch` (compiled method and value
-  calls). `objects.rs`: fields, bound methods, method-call errors.
-- `args.rs`: the one way to read arguments: `needs` (the `{label} needs {expected}, got {value}` type
-  error), typed readers (`str_arg`, …), `take`/`take_opts` (a method's argument count).
+- `builtins.rs`: builtins, `bark`, string interpolation; `sequences.rs` those over iterables.
+- `functions.rs`: closure cells, `bind_positional`, `Dispatch` (compiled method and value calls),
+  `Engine`. `objects.rs`: fields, bound methods, method-call errors.
+- `args.rs`: the one way to read arguments: `needs` (the `{label} needs {expected}, got {value}`
+  error), typed readers (`str_arg`, …), `take`/`take_opts`.
 - `methods/`: `mod` (dispatch, `METHOD_TABLES`) + `list` + `dict` + `set` + `bytes` + `str` + `sort`.
 - `codec.rs`: base64/hex.
 - `stdlib/`: `mod` + one `stdlib/<module>.rs` per [stdlib module](../../docs/STDLIB.md#modules),

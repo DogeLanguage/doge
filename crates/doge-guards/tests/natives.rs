@@ -4,8 +4,8 @@ use std::sync::Once;
 
 use doge_compiler::{BUILTINS, MODULES, PACK_ZOOM_RUNTIME_FN};
 use doge_guards::contract::fail_unless;
-use doge_runtime::natives::{module_const, native, NativeFn};
-use doge_runtime::Value;
+use doge_runtime::natives::{engine_native, module_const, native};
+use doge_runtime::{DogeError, DogeResult, Engine, Value};
 
 const MISCOUNTED: &str = "compiler bug: the native ";
 
@@ -13,9 +13,33 @@ thread_local! {
     static QUIET: Cell<bool> = const { Cell::new(false) };
 }
 
+/// An engine with no program behind it, for calling the natives that take one.
+struct NoProgram;
+
+impl Engine for NoProgram {
+    fn call(&mut self, _: Value, _: Vec<Value>) -> DogeResult<Value> {
+        Err(DogeError::type_error("no function runs in this guard"))
+    }
+
+    fn inherits(&self, _: u32, _: u32) -> bool {
+        false
+    }
+}
+
+type Wrapper = Box<dyn Fn(&[Value]) -> DogeResult<Value>>;
+
+/// The native wired to `runtime_fn`, an engine native given [`NoProgram`].
+fn wrapper(runtime_fn: &str) -> Option<Wrapper> {
+    match (native(runtime_fn), engine_native(runtime_fn)) {
+        (Some(plain), _) => Some(Box::new(plain)),
+        (None, Some(engine)) => Some(Box::new(move |args| engine(args, &mut NoProgram))),
+        (None, None) => None,
+    }
+}
+
 /// The panic message of `wrapper(args)`, if it panics. Only this thread's
 /// expected panics are silenced; the other tests keep the default report.
-fn panic_message(wrapper: NativeFn, args: &[Value]) -> Option<String> {
+fn panic_message(wrapper: &Wrapper, args: &[Value]) -> Option<String> {
     static HOOK: Once = Once::new();
     HOOK.call_once(|| {
         let default = panic::take_hook();
@@ -59,7 +83,7 @@ fn every_table_function_has_a_native() {
     let problems: Vec<String> = table_natives()
         .into_iter()
         .filter(|(_, runtime_fn, _, _)| *runtime_fn != PACK_ZOOM_RUNTIME_FN)
-        .filter(|(_, runtime_fn, _, _)| native(runtime_fn).is_none())
+        .filter(|(_, runtime_fn, _, _)| wrapper(runtime_fn).is_none())
         .map(|(name, runtime_fn, _, _)| format!("{name}: no native for `{runtime_fn}`"))
         .collect();
     fail_unless(
@@ -85,21 +109,29 @@ fn every_module_constant_has_a_value() {
 }
 
 /// `none` arguments make each in-range call a quick type error (or a harmless
-/// result), so no native sleeps, touches files, or opens sockets here. An
-/// out-of-range count is a `compiler bug:` panic.
+/// result), so no native sleeps, touches files, or opens sockets here; the
+/// ones that would read stdin, write stderr, or end the process are skipped.
+/// An out-of-range count is a `compiler bug:` panic. A native taking any
+/// number of arguments is tried up to two past its minimum.
 #[test]
 fn every_native_accepts_exactly_its_table_range() {
     let mut problems = Vec::new();
     for (name, runtime_fn, min, max) in table_natives() {
-        let Some(wrapper) = native(runtime_fn) else {
+        let Some(wrapper) = wrapper(runtime_fn) else {
             continue;
         };
-        for argc in 0..=max + 1 {
-            let reads_stdin = runtime_fn == "gib" && argc == 0;
-            if reads_stdin {
+        let widest = max.saturating_add(1).min(min + 3);
+        for argc in 0..=widest {
+            let leaves_the_process = match runtime_fn {
+                "gib" | "env_slurp" => argc == 0,
+                "env_exit" => argc <= 1,
+                "env_whine" => argc == 1,
+                _ => false,
+            };
+            if leaves_the_process {
                 continue;
             }
-            let panicked = panic_message(wrapper, &vec![Value::None; argc]);
+            let panicked = panic_message(&wrapper, &vec![Value::None; argc]);
             let miscounted = panicked
                 .as_deref()
                 .is_some_and(|message| message.starts_with(MISCOUNTED));

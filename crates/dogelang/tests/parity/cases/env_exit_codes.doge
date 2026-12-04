@@ -1,0 +1,10 @@
+# A code outside 0 to 255, or not an Int, is a catchable error; no code is 0.
+so env
+for code in [256, -1, "1", 2.0]:
+    pls
+        env.exit(code)
+    oh no err!
+        bark err.type + ": " + err.message
+bark "flushed before the exit"
+env.exit()
+wow

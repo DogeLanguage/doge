@@ -104,9 +104,32 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - `List.sort(key, reverse)`: a `true` `reverse` sorts descending and keeps equal elements in their
   original order.
 - `<`, `<=`, `>`, and `>=` compare two Lists in the order `sort` gives them (`[1, 2] < [1, 3]`).
+- `type(x)` names a value's type as a Str (`"Int"`, `"Range"`, an object's class name), and
+  `isa(x, Class)` tests whether `x` is an object of `Class` or of a class inheriting from it (#84).
+  A literal or a function's name as `isa`'s class is a compile error (`E0409`).
+- Builtins `sorted(items, key, reverse)`, `sum(items)`, `min(items, key)`, `max(items, key)`,
+  `enumerate(items, start)`, `zip(xs, ys, …)` (stopping at the shortest), and `list(items)`, each
+  taking anything a `for` loop walks. A builtin's optional parameters take keyword arguments,
+  checked at compile time: `sorted(xs, reverse = true)`, `enumerate(xs, start = 1)`.
+- `range(a, b, step)`, counting by `step`, down when it is negative.
+- `nerd.round(x, digits)` rounds to that many places and keeps `x`'s type; a Float rounds the
+  digits `bark` shows (`nerd.round(2.675, 2)` is `2.68`), and negative `digits` round left of the
+  point.
+- `env.exit(code)` ends the program with an exit code, `env.whine(x)` writes a line to stderr, and
+  `env.slurp()` reads all remaining standard input. Under `doge test`, a test that calls
+  `env.exit` fails (`very exit. much early.`) and the run goes on.
+- `int(text, base)` reads digits in base 2 to 36 (`int("ff", 16)`, also `base = 16`); text with a
+  `0x`, `0o`, or `0b` prefix is a `ValueError` whose hint drops the prefix.
 
 ### Changed
 
+- **Breaking:** `range(...)` is a lazy Range, not a List: its Ints are made as they are walked, so
+  `range(0, 2**62)` no longer raises. `for` loops, `len`, `in`, indexing, and slicing work as
+  before, but `bark range(3)` prints `range(0, 3)`, `range(3) == [0, 1, 2]` is `false`, a Range
+  has no List methods, and `json.emit` refuses one. Write `list(range(n))` where a List is needed.
+- **Breaking:** a user function or class named `type`, `isa`, `list`, `sorted`, `sum`, `min`,
+  `max`, `enumerate`, or `zip` now clashes with the builtin of that name; rename it. Variables may
+  still take those names.
 - **Breaking:** `List.index_of` gives `none` when the item is absent instead of raising a
   `ValueError`, matching every other search: test the result with `== none` instead of wrapping
   the call in `pls`/`oh no`.
@@ -209,6 +232,10 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   rustflags plus your `RUSTFLAGS`, so rustflags set in a cargo config file no longer apply.
 
 ### Deprecated
+
+- `nerd.min(a, b)` and `nerd.max(a, b)`: each call warns (`W0602`) with the call rewritten as the
+  builtin `min([a, b])` / `max([a, b])`, which editors apply as a quick fix. The builtins order a
+  NaN as sorting does (after every other number) rather than returning it whenever it appears.
 
 - The `strings` module: each call warns (`W0602`, `very old. much deprecated.`) with the call
   rewritten as a method, which `doge check` shows and editors apply as a quick fix. Write

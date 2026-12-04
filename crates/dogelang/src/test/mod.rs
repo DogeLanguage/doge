@@ -23,6 +23,8 @@ const TEST_PREFIX: &str = "test";
 const TEST_FILE_PREFIX: &str = "test_";
 /// The name a failure in a file's top-level code is reported under.
 const TOP_LEVEL: &str = "(top level)";
+/// The kind a test that called `env.exit` fails with.
+const EXIT_KIND: &str = "Exit";
 
 struct Options {
     filter: Option<String>,
@@ -71,6 +73,7 @@ pub fn run(parsed: Parsed) -> Outcome {
 }
 
 fn run_suites(roots: Vec<PathBuf>, options: Options) -> Outcome {
+    doge_runtime::trap_exit(true);
     let collected = walk::collect(roots, &is_test_file);
     if collected.failed {
         return Err(ExitCode::from(crate::EXIT_FAILURE));
@@ -203,8 +206,18 @@ fn test_functions(program: &Program) -> Vec<(String, u32)> {
         .collect()
 }
 
+/// A test that called `env.exit` fails with the code it asked for; the run
+/// goes on with the next test.
 fn failure(err: &DogeError, interp: &Interp) -> Failure {
     let styled = style::color(style::Stream::Stdout);
+    if let Some(code) = doge_runtime::take_exit() {
+        return Failure {
+            kind: EXIT_KIND,
+            message: format!("env.exit({code}) ended the test early"),
+            report: doge_runtime::early_exit_report(err, interp.sources(), false),
+            report_styled: doge_runtime::early_exit_report(err, interp.sources(), styled),
+        };
+    }
     Failure {
         kind: err.kind.as_str(),
         message: err.message.clone(),

@@ -1,0 +1,11 @@
+# env.exit in a pup ends the whole program.
+so env
+so pack
+such quit much code:
+    env.exit(code)
+wow
+bark "start"
+such pup = pack.zoom(quit, [4])
+pack.fetch(pup)
+bark "never"
+wow

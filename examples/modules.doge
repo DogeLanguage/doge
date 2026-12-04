@@ -15,4 +15,9 @@ bark c.n
 
 such big = doge_utils.BigCounter(100)
 bark big.bump()
+
+# A module's class works with isa; type names the class without its module.
+bark isa(big, doge_utils.Counter)
+bark isa(c, doge_utils.BigCounter)
+bark type(big)
 wow

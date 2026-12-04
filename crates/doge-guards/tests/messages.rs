@@ -10,12 +10,12 @@ use std::sync::OnceLock;
 
 use doge_compiler::{BUILTINS, MODULES};
 use doge_guards::repo::{path, read};
-use doge_runtime::natives::native;
+use doge_runtime::natives::{engine_native, native};
 use doge_runtime::{
     add, attr_get, attr_set, bitand, bitnot, bitor, bitxor, builtin_method, call_native,
     callee_function, div, eq, floordiv, ge, gt, in_, index_get, index_set, iter_value, le, lt, mul,
     ne, neg, not_, not_in, pack_bowl, pow, rem, shl, shr, slice_get, sub, to_decimal, unpack_value,
-    DogeError, OrderedMap, Value, METHOD_TABLES,
+    DogeError, DogeResult, Engine, OrderedMap, Value, METHOD_TABLES,
 };
 
 const SNAPSHOT_DIR: &str = "crates/doge-guards/snapshots/messages";
@@ -297,24 +297,45 @@ fn operators(shard: &mut Shard) {
     }
 }
 
+/// Runs a builtin that needs an engine without a program: it has no function to
+/// call and no classes.
+struct NoProgram;
+
+impl Engine for NoProgram {
+    fn call(&mut self, _: Value, _: Vec<Value>) -> DogeResult<Value> {
+        Err(DogeError::type_error(
+            "no function runs in the message guard",
+        ))
+    }
+
+    fn inherits(&self, _: u32, _: u32) -> bool {
+        false
+    }
+}
+
 /// Calls a native the way a function value does, so the arity check runs first.
+/// A builtin taking any number of arguments is tried with up to two past its
+/// minimum.
 fn natives(shard: &mut Shard, name: &str, runtime_fn: &str, (min, max): (usize, usize)) {
-    let Some(wrapper) = native(runtime_fn) else {
-        return;
-    };
-    let miscounts = [min.checked_sub(1), Some(max + 1)];
+    let call: Box<dyn Fn(&[Value]) -> DogeResult<Value>> =
+        match (native(runtime_fn), engine_native(runtime_fn)) {
+            (Some(wrapper), _) => Box::new(wrapper),
+            (None, Some(wrapper)) => Box::new(move |args| wrapper(args, &mut NoProgram)),
+            (None, None) => return,
+        };
+    let miscounts = [min.checked_sub(1), max.checked_add(1)];
     for argc in miscounts.into_iter().flatten() {
         let args = vec![NONE; argc];
         let vals = values(&args);
-        shard.call(name, &args, || call_native(name, min, max, &vals, wrapper));
+        shard.call(name, &args, || call_native(name, min, max, &vals, &call));
     }
-    for argc in min..=max {
+    for argc in min..=max.min(min + 2) {
         for args in combos(argc, &pool(argc)) {
             if !harmless(runtime_fn, &args) {
                 continue;
             }
             let vals = values(&args);
-            shard.call(name, &args, || call_native(name, min, max, &vals, wrapper));
+            shard.call(name, &args, || call_native(name, min, max, &vals, &call));
         }
     }
 }
@@ -353,6 +374,11 @@ fn harmless(runtime_fn: &str, args: &[Sample]) -> bool {
             !(is_str(&args[0]) && args_ok && stdin_ok)
         }
         "pack_sniff" => !matches!((args[0].make)(), Value::Bowl(_)),
+        "env_exit" => !args.first().is_none_or(|code| {
+            number(code).is_some_and(|code| (0.0..=255.0).contains(&code) && code.fract() == 0.0)
+                || matches!((code.make)(), Value::None)
+        }),
+        "env_slurp" | "env_whine" => false,
         _ => true,
     }
 }

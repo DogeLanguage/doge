@@ -218,6 +218,7 @@ pub fn nerd_ceil(x: &Value) -> DogeResult {
 /// when negative). A Float rounds its shortest decimal form, the one `bark`
 /// shows, so `nerd.round(2.675, 2)` is `2.68`.
 pub fn nerd_round(x: &Value, digits: &Value) -> DogeResult {
+    ensure_number("round", x)?;
     let digits = match digits {
         Value::None => return round_like("round", x, f64::round, RoundingMode::HalfUp),
         Value::Int(n) => n
