@@ -301,13 +301,15 @@ append that flag). Editors spawn it to get:
 - **Diagnostics**: the same front end `doge check` runs (`load` + checks), so an
   editor squiggle matches exactly what the CLI reports: every error and warning.
   Each carries its code, the meme headline, the `such fix` hint, its full range,
-  and its severity (a warning is a warning; unused and unreachable code is faded);
-  a secondary label (such as `first defined here`) is related information. A
-  problem in an imported file is shown on that file, and cleared there once fixed;
-  editing a module checks every open file that imports it again.
+  and its severity (a warning is a warning; unused and unreachable code is faded,
+  and a deprecated call struck through); a secondary label (such as `first
+  defined here`) is related information. A problem in an imported file is shown
+  on that file, and cleared there once fixed; editing a module checks every open
+  file that imports it again.
 - **Completion**: Doge keywords, the always-in-scope builtins, `so`-imported
-  module members (after `nerd.`), module names (after `so `), and the names in
-  scope at the cursor. Candidates come from the same tables the compiler uses.
+  module members (after `nerd.`, a deprecated one struck through), module names
+  (after `so `), and the names in scope at the cursor. Candidates come from the
+  same tables the compiler uses.
 - **Hover**: a function's or method's header (`such greet much name, mood = "happy"`)
   with the `#` comment lines just above its definition, an object's header and
   `init`, a constant's value, and for a builtin or stdlib member its call shape,
@@ -329,8 +331,9 @@ append that flag). Editors spawn it to get:
   line `doge check` shows, the `suggestion` of `--format json`) offers that edit as
   a code action: a misspelt name or keyword, another language's spelling, a `def`
   or `class` header, a stray `;` or `:`, an unused local renamed to `_name`, an
-  unused import's line removed. It is the diagnostic's only fix, so it is marked
-  preferred and an editor's auto fix applies it. A fix is offered only while the
+  unused import's line removed, a deprecated member's call rewritten. It is the
+  diagnostic's only fix, so it is marked preferred and an editor's auto fix
+  applies it. A fix is offered only while the
   buffer is the text its diagnostic was found in, and only to an editor that takes
   code action literals.
 

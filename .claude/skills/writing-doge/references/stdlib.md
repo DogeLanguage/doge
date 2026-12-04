@@ -1,9 +1,7 @@
 # Doge stdlib — condensed reference
 
-Signatures for every builtin, collection method, and stdlib module member. Names in
-doge-speak are unguessable, so look them up here rather than inventing them. This
-mirrors `docs/STDLIB.md`; read that for full semantics and edge cases. Every failure
-below is a **catchable** error (`pls`/`oh no`), never a crash.
+Every builtin, method, and module member: look names up here, never invent them. Full
+semantics: `docs/STDLIB.md`. Every failure below is a **catchable** error, never a crash.
 
 ## Builtins (always in scope, no import)
 
@@ -15,6 +13,7 @@ below is a **catchable** error (`pls`/`oh no`), never a crash.
 | `float(x)` | Float (an Int/Decimal past ~1.8e308 → `Overflow`; a Str reads any number literal (`"2.5e-3"`), signed, and IEEE `"inf"`, `"nan"`; `"1e999"` → inf) |
 | `dec(x)` | exact Decimal from Str/Int; from Float via its shortest decimal form (inf or past 32 MiB written out → `Overflow`, NaN → `ValueError`). `int`/`float`/`dec` of a Str allow `_` between digits (`"1_000"`) |
 | `bytes(x)` | Bytes: UTF-8-encode a Str, or a List of Ints 0–255; a Bytes is returned unchanged |
+| `char(n)` | one-char Str for code point `n` (inverse of `s.code()`) |
 | `range(n)` / `range(a, b)` | List of Ints `0…n-1` or `a…b-1` (bounds must be Ints; a span too big for memory → `Overflow`) |
 | `gib()` / `gib("prompt")` | read one input line as Str (prompt printed first, no newline); `none` at EOF |
 
@@ -26,11 +25,14 @@ below is a **catchable** error (`pls`/`oh no`), never a crash.
 | `pop()` | element | remove+return last (empty is an error) |
 | `insert(i, item)` | `none` | insert before `i` (neg ok; `i == len()` appends) |
 | `remove(item)` | `none` | remove first equal (not found is an error) |
-| `index_of(item)` | `Int` | index of first equal (not found is an error) |
+| `index_of(item[, start])` | `Int`/`none` | first equal at/after `start`; `none` if absent |
 | `contains(item)` | `Bool` | any element equal |
 | `sort()` / `sort(key)` | `none` | in place, stable; `key` is any function value, called once per element. Keys all numbers (no Decimal beside a Float), all Strs, all Bytes, or all Lists (item by item, prefix first). Descending: sort, then `reverse()` |
 | `reverse()` | `none` | in place |
 | `clear()` | `none` | remove all |
+| `join(sep)` | `Str` | Str items joined by `sep` (default `""`) |
+
+Every search (List, Str, Bytes) is `index_of`, `none` when absent: test `== none`, never `-1`.
 
 ## Dict methods
 
@@ -51,16 +53,19 @@ first-class and mutates `xs` when called.
 `hex()` → lowercase hex Str · `b64()` → standard base64 Str (RFC 4648, padded) ·
 `b64url()` → URL-safe base64 Str (`-_`, unpadded) ·
 `decode()` → UTF-8 Str (invalid UTF-8 is a `ValueError`).
-`find(needle[, start])` → Int byte offset or `-1` · `split(sep)` → List of Bytes
+`index_of(needle[, start])` → Int byte offset or `none` · `split(sep)` → List of Bytes
 (empty `sep` is a `ValueError`) · `contains(needle)` → Bool. `needle`/`sep` are Bytes.
 `b[i]` is an Int 0–255; `len(b)` counts bytes; slicing yields Bytes.
 
-## Str methods
+## Str methods (no `contains`: write `sub in s`)
 
-`from_b64()` / `from_b64url()` / `from_hex()` → Bytes, decoding the Str (the inverse of Bytes
-`b64()` / `b64url()` / `hex()`; `from_b64url` takes it with or without padding); malformed or
-non-canonical input is a catchable `ValueError`. These are the only Str methods; every other
-string transform lives in the `strings` module.
+`split()` (whitespace, no empties) / `split(sep)` (empties kept) · `lines()` · `trim()` /
+`trim_start()` / `trim_end()` · `starts_with(p)` / `ends_with(s)` · `index_of(sub[, start])` →
+char offset or `none` · `count(sub)` · `replace(old, new)` · `upper()` / `lower()` ·
+`pad_start(w[, fill])` / `pad_end(…)` / `center(…)` · `code()` (one char → Int) · `is_digit()` (ASCII)
+/ `is_alpha()` / `is_alnum()` / `is_space()` / `is_upper()` / `is_lower()` (non-empty, every char) ·
+`from_b64()` / `from_b64url()` / `from_hex()` → Bytes (malformed → `ValueError`). Empty
+`sep`/`sub`/`old` → `ValueError`.
 
 ## Modules (import with `so <name>`)
 
@@ -69,15 +74,15 @@ string transform lives in the `strings` module.
 `tan`, `asin`, `acos`, `atan`, `atan2(y, x)`, `isnan`, `isinf`; constants `nerd.pi`, `nerd.e`, `nerd.inf`,
 `nerd.nan`. Trig is in radians; a domain error (`log(0)`, `asin(2)`, `sin(inf)`, `sqrt(-1)`) → `ValueError`.
 
-### `strings`
-`beeg` (UPPER), `smoll` (lower), `trim`, `split(s, sep)`, `join(list, sep)`,
-`contains(s, sub)`, `index(s, sub)` → Int char offset or `-1`, `replace(s, old, new)`.
+### `strings` (deprecated: warns)
+`beeg`/`smoll`→`s.upper()`/`s.lower()` · `trim`/`split`/`replace`→the Str method · `join`→`parts.join(sep)`
+· `contains`→`sub in s` · `index`→`s.index_of(sub)` (`none`, not `-1`).
 
 ### `hunt` — regex (pattern is arg 1, text is arg 2; both Str)
 `test(pat, text)`→Bool · `find(pat, text)`→Str|none · `find_all(pat, text)`→List ·
 `groups(pat, text)`→List|none (group 0 = whole match) · `replace(pat, text, repl)`→Str
 (`$1`, `${name}` backrefs; `$1x` names group `1x`, so write `"$\{1}x"`; an unknown group → `ValueError`).
-Write `\\d`/`\\w` in Doge string literals. Bad pattern → `ValueError` naming the problem and its character.
+Write `\\d`/`\\w` in Doge string literals. Bad pattern → `ValueError`.
 
 ### `fetch` — files, dirs, paths
 `read(path)`→Str · `write(path, text)` · `append(path, text)` · `read_bytes(path)`→Bytes ·
@@ -98,29 +103,26 @@ OS failures are `IOError`; `join`/`basename`/`ext` are pure string ops. `write`/
 `get(url)`→`{status, body, headers}` · `post(url, body)`→`{status, body, headers}` ·
 `request(method, url[, opts])`→`{status, body, headers}`.
 Network failures and timeouts are `IOError`, a bad URL a `ValueError`; a non-2xx response is a normal Dict.
-Response `headers` keys are lowercased (repeats joined with `, `; `set-cookie` a List). `method`: `GET`/`POST`/
-`PUT`/`PATCH`/`DELETE`/`HEAD`/`OPTIONS`. `opts`: `"headers"` (Str→Str), `"body"` (Str or Bytes), `"timeout"`
-(secs, default 30), `"max_bytes"` (default 10 MiB), `"bytes": true` (body as Bytes); another key or a bad header
-(CR/LF, non-token name) → `ValueError`. Proxy env vars (`HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`) are honoured.
-`recv_line` `max` caps line content; longer → `IOError` (close the conn). `send_bytes`/`recv_bytes`: raw Bytes.
-Reads block unless `set_timeout` (per wait for data; then `IOError`, close the conn).
+Response `headers` keys are lowercase (`set-cookie` a List). `opts`: `"headers"`, `"body"` (Str or Bytes),
+`"timeout"` (secs, default 30), `"max_bytes"` (10 MiB), `"bytes": true`; another key or a bad header →
+`ValueError`. Proxy env vars are honoured. Reads block unless `set_timeout` (then `IOError`: close the
+conn); a `recv_line` past `max` is an `IOError` too.
 
 ### `pack` — threads (pups) and channels (bowls)
 `zoom(f, args)`→Pup (runs `f(args…)` on a new thread) · `fetch(pup)`→result (blocks; re-raises the pup's error) ·
 `bowl()`→Bowl · `drop(bowl, value)` · `sniff(bowl[, secs])`→value (blocks, FIFO) · `close(bowl)`.
 `sniff` raises `IOError` on timeout, or when empty and closed or no writer is left.
 Each pup gets a deep copy of args/captures/top-level snapshot — no shared mutable state; a bowl is shared.
-`fetch` a pup only once. The script does not wait for un-fetched pups at exit.
+Fetch a pup once; exit does not wait for un-fetched pups.
 
 ### `json` / `dson` — serialize
 `parse(text)`→Doge value · `emit(value)`→Str (compact). Maps object↔Dict, array↔List,
 number↔Int|Float, null↔none. Unserializable value or bad input → `TypeError`/`ValueError`.
-`json.parse(text, {"numbers": "decimal"})` reads fractions/exponents as exact Decimal (ints stay Int) — use it for money.
-Parse errors name a character offset; JSON rejects leading zeros (`01`).
+`json.parse(text, {"numbers": "decimal"})` reads fractions as exact Decimals (for money).
 `dson` is the same shape in doge-speak (objects `such … wow`, arrays `so … many`, `yes`/`no`/`empty`, octal numbers).
 
 ### `nap` — time (seconds as Float)
-`now()`→Float (Unix epoch, UTC) · `mono()`→Float (monotonic; use differences for benchmarking) ·
+`now()`→Float (Unix epoch, UTC) · `mono()`→Float (monotonic, for timing) ·
 `rest(seconds)` (sleep) · `stamp(secs)`→ISO-8601 UTC Str (`…Z`) ·
 `stamp(secs, zone)`→local ISO-8601 Str in an IANA zone (`"Europe/Amsterdam"`), numeric offset ·
 `offset(secs, zone)`→Int seconds east of UTC · `parse(text)`→Float (RFC 3339: `Z` or `±HH:MM` required,
@@ -139,6 +141,6 @@ Seeding is per-pup; `shuffle`/`sample` return new lists (don't mutate). Not for 
 ### `crypto` — hashing, HMAC, secure random, constant-time compare
 `sha256(data)`→Bytes (32) · `sha512(data)`→Bytes (64) · `hmac_sha256(key, data)`→Bytes (32) ·
 `token(n)`→Bytes (n secure random) · `same(a, b)`→Bool (constant-time) ·
-`hash_password(pw)`→Str (Argon2id PHC string, salted, slow on purpose; store this, never a sha256) ·
+`hash_password(pw)`→Str (salted Argon2id; store this, never a sha256) ·
 `verify_password(pw, hash)`→Bool (bad hash → `ValueError`). Inputs are Str (UTF-8) or Bytes; `.hex()` renders.
 `token(n)`: OS CSPRNG, `n` in 1..1048576 else `ValueError`.

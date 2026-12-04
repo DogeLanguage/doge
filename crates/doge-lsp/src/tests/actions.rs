@@ -105,7 +105,7 @@ fn a_did_you_mean_fix_is_a_preferred_quick_fix_linked_to_its_diagnostic() {
 
 #[test]
 fn an_unused_import_and_an_unused_variable_get_their_fixes() {
-    let text = "so nerd\nso strings\nsuch f:\n    such x = 1\n    return strings.beeg(\"a\")\nwow\nbark f()\nwow\n";
+    let text = "so nerd\nso hunt\nsuch f:\n    such x = 1\n    return hunt.test(\"a\", \"a\")\nwow\nbark f()\nwow\n";
     let workspace = Workspace::new("action-unused");
     let main = workspace.file("main.doge", text);
     let mut client = Client::start(literal_support(json!({})), None);
@@ -122,6 +122,29 @@ fn an_unused_import_and_an_unused_variable_get_their_fixes() {
     let edit = edit_of(&variable[0], &main);
     assert_eq!(edit["range"], range((3, 9), (3, 10)));
     assert_eq!(edit["newText"], "_x");
+    client.shutdown();
+}
+
+#[test]
+fn a_deprecated_member_call_is_struck_through_and_rewritten() {
+    let text = "so strings\nbark strings.beeg(\"a\")\nwow\n";
+    let workspace = Workspace::new("action-deprecated");
+    let main = workspace.file("main.doge", text);
+    let mut client = Client::start(literal_support(json!({})), None);
+    client.open(&main, text);
+    let diagnostics = client.diagnostics(&main).expect("published");
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    assert_eq!(diagnostics[0]["code"], "W0602");
+    assert_eq!(diagnostics[0]["tags"], json!([2]));
+    let fix = actions(&mut client, &main, (1, 5), (1, 5), None);
+    assert_eq!(fix.len(), 1, "{fix:?}");
+    assert_eq!(
+        fix[0]["title"],
+        "Replace `strings.beeg(\"a\")` with `\"a\".upper()`"
+    );
+    let edit = edit_of(&fix[0], &main);
+    assert_eq!(edit["range"], range((1, 5), (1, 22)));
+    assert_eq!(edit["newText"], "\"a\".upper()");
     client.shutdown();
 }
 

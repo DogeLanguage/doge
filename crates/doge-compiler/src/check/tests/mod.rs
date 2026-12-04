@@ -500,8 +500,8 @@ fn unused_locals_are_reported_but_not_params_error_names_or_underscores() {
 #[test]
 fn an_unused_import_suggests_deleting_its_whole_line() {
     for source in [
-        "so strings\nso nerd  # maths\nbark strings.beeg(\"x\")\nwow\n",
-        "so strings\r\nso nerd  # maths\r\nbark strings.beeg(\"x\")\r\nwow\r\n",
+        "so hunt\nso nerd  # maths\nbark hunt.test(\"x\", \"x\")\nwow\n",
+        "so hunt\r\nso nerd  # maths\r\nbark hunt.test(\"x\", \"x\")\r\nwow\r\n",
     ] {
         let script = parse("test.doge", source).expect("parse should succeed");
         let diags = check("test.doge", source, &script).into_vec();

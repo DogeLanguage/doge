@@ -1014,6 +1014,25 @@ wow
 
 Fix: remove the `so` line, or use the module.
 
+### W0602: deprecated module member
+
+Headline: `very old. much deprecated.`
+
+A warning: a call to a module member that still works but will be removed in the next release.
+The hint shows the same call in the form that replaces it, and an editor can apply that rewrite.
+Every member of `strings` is deprecated: text helpers are methods on a Str (`s.upper()`,
+`s.split(",")`), joining is `parts.join(sep)`, and `strings.contains(s, sub)` is `sub in s`.
+`strings.index(s, sub)` becomes `s.index_of(sub)`, which gives `none` instead of `-1` when `sub`
+is absent, so check any comparison with `-1` by hand.
+
+```doge
+so strings
+bark strings.beeg("wow")
+wow
+```
+
+Fix: write the call in its new form, here `"wow".upper()`, then delete `so strings`.
+
 ### E0701: invalid doge.toml
 
 Headline: `very manifest. much confuse.`

@@ -204,8 +204,15 @@ fn severity(severity: Severity) -> DiagnosticSeverity {
     }
 }
 
+/// Editors strike these through.
+const DEPRECATED_CODES: &[&str] = &[codes::DEPRECATED_MEMBER.id];
+
 fn tags(code: Code) -> Option<Vec<DiagnosticTag>> {
-    UNNECESSARY_CODES
-        .contains(&code.id)
-        .then(|| vec![DiagnosticTag::UNNECESSARY])
+    if UNNECESSARY_CODES.contains(&code.id) {
+        Some(vec![DiagnosticTag::UNNECESSARY])
+    } else if DEPRECATED_CODES.contains(&code.id) {
+        Some(vec![DiagnosticTag::DEPRECATED])
+    } else {
+        None
+    }
 }

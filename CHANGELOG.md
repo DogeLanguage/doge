@@ -84,9 +84,21 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   checked scripts import; `--format json` covers them all (#86).
 - `doge fmt` and `doge check` warn on stderr about a directory given that holds no `.doge` file,
   naming it, and still exit 0.
+- Str methods for text: `split()` on whitespace and `split(sep)`, `lines()`, `trim()`,
+  `trim_start()`, `trim_end()`, `starts_with(prefix)` and `ends_with(suffix)` (#82),
+  `index_of(sub, start)`, `count(sub)`, `replace(old, new)`, `upper()`, `lower()`,
+  `pad_start`/`pad_end`/`center(width, fill)`, `code()`, and `is_digit()`, `is_alpha()`,
+  `is_alnum()`, `is_space()`, `is_upper()`, `is_lower()`. `parts.join(sep)` joins a List of Strs,
+  and the `char(n)` builtin turns a code point into its one-character Str.
+- `List.index_of` and `Bytes.index_of` take an optional `start`; a negative one counts from the end.
 
 ### Changed
 
+- **Breaking:** `List.index_of` gives `none` when the item is absent instead of raising a
+  `ValueError`, matching every other search: test the result with `== none` instead of wrapping
+  the call in `pls`/`oh no`.
+- **Breaking:** `char` is a builtin, so a function or object named `char` must be renamed
+  (variables may still use the name).
 - **Breaking:** a decimal Int with a leading zero (`010`) is a compile error naming both readings;
   write `0o10` or `10`. A number glued to a keyword (`1if`) is an error too; put a space between.
 - The front-end API returns every diagnostic: `parse`, `load`, and `format` fail with
@@ -176,6 +188,19 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   dependency's under `<name>-<version>/`) and a script outside any project as it was given, in
   both engines; a report's source line shows without its comment. Script builds pass doge's own
   rustflags plus your `RUSTFLAGS`, so rustflags set in a cargo config file no longer apply.
+
+### Deprecated
+
+- The `strings` module: each call warns (`W0602`, `very old. much deprecated.`) with the call
+  rewritten as a method, which `doge check` shows and editors apply as a quick fix. Write
+  `s.upper()`/`s.lower()` for `strings.beeg`/`smoll`, `s.trim()`, `s.split(sep)`,
+  `parts.join(sep)`, `sub in s` for `strings.contains`, `s.index_of(sub)` (which gives `none`, not
+  `-1`) for `strings.index`, and `s.replace(old, new)`. The module goes away in the next release.
+
+### Removed
+
+- **Breaking:** `Bytes.find`: use `b.index_of(needle, start)`, which gives `none` instead of `-1`
+  when the needle is absent.
 
 ### Fixed
 

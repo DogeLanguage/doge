@@ -12,6 +12,22 @@ pub struct ModuleFn {
     pub optional: bool,
     pub runtime_fn: &'static str,
     pub hint: &'static str,
+    /// What replaces a deprecated member; a call to one is a warning that
+    /// rewrites it.
+    pub successor: Option<Successor>,
+}
+
+/// The form a deprecated member's call is rewritten to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Successor {
+    /// The first argument becomes the receiver of this method and the rest its
+    /// arguments: `strings.beeg(s)` is `s.upper()`.
+    Method(&'static str),
+    /// [`Successor::Method`] whose result differs in one case, so the rewrite is
+    /// only shown, never applied: the note says how.
+    MethodExcept(&'static str, &'static str),
+    /// `strings.contains(s, sub)` is `sub in s`.
+    In,
 }
 
 impl ModuleFn {
@@ -93,7 +109,8 @@ const fn count(params: &[&str]) -> usize {
 
 /// `member!(nerd.pow(base, exponent))` is the member `pow` of `nerd`, taking two
 /// arguments, wired to `nerd_pow`, with the hint `nerd.pow(base, exponent)`. A
-/// parameter after `;` is an optional trailing one.
+/// parameter after `;` is an optional trailing one, and a [`Successor`] after
+/// `=>` marks the member deprecated.
 macro_rules! member {
     ($module:ident . $name:ident ( $($param:tt),* )) => {
         ModuleFn {
@@ -104,6 +121,13 @@ macro_rules! member {
             hint: concat!(
                 stringify!($module), ".", stringify!($name), "(", stringify!($($param),*), ")"
             ),
+            successor: None,
+        }
+    };
+    ($module:ident . $name:ident ( $($param:tt),* ) => $successor:expr) => {
+        ModuleFn {
+            successor: Some($successor),
+            ..member!($module.$name($($param),*))
         }
     };
     ($module:ident . $name:ident ( $($param:tt),* ; $opt:tt )) => {
@@ -152,14 +176,17 @@ pub const MODULES: &[Module] = &[
     Module {
         name: "strings",
         funcs: &[
-            member!(strings.beeg(s)),
-            member!(strings.smoll(s)),
-            member!(strings.trim(s)),
-            member!(strings.split(s, sep)),
-            member!(strings.join(parts, sep)),
-            member!(strings.contains(s, needle)),
-            member!(strings.index(s, sub)),
-            member!(strings.replace(s, from, to)),
+            member!(strings.beeg(s) => Successor::Method("upper")),
+            member!(strings.smoll(s) => Successor::Method("lower")),
+            member!(strings.trim(s) => Successor::Method("trim")),
+            member!(strings.split(s, sep) => Successor::Method("split")),
+            member!(strings.join(parts, sep) => Successor::Method("join")),
+            member!(strings.contains(s, needle) => Successor::In),
+            member!(strings.index(s, sub) => Successor::MethodExcept(
+                "index_of",
+                "index_of gives none, not -1, when the text is absent"
+            )),
+            member!(strings.replace(s, from, to) => Successor::Method("replace")),
         ],
         consts: &[],
     },
@@ -311,6 +338,21 @@ mod tests {
             request.hint,
             "howl.request(method, url) or howl.request(method, url, opts)"
         );
+    }
+
+    #[test]
+    fn every_strings_member_is_deprecated() {
+        let strings = module("strings").unwrap();
+        assert!(strings.funcs.iter().all(|func| func.successor.is_some()));
+        assert!(module("nerd")
+            .unwrap()
+            .func("sqrt")
+            .unwrap()
+            .successor
+            .is_none());
+        let beeg = module("strings").and_then(|m| m.func("beeg")).unwrap();
+        assert_eq!(beeg.successor, Some(Successor::Method("upper")));
+        assert_eq!(beeg.hint, "strings.beeg(s)");
     }
 
     #[test]

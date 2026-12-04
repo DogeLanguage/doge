@@ -50,7 +50,7 @@ hand-back conditions).
 
 ```bash
 # 1. Sol plans. High-reasoning frontier model. Writes .codex/plan.md, no source edits.
-codex -p planner "add a strings.starts_with(s, prefix) member"
+codex -p planner "add a nerd.cbrt(x) member"
 
 # 2. Review .codex/plan.md yourself. It's the contract: fix it here, not mid-execution.
 

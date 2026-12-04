@@ -180,3 +180,112 @@ fn a_misspelt_keyword_argument_suggests_the_parameter() {
         Some("did you mean mood? greet(name, mood = …)")
     );
 }
+
+/// The rewrite the one deprecation warning in `body` (after `so strings`)
+/// offers, applied to the source, or its hint when it offers no edit.
+fn deprecation_fix(body: &str) -> String {
+    let source = format!("so strings\n{body}\nwow\n");
+    let script = crate::parser::parse("test.doge", &source).expect("parse should succeed");
+    let diags = crate::check::check("test.doge", &source, &script).into_vec();
+    let found: Vec<_> = diags
+        .iter()
+        .filter(|d| d.code == crate::diagnostics::codes::DEPRECATED_MEMBER)
+        .collect();
+    assert_eq!(found.len(), 1, "{diags:?}");
+    let Some(fix) = &found[0].suggestion else {
+        return found[0].hint.clone().unwrap_or_default();
+    };
+    let mut fixed = source.clone();
+    fixed.replace_range(
+        fix.span.start as usize..fix.span.end as usize,
+        &fix.replacement,
+    );
+    fixed
+        .strip_prefix("so strings\n")
+        .and_then(|rest| rest.strip_suffix("\nwow\n"))
+        .unwrap_or_default()
+        .to_string()
+}
+
+#[test]
+fn a_deprecated_member_rewrites_to_a_method_on_its_first_argument() {
+    assert_eq!(
+        deprecation_fix("bark strings.beeg(name)"),
+        "bark name.upper()"
+    );
+    assert_eq!(
+        deprecation_fix("bark strings.smoll(a + \"!\")"),
+        "bark (a + \"!\").lower()"
+    );
+    assert_eq!(deprecation_fix("bark strings.trim(-1)"), "bark (-1).trim()");
+    assert_eq!(
+        deprecation_fix("bark strings.join(xs[1:], \", \")"),
+        "bark xs[1:].join(\", \")"
+    );
+    assert_eq!(
+        deprecation_fix("bark \"{strings.beeg(\"x\")}\""),
+        "bark \"{\"x\".upper()}\""
+    );
+}
+
+#[test]
+fn a_deprecated_contains_becomes_in_bracketed_where_precedence_needs_it() {
+    assert_eq!(
+        deprecation_fix("bark strings.contains(s, x)"),
+        "bark x in s"
+    );
+    assert_eq!(
+        deprecation_fix("if strings.contains(s, a or b):\n    bark 1"),
+        "if (a or b) in s:\n    bark 1"
+    );
+    assert_eq!(
+        deprecation_fix("such ok = not strings.contains(s, \"x\") and y"),
+        "such ok = not \"x\" in s and y"
+    );
+    assert_eq!(
+        deprecation_fix("bark strings.contains(s, x) == false"),
+        "bark (x in s) == false"
+    );
+    assert_eq!(
+        deprecation_fix("bark f(strings.contains(s, x), 2)"),
+        "bark f(x in s, 2)"
+    );
+    assert_eq!(
+        deprecation_fix("bark 1 + strings.contains(s, x)"),
+        "bark 1 + (x in s)"
+    );
+    assert_eq!(
+        deprecation_fix("bark x in strings.contains(s, x)"),
+        "bark x in (x in s)"
+    );
+}
+
+#[test]
+fn a_deprecated_index_only_hints_because_absent_is_none_not_minus_one() {
+    let hint = deprecation_fix("bark strings.index(s, \"x\")");
+    assert_eq!(
+        hint,
+        "write s.index_of(\"x\"), but index_of gives none, not -1, when the text is absent"
+    );
+}
+
+#[test]
+fn a_call_spread_over_lines_still_gets_its_rewrite() {
+    assert_eq!(
+        deprecation_fix("bark strings.join(\n    xs,\n    \"-\")"),
+        "bark xs.join(\"-\")"
+    );
+}
+
+#[test]
+fn a_local_named_like_the_module_is_not_deprecated() {
+    let source = "so strings\nsuch f much strings:\n    return strings.beeg(1)\nwow\nbark f(1)\nbark strings.trim(\" \")\nwow\n";
+    let script = crate::parser::parse("test.doge", source).expect("parse should succeed");
+    let found: Vec<_> = crate::check::check("test.doge", source, &script)
+        .into_vec()
+        .into_iter()
+        .filter(|d| d.code == crate::diagnostics::codes::DEPRECATED_MEMBER)
+        .map(|d| d.span.line)
+        .collect();
+    assert_eq!(found, [6]);
+}
