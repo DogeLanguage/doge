@@ -184,7 +184,7 @@ output through both engines (an enforced test).
   import (an entry's `so` line is for later entries); they never fail an entry.
 - **Ctrl-C** while a snippet runs stops it (`very interrupt. much stop.`) and the
   prompt returns; `pls`/`oh no` cannot catch it. A snippet waiting (`nap.rest`,
-  `pack.fetch`, `pack.sniff`, a `howl` socket, `chase.run`, which ends the
+  `pack.fetch`, `pack.sniff`, a `howl` socket or request, `chase.run`, which ends the
   command) stops within a moment, and so do the pups the session started. At the
   prompt, Ctrl-C clears the line. `gib()` reads with the same line editor, and
   Ctrl-C there stops the snippet too.

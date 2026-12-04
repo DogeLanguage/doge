@@ -255,6 +255,8 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Fixed
 
+- Ctrl-C in `doge repl` stops a snippet waiting in `howl.get`, `howl.post`, or `howl.request` at
+  once; before, it stopped only when the request timed out.
 - `env.exit(code)` in `doge repl` saves the session's history before ending it with that code;
   before, the history of an interactive session that exited was lost.
 - The language server's rename refuses a new name that would make a use of another binding mean

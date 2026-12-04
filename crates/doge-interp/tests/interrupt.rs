@@ -105,6 +105,16 @@ fn an_interrupt_stops_loops_and_waits_and_cannot_be_caught() {
          such conn = howl.accept(server)\nsuch chunk = \"x\" * 1000000\n\
          while true:\n    howl.send(client, chunk)\nwow\n",
     );
+    assert_stopped_promptly(
+        "howl.get",
+        "so howl\nsuch server = howl.listen(\"127.0.0.1\", 0)\nsuch port = howl.port(server)\n\
+         howl.get(\"http://127.0.0.1:{port}/\")\nwow\n",
+    );
+    assert_stopped_promptly(
+        "howl.request",
+        "so howl\nsuch server = howl.listen(\"127.0.0.1\", 0)\nsuch port = howl.port(server)\n\
+         howl.request(\"POST\", \"http://127.0.0.1:{port}/\", {\"body\": \"much\"})\nwow\n",
+    );
     #[cfg(unix)]
     assert_stopped_promptly(
         "chase.run",
