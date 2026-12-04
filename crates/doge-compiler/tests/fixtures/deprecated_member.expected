@@ -1,0 +1,27 @@
+very old. much deprecated. (warning W0602)
+
+  tests/fixtures/deprecated_member.doge:3:6
+  3 | bark strings.beeg(name)
+    |      ^^^^^^^^^^^^^^^^^^ strings.beeg is deprecated and will be removed in the next release
+
+such fix: write name.upper()
+  3 | bark name.upper()
+    |      ~~~~~~~~~~~~
+
+very old. much deprecated. (warning W0602)
+
+  tests/fixtures/deprecated_member.doge:4:4
+  4 | if strings.contains(name, "bos"):
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ strings.contains is deprecated and will be removed in the next release
+
+such fix: write "bos" in name
+  4 | if "bos" in name:
+    |    ~~~~~~~~~~~~~
+
+very old. much deprecated. (warning W0602)
+
+  tests/fixtures/deprecated_member.doge:5:10
+  5 |     bark strings.index(name, "bos")
+    |          ^^^^^^^^^^^^^^^^^^^^^^^^^^ strings.index is deprecated and will be removed in the next release
+
+such fix: write name.index_of("bos"), but index_of gives none, not -1, when the text is absent

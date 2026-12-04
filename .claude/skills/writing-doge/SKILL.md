@@ -138,12 +138,11 @@ bark s.speak()
 - **Errors are structured.** `oh no err!` binds `err` with `.type` `.message` `.file` `.line`. Types:
   `TypeError`, `DivisionByZero`, `Overflow`, `IndexOutOfBounds`, `KeyError`, `ValueError`, `IOError`,
   `AttrError`, `Bonk`, `AssertError`, `RecursionLimit`. Re-raise unchanged with `bonk err`.
-- **Collection methods** are called on the value, not imported: `xs.append(1)`, `xs.sort()`,
-  `d.keys()`, `b.hex()`, `s.from_hex()`. A List or Dict method read without a call
-  (`such push = xs.append`) is a bound method, a first-class value that mutates `xs` when called.
-  Bytes and Str methods can only be called directly.
+- **Methods** are called on the value, not imported: `xs.append(1)`, `d.keys()`, `s.split(",")`,
+  `s.upper()`, `parts.join(", ")`. Every search is `index_of`: `none` (never `-1`) when absent. Only
+  List and Dict methods can be read as bound methods; Bytes and Str methods are called directly.
 - **Imports & modules** live at the top level. The math module is `nerd` (there is no `math`); others
-  include `strings`, `fetch` (files), and `howl` (net/HTTP). Every module and member is in
+  include `fetch` (files) and `howl` (net/HTTP). Every module and member is in
   `references/stdlib.md`. A `so name` that matches no stdlib loads the sibling `name.doge`; a module
   file holds **only** definitions.
 

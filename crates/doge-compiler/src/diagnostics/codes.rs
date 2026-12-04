@@ -99,6 +99,7 @@ codes! {
     MODULE_UNKNOWN_MEMBER = "E0611", "very module. much unknown.";
     MODULE_MISUSE = "E0612", "very module. much confuse.";
     UNUSED_IMPORT = "W0601", "very import. much unused.";
+    DEPRECATED_MEMBER = "W0602", "very old. much deprecated.";
 
     MANIFEST_INVALID = "E0701", "very manifest. much confuse.";
     DEPENDENCY_UNRESOLVED = "E0702", "very dependency. much missing.";

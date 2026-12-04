@@ -84,8 +84,8 @@ Dynamic value types (all runtime-checked):
 | Int | `42`, `-7`, `0xff`, `0o755`, `0b1010`, `1_000_000` (arbitrary precision: an Int never wraps, it just grows, up to 32 MiB per number) |
 | Float | `3.14`, `2.5e-3`, `1e300` (an IEEE 754 double; see §3, numeric semantics) |
 | Decimal | exact base-10 from `dec("19.99")` — no literal; for money and any exact fractional maths (see §3 and [STDLIB.md](STDLIB.md)) |
-| Str | `"much wow"` (double quotes, escapes below, `{expr}` interpolation) |
-| Bytes | raw binary data from `bytes(...)` or a binary `fetch` read — no literal; byte-based, so `b[i]` is an Int 0–255 and `len` counts bytes; sub-sequence search with `b.find` / `b.split` / `b.contains`; renders to text with `b.hex()` / `b.b64()` and back with `s.from_hex()` / `s.from_b64()` (see [STDLIB.md](STDLIB.md)) |
+| Str | `"much wow"` (double quotes, escapes below, `{expr}` interpolation); text operations are methods, `s.split(",")`, `s.upper()`, `s.index_of("wow")` (see [STDLIB.md](STDLIB.md#str-methods)) |
+| Bytes | raw binary data from `bytes(...)` or a binary `fetch` read — no literal; byte-based, so `b[i]` is an Int 0–255 and `len` counts bytes; sub-sequence search with `b.index_of` / `b.split` / `b.contains`; renders to text with `b.hex()` / `b.b64()` and back with `s.from_hex()` / `s.from_b64()` (see [STDLIB.md](STDLIB.md)) |
 | Bool | `true`, `false` |
 | None | `none` |
 | List | `["kabosu", "cheems"]` |
@@ -169,7 +169,7 @@ bark "much hello {name}, age {age + 11}"     # much hello kabosu, age 18
 ```
 
 A hole holds any single expression — arithmetic, a call, an index, a field, even
-a nested string (`"{strings.beeg(name)}"`). Each hole's value is rendered with its
+a nested string (`"{"wow".upper()}"`). Each hole's value is rendered with its
 display form, the same text `bark` prints and `str(x)` returns, so numbers,
 `none`, lists, and objects interpolate without an explicit `str(…)`. Braces are
 always active: write `\{` for a literal `{` (a bare `}` outside a hole is already
@@ -654,14 +654,14 @@ The rules:
 
 ```doge
 so nerd
-so strings
+so hunt
 
 bark nerd.sqrt(16)
 ```
 
 A `so <name>` import lives at the top of the script (an import nested in a
 function or block is a compile error) and binds the module name for the whole
-script. A module is used by member, like `nerd.sqrt(16)` or `strings.beeg("wow")`,
+script. A module is used by member, like `nerd.sqrt(16)` or `hunt.test("o", "wow")`,
 and a member is either a function or a constant (`nerd.pi`). Using the bare module
 name as a value, or calling it directly, is a compile error, as is naming an
 unknown module or an unknown member.

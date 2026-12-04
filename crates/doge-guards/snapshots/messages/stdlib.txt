@@ -449,16 +449,25 @@ strings.split("x", Shibe()) TypeError: strings.split needs a Str, got an Object
 strings.split("x", "") ValueError: cannot split on an empty Str
 strings.join(none) TypeError: strings.join takes 2 arguments, got 1
 strings.join(none, none, none) TypeError: strings.join takes 2 arguments, got 3
-strings.join(none, none) TypeError: strings.join needs a List of Str
-strings.join([], none) TypeError: strings.join needs a Str, got a None
-strings.join([], true) TypeError: strings.join needs a Str, got a Bool
-strings.join([], 3) TypeError: strings.join needs a Str, got an Int
-strings.join([], 2.5) TypeError: strings.join needs a Str, got a Float
-strings.join([], dec("1.5")) TypeError: strings.join needs a Str, got a Decimal
-strings.join([], bytes([255])) TypeError: strings.join needs a Str, got a Bytes
-strings.join([], [1]) TypeError: strings.join needs a Str, got a List
-strings.join([], {a: 1}) TypeError: strings.join needs a Str, got a Dict
-strings.join([], Shibe()) TypeError: strings.join needs a Str, got an Object
+strings.join(none, none) TypeError: strings.join needs a List of Str, got a None
+strings.join(true, none) TypeError: strings.join needs a List of Str, got a Bool
+strings.join(3, none) TypeError: strings.join needs a List of Str, got an Int
+strings.join(2.5, none) TypeError: strings.join needs a List of Str, got a Float
+strings.join(dec("1.5"), none) TypeError: strings.join needs a List of Str, got a Decimal
+strings.join("x", none) TypeError: strings.join needs a List of Str, got a Str
+strings.join(bytes([255]), none) TypeError: strings.join needs a List of Str, got a Bytes
+strings.join([1], none) TypeError: strings.join needs a Str, got a None
+strings.join([1], true) TypeError: strings.join needs a Str, got a Bool
+strings.join([1], 3) TypeError: strings.join needs a Str, got an Int
+strings.join([1], 2.5) TypeError: strings.join needs a Str, got a Float
+strings.join([1], dec("1.5")) TypeError: strings.join needs a Str, got a Decimal
+strings.join([1], "x") TypeError: strings.join needs every item to be a Str, but the item at index 0 is an Int | such fix: turn each item into a Str first, with str(item)
+strings.join([1], bytes([255])) TypeError: strings.join needs a Str, got a Bytes
+strings.join([1], [1]) TypeError: strings.join needs a Str, got a List
+strings.join([1], {a: 1}) TypeError: strings.join needs a Str, got a Dict
+strings.join([1], Shibe()) TypeError: strings.join needs a Str, got an Object
+strings.join({a: 1}, none) TypeError: strings.join needs a List of Str, got a Dict
+strings.join(Shibe(), none) TypeError: strings.join needs a List of Str, got an Object
 strings.contains(none) TypeError: strings.contains takes 2 arguments, got 1
 strings.contains(none, none, none) TypeError: strings.contains takes 2 arguments, got 3
 strings.contains(none, none) TypeError: strings.contains needs a Str, got a None

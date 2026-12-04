@@ -107,6 +107,7 @@ fixtures! {
     declared_later,
     default_not_literal,
     default_order,
+    deprecated_member,
     did_you_mean,
     duplicate_function,
     duplicate_nested_function,

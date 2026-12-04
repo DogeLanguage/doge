@@ -20,6 +20,8 @@ use crate::token::{Span, TokenKind};
 pub struct Completion {
     pub label: String,
     pub kind: CompletionKind,
+    /// A deprecated module member, which editors strike through.
+    pub deprecated: bool,
 }
 
 /// The category of a [`Completion`], mapped to an editor icon by the language
@@ -118,12 +120,14 @@ fn member_completions(path: &str, source: &str, base: &str) -> Vec<Completion> {
         out.push(Completion {
             label: func.name.to_string(),
             kind: CompletionKind::Member,
+            deprecated: func.successor.is_some(),
         });
     }
     for (name, _) in module.consts {
         out.push(Completion {
             label: name.to_string(),
             kind: CompletionKind::Member,
+            deprecated: false,
         });
     }
     out
@@ -135,6 +139,7 @@ fn module_name_completions() -> Vec<Completion> {
         .map(|m| Completion {
             label: m.name.to_string(),
             kind: CompletionKind::Module,
+            deprecated: false,
         })
         .collect()
 }
@@ -145,7 +150,11 @@ fn general_completions(path: &str, source: &str, line: u32, col: u32) -> Vec<Com
     let mut seen = HashSet::new();
     let mut push = |out: &mut Vec<Completion>, label: String, kind: CompletionKind| {
         if seen.insert(label.clone()) {
-            out.push(Completion { label, kind });
+            out.push(Completion {
+                label,
+                kind,
+                deprecated: false,
+            });
         }
     };
 
@@ -435,6 +444,15 @@ mod tests {
         let after = labels(src_after, 4, 1);
         assert!(!after.contains(&"name".to_string()));
         assert!(after.contains(&"other".to_string()));
+    }
+
+    #[test]
+    fn a_deprecated_member_is_flagged() {
+        let got = complete("t.doge", "so strings\nbark strings.\n", 2, 14);
+        let flagged = |name: &str| got.iter().find(|c| c.label == name).map(|c| c.deprecated);
+        assert_eq!(flagged("beeg"), Some(true));
+        let nerd = complete("t.doge", "so nerd\nbark nerd.\n", 2, 11);
+        assert!(nerd.iter().all(|c| !c.deprecated));
     }
 
     #[test]

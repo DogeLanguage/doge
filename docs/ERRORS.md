@@ -50,7 +50,9 @@ counting the rest (`doge check --format json` lists every one).
 
 A warning (a `W` code) marks code that runs but is almost certainly a mistake: code after a
 `return`/`bork`/`continue`/`bonk` that can never run, an import nothing uses, or a function's
-local variable nothing reads (a name starting with `_` is exempt). Warnings print to stderr from
+local variable nothing reads (a name starting with `_` is exempt). A warning also marks a call
+to a deprecated module member, which still runs but will be removed, with the call rewritten in
+its replacement form. Warnings print to stderr from
 `doge check`, `bark`, `build`, `test`, and the REPL, never change what the program prints, and
 never fail a run; `doge check --deny-warnings` makes them fail it.
 

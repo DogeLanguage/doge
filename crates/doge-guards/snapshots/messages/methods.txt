@@ -24,10 +24,19 @@
 [1, "a"].remove(none) ValueError: List.remove: item not found
 [1, "a"].remove(none, none) TypeError: List.remove takes 1 argument, got 2
 [1, "a"].remove(none, none, none) TypeError: List.remove takes 1 argument, got 3
-[1, "a"].index_of() TypeError: List.index_of takes 1 argument, got 0
-[1, "a"].index_of(none) ValueError: List.index_of: item not found
-[1, "a"].index_of(none, none) TypeError: List.index_of takes 1 argument, got 2
-[1, "a"].index_of(none, none, none) TypeError: List.index_of takes 1 argument, got 3
+[1, "a"].index_of() TypeError: List.index_of takes 1 or 2 arguments, got 0
+[1, "a"].index_of(none, none) TypeError: List.index_of needs an Int start, got a None
+[1, "a"].index_of(none, true) TypeError: List.index_of needs an Int start, got a Bool
+[1, "a"].index_of(none, 2.5) TypeError: List.index_of needs an Int start, got a Float
+[1, "a"].index_of(none, dec("1.5")) TypeError: List.index_of needs an Int start, got a Decimal
+[1, "a"].index_of(none, "x") TypeError: List.index_of needs an Int start, got a Str
+[1, "a"].index_of(none, bytes([255])) TypeError: List.index_of needs an Int start, got a Bytes
+[1, "a"].index_of(none, [1]) TypeError: List.index_of needs an Int start, got a List
+[1, "a"].index_of(none, {a: 1}) TypeError: List.index_of needs an Int start, got a Dict
+[1, "a"].index_of(none, Shibe()) TypeError: List.index_of needs an Int start, got an Object
+[1, "a"].index_of(none, 2 ** 70) ValueError: List.index_of needs an Int start, but 1180591620717411303424 is too large
+[1, "a"].index_of(none, 10 ** 400) ValueError: List.index_of needs an Int start, but 1000000000…0000000000 (401 digits) is too large
+[1, "a"].index_of(none, none, none) TypeError: List.index_of takes 1 or 2 arguments, got 3
 [1, "a"].contains() TypeError: List.contains takes 1 argument, got 0
 [1, "a"].contains(none, none) TypeError: List.contains takes 1 argument, got 2
 [1, "a"].contains(none, none, none) TypeError: List.contains takes 1 argument, got 3
@@ -53,6 +62,23 @@
 [1, "a"].clear(none) TypeError: List.clear takes 0 arguments, got 1
 [1, "a"].clear(none, none) TypeError: List.clear takes 0 arguments, got 2
 [1, "a"].clear(none, none, none) TypeError: List.clear takes 0 arguments, got 3
+[1, "a"].join() TypeError: List.join needs every item to be a Str, but the item at index 0 is an Int | such fix: turn each item into a Str first, with str(item)
+[1, "a"].join(none) TypeError: List.join needs a Str, got a None
+[1, "a"].join(true) TypeError: List.join needs a Str, got a Bool
+[1, "a"].join(3) TypeError: List.join needs a Str, got an Int
+[1, "a"].join(2.5) TypeError: List.join needs a Str, got a Float
+[1, "a"].join(dec("1.5")) TypeError: List.join needs a Str, got a Decimal
+[1, "a"].join(bytes([255])) TypeError: List.join needs a Str, got a Bytes
+[1, "a"].join([1]) TypeError: List.join needs a Str, got a List
+[1, "a"].join({a: 1}) TypeError: List.join needs a Str, got a Dict
+[1, "a"].join(Shibe()) TypeError: List.join needs a Str, got an Object
+[1, "a"].join(wag) TypeError: List.join needs a Str, got a Function
+[1, "a"].join(Shibe) TypeError: List.join needs a Str, got a Class
+[1, "a"].join(Shibe().wag) TypeError: List.join needs a Str, got a Method
+[1, "a"].join(err) TypeError: List.join needs a Str, got an Error
+[1, "a"].join(pack.bowl()) TypeError: List.join needs a Str, got a Bowl
+[1, "a"].join(none, none) TypeError: List.join takes 0 or 1 arguments, got 2
+[1, "a"].join(none, none, none) TypeError: List.join takes 0 or 1 arguments, got 3
 [].append() TypeError: List.append takes 1 argument, got 0
 [].append(none, none) TypeError: List.append takes 1 argument, got 2
 [].append(none, none, none) TypeError: List.append takes 1 argument, got 3
@@ -81,10 +107,19 @@
 [].remove(none) ValueError: List.remove: item not found
 [].remove(none, none) TypeError: List.remove takes 1 argument, got 2
 [].remove(none, none, none) TypeError: List.remove takes 1 argument, got 3
-[].index_of() TypeError: List.index_of takes 1 argument, got 0
-[].index_of(none) ValueError: List.index_of: item not found
-[].index_of(none, none) TypeError: List.index_of takes 1 argument, got 2
-[].index_of(none, none, none) TypeError: List.index_of takes 1 argument, got 3
+[].index_of() TypeError: List.index_of takes 1 or 2 arguments, got 0
+[].index_of(none, none) TypeError: List.index_of needs an Int start, got a None
+[].index_of(none, true) TypeError: List.index_of needs an Int start, got a Bool
+[].index_of(none, 2.5) TypeError: List.index_of needs an Int start, got a Float
+[].index_of(none, dec("1.5")) TypeError: List.index_of needs an Int start, got a Decimal
+[].index_of(none, "x") TypeError: List.index_of needs an Int start, got a Str
+[].index_of(none, bytes([255])) TypeError: List.index_of needs an Int start, got a Bytes
+[].index_of(none, [1]) TypeError: List.index_of needs an Int start, got a List
+[].index_of(none, {a: 1}) TypeError: List.index_of needs an Int start, got a Dict
+[].index_of(none, Shibe()) TypeError: List.index_of needs an Int start, got an Object
+[].index_of(none, 2 ** 70) ValueError: List.index_of needs an Int start, but 1180591620717411303424 is too large
+[].index_of(none, 10 ** 400) ValueError: List.index_of needs an Int start, but 1000000000…0000000000 (401 digits) is too large
+[].index_of(none, none, none) TypeError: List.index_of takes 1 or 2 arguments, got 3
 [].contains() TypeError: List.contains takes 1 argument, got 0
 [].contains(none, none) TypeError: List.contains takes 1 argument, got 2
 [].contains(none, none, none) TypeError: List.contains takes 1 argument, got 3
@@ -108,6 +143,22 @@
 [].clear(none) TypeError: List.clear takes 0 arguments, got 1
 [].clear(none, none) TypeError: List.clear takes 0 arguments, got 2
 [].clear(none, none, none) TypeError: List.clear takes 0 arguments, got 3
+[].join(none) TypeError: List.join needs a Str, got a None
+[].join(true) TypeError: List.join needs a Str, got a Bool
+[].join(3) TypeError: List.join needs a Str, got an Int
+[].join(2.5) TypeError: List.join needs a Str, got a Float
+[].join(dec("1.5")) TypeError: List.join needs a Str, got a Decimal
+[].join(bytes([255])) TypeError: List.join needs a Str, got a Bytes
+[].join([1]) TypeError: List.join needs a Str, got a List
+[].join({a: 1}) TypeError: List.join needs a Str, got a Dict
+[].join(Shibe()) TypeError: List.join needs a Str, got an Object
+[].join(wag) TypeError: List.join needs a Str, got a Function
+[].join(Shibe) TypeError: List.join needs a Str, got a Class
+[].join(Shibe().wag) TypeError: List.join needs a Str, got a Method
+[].join(err) TypeError: List.join needs a Str, got an Error
+[].join(pack.bowl()) TypeError: List.join needs a Str, got a Bowl
+[].join(none, none) TypeError: List.join takes 0 or 1 arguments, got 2
+[].join(none, none, none) TypeError: List.join takes 0 or 1 arguments, got 3
 {a: 1}.keys(none) TypeError: Dict.keys takes 0 arguments, got 1
 {a: 1}.keys(none, none) TypeError: Dict.keys takes 0 arguments, got 2
 {a: 1}.keys(none, none, none) TypeError: Dict.keys takes 0 arguments, got 3
@@ -222,33 +273,33 @@ bytes([97, 98]).b64url(none, none, none) TypeError: Bytes.b64url takes 0 argumen
 bytes([97, 98]).decode(none) TypeError: Bytes.decode takes 0 arguments, got 1
 bytes([97, 98]).decode(none, none) TypeError: Bytes.decode takes 0 arguments, got 2
 bytes([97, 98]).decode(none, none, none) TypeError: Bytes.decode takes 0 arguments, got 3
-bytes([97, 98]).find() TypeError: Bytes.find takes 1 or 2 arguments, got 0
-bytes([97, 98]).find(none) TypeError: Bytes.find needs a Bytes needle, got a None
-bytes([97, 98]).find(true) TypeError: Bytes.find needs a Bytes needle, got a Bool
-bytes([97, 98]).find(3) TypeError: Bytes.find needs a Bytes needle, got an Int
-bytes([97, 98]).find(2.5) TypeError: Bytes.find needs a Bytes needle, got a Float
-bytes([97, 98]).find(dec("1.5")) TypeError: Bytes.find needs a Bytes needle, got a Decimal
-bytes([97, 98]).find("x") TypeError: Bytes.find needs a Bytes needle, got a Str
-bytes([97, 98]).find([1]) TypeError: Bytes.find needs a Bytes needle, got a List
-bytes([97, 98]).find({a: 1}) TypeError: Bytes.find needs a Bytes needle, got a Dict
-bytes([97, 98]).find(Shibe()) TypeError: Bytes.find needs a Bytes needle, got an Object
-bytes([97, 98]).find(wag) TypeError: Bytes.find needs a Bytes needle, got a Function
-bytes([97, 98]).find(Shibe) TypeError: Bytes.find needs a Bytes needle, got a Class
-bytes([97, 98]).find(Shibe().wag) TypeError: Bytes.find needs a Bytes needle, got a Method
-bytes([97, 98]).find(err) TypeError: Bytes.find needs a Bytes needle, got an Error
-bytes([97, 98]).find(pack.bowl()) TypeError: Bytes.find needs a Bytes needle, got a Bowl
-bytes([97, 98]).find(bytes([255]), none) TypeError: Bytes.find needs an Int start, got a None
-bytes([97, 98]).find(bytes([255]), true) TypeError: Bytes.find needs an Int start, got a Bool
-bytes([97, 98]).find(bytes([255]), 2.5) TypeError: Bytes.find needs an Int start, got a Float
-bytes([97, 98]).find(bytes([255]), dec("1.5")) TypeError: Bytes.find needs an Int start, got a Decimal
-bytes([97, 98]).find(bytes([255]), "x") TypeError: Bytes.find needs an Int start, got a Str
-bytes([97, 98]).find(bytes([255]), bytes([255])) TypeError: Bytes.find needs an Int start, got a Bytes
-bytes([97, 98]).find(bytes([255]), [1]) TypeError: Bytes.find needs an Int start, got a List
-bytes([97, 98]).find(bytes([255]), {a: 1}) TypeError: Bytes.find needs an Int start, got a Dict
-bytes([97, 98]).find(bytes([255]), Shibe()) TypeError: Bytes.find needs an Int start, got an Object
-bytes([97, 98]).find(bytes([255]), 2 ** 70) ValueError: Bytes.find needs an Int start, but 1180591620717411303424 is too large
-bytes([97, 98]).find(bytes([255]), 10 ** 400) ValueError: Bytes.find needs an Int start, but 1000000000…0000000000 (401 digits) is too large
-bytes([97, 98]).find(none, none, none) TypeError: Bytes.find takes 1 or 2 arguments, got 3
+bytes([97, 98]).index_of() TypeError: Bytes.index_of takes 1 or 2 arguments, got 0
+bytes([97, 98]).index_of(none) TypeError: Bytes.index_of needs a Bytes needle, got a None
+bytes([97, 98]).index_of(true) TypeError: Bytes.index_of needs a Bytes needle, got a Bool
+bytes([97, 98]).index_of(3) TypeError: Bytes.index_of needs a Bytes needle, got an Int
+bytes([97, 98]).index_of(2.5) TypeError: Bytes.index_of needs a Bytes needle, got a Float
+bytes([97, 98]).index_of(dec("1.5")) TypeError: Bytes.index_of needs a Bytes needle, got a Decimal
+bytes([97, 98]).index_of("x") TypeError: Bytes.index_of needs a Bytes needle, got a Str
+bytes([97, 98]).index_of([1]) TypeError: Bytes.index_of needs a Bytes needle, got a List
+bytes([97, 98]).index_of({a: 1}) TypeError: Bytes.index_of needs a Bytes needle, got a Dict
+bytes([97, 98]).index_of(Shibe()) TypeError: Bytes.index_of needs a Bytes needle, got an Object
+bytes([97, 98]).index_of(wag) TypeError: Bytes.index_of needs a Bytes needle, got a Function
+bytes([97, 98]).index_of(Shibe) TypeError: Bytes.index_of needs a Bytes needle, got a Class
+bytes([97, 98]).index_of(Shibe().wag) TypeError: Bytes.index_of needs a Bytes needle, got a Method
+bytes([97, 98]).index_of(err) TypeError: Bytes.index_of needs a Bytes needle, got an Error
+bytes([97, 98]).index_of(pack.bowl()) TypeError: Bytes.index_of needs a Bytes needle, got a Bowl
+bytes([97, 98]).index_of(bytes([255]), none) TypeError: Bytes.index_of needs an Int start, got a None
+bytes([97, 98]).index_of(bytes([255]), true) TypeError: Bytes.index_of needs an Int start, got a Bool
+bytes([97, 98]).index_of(bytes([255]), 2.5) TypeError: Bytes.index_of needs an Int start, got a Float
+bytes([97, 98]).index_of(bytes([255]), dec("1.5")) TypeError: Bytes.index_of needs an Int start, got a Decimal
+bytes([97, 98]).index_of(bytes([255]), "x") TypeError: Bytes.index_of needs an Int start, got a Str
+bytes([97, 98]).index_of(bytes([255]), bytes([255])) TypeError: Bytes.index_of needs an Int start, got a Bytes
+bytes([97, 98]).index_of(bytes([255]), [1]) TypeError: Bytes.index_of needs an Int start, got a List
+bytes([97, 98]).index_of(bytes([255]), {a: 1}) TypeError: Bytes.index_of needs an Int start, got a Dict
+bytes([97, 98]).index_of(bytes([255]), Shibe()) TypeError: Bytes.index_of needs an Int start, got an Object
+bytes([97, 98]).index_of(bytes([255]), 2 ** 70) ValueError: Bytes.index_of needs an Int start, but 1180591620717411303424 is too large
+bytes([97, 98]).index_of(bytes([255]), 10 ** 400) ValueError: Bytes.index_of needs an Int start, but 1000000000…0000000000 (401 digits) is too large
+bytes([97, 98]).index_of(none, none, none) TypeError: Bytes.index_of takes 1 or 2 arguments, got 3
 bytes([97, 98]).split() TypeError: Bytes.split takes 1 argument, got 0
 bytes([97, 98]).split(none) TypeError: Bytes.split needs a Bytes separator, got a None
 bytes([97, 98]).split(true) TypeError: Bytes.split needs a Bytes separator, got a Bool
@@ -295,33 +346,33 @@ bytes([]).b64url(none, none, none) TypeError: Bytes.b64url takes 0 arguments, go
 bytes([]).decode(none) TypeError: Bytes.decode takes 0 arguments, got 1
 bytes([]).decode(none, none) TypeError: Bytes.decode takes 0 arguments, got 2
 bytes([]).decode(none, none, none) TypeError: Bytes.decode takes 0 arguments, got 3
-bytes([]).find() TypeError: Bytes.find takes 1 or 2 arguments, got 0
-bytes([]).find(none) TypeError: Bytes.find needs a Bytes needle, got a None
-bytes([]).find(true) TypeError: Bytes.find needs a Bytes needle, got a Bool
-bytes([]).find(3) TypeError: Bytes.find needs a Bytes needle, got an Int
-bytes([]).find(2.5) TypeError: Bytes.find needs a Bytes needle, got a Float
-bytes([]).find(dec("1.5")) TypeError: Bytes.find needs a Bytes needle, got a Decimal
-bytes([]).find("x") TypeError: Bytes.find needs a Bytes needle, got a Str
-bytes([]).find([1]) TypeError: Bytes.find needs a Bytes needle, got a List
-bytes([]).find({a: 1}) TypeError: Bytes.find needs a Bytes needle, got a Dict
-bytes([]).find(Shibe()) TypeError: Bytes.find needs a Bytes needle, got an Object
-bytes([]).find(wag) TypeError: Bytes.find needs a Bytes needle, got a Function
-bytes([]).find(Shibe) TypeError: Bytes.find needs a Bytes needle, got a Class
-bytes([]).find(Shibe().wag) TypeError: Bytes.find needs a Bytes needle, got a Method
-bytes([]).find(err) TypeError: Bytes.find needs a Bytes needle, got an Error
-bytes([]).find(pack.bowl()) TypeError: Bytes.find needs a Bytes needle, got a Bowl
-bytes([]).find(bytes([255]), none) TypeError: Bytes.find needs an Int start, got a None
-bytes([]).find(bytes([255]), true) TypeError: Bytes.find needs an Int start, got a Bool
-bytes([]).find(bytes([255]), 2.5) TypeError: Bytes.find needs an Int start, got a Float
-bytes([]).find(bytes([255]), dec("1.5")) TypeError: Bytes.find needs an Int start, got a Decimal
-bytes([]).find(bytes([255]), "x") TypeError: Bytes.find needs an Int start, got a Str
-bytes([]).find(bytes([255]), bytes([255])) TypeError: Bytes.find needs an Int start, got a Bytes
-bytes([]).find(bytes([255]), [1]) TypeError: Bytes.find needs an Int start, got a List
-bytes([]).find(bytes([255]), {a: 1}) TypeError: Bytes.find needs an Int start, got a Dict
-bytes([]).find(bytes([255]), Shibe()) TypeError: Bytes.find needs an Int start, got an Object
-bytes([]).find(bytes([255]), 2 ** 70) ValueError: Bytes.find needs an Int start, but 1180591620717411303424 is too large
-bytes([]).find(bytes([255]), 10 ** 400) ValueError: Bytes.find needs an Int start, but 1000000000…0000000000 (401 digits) is too large
-bytes([]).find(none, none, none) TypeError: Bytes.find takes 1 or 2 arguments, got 3
+bytes([]).index_of() TypeError: Bytes.index_of takes 1 or 2 arguments, got 0
+bytes([]).index_of(none) TypeError: Bytes.index_of needs a Bytes needle, got a None
+bytes([]).index_of(true) TypeError: Bytes.index_of needs a Bytes needle, got a Bool
+bytes([]).index_of(3) TypeError: Bytes.index_of needs a Bytes needle, got an Int
+bytes([]).index_of(2.5) TypeError: Bytes.index_of needs a Bytes needle, got a Float
+bytes([]).index_of(dec("1.5")) TypeError: Bytes.index_of needs a Bytes needle, got a Decimal
+bytes([]).index_of("x") TypeError: Bytes.index_of needs a Bytes needle, got a Str
+bytes([]).index_of([1]) TypeError: Bytes.index_of needs a Bytes needle, got a List
+bytes([]).index_of({a: 1}) TypeError: Bytes.index_of needs a Bytes needle, got a Dict
+bytes([]).index_of(Shibe()) TypeError: Bytes.index_of needs a Bytes needle, got an Object
+bytes([]).index_of(wag) TypeError: Bytes.index_of needs a Bytes needle, got a Function
+bytes([]).index_of(Shibe) TypeError: Bytes.index_of needs a Bytes needle, got a Class
+bytes([]).index_of(Shibe().wag) TypeError: Bytes.index_of needs a Bytes needle, got a Method
+bytes([]).index_of(err) TypeError: Bytes.index_of needs a Bytes needle, got an Error
+bytes([]).index_of(pack.bowl()) TypeError: Bytes.index_of needs a Bytes needle, got a Bowl
+bytes([]).index_of(bytes([255]), none) TypeError: Bytes.index_of needs an Int start, got a None
+bytes([]).index_of(bytes([255]), true) TypeError: Bytes.index_of needs an Int start, got a Bool
+bytes([]).index_of(bytes([255]), 2.5) TypeError: Bytes.index_of needs an Int start, got a Float
+bytes([]).index_of(bytes([255]), dec("1.5")) TypeError: Bytes.index_of needs an Int start, got a Decimal
+bytes([]).index_of(bytes([255]), "x") TypeError: Bytes.index_of needs an Int start, got a Str
+bytes([]).index_of(bytes([255]), bytes([255])) TypeError: Bytes.index_of needs an Int start, got a Bytes
+bytes([]).index_of(bytes([255]), [1]) TypeError: Bytes.index_of needs an Int start, got a List
+bytes([]).index_of(bytes([255]), {a: 1}) TypeError: Bytes.index_of needs an Int start, got a Dict
+bytes([]).index_of(bytes([255]), Shibe()) TypeError: Bytes.index_of needs an Int start, got an Object
+bytes([]).index_of(bytes([255]), 2 ** 70) ValueError: Bytes.index_of needs an Int start, but 1180591620717411303424 is too large
+bytes([]).index_of(bytes([255]), 10 ** 400) ValueError: Bytes.index_of needs an Int start, but 1000000000…0000000000 (401 digits) is too large
+bytes([]).index_of(none, none, none) TypeError: Bytes.index_of takes 1 or 2 arguments, got 3
 bytes([]).split() TypeError: Bytes.split takes 1 argument, got 0
 bytes([]).split(none) TypeError: Bytes.split needs a Bytes separator, got a None
 bytes([]).split(true) TypeError: Bytes.split needs a Bytes separator, got a Bool
@@ -356,6 +407,251 @@ bytes([]).contains(err) TypeError: Bytes.contains needs a Bytes needle, got an E
 bytes([]).contains(pack.bowl()) TypeError: Bytes.contains needs a Bytes needle, got a Bowl
 bytes([]).contains(none, none) TypeError: Bytes.contains takes 1 argument, got 2
 bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument, got 3
+"abc".split(none) TypeError: Str.split needs a Str, got a None
+"abc".split(true) TypeError: Str.split needs a Str, got a Bool
+"abc".split(3) TypeError: Str.split needs a Str, got an Int
+"abc".split(2.5) TypeError: Str.split needs a Str, got a Float
+"abc".split(dec("1.5")) TypeError: Str.split needs a Str, got a Decimal
+"abc".split(bytes([255])) TypeError: Str.split needs a Str, got a Bytes
+"abc".split([1]) TypeError: Str.split needs a Str, got a List
+"abc".split({a: 1}) TypeError: Str.split needs a Str, got a Dict
+"abc".split(Shibe()) TypeError: Str.split needs a Str, got an Object
+"abc".split(wag) TypeError: Str.split needs a Str, got a Function
+"abc".split(Shibe) TypeError: Str.split needs a Str, got a Class
+"abc".split(Shibe().wag) TypeError: Str.split needs a Str, got a Method
+"abc".split(err) TypeError: Str.split needs a Str, got an Error
+"abc".split(pack.bowl()) TypeError: Str.split needs a Str, got a Bowl
+"abc".split("") ValueError: cannot split on an empty Str
+"abc".split(none, none) TypeError: Str.split takes 0 or 1 arguments, got 2
+"abc".split(none, none, none) TypeError: Str.split takes 0 or 1 arguments, got 3
+"abc".lines(none) TypeError: Str.lines takes 0 arguments, got 1
+"abc".lines(none, none) TypeError: Str.lines takes 0 arguments, got 2
+"abc".lines(none, none, none) TypeError: Str.lines takes 0 arguments, got 3
+"abc".trim(none) TypeError: Str.trim takes 0 arguments, got 1
+"abc".trim(none, none) TypeError: Str.trim takes 0 arguments, got 2
+"abc".trim(none, none, none) TypeError: Str.trim takes 0 arguments, got 3
+"abc".trim_start(none) TypeError: Str.trim_start takes 0 arguments, got 1
+"abc".trim_start(none, none) TypeError: Str.trim_start takes 0 arguments, got 2
+"abc".trim_start(none, none, none) TypeError: Str.trim_start takes 0 arguments, got 3
+"abc".trim_end(none) TypeError: Str.trim_end takes 0 arguments, got 1
+"abc".trim_end(none, none) TypeError: Str.trim_end takes 0 arguments, got 2
+"abc".trim_end(none, none, none) TypeError: Str.trim_end takes 0 arguments, got 3
+"abc".starts_with() TypeError: Str.starts_with takes 1 argument, got 0
+"abc".starts_with(none) TypeError: Str.starts_with needs a Str, got a None
+"abc".starts_with(true) TypeError: Str.starts_with needs a Str, got a Bool
+"abc".starts_with(3) TypeError: Str.starts_with needs a Str, got an Int
+"abc".starts_with(2.5) TypeError: Str.starts_with needs a Str, got a Float
+"abc".starts_with(dec("1.5")) TypeError: Str.starts_with needs a Str, got a Decimal
+"abc".starts_with(bytes([255])) TypeError: Str.starts_with needs a Str, got a Bytes
+"abc".starts_with([1]) TypeError: Str.starts_with needs a Str, got a List
+"abc".starts_with({a: 1}) TypeError: Str.starts_with needs a Str, got a Dict
+"abc".starts_with(Shibe()) TypeError: Str.starts_with needs a Str, got an Object
+"abc".starts_with(wag) TypeError: Str.starts_with needs a Str, got a Function
+"abc".starts_with(Shibe) TypeError: Str.starts_with needs a Str, got a Class
+"abc".starts_with(Shibe().wag) TypeError: Str.starts_with needs a Str, got a Method
+"abc".starts_with(err) TypeError: Str.starts_with needs a Str, got an Error
+"abc".starts_with(pack.bowl()) TypeError: Str.starts_with needs a Str, got a Bowl
+"abc".starts_with(none, none) TypeError: Str.starts_with takes 1 argument, got 2
+"abc".starts_with(none, none, none) TypeError: Str.starts_with takes 1 argument, got 3
+"abc".ends_with() TypeError: Str.ends_with takes 1 argument, got 0
+"abc".ends_with(none) TypeError: Str.ends_with needs a Str, got a None
+"abc".ends_with(true) TypeError: Str.ends_with needs a Str, got a Bool
+"abc".ends_with(3) TypeError: Str.ends_with needs a Str, got an Int
+"abc".ends_with(2.5) TypeError: Str.ends_with needs a Str, got a Float
+"abc".ends_with(dec("1.5")) TypeError: Str.ends_with needs a Str, got a Decimal
+"abc".ends_with(bytes([255])) TypeError: Str.ends_with needs a Str, got a Bytes
+"abc".ends_with([1]) TypeError: Str.ends_with needs a Str, got a List
+"abc".ends_with({a: 1}) TypeError: Str.ends_with needs a Str, got a Dict
+"abc".ends_with(Shibe()) TypeError: Str.ends_with needs a Str, got an Object
+"abc".ends_with(wag) TypeError: Str.ends_with needs a Str, got a Function
+"abc".ends_with(Shibe) TypeError: Str.ends_with needs a Str, got a Class
+"abc".ends_with(Shibe().wag) TypeError: Str.ends_with needs a Str, got a Method
+"abc".ends_with(err) TypeError: Str.ends_with needs a Str, got an Error
+"abc".ends_with(pack.bowl()) TypeError: Str.ends_with needs a Str, got a Bowl
+"abc".ends_with(none, none) TypeError: Str.ends_with takes 1 argument, got 2
+"abc".ends_with(none, none, none) TypeError: Str.ends_with takes 1 argument, got 3
+"abc".index_of() TypeError: Str.index_of takes 1 or 2 arguments, got 0
+"abc".index_of(none) TypeError: Str.index_of needs a Str, got a None
+"abc".index_of(true) TypeError: Str.index_of needs a Str, got a Bool
+"abc".index_of(3) TypeError: Str.index_of needs a Str, got an Int
+"abc".index_of(2.5) TypeError: Str.index_of needs a Str, got a Float
+"abc".index_of(dec("1.5")) TypeError: Str.index_of needs a Str, got a Decimal
+"abc".index_of(bytes([255])) TypeError: Str.index_of needs a Str, got a Bytes
+"abc".index_of([1]) TypeError: Str.index_of needs a Str, got a List
+"abc".index_of({a: 1}) TypeError: Str.index_of needs a Str, got a Dict
+"abc".index_of(Shibe()) TypeError: Str.index_of needs a Str, got an Object
+"abc".index_of(wag) TypeError: Str.index_of needs a Str, got a Function
+"abc".index_of(Shibe) TypeError: Str.index_of needs a Str, got a Class
+"abc".index_of(Shibe().wag) TypeError: Str.index_of needs a Str, got a Method
+"abc".index_of(err) TypeError: Str.index_of needs a Str, got an Error
+"abc".index_of(pack.bowl()) TypeError: Str.index_of needs a Str, got a Bowl
+"abc".index_of("x", none) TypeError: Str.index_of needs an Int start, got a None
+"abc".index_of("x", true) TypeError: Str.index_of needs an Int start, got a Bool
+"abc".index_of("x", 2.5) TypeError: Str.index_of needs an Int start, got a Float
+"abc".index_of("x", dec("1.5")) TypeError: Str.index_of needs an Int start, got a Decimal
+"abc".index_of("x", "x") TypeError: Str.index_of needs an Int start, got a Str
+"abc".index_of("x", bytes([255])) TypeError: Str.index_of needs an Int start, got a Bytes
+"abc".index_of("x", [1]) TypeError: Str.index_of needs an Int start, got a List
+"abc".index_of("x", {a: 1}) TypeError: Str.index_of needs an Int start, got a Dict
+"abc".index_of("x", Shibe()) TypeError: Str.index_of needs an Int start, got an Object
+"abc".index_of("x", 2 ** 70) ValueError: Str.index_of needs an Int start, but 1180591620717411303424 is too large
+"abc".index_of("x", 10 ** 400) ValueError: Str.index_of needs an Int start, but 1000000000…0000000000 (401 digits) is too large
+"abc".index_of(none, none, none) TypeError: Str.index_of takes 1 or 2 arguments, got 3
+"abc".count() TypeError: Str.count takes 1 argument, got 0
+"abc".count(none) TypeError: Str.count needs a Str, got a None
+"abc".count(true) TypeError: Str.count needs a Str, got a Bool
+"abc".count(3) TypeError: Str.count needs a Str, got an Int
+"abc".count(2.5) TypeError: Str.count needs a Str, got a Float
+"abc".count(dec("1.5")) TypeError: Str.count needs a Str, got a Decimal
+"abc".count(bytes([255])) TypeError: Str.count needs a Str, got a Bytes
+"abc".count([1]) TypeError: Str.count needs a Str, got a List
+"abc".count({a: 1}) TypeError: Str.count needs a Str, got a Dict
+"abc".count(Shibe()) TypeError: Str.count needs a Str, got an Object
+"abc".count(wag) TypeError: Str.count needs a Str, got a Function
+"abc".count(Shibe) TypeError: Str.count needs a Str, got a Class
+"abc".count(Shibe().wag) TypeError: Str.count needs a Str, got a Method
+"abc".count(err) TypeError: Str.count needs a Str, got an Error
+"abc".count(pack.bowl()) TypeError: Str.count needs a Str, got a Bowl
+"abc".count("") ValueError: cannot count an empty Str
+"abc".count(none, none) TypeError: Str.count takes 1 argument, got 2
+"abc".count(none, none, none) TypeError: Str.count takes 1 argument, got 3
+"abc".replace() TypeError: Str.replace takes 2 arguments, got 0
+"abc".replace(none) TypeError: Str.replace takes 2 arguments, got 1
+"abc".replace(none, none) TypeError: Str.replace needs a Str, got a None
+"abc".replace(true, none) TypeError: Str.replace needs a Str, got a Bool
+"abc".replace(3, none) TypeError: Str.replace needs a Str, got an Int
+"abc".replace(2.5, none) TypeError: Str.replace needs a Str, got a Float
+"abc".replace(dec("1.5"), none) TypeError: Str.replace needs a Str, got a Decimal
+"abc".replace("x", bytes([255])) TypeError: Str.replace needs a Str, got a Bytes
+"abc".replace("x", [1]) TypeError: Str.replace needs a Str, got a List
+"abc".replace("x", {a: 1}) TypeError: Str.replace needs a Str, got a Dict
+"abc".replace("x", Shibe()) TypeError: Str.replace needs a Str, got an Object
+"abc".replace("", "x") ValueError: cannot replace an empty Str
+"abc".replace(none, none, none) TypeError: Str.replace takes 2 arguments, got 3
+"abc".upper(none) TypeError: Str.upper takes 0 arguments, got 1
+"abc".upper(none, none) TypeError: Str.upper takes 0 arguments, got 2
+"abc".upper(none, none, none) TypeError: Str.upper takes 0 arguments, got 3
+"abc".lower(none) TypeError: Str.lower takes 0 arguments, got 1
+"abc".lower(none, none) TypeError: Str.lower takes 0 arguments, got 2
+"abc".lower(none, none, none) TypeError: Str.lower takes 0 arguments, got 3
+"abc".pad_start() TypeError: Str.pad_start takes 1 or 2 arguments, got 0
+"abc".pad_start(none) TypeError: Str.pad_start needs an Int width, got a None
+"abc".pad_start(true) TypeError: Str.pad_start needs an Int width, got a Bool
+"abc".pad_start(2.5) TypeError: Str.pad_start needs an Int width, got a Float
+"abc".pad_start(dec("1.5")) TypeError: Str.pad_start needs an Int width, got a Decimal
+"abc".pad_start("x") TypeError: Str.pad_start needs an Int width, got a Str
+"abc".pad_start(bytes([255])) TypeError: Str.pad_start needs an Int width, got a Bytes
+"abc".pad_start([1]) TypeError: Str.pad_start needs an Int width, got a List
+"abc".pad_start({a: 1}) TypeError: Str.pad_start needs an Int width, got a Dict
+"abc".pad_start(Shibe()) TypeError: Str.pad_start needs an Int width, got an Object
+"abc".pad_start(wag) TypeError: Str.pad_start needs an Int width, got a Function
+"abc".pad_start(Shibe) TypeError: Str.pad_start needs an Int width, got a Class
+"abc".pad_start(Shibe().wag) TypeError: Str.pad_start needs an Int width, got a Method
+"abc".pad_start(err) TypeError: Str.pad_start needs an Int width, got an Error
+"abc".pad_start(pack.bowl()) TypeError: Str.pad_start needs an Int width, got a Bowl
+"abc".pad_start(2 ** 70) ValueError: Str.pad_start needs an Int width, but 1180591620717411303424 is too large
+"abc".pad_start(10 ** 400) ValueError: Str.pad_start needs an Int width, but 1000000000…0000000000 (401 digits) is too large
+"abc".pad_start(253402300800) Overflow: Str.pad_start cannot make a Str 253402300800 characters wide: it would not fit in memory
+"abc".pad_start(3, none) TypeError: Str.pad_start needs a one-character Str fill, got a None
+"abc".pad_start(3, true) TypeError: Str.pad_start needs a one-character Str fill, got a Bool
+"abc".pad_start(3, 3) TypeError: Str.pad_start needs a one-character Str fill, got an Int
+"abc".pad_start(3, 2.5) TypeError: Str.pad_start needs a one-character Str fill, got a Float
+"abc".pad_start(3, dec("1.5")) TypeError: Str.pad_start needs a one-character Str fill, got a Decimal
+"abc".pad_start(3, bytes([255])) TypeError: Str.pad_start needs a one-character Str fill, got a Bytes
+"abc".pad_start(3, [1]) TypeError: Str.pad_start needs a one-character Str fill, got a List
+"abc".pad_start(3, {a: 1}) TypeError: Str.pad_start needs a one-character Str fill, got a Dict
+"abc".pad_start(3, Shibe()) TypeError: Str.pad_start needs a one-character Str fill, got an Object
+"abc".pad_start(3, "") ValueError: Str.pad_start needs a one-character fill, got 0 characters
+"abc".pad_start(3, "1e999") ValueError: Str.pad_start needs a one-character fill, got 5 characters
+"abc".pad_start(3, "UTC") ValueError: Str.pad_start needs a one-character fill, got 3 characters
+"abc".pad_start(3, "1very777") ValueError: Str.pad_start needs a one-character fill, got 8 characters
+"abc".pad_start(none, none, none) TypeError: Str.pad_start takes 1 or 2 arguments, got 3
+"abc".pad_end() TypeError: Str.pad_end takes 1 or 2 arguments, got 0
+"abc".pad_end(none) TypeError: Str.pad_end needs an Int width, got a None
+"abc".pad_end(true) TypeError: Str.pad_end needs an Int width, got a Bool
+"abc".pad_end(2.5) TypeError: Str.pad_end needs an Int width, got a Float
+"abc".pad_end(dec("1.5")) TypeError: Str.pad_end needs an Int width, got a Decimal
+"abc".pad_end("x") TypeError: Str.pad_end needs an Int width, got a Str
+"abc".pad_end(bytes([255])) TypeError: Str.pad_end needs an Int width, got a Bytes
+"abc".pad_end([1]) TypeError: Str.pad_end needs an Int width, got a List
+"abc".pad_end({a: 1}) TypeError: Str.pad_end needs an Int width, got a Dict
+"abc".pad_end(Shibe()) TypeError: Str.pad_end needs an Int width, got an Object
+"abc".pad_end(wag) TypeError: Str.pad_end needs an Int width, got a Function
+"abc".pad_end(Shibe) TypeError: Str.pad_end needs an Int width, got a Class
+"abc".pad_end(Shibe().wag) TypeError: Str.pad_end needs an Int width, got a Method
+"abc".pad_end(err) TypeError: Str.pad_end needs an Int width, got an Error
+"abc".pad_end(pack.bowl()) TypeError: Str.pad_end needs an Int width, got a Bowl
+"abc".pad_end(2 ** 70) ValueError: Str.pad_end needs an Int width, but 1180591620717411303424 is too large
+"abc".pad_end(10 ** 400) ValueError: Str.pad_end needs an Int width, but 1000000000…0000000000 (401 digits) is too large
+"abc".pad_end(253402300800) Overflow: Str.pad_end cannot make a Str 253402300800 characters wide: it would not fit in memory
+"abc".pad_end(3, none) TypeError: Str.pad_end needs a one-character Str fill, got a None
+"abc".pad_end(3, true) TypeError: Str.pad_end needs a one-character Str fill, got a Bool
+"abc".pad_end(3, 3) TypeError: Str.pad_end needs a one-character Str fill, got an Int
+"abc".pad_end(3, 2.5) TypeError: Str.pad_end needs a one-character Str fill, got a Float
+"abc".pad_end(3, dec("1.5")) TypeError: Str.pad_end needs a one-character Str fill, got a Decimal
+"abc".pad_end(3, bytes([255])) TypeError: Str.pad_end needs a one-character Str fill, got a Bytes
+"abc".pad_end(3, [1]) TypeError: Str.pad_end needs a one-character Str fill, got a List
+"abc".pad_end(3, {a: 1}) TypeError: Str.pad_end needs a one-character Str fill, got a Dict
+"abc".pad_end(3, Shibe()) TypeError: Str.pad_end needs a one-character Str fill, got an Object
+"abc".pad_end(3, "") ValueError: Str.pad_end needs a one-character fill, got 0 characters
+"abc".pad_end(3, "1e999") ValueError: Str.pad_end needs a one-character fill, got 5 characters
+"abc".pad_end(3, "UTC") ValueError: Str.pad_end needs a one-character fill, got 3 characters
+"abc".pad_end(3, "1very777") ValueError: Str.pad_end needs a one-character fill, got 8 characters
+"abc".pad_end(none, none, none) TypeError: Str.pad_end takes 1 or 2 arguments, got 3
+"abc".center() TypeError: Str.center takes 1 or 2 arguments, got 0
+"abc".center(none) TypeError: Str.center needs an Int width, got a None
+"abc".center(true) TypeError: Str.center needs an Int width, got a Bool
+"abc".center(2.5) TypeError: Str.center needs an Int width, got a Float
+"abc".center(dec("1.5")) TypeError: Str.center needs an Int width, got a Decimal
+"abc".center("x") TypeError: Str.center needs an Int width, got a Str
+"abc".center(bytes([255])) TypeError: Str.center needs an Int width, got a Bytes
+"abc".center([1]) TypeError: Str.center needs an Int width, got a List
+"abc".center({a: 1}) TypeError: Str.center needs an Int width, got a Dict
+"abc".center(Shibe()) TypeError: Str.center needs an Int width, got an Object
+"abc".center(wag) TypeError: Str.center needs an Int width, got a Function
+"abc".center(Shibe) TypeError: Str.center needs an Int width, got a Class
+"abc".center(Shibe().wag) TypeError: Str.center needs an Int width, got a Method
+"abc".center(err) TypeError: Str.center needs an Int width, got an Error
+"abc".center(pack.bowl()) TypeError: Str.center needs an Int width, got a Bowl
+"abc".center(2 ** 70) ValueError: Str.center needs an Int width, but 1180591620717411303424 is too large
+"abc".center(10 ** 400) ValueError: Str.center needs an Int width, but 1000000000…0000000000 (401 digits) is too large
+"abc".center(253402300800) Overflow: Str.center cannot make a Str 253402300800 characters wide: it would not fit in memory
+"abc".center(3, none) TypeError: Str.center needs a one-character Str fill, got a None
+"abc".center(3, true) TypeError: Str.center needs a one-character Str fill, got a Bool
+"abc".center(3, 3) TypeError: Str.center needs a one-character Str fill, got an Int
+"abc".center(3, 2.5) TypeError: Str.center needs a one-character Str fill, got a Float
+"abc".center(3, dec("1.5")) TypeError: Str.center needs a one-character Str fill, got a Decimal
+"abc".center(3, bytes([255])) TypeError: Str.center needs a one-character Str fill, got a Bytes
+"abc".center(3, [1]) TypeError: Str.center needs a one-character Str fill, got a List
+"abc".center(3, {a: 1}) TypeError: Str.center needs a one-character Str fill, got a Dict
+"abc".center(3, Shibe()) TypeError: Str.center needs a one-character Str fill, got an Object
+"abc".center(3, "") ValueError: Str.center needs a one-character fill, got 0 characters
+"abc".center(3, "1e999") ValueError: Str.center needs a one-character fill, got 5 characters
+"abc".center(3, "UTC") ValueError: Str.center needs a one-character fill, got 3 characters
+"abc".center(3, "1very777") ValueError: Str.center needs a one-character fill, got 8 characters
+"abc".center(none, none, none) TypeError: Str.center takes 1 or 2 arguments, got 3
+"abc".code() ValueError: Str.code needs a one-character Str, got 3 characters | such fix: take one character first: s[0].code()
+"abc".code(none) TypeError: Str.code takes 0 arguments, got 1
+"abc".code(none, none) TypeError: Str.code takes 0 arguments, got 2
+"abc".code(none, none, none) TypeError: Str.code takes 0 arguments, got 3
+"abc".is_digit(none) TypeError: Str.is_digit takes 0 arguments, got 1
+"abc".is_digit(none, none) TypeError: Str.is_digit takes 0 arguments, got 2
+"abc".is_digit(none, none, none) TypeError: Str.is_digit takes 0 arguments, got 3
+"abc".is_alpha(none) TypeError: Str.is_alpha takes 0 arguments, got 1
+"abc".is_alpha(none, none) TypeError: Str.is_alpha takes 0 arguments, got 2
+"abc".is_alpha(none, none, none) TypeError: Str.is_alpha takes 0 arguments, got 3
+"abc".is_alnum(none) TypeError: Str.is_alnum takes 0 arguments, got 1
+"abc".is_alnum(none, none) TypeError: Str.is_alnum takes 0 arguments, got 2
+"abc".is_alnum(none, none, none) TypeError: Str.is_alnum takes 0 arguments, got 3
+"abc".is_space(none) TypeError: Str.is_space takes 0 arguments, got 1
+"abc".is_space(none, none) TypeError: Str.is_space takes 0 arguments, got 2
+"abc".is_space(none, none, none) TypeError: Str.is_space takes 0 arguments, got 3
+"abc".is_upper(none) TypeError: Str.is_upper takes 0 arguments, got 1
+"abc".is_upper(none, none) TypeError: Str.is_upper takes 0 arguments, got 2
+"abc".is_upper(none, none, none) TypeError: Str.is_upper takes 0 arguments, got 3
+"abc".is_lower(none) TypeError: Str.is_lower takes 0 arguments, got 1
+"abc".is_lower(none, none) TypeError: Str.is_lower takes 0 arguments, got 2
+"abc".is_lower(none, none, none) TypeError: Str.is_lower takes 0 arguments, got 3
 "abc".from_b64() ValueError: cannot decode this Str as Bytes (not valid base64)
 "abc".from_b64(none) TypeError: Str.from_b64 takes 0 arguments, got 1
 "abc".from_b64(none, none) TypeError: Str.from_b64 takes 0 arguments, got 2
@@ -367,6 +663,251 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "abc".from_hex(none) TypeError: Str.from_hex takes 0 arguments, got 1
 "abc".from_hex(none, none) TypeError: Str.from_hex takes 0 arguments, got 2
 "abc".from_hex(none, none, none) TypeError: Str.from_hex takes 0 arguments, got 3
+"".split(none) TypeError: Str.split needs a Str, got a None
+"".split(true) TypeError: Str.split needs a Str, got a Bool
+"".split(3) TypeError: Str.split needs a Str, got an Int
+"".split(2.5) TypeError: Str.split needs a Str, got a Float
+"".split(dec("1.5")) TypeError: Str.split needs a Str, got a Decimal
+"".split(bytes([255])) TypeError: Str.split needs a Str, got a Bytes
+"".split([1]) TypeError: Str.split needs a Str, got a List
+"".split({a: 1}) TypeError: Str.split needs a Str, got a Dict
+"".split(Shibe()) TypeError: Str.split needs a Str, got an Object
+"".split(wag) TypeError: Str.split needs a Str, got a Function
+"".split(Shibe) TypeError: Str.split needs a Str, got a Class
+"".split(Shibe().wag) TypeError: Str.split needs a Str, got a Method
+"".split(err) TypeError: Str.split needs a Str, got an Error
+"".split(pack.bowl()) TypeError: Str.split needs a Str, got a Bowl
+"".split("") ValueError: cannot split on an empty Str
+"".split(none, none) TypeError: Str.split takes 0 or 1 arguments, got 2
+"".split(none, none, none) TypeError: Str.split takes 0 or 1 arguments, got 3
+"".lines(none) TypeError: Str.lines takes 0 arguments, got 1
+"".lines(none, none) TypeError: Str.lines takes 0 arguments, got 2
+"".lines(none, none, none) TypeError: Str.lines takes 0 arguments, got 3
+"".trim(none) TypeError: Str.trim takes 0 arguments, got 1
+"".trim(none, none) TypeError: Str.trim takes 0 arguments, got 2
+"".trim(none, none, none) TypeError: Str.trim takes 0 arguments, got 3
+"".trim_start(none) TypeError: Str.trim_start takes 0 arguments, got 1
+"".trim_start(none, none) TypeError: Str.trim_start takes 0 arguments, got 2
+"".trim_start(none, none, none) TypeError: Str.trim_start takes 0 arguments, got 3
+"".trim_end(none) TypeError: Str.trim_end takes 0 arguments, got 1
+"".trim_end(none, none) TypeError: Str.trim_end takes 0 arguments, got 2
+"".trim_end(none, none, none) TypeError: Str.trim_end takes 0 arguments, got 3
+"".starts_with() TypeError: Str.starts_with takes 1 argument, got 0
+"".starts_with(none) TypeError: Str.starts_with needs a Str, got a None
+"".starts_with(true) TypeError: Str.starts_with needs a Str, got a Bool
+"".starts_with(3) TypeError: Str.starts_with needs a Str, got an Int
+"".starts_with(2.5) TypeError: Str.starts_with needs a Str, got a Float
+"".starts_with(dec("1.5")) TypeError: Str.starts_with needs a Str, got a Decimal
+"".starts_with(bytes([255])) TypeError: Str.starts_with needs a Str, got a Bytes
+"".starts_with([1]) TypeError: Str.starts_with needs a Str, got a List
+"".starts_with({a: 1}) TypeError: Str.starts_with needs a Str, got a Dict
+"".starts_with(Shibe()) TypeError: Str.starts_with needs a Str, got an Object
+"".starts_with(wag) TypeError: Str.starts_with needs a Str, got a Function
+"".starts_with(Shibe) TypeError: Str.starts_with needs a Str, got a Class
+"".starts_with(Shibe().wag) TypeError: Str.starts_with needs a Str, got a Method
+"".starts_with(err) TypeError: Str.starts_with needs a Str, got an Error
+"".starts_with(pack.bowl()) TypeError: Str.starts_with needs a Str, got a Bowl
+"".starts_with(none, none) TypeError: Str.starts_with takes 1 argument, got 2
+"".starts_with(none, none, none) TypeError: Str.starts_with takes 1 argument, got 3
+"".ends_with() TypeError: Str.ends_with takes 1 argument, got 0
+"".ends_with(none) TypeError: Str.ends_with needs a Str, got a None
+"".ends_with(true) TypeError: Str.ends_with needs a Str, got a Bool
+"".ends_with(3) TypeError: Str.ends_with needs a Str, got an Int
+"".ends_with(2.5) TypeError: Str.ends_with needs a Str, got a Float
+"".ends_with(dec("1.5")) TypeError: Str.ends_with needs a Str, got a Decimal
+"".ends_with(bytes([255])) TypeError: Str.ends_with needs a Str, got a Bytes
+"".ends_with([1]) TypeError: Str.ends_with needs a Str, got a List
+"".ends_with({a: 1}) TypeError: Str.ends_with needs a Str, got a Dict
+"".ends_with(Shibe()) TypeError: Str.ends_with needs a Str, got an Object
+"".ends_with(wag) TypeError: Str.ends_with needs a Str, got a Function
+"".ends_with(Shibe) TypeError: Str.ends_with needs a Str, got a Class
+"".ends_with(Shibe().wag) TypeError: Str.ends_with needs a Str, got a Method
+"".ends_with(err) TypeError: Str.ends_with needs a Str, got an Error
+"".ends_with(pack.bowl()) TypeError: Str.ends_with needs a Str, got a Bowl
+"".ends_with(none, none) TypeError: Str.ends_with takes 1 argument, got 2
+"".ends_with(none, none, none) TypeError: Str.ends_with takes 1 argument, got 3
+"".index_of() TypeError: Str.index_of takes 1 or 2 arguments, got 0
+"".index_of(none) TypeError: Str.index_of needs a Str, got a None
+"".index_of(true) TypeError: Str.index_of needs a Str, got a Bool
+"".index_of(3) TypeError: Str.index_of needs a Str, got an Int
+"".index_of(2.5) TypeError: Str.index_of needs a Str, got a Float
+"".index_of(dec("1.5")) TypeError: Str.index_of needs a Str, got a Decimal
+"".index_of(bytes([255])) TypeError: Str.index_of needs a Str, got a Bytes
+"".index_of([1]) TypeError: Str.index_of needs a Str, got a List
+"".index_of({a: 1}) TypeError: Str.index_of needs a Str, got a Dict
+"".index_of(Shibe()) TypeError: Str.index_of needs a Str, got an Object
+"".index_of(wag) TypeError: Str.index_of needs a Str, got a Function
+"".index_of(Shibe) TypeError: Str.index_of needs a Str, got a Class
+"".index_of(Shibe().wag) TypeError: Str.index_of needs a Str, got a Method
+"".index_of(err) TypeError: Str.index_of needs a Str, got an Error
+"".index_of(pack.bowl()) TypeError: Str.index_of needs a Str, got a Bowl
+"".index_of("x", none) TypeError: Str.index_of needs an Int start, got a None
+"".index_of("x", true) TypeError: Str.index_of needs an Int start, got a Bool
+"".index_of("x", 2.5) TypeError: Str.index_of needs an Int start, got a Float
+"".index_of("x", dec("1.5")) TypeError: Str.index_of needs an Int start, got a Decimal
+"".index_of("x", "x") TypeError: Str.index_of needs an Int start, got a Str
+"".index_of("x", bytes([255])) TypeError: Str.index_of needs an Int start, got a Bytes
+"".index_of("x", [1]) TypeError: Str.index_of needs an Int start, got a List
+"".index_of("x", {a: 1}) TypeError: Str.index_of needs an Int start, got a Dict
+"".index_of("x", Shibe()) TypeError: Str.index_of needs an Int start, got an Object
+"".index_of("x", 2 ** 70) ValueError: Str.index_of needs an Int start, but 1180591620717411303424 is too large
+"".index_of("x", 10 ** 400) ValueError: Str.index_of needs an Int start, but 1000000000…0000000000 (401 digits) is too large
+"".index_of(none, none, none) TypeError: Str.index_of takes 1 or 2 arguments, got 3
+"".count() TypeError: Str.count takes 1 argument, got 0
+"".count(none) TypeError: Str.count needs a Str, got a None
+"".count(true) TypeError: Str.count needs a Str, got a Bool
+"".count(3) TypeError: Str.count needs a Str, got an Int
+"".count(2.5) TypeError: Str.count needs a Str, got a Float
+"".count(dec("1.5")) TypeError: Str.count needs a Str, got a Decimal
+"".count(bytes([255])) TypeError: Str.count needs a Str, got a Bytes
+"".count([1]) TypeError: Str.count needs a Str, got a List
+"".count({a: 1}) TypeError: Str.count needs a Str, got a Dict
+"".count(Shibe()) TypeError: Str.count needs a Str, got an Object
+"".count(wag) TypeError: Str.count needs a Str, got a Function
+"".count(Shibe) TypeError: Str.count needs a Str, got a Class
+"".count(Shibe().wag) TypeError: Str.count needs a Str, got a Method
+"".count(err) TypeError: Str.count needs a Str, got an Error
+"".count(pack.bowl()) TypeError: Str.count needs a Str, got a Bowl
+"".count("") ValueError: cannot count an empty Str
+"".count(none, none) TypeError: Str.count takes 1 argument, got 2
+"".count(none, none, none) TypeError: Str.count takes 1 argument, got 3
+"".replace() TypeError: Str.replace takes 2 arguments, got 0
+"".replace(none) TypeError: Str.replace takes 2 arguments, got 1
+"".replace(none, none) TypeError: Str.replace needs a Str, got a None
+"".replace(true, none) TypeError: Str.replace needs a Str, got a Bool
+"".replace(3, none) TypeError: Str.replace needs a Str, got an Int
+"".replace(2.5, none) TypeError: Str.replace needs a Str, got a Float
+"".replace(dec("1.5"), none) TypeError: Str.replace needs a Str, got a Decimal
+"".replace("x", bytes([255])) TypeError: Str.replace needs a Str, got a Bytes
+"".replace("x", [1]) TypeError: Str.replace needs a Str, got a List
+"".replace("x", {a: 1}) TypeError: Str.replace needs a Str, got a Dict
+"".replace("x", Shibe()) TypeError: Str.replace needs a Str, got an Object
+"".replace("", "x") ValueError: cannot replace an empty Str
+"".replace(none, none, none) TypeError: Str.replace takes 2 arguments, got 3
+"".upper(none) TypeError: Str.upper takes 0 arguments, got 1
+"".upper(none, none) TypeError: Str.upper takes 0 arguments, got 2
+"".upper(none, none, none) TypeError: Str.upper takes 0 arguments, got 3
+"".lower(none) TypeError: Str.lower takes 0 arguments, got 1
+"".lower(none, none) TypeError: Str.lower takes 0 arguments, got 2
+"".lower(none, none, none) TypeError: Str.lower takes 0 arguments, got 3
+"".pad_start() TypeError: Str.pad_start takes 1 or 2 arguments, got 0
+"".pad_start(none) TypeError: Str.pad_start needs an Int width, got a None
+"".pad_start(true) TypeError: Str.pad_start needs an Int width, got a Bool
+"".pad_start(2.5) TypeError: Str.pad_start needs an Int width, got a Float
+"".pad_start(dec("1.5")) TypeError: Str.pad_start needs an Int width, got a Decimal
+"".pad_start("x") TypeError: Str.pad_start needs an Int width, got a Str
+"".pad_start(bytes([255])) TypeError: Str.pad_start needs an Int width, got a Bytes
+"".pad_start([1]) TypeError: Str.pad_start needs an Int width, got a List
+"".pad_start({a: 1}) TypeError: Str.pad_start needs an Int width, got a Dict
+"".pad_start(Shibe()) TypeError: Str.pad_start needs an Int width, got an Object
+"".pad_start(wag) TypeError: Str.pad_start needs an Int width, got a Function
+"".pad_start(Shibe) TypeError: Str.pad_start needs an Int width, got a Class
+"".pad_start(Shibe().wag) TypeError: Str.pad_start needs an Int width, got a Method
+"".pad_start(err) TypeError: Str.pad_start needs an Int width, got an Error
+"".pad_start(pack.bowl()) TypeError: Str.pad_start needs an Int width, got a Bowl
+"".pad_start(2 ** 70) ValueError: Str.pad_start needs an Int width, but 1180591620717411303424 is too large
+"".pad_start(10 ** 400) ValueError: Str.pad_start needs an Int width, but 1000000000…0000000000 (401 digits) is too large
+"".pad_start(253402300800) Overflow: Str.pad_start cannot make a Str 253402300800 characters wide: it would not fit in memory
+"".pad_start(3, none) TypeError: Str.pad_start needs a one-character Str fill, got a None
+"".pad_start(3, true) TypeError: Str.pad_start needs a one-character Str fill, got a Bool
+"".pad_start(3, 3) TypeError: Str.pad_start needs a one-character Str fill, got an Int
+"".pad_start(3, 2.5) TypeError: Str.pad_start needs a one-character Str fill, got a Float
+"".pad_start(3, dec("1.5")) TypeError: Str.pad_start needs a one-character Str fill, got a Decimal
+"".pad_start(3, bytes([255])) TypeError: Str.pad_start needs a one-character Str fill, got a Bytes
+"".pad_start(3, [1]) TypeError: Str.pad_start needs a one-character Str fill, got a List
+"".pad_start(3, {a: 1}) TypeError: Str.pad_start needs a one-character Str fill, got a Dict
+"".pad_start(3, Shibe()) TypeError: Str.pad_start needs a one-character Str fill, got an Object
+"".pad_start(3, "") ValueError: Str.pad_start needs a one-character fill, got 0 characters
+"".pad_start(3, "1e999") ValueError: Str.pad_start needs a one-character fill, got 5 characters
+"".pad_start(3, "UTC") ValueError: Str.pad_start needs a one-character fill, got 3 characters
+"".pad_start(3, "1very777") ValueError: Str.pad_start needs a one-character fill, got 8 characters
+"".pad_start(none, none, none) TypeError: Str.pad_start takes 1 or 2 arguments, got 3
+"".pad_end() TypeError: Str.pad_end takes 1 or 2 arguments, got 0
+"".pad_end(none) TypeError: Str.pad_end needs an Int width, got a None
+"".pad_end(true) TypeError: Str.pad_end needs an Int width, got a Bool
+"".pad_end(2.5) TypeError: Str.pad_end needs an Int width, got a Float
+"".pad_end(dec("1.5")) TypeError: Str.pad_end needs an Int width, got a Decimal
+"".pad_end("x") TypeError: Str.pad_end needs an Int width, got a Str
+"".pad_end(bytes([255])) TypeError: Str.pad_end needs an Int width, got a Bytes
+"".pad_end([1]) TypeError: Str.pad_end needs an Int width, got a List
+"".pad_end({a: 1}) TypeError: Str.pad_end needs an Int width, got a Dict
+"".pad_end(Shibe()) TypeError: Str.pad_end needs an Int width, got an Object
+"".pad_end(wag) TypeError: Str.pad_end needs an Int width, got a Function
+"".pad_end(Shibe) TypeError: Str.pad_end needs an Int width, got a Class
+"".pad_end(Shibe().wag) TypeError: Str.pad_end needs an Int width, got a Method
+"".pad_end(err) TypeError: Str.pad_end needs an Int width, got an Error
+"".pad_end(pack.bowl()) TypeError: Str.pad_end needs an Int width, got a Bowl
+"".pad_end(2 ** 70) ValueError: Str.pad_end needs an Int width, but 1180591620717411303424 is too large
+"".pad_end(10 ** 400) ValueError: Str.pad_end needs an Int width, but 1000000000…0000000000 (401 digits) is too large
+"".pad_end(253402300800) Overflow: Str.pad_end cannot make a Str 253402300800 characters wide: it would not fit in memory
+"".pad_end(3, none) TypeError: Str.pad_end needs a one-character Str fill, got a None
+"".pad_end(3, true) TypeError: Str.pad_end needs a one-character Str fill, got a Bool
+"".pad_end(3, 3) TypeError: Str.pad_end needs a one-character Str fill, got an Int
+"".pad_end(3, 2.5) TypeError: Str.pad_end needs a one-character Str fill, got a Float
+"".pad_end(3, dec("1.5")) TypeError: Str.pad_end needs a one-character Str fill, got a Decimal
+"".pad_end(3, bytes([255])) TypeError: Str.pad_end needs a one-character Str fill, got a Bytes
+"".pad_end(3, [1]) TypeError: Str.pad_end needs a one-character Str fill, got a List
+"".pad_end(3, {a: 1}) TypeError: Str.pad_end needs a one-character Str fill, got a Dict
+"".pad_end(3, Shibe()) TypeError: Str.pad_end needs a one-character Str fill, got an Object
+"".pad_end(3, "") ValueError: Str.pad_end needs a one-character fill, got 0 characters
+"".pad_end(3, "1e999") ValueError: Str.pad_end needs a one-character fill, got 5 characters
+"".pad_end(3, "UTC") ValueError: Str.pad_end needs a one-character fill, got 3 characters
+"".pad_end(3, "1very777") ValueError: Str.pad_end needs a one-character fill, got 8 characters
+"".pad_end(none, none, none) TypeError: Str.pad_end takes 1 or 2 arguments, got 3
+"".center() TypeError: Str.center takes 1 or 2 arguments, got 0
+"".center(none) TypeError: Str.center needs an Int width, got a None
+"".center(true) TypeError: Str.center needs an Int width, got a Bool
+"".center(2.5) TypeError: Str.center needs an Int width, got a Float
+"".center(dec("1.5")) TypeError: Str.center needs an Int width, got a Decimal
+"".center("x") TypeError: Str.center needs an Int width, got a Str
+"".center(bytes([255])) TypeError: Str.center needs an Int width, got a Bytes
+"".center([1]) TypeError: Str.center needs an Int width, got a List
+"".center({a: 1}) TypeError: Str.center needs an Int width, got a Dict
+"".center(Shibe()) TypeError: Str.center needs an Int width, got an Object
+"".center(wag) TypeError: Str.center needs an Int width, got a Function
+"".center(Shibe) TypeError: Str.center needs an Int width, got a Class
+"".center(Shibe().wag) TypeError: Str.center needs an Int width, got a Method
+"".center(err) TypeError: Str.center needs an Int width, got an Error
+"".center(pack.bowl()) TypeError: Str.center needs an Int width, got a Bowl
+"".center(2 ** 70) ValueError: Str.center needs an Int width, but 1180591620717411303424 is too large
+"".center(10 ** 400) ValueError: Str.center needs an Int width, but 1000000000…0000000000 (401 digits) is too large
+"".center(253402300800) Overflow: Str.center cannot make a Str 253402300800 characters wide: it would not fit in memory
+"".center(3, none) TypeError: Str.center needs a one-character Str fill, got a None
+"".center(3, true) TypeError: Str.center needs a one-character Str fill, got a Bool
+"".center(3, 3) TypeError: Str.center needs a one-character Str fill, got an Int
+"".center(3, 2.5) TypeError: Str.center needs a one-character Str fill, got a Float
+"".center(3, dec("1.5")) TypeError: Str.center needs a one-character Str fill, got a Decimal
+"".center(3, bytes([255])) TypeError: Str.center needs a one-character Str fill, got a Bytes
+"".center(3, [1]) TypeError: Str.center needs a one-character Str fill, got a List
+"".center(3, {a: 1}) TypeError: Str.center needs a one-character Str fill, got a Dict
+"".center(3, Shibe()) TypeError: Str.center needs a one-character Str fill, got an Object
+"".center(3, "") ValueError: Str.center needs a one-character fill, got 0 characters
+"".center(3, "1e999") ValueError: Str.center needs a one-character fill, got 5 characters
+"".center(3, "UTC") ValueError: Str.center needs a one-character fill, got 3 characters
+"".center(3, "1very777") ValueError: Str.center needs a one-character fill, got 8 characters
+"".center(none, none, none) TypeError: Str.center takes 1 or 2 arguments, got 3
+"".code() ValueError: Str.code needs a one-character Str, got 0 characters | such fix: take one character first: s[0].code()
+"".code(none) TypeError: Str.code takes 0 arguments, got 1
+"".code(none, none) TypeError: Str.code takes 0 arguments, got 2
+"".code(none, none, none) TypeError: Str.code takes 0 arguments, got 3
+"".is_digit(none) TypeError: Str.is_digit takes 0 arguments, got 1
+"".is_digit(none, none) TypeError: Str.is_digit takes 0 arguments, got 2
+"".is_digit(none, none, none) TypeError: Str.is_digit takes 0 arguments, got 3
+"".is_alpha(none) TypeError: Str.is_alpha takes 0 arguments, got 1
+"".is_alpha(none, none) TypeError: Str.is_alpha takes 0 arguments, got 2
+"".is_alpha(none, none, none) TypeError: Str.is_alpha takes 0 arguments, got 3
+"".is_alnum(none) TypeError: Str.is_alnum takes 0 arguments, got 1
+"".is_alnum(none, none) TypeError: Str.is_alnum takes 0 arguments, got 2
+"".is_alnum(none, none, none) TypeError: Str.is_alnum takes 0 arguments, got 3
+"".is_space(none) TypeError: Str.is_space takes 0 arguments, got 1
+"".is_space(none, none) TypeError: Str.is_space takes 0 arguments, got 2
+"".is_space(none, none, none) TypeError: Str.is_space takes 0 arguments, got 3
+"".is_upper(none) TypeError: Str.is_upper takes 0 arguments, got 1
+"".is_upper(none, none) TypeError: Str.is_upper takes 0 arguments, got 2
+"".is_upper(none, none, none) TypeError: Str.is_upper takes 0 arguments, got 3
+"".is_lower(none) TypeError: Str.is_lower takes 0 arguments, got 1
+"".is_lower(none, none) TypeError: Str.is_lower takes 0 arguments, got 2
+"".is_lower(none, none, none) TypeError: Str.is_lower takes 0 arguments, got 3
 "".from_b64(none) TypeError: Str.from_b64 takes 0 arguments, got 1
 "".from_b64(none, none) TypeError: Str.from_b64 takes 0 arguments, got 2
 "".from_b64(none, none, none) TypeError: Str.from_b64 takes 0 arguments, got 3

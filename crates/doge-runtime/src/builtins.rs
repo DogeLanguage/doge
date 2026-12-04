@@ -295,6 +295,28 @@ pub fn to_bytes(v: &Value) -> DogeResult {
     }
 }
 
+/// The one-character Str for code point `n`, the inverse of `Str.code`. A
+/// surrogate or a number outside the Unicode range is a catchable `ValueError`.
+pub fn to_char(v: &Value) -> DogeResult {
+    let Value::Int(n) = v else {
+        return Err(needs("char", "an Int code point", v));
+    };
+    if let Some(c) = n.to_u32().and_then(char::from_u32) {
+        return Ok(Value::str(c));
+    }
+    let message = match n.to_u32() {
+        Some(surrogate @ 0xD800..=0xDFFF) => {
+            format!("char needs a Unicode character, but {surrogate} is a surrogate code point")
+        }
+        _ => format!(
+            "char needs a code point from 0 to 1114111, got {}",
+            brief_int(n)
+        ),
+    };
+    Err(DogeError::value_error(message)
+        .with_hint("use a code point from 0 to 1114111, outside the surrogates 55296 to 57343"))
+}
+
 /// Eager. A bound past `i64` is a catchable `ValueError`, and a span too large
 /// for memory an `Overflow`, checked before any Int is built. `range(n)` compiles
 /// to `range(0, n)`.
@@ -500,6 +522,28 @@ mod tests {
         );
         assert_eq!(
             to_bytes(&Value::int(1)).unwrap_err().kind,
+            ErrorKind::TypeError
+        );
+    }
+
+    #[test]
+    fn to_char_is_the_inverse_of_code_and_rejects_non_characters() {
+        assert_eq!(to_char(&Value::int(66)).unwrap().to_string(), "B");
+        assert_eq!(to_char(&Value::int(0x1F415)).unwrap().to_string(), "🐕");
+        let surrogate = to_char(&Value::int(55296)).unwrap_err();
+        assert_eq!(surrogate.kind, ErrorKind::ValueError);
+        assert_eq!(
+            surrogate.message,
+            "char needs a Unicode character, but 55296 is a surrogate code point"
+        );
+        for outside in [-1, 1_114_112] {
+            assert_eq!(
+                to_char(&Value::int(outside)).unwrap_err().kind,
+                ErrorKind::ValueError
+            );
+        }
+        assert_eq!(
+            to_char(&Value::str("A")).unwrap_err().kind,
             ErrorKind::TypeError
         );
     }

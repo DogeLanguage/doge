@@ -1,11 +1,12 @@
-use crate::args::{index_arg, needs, take, take_opt};
+use super::found_at;
+use crate::args::{needs, search_start, take, take_opt};
 use crate::codec;
 use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
 
 /// Kept in step with the `match` below by a unit test.
 pub(super) const BYTES_METHODS: &[&str] = &[
-    "hex", "b64", "b64url", "decode", "find", "split", "contains",
+    "hex", "b64", "b64url", "decode", "index_of", "split", "contains",
 ];
 
 /// `decode` of invalid UTF-8 is a catchable `ValueError`.
@@ -37,24 +38,20 @@ pub(super) fn bytes_method(bytes: &[u8], name: &str, args: Vec<Value>) -> DogeRe
             }
         }
         // An empty needle is present at `start`, matching `in`.
-        "find" => {
+        "index_of" => {
             let ([needle], start) = take_opt("Bytes", name, args)?;
             let Value::Bytes(needle) = &needle else {
-                return Err(needs("Bytes.find", "a Bytes needle", &needle));
+                return Err(needs("Bytes.index_of", "a Bytes needle", &needle));
             };
-            let start = match start {
-                Some(v) => index_arg("Bytes.find", "an Int start", &v)?.max(0) as usize,
-                None => 0,
-            };
-            let start = start.min(bytes.len());
-            if needle.is_empty() {
-                return Ok(Value::int(start as i64));
-            }
-            let offset = bytes
-                .get(start..)
-                .and_then(|rest| find(rest, needle))
-                .map_or(-1, |p| p.saturating_add(start) as i64);
-            Ok(Value::int(offset))
+            let start = search_start("Bytes.index_of", start.as_ref(), bytes.len())?;
+            let at = bytes.get(start..).and_then(|rest| {
+                if needle.is_empty() {
+                    Some(0)
+                } else {
+                    find(rest, needle)
+                }
+            });
+            Ok(found_at(at.map(|p| p.saturating_add(start))))
         }
         "split" => {
             let [sep] = take("Bytes", name, args)?;
@@ -84,6 +81,8 @@ pub(super) fn bytes_method(bytes: &[u8], name: &str, args: Vec<Value>) -> DogeRe
                     && bytes.windows(needle.len()).any(|w| w == &needle[..]));
             Ok(Value::Bool(found))
         }
+        "find" => Err(DogeError::attr_error("a Bytes has no method find")
+            .with_hint("use index_of(needle), which gives none when the needle is absent")),
         _ => Err(DogeError::attr_error(format!(
             "a Bytes has no method {name}"
         ))),
@@ -168,52 +167,55 @@ mod tests {
         }
     }
 
+    fn found(recv: &Value, args: Vec<Value>) -> Option<i64> {
+        match on_bytes(recv, "index_of", args).unwrap() {
+            Value::None => None,
+            other => Some(as_int(other)),
+        }
+    }
+
     #[test]
-    fn find_returns_offset_or_minus_one() {
+    fn index_of_returns_offset_or_none() {
         let body = Value::bytes("--X--preamble--X--payload".as_bytes());
         let needle = Value::bytes("--X--".as_bytes());
+        assert_eq!(found(&body, vec![needle.clone()]), Some(0));
+        assert_eq!(found(&body, vec![needle.clone(), Value::int(1)]), Some(13));
         assert_eq!(
-            as_int(on_bytes(&body, "find", vec![needle.clone()]).unwrap()),
-            0
+            found(&body, vec![needle.clone(), Value::int(-12)]),
+            Some(13)
+        );
+        assert_eq!(found(&body, vec![needle, Value::int(14)]), None);
+        assert_eq!(found(&body, vec![Value::bytes("zzz".as_bytes())]), None);
+    }
+
+    #[test]
+    fn index_of_finds_an_empty_needle_at_start_up_to_the_end() {
+        let b = Value::bytes([1, 2, 3]);
+        assert_eq!(found(&b, vec![Value::bytes([])]), Some(0));
+        assert_eq!(found(&b, vec![Value::bytes([]), Value::int(3)]), Some(3));
+        assert_eq!(found(&b, vec![Value::bytes([]), Value::int(99)]), None);
+    }
+
+    #[test]
+    fn index_of_needs_a_bytes_and_valid_arity() {
+        let b = Value::bytes([1, 2, 3]);
+        assert_eq!(
+            on_bytes(&b, "index_of", vec![Value::int(1)])
+                .unwrap_err()
+                .kind,
+            ErrorKind::TypeError
         );
         assert_eq!(
-            as_int(on_bytes(&body, "find", vec![needle.clone(), Value::int(1)]).unwrap()),
-            13
-        );
-        assert_eq!(
-            as_int(on_bytes(&body, "find", vec![needle, Value::int(14)]).unwrap()),
-            -1
-        );
-        assert_eq!(
-            as_int(on_bytes(&body, "find", vec![Value::bytes("zzz".as_bytes())]).unwrap()),
-            -1
+            on_bytes(&b, "index_of", vec![]).unwrap_err().kind,
+            ErrorKind::TypeError
         );
     }
 
     #[test]
-    fn find_empty_needle_returns_clamped_start() {
-        let b = Value::bytes([1, 2, 3]);
-        assert_eq!(
-            as_int(on_bytes(&b, "find", vec![Value::bytes([])]).unwrap()),
-            0
-        );
-        assert_eq!(
-            as_int(on_bytes(&b, "find", vec![Value::bytes([]), Value::int(99)]).unwrap()),
-            3
-        );
-    }
-
-    #[test]
-    fn find_needs_a_bytes_and_valid_arity() {
-        let b = Value::bytes([1, 2, 3]);
-        assert_eq!(
-            on_bytes(&b, "find", vec![Value::int(1)]).unwrap_err().kind,
-            ErrorKind::TypeError
-        );
-        assert_eq!(
-            on_bytes(&b, "find", vec![]).unwrap_err().kind,
-            ErrorKind::TypeError
-        );
+    fn find_points_at_index_of() {
+        let err = on_bytes(&Value::bytes([1]), "find", vec![]).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::AttrError);
+        assert!(err.hint().is_some_and(|hint| hint.contains("index_of")));
     }
 
     #[test]

@@ -54,7 +54,9 @@ pub fn check_program(program: &Program) -> Diagnostics {
             index: &index,
             file_id: file.file_id,
             path: &file.path,
+            source: &file.source,
             lines,
+            warnings: Default::default(),
         };
         diags.extend(resolver.file(&file.script));
         diags.extend(lint::file(
@@ -152,7 +154,9 @@ fn check_one(
         index: &index,
         file_id: 0,
         path,
+        source,
         lines: &lines,
+        warnings: Default::default(),
     };
     diags.extend(resolver.file(script));
     diags.extend(lint::file(path, source, &lines, script, imports));

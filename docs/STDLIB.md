@@ -13,6 +13,7 @@ implemented in Rust inside `doge-runtime`.
 | `int(x)` / `int(text, base)` | convert to Int: a whole number of any size up to the 32 MiB limit per number from a Str, a Float/Decimal truncated toward zero, a Bool to 0/1. A NaN is a catchable `ValueError` and an infinity a catchable `Overflow`. With a `base` from 2 to 36, `text` (a Str) is read in that base, letters standing for digits past 9 in any case, after an optional `0b`, `0o`, or `0x` naming the base: `int("ff", 16)` and `int("0xff", 16)` are `255`. A base outside 2 to 36 is a catchable `ValueError` |
 | `float(x)` | convert to Float; an Int or Decimal past the largest Float (about 1.8e308) is a catchable `Overflow`, never infinity. A Str (surrounding whitespace ignored) reads as an IEEE 754 double: any Int or Float literal (`"42"`, `"2.5e-3"`, `"1E5"`) with an optional sign, or a point with digits on one side only (`"5."`, `".5"`). `"inf"`, `"infinity"`, and `"nan"` (any case, optional sign) are infinity and NaN, a number past the largest Float (`"1e999"`) is infinity, and one too small is `0.0` |
 | `dec(x)` | convert to an exact Decimal: a Str/Int exactly, a Float via its shortest decimal form (so `dec(0.1)` is `0.1`, not binary noise), a Decimal unchanged. A Decimal is always finite: `dec` of an infinite Float is a catchable `Overflow`, of a NaN a `ValueError` |
+| `char(n)` | the one-character Str for the Unicode code point `n`, the inverse of [`s.code()`](#str-methods): `char(66)` is `"B"`. A surrogate (55296 to 57343) or a number outside 0 to 1114111 is a catchable `ValueError` |
 | `bytes(x)` | convert to Bytes: a Str is UTF-8-encoded, a List of Ints (each 0–255) becomes those bytes, a Bytes is returned unchanged |
 | `range(n)` / `range(a, b)` | a List of Ints `0 … n-1`, or `a … b-1` |
 | `gib()` / `gib("prompt")` | read one line from standard input as a Str, or `none` at end of input |
@@ -61,14 +62,33 @@ bark xs.pop()         # 4
 | `pop()` | the element | remove and return the last element (empty List is a catchable error) |
 | `insert(i, item)` | `none` | insert before index `i`; `i` may be negative (from the end) and `i == len()` appends |
 | `remove(item)` | `none` | remove the first element equal to `item` (not found is a catchable error) |
-| `index_of(item)` | `Int` | index of the first element equal to `item` (not found is a catchable error) |
+| `index_of(item)` / `index_of(item, start)` | `Int` or `none` | index of the first element equal to `item` at or after `start` (default 0), or `none` when absent; see [Searching](#searching) |
 | `contains(item)` | `Bool` | whether any element equals `item` |
 | `sort()` / `sort(key)` | `none` | sort in place, stably; see [Sorting](#sorting) |
 | `reverse()` | `none` | reverse in place |
 | `clear()` | `none` | remove every element |
+| `join()` / `join(sep)` | `Str` | the items, each a Str, joined with `sep` between them (default `""`); any other item is a catchable `TypeError` |
 
 `append`, `insert`, `remove`, `sort`, `reverse`, and `clear` change the list in
 place and give back `none`.
+
+#### Searching
+
+Every search is spelled `index_of(needle, start)` on a List, a Str, and a Bytes,
+and gives the position as an Int, or `none` when the needle is absent. A `none`
+misused as an index is a catchable `TypeError`, where `-1` would quietly read the
+last item. `start` (default 0) is where the search begins, and a negative `start`
+counts from the end, like an index. An empty Str or Bytes needle is found at
+`start` itself, unless `start` is past the end. Removing something absent
+(`remove`) is a catchable error, since that is a mistake rather than a question.
+
+```doge
+bark [3, 1, 3].index_of(3, 1)        # 2
+bark "much wow".index_of("bork")     # none
+such at = "kabosu".index_of("bos")
+if at != none:
+    bark "kabosu"[at:]               # bosu
+```
 
 #### Sorting
 
@@ -137,7 +157,7 @@ literally, other bytes as `\xNN`.
 | `b64()` | `Str` | the bytes as standard base64 (RFC 4648, with padding — `bytes("hi").b64()` is `"aGk="`) |
 | `b64url()` | `Str` | the bytes as URL-safe base64 (RFC 4648 §5: `-` and `_` for `+` and `/`, no padding), the form tokens in URLs and JWTs use (`bytes([251, 255]).b64url()` is `"-_8"`) |
 | `decode()` | `Str` | the bytes decoded as UTF-8 text; invalid UTF-8 is a catchable `ValueError` |
-| `find(needle[, start])` | `Int` | byte offset of the first `needle` (a `Bytes`) at or after `start` (default 0), or `-1` when absent — for locating a boundary in a raw byte stream without decoding it |
+| `index_of(needle)` / `index_of(needle, start)` | `Int` or `none` | byte offset of the first `needle` (a `Bytes`) at or after `start` (default 0), or `none` when absent, for locating a boundary in a raw byte stream without decoding it; see [Searching](#searching) |
 | `split(sep)` | `List` | the pieces (each a `Bytes`) between every non-overlapping `sep`, empty pieces kept; splitting on an empty `sep` is a catchable `ValueError` |
 | `contains(needle)` | `Bool` | whether `needle` (a `Bytes`) occurs as a contiguous sub-slice |
 
@@ -153,24 +173,56 @@ bark "aGk=".from_b64() == raw  # true
 bark "6869".from_hex() == raw  # true
 
 such body = bytes("--X--body--X--")
-bark body.find(bytes("--X--"))     # 0
+bark body.index_of(bytes("--X--")) # 0
 bark body.contains(bytes("body"))  # true
 bark len(body.split(bytes("--X--"))) # 3
 ```
 
 ### Str methods
 
-A `Str` has three methods, all decoding text into `Bytes`; every other string
-transform lives in the [`strings`](#strings-text-helpers) module. The base64
-decoders accept only the canonical encoding (RFC 4648 §3.5): a stray character,
-wrong padding, or nonzero bits past the last byte (`"aGl="` for `"aGk="`) is a
-catchable `ValueError`, so every Bytes has exactly one encoding that decodes to it.
+A `Str` carries its text operations as methods, so they chain
+(`line.trim().split(",")`) and need no import. Offsets and widths count
+characters, like indexing and `len`. An argument of the wrong type is a catchable
+`TypeError`. There is no `contains`: `sub in s` tests for a substring.
 
 | Method | Returns | Meaning |
 |---|---|---|
+| `split()` / `split(sep)` | `List` | with no `sep`, the pieces between runs of whitespace, none empty; with a `sep`, the pieces between every `sep`, empty ones kept. An empty `sep` is a catchable `ValueError` |
+| `lines()` | `List` | the lines, split on `\n` and `\r\n`; a final line ending adds no empty line |
+| `trim()` / `trim_start()` / `trim_end()` | `Str` | whitespace removed from both ends / the start / the end |
+| `starts_with(prefix)` / `ends_with(suffix)` | `Bool` | whether the Str begins / ends with that text |
+| `index_of(sub)` / `index_of(sub, start)` | `Int` or `none` | the character offset of the first `sub` at or after `start` (default 0), or `none` when absent; see [Searching](#searching) |
+| `count(sub)` | `Int` | how many times `sub` occurs, not overlapping. An empty `sub` is a catchable `ValueError` |
+| `replace(old, new)` | `Str` | every `old` replaced by `new`. An empty `old` is a catchable `ValueError` |
+| `upper()` / `lower()` | `Str` | every letter uppercased / lowercased, by Unicode rules (`"straße".upper()` is `"STRASSE"`) |
+| `pad_start(width)` / `pad_start(width, fill)` | `Str` | `fill` (default a space) added before the text until it is `width` characters wide |
+| `pad_end(width)` / `pad_end(width, fill)` | `Str` | the same, added after the text |
+| `center(width)` / `center(width, fill)` | `Str` | the same, split around the text, the odd one after it. For all three, a Str already `width` wide comes back unchanged, and a `fill` that is not one character is a catchable `ValueError` |
+| `code()` | `Int` | the Unicode code point of a one-character Str (`"A".code()` is `65`); any other length is a catchable `ValueError`. [`char(n)`](#builtins-no-import-needed) is the inverse |
+| `is_digit()` | `Bool` | `true` when the Str is not empty and every character is an ASCII digit `0` to `9`, exactly what `int()` reads |
+| `is_alpha()` / `is_alnum()` / `is_space()` | `Bool` | `true` when the Str is not empty and every character is a Unicode letter / letter or digit / whitespace |
+| `is_upper()` / `is_lower()` | `Bool` | `true` when the Str is not empty and every character is an uppercase / lowercase letter (`"WOW!".is_upper()` is `false`) |
 | `from_b64()` | `Bytes` | decode a standard base64 `Str`, padding included; malformed input is a catchable `ValueError` |
 | `from_b64url()` | `Bytes` | decode a URL-safe base64 `Str`, with or without its padding; malformed input is a catchable `ValueError` |
 | `from_hex()` | `Bytes` | decode a hex `Str` (upper- or lowercase); malformed input is a catchable `ValueError` |
+
+The base64 decoders accept only the canonical encoding (RFC 4648 §3.5): a stray
+character, wrong padding, or nonzero bits past the last byte (`"aGl="` for
+`"aGk="`) is a catchable `ValueError`, so every Bytes has exactly one encoding that
+decodes to it.
+
+```doge
+such line = "  kabosu, cheems,walter  "
+such names = []
+for name in line.trim().split(","):
+    names.append(name.trim())
+bark names                          # ["kabosu", "cheems", "walter"]
+bark names.join(" & ").upper()      # KABOSU & CHEEMS & WALTER
+bark "kabosu.doge".ends_with(".doge") # true
+bark "7".pad_start(3, "0")          # 007
+bark "{"A".code()} {char(66)}"      # 65 B
+bark "2024".is_digit()              # true
+```
 
 ### Decimal
 
@@ -219,7 +271,7 @@ catchable `TypeError`, like any other unserializable value.
 | Module | Members |
 |---|---|
 | `nerd` | `abs`, `sqrt`, `floor`, `ceil`, `round`, `min`, `max`, `pow`, `log`, `exp`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `isnan`, `isinf`; constants `pi`, `e`, `inf`, `nan` |
-| `strings` | `beeg` (uppercase), `smoll` (lowercase), `trim`, `split`, `join`, `contains`, `index`, `replace` |
+| `strings` | `beeg`, `smoll`, `trim`, `split`, `join`, `contains`, `index`, `replace`: deprecated, replaced by [Str methods](#str-methods) |
 | `hunt` | `test`, `find`, `find_all`, `groups`, `replace` — regular-expression matching |
 | `fetch` | `read`, `write`, `append`, `read_bytes`, `write_bytes`, `exists`, `delete`, `list`, `make_dir`, `remove_dir`, `rename`, `copy`, `stat`, `join`, `basename`, `ext` — files, directories, metadata, and path helpers |
 | `env` | `args`, `get` — command-line arguments and environment variables |
@@ -232,7 +284,7 @@ catchable `TypeError`, like any other unserializable value.
 | `roll` | `seed`, `int`, `float`, `choice`, `shuffle`, `sample` — random numbers and sampling |
 | `crypto` | `sha256`, `sha512`, `hmac_sha256`, `token`, `same`, `hash_password`, `verify_password`: hashing, HMAC, secure random bytes, constant-time compare, and password storage |
 
-A member is either a function, like `nerd.sqrt(16)` or `strings.beeg("wow")`, or a
+A member is either a function, like `nerd.sqrt(16)` or `hunt.test("o", "wow")`, or a
 constant (`nerd.pi`). Arity and unknown-member errors are caught at compile time
 from a module table in the compiler that mirrors the runtime.
 
@@ -274,29 +326,24 @@ bark nerd.log(1024, 2)  # 10.0
 bark nerd.isnan(nerd.nan)   # true
 ```
 
-### `strings`: text helpers
+### `strings`: text helpers (deprecated)
 
-Every argument must be a Str (`join` takes a List of Strs), or it is a catchable
-`TypeError`. Offsets count characters, like every `Str` operation.
+Every member of `strings` is deprecated and will be removed in the next release:
+text operations are [Str methods](#str-methods), and joining is
+[`List.join`](#list-methods). Each call still runs, and `doge check`
+warns about it (`W0602`) with the call rewritten to its replacement, which an
+editor can apply. Once no call is left, delete `so strings`.
 
 | Member | Returns | Meaning |
 |---|---|---|
-| `beeg(s)` / `smoll(s)` | `Str` | every letter uppercased / lowercased |
-| `trim(s)` | `Str` | leading and trailing whitespace removed |
-| `split(s, sep)` | `List` | the pieces between each `sep`, empty pieces kept; an empty `sep` is a catchable `ValueError` |
-| `join(parts, sep)` | `Str` | the Strs in `parts` joined with `sep` |
-| `contains(s, sub)` | `Bool` | whether `sub` occurs in `s` |
-| `index(s, sub)` | `Int` | the character offset of the first `sub`, or `-1` when absent |
-| `replace(s, old, new)` | `Str` | every `old` replaced by `new`; an empty `old` is a catchable `ValueError` |
-
-```doge
-so strings
-
-bark strings.beeg("wow")                  # WOW
-bark strings.split("a,,b", ",")           # ["a", "", "b"]
-bark strings.join(["much", "wow"], " ")   # much wow
-bark strings.index("héllo", "l")          # 2
-```
+| `beeg(s)` | `Str` | every letter uppercased. Deprecated: write `s.upper()` |
+| `smoll(s)` | `Str` | every letter lowercased. Deprecated: write `s.lower()` |
+| `trim(s)` | `Str` | whitespace removed from both ends. Deprecated: write `s.trim()` |
+| `split(s, sep)` | `List` | the pieces between each `sep`, empty ones kept. Deprecated: write `s.split(sep)` |
+| `join(parts, sep)` | `Str` | the Strs in `parts` joined with `sep`. Deprecated: write `parts.join(sep)` |
+| `contains(s, sub)` | `Bool` | whether `sub` occurs in `s`. Deprecated: write `sub in s` |
+| `index(s, sub)` | `Int` | the character offset of the first `sub`, or `-1` when absent. Deprecated: write `s.index_of(sub)`, which gives `none` rather than `-1`, and check any comparison with `-1` by hand |
+| `replace(s, old, new)` | `Str` | every `old` replaced by `new`. Deprecated: write `s.replace(old, new)` |
 
 ### `hunt` — regular expressions
 

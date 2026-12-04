@@ -11,11 +11,11 @@ use doge_compiler::{
 use lsp_server::{ErrorCode, Request, Response};
 use lsp_types::{
     CodeActionKind, CodeActionOrCommand, CodeActionParams, CodeActionResponse, CompletionItem,
-    CompletionItemKind, CompletionParams, CompletionResponse, DocumentFormattingParams,
-    DocumentSymbol, DocumentSymbolParams, DocumentSymbolResponse, GotoDefinitionParams,
-    GotoDefinitionResponse, Hover, HoverContents, HoverParams, Location, MarkupContent, MarkupKind,
-    PrepareRenameResponse, Range, ReferenceParams, RenameParams, SymbolKind,
-    TextDocumentPositionParams, TextEdit, Url, WorkspaceEdit,
+    CompletionItemKind, CompletionItemTag, CompletionParams, CompletionResponse,
+    DocumentFormattingParams, DocumentSymbol, DocumentSymbolParams, DocumentSymbolResponse,
+    GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverContents, HoverParams, Location,
+    MarkupContent, MarkupKind, PrepareRenameResponse, Range, ReferenceParams, RenameParams,
+    SymbolKind, TextDocumentPositionParams, TextEdit, Url, WorkspaceEdit,
 };
 
 use crate::analysis::{document_path, normalize, Loaded};
@@ -118,6 +118,9 @@ fn completion(state: &mut State, params: CompletionParams) -> Answer<CompletionR
                 doge_compiler::CompletionKind::Module => CompletionItemKind::MODULE,
                 doge_compiler::CompletionKind::Member => CompletionItemKind::METHOD,
             }),
+            tags: completion
+                .deprecated
+                .then(|| vec![CompletionItemTag::DEPRECATED]),
             ..Default::default()
         })
         .collect();

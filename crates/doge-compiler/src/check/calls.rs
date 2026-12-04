@@ -8,7 +8,9 @@ use super::resolve::{Resolver, Scope};
 use super::*;
 use crate::ast::BindError;
 use crate::diagnostics::arity_phrase;
-use crate::stdlib::Module;
+use crate::keywords::lookup;
+use crate::stdlib::{Module, Successor};
+use crate::token::TokenKind;
 
 /// One call's arguments and the span its diagnostics point at.
 #[derive(Clone, Copy)]
@@ -136,7 +138,134 @@ impl Resolver<'_> {
                 )
                 .with_hint(func.hint));
         }
+        if let Some(successor) = func.successor {
+            self.deprecated_call(module_name, member, successor, site);
+        }
         self.exprs(site.args, scope)
+    }
+
+    /// A call to a deprecated member: a warning whose fix is the same call in
+    /// its successor's form.
+    fn deprecated_call(
+        &self,
+        module_name: &str,
+        member: &str,
+        successor: Successor,
+        site: CallSite,
+    ) {
+        let arg = |at: usize| self.operand(&site.args[at]);
+        let rest = || {
+            site.args[1..]
+                .iter()
+                .map(|arg| self.text(arg.span()))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let rewrite = match successor {
+            Successor::Method(method) | Successor::MethodExcept(method, _) => {
+                format!("{}.{method}({})", arg(0), rest())
+            }
+            Successor::In if self.loose(site.span) => format!("{} in {}", arg(1), arg(0)),
+            Successor::In => format!("({} in {})", arg(1), arg(0)),
+        };
+        let diag = self.diag(
+            codes::DEPRECATED_MEMBER,
+            site.span,
+            format!("{module_name}.{member} is deprecated and will be removed in the next release"),
+        );
+        let fix = if rewrite.contains('\n') {
+            match successor {
+                Successor::In => "test it with in: needle in text".to_string(),
+                Successor::Method(method) | Successor::MethodExcept(method, _) => {
+                    format!("call the method {method} on the first argument instead")
+                }
+            }
+        } else {
+            format!("write {rewrite}")
+        };
+        let diag = match successor {
+            Successor::MethodExcept(_, note) => diag.with_hint(format!("{fix}, but {note}")),
+            Successor::Method(_) | Successor::In => {
+                diag.with_suggestion(self.lines, site.span, rewrite, fix)
+            }
+        };
+        self.warnings.borrow_mut().push(diag);
+    }
+
+    /// `expr`'s source text, bracketed unless it binds tighter than any operator,
+    /// so it can stand as a method's receiver or an operand of `in`.
+    fn operand(&self, expr: &Expr) -> String {
+        let text = self.text(expr.span());
+        match expr {
+            Expr::Str { .. }
+            | Expr::StrInterp { .. }
+            | Expr::Bool { .. }
+            | Expr::None { .. }
+            | Expr::Ident { .. }
+            | Expr::List { .. }
+            | Expr::Dict { .. }
+            | Expr::Call { .. }
+            | Expr::Index { .. }
+            | Expr::Slice { .. }
+            | Expr::Attr { .. }
+            | Expr::SuperCall { .. } => text.to_string(),
+            _ => format!("({text})"),
+        }
+    }
+
+    fn text(&self, span: Span) -> &str {
+        self.source
+            .get(span.start as usize..span.end as usize)
+            .expect("compiler bug: a span lies inside its own source")
+    }
+
+    /// Whether a comparison can replace the expression at `span` without
+    /// brackets: it is a whole value (a statement's, an argument, an item, a
+    /// hole) or an operand of `and`, `or`, `not`, or a ternary. Anywhere else
+    /// keeps the brackets.
+    fn loose(&self, span: Span) -> bool {
+        let before = self
+            .source
+            .get(..span.start as usize)
+            .unwrap_or_default()
+            .trim_end_matches([' ', '\t']);
+        let after = self
+            .source
+            .get(span.end as usize..)
+            .unwrap_or_default()
+            .trim_start_matches([' ', '\t']);
+        let word_before = before
+            .get(before.trim_end_matches(is_name_char).len()..)
+            .and_then(lookup);
+        let word_after = after
+            .get(..after.len() - after.trim_start_matches(is_name_char).len())
+            .and_then(lookup);
+        let opens = before.is_empty()
+            || before.ends_with(['(', '[', '{', ',', ':', '\n'])
+            || before
+                .strip_suffix('=')
+                .is_some_and(|rest| !rest.ends_with(['=', '!', '<', '>']))
+            || matches!(
+                word_before,
+                Some(
+                    TokenKind::Bark
+                        | TokenKind::Return
+                        | TokenKind::If
+                        | TokenKind::Elif
+                        | TokenKind::While
+                        | TokenKind::And
+                        | TokenKind::Or
+                        | TokenKind::Not
+                        | TokenKind::Else
+                )
+            );
+        let closes = after.is_empty()
+            || after.starts_with([')', ']', '}', ',', ':', '#', '\n', '\r'])
+            || matches!(
+                word_after,
+                Some(TokenKind::And | TokenKind::Or | TokenKind::If | TokenKind::Else)
+            );
+        opens && closes
     }
 
     /// `utils.member(…)` on a user module: a constructor for one of its classes,
@@ -288,4 +417,8 @@ impl Resolver<'_> {
         )
         .with_hint(format!("use it as a value: bark {module_name}.{member}"))
     }
+}
+
+fn is_name_char(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
 }

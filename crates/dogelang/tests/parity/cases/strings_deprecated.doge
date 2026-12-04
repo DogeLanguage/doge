@@ -1,0 +1,13 @@
+# The deprecated strings module still runs, warning at each call.
+so strings
+such name = "  Kabosu  "
+bark strings.beeg(name)
+bark strings.smoll(name)
+bark strings.trim(name)
+bark strings.split("a,,b", ",")
+bark strings.join(["much", "wow"], " ")
+bark strings.contains(name, "bos")
+bark strings.index(name, "bos")
+bark strings.index(name, "cat")
+bark strings.replace(name, "K", "k")
+wow

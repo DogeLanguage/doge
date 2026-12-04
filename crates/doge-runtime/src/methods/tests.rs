@@ -89,9 +89,47 @@ fn remove_and_index_of_hit_and_miss() {
         call(&xs, "remove", vec![Value::int(7)]).unwrap_err().kind,
         ErrorKind::ValueError
     );
+    assert!(matches!(
+        call(&xs, "index_of", vec![Value::int(7)]).unwrap(),
+        Value::None
+    ));
+}
+
+#[test]
+fn index_of_searches_from_start_and_counts_a_negative_start_from_the_end() {
+    let xs = list(vec![Value::int(2), Value::int(5), Value::int(2)]);
+    let at = |args| call(&xs, "index_of", args).unwrap().to_string();
+    assert_eq!(at(vec![Value::int(2), Value::int(1)]), "2");
+    assert_eq!(at(vec![Value::int(2), Value::int(-1)]), "2");
+    assert_eq!(at(vec![Value::int(2), Value::int(-9)]), "0");
+    assert_eq!(at(vec![Value::int(2), Value::int(9)]), "none");
     assert_eq!(
-        call(&xs, "index_of", vec![Value::int(7)]).unwrap_err().kind,
-        ErrorKind::ValueError
+        call(&xs, "index_of", vec![Value::int(2), Value::str("1")])
+            .unwrap_err()
+            .kind,
+        ErrorKind::TypeError
+    );
+}
+
+#[test]
+fn join_builds_a_str_from_str_items() {
+    let parts = list(vec![Value::str("much"), Value::str("wow")]);
+    assert_eq!(
+        call(&parts, "join", vec![Value::str(" & ")])
+            .unwrap()
+            .to_string(),
+        "much & wow"
+    );
+    assert_eq!(call(&parts, "join", vec![]).unwrap().to_string(), "muchwow");
+    assert_eq!(call(&list(vec![]), "join", vec![]).unwrap().to_string(), "");
+    let mixed = list(vec![Value::str("a"), Value::int(1)]);
+    assert_eq!(
+        call(&mixed, "join", vec![]).unwrap_err().kind,
+        ErrorKind::TypeError
+    );
+    assert_eq!(
+        call(&parts, "join", vec![Value::int(1)]).unwrap_err().kind,
+        ErrorKind::TypeError
     );
 }
 

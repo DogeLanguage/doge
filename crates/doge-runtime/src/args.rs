@@ -48,6 +48,26 @@ pub(crate) fn index_arg(label: impl Display, expected: &str, v: &Value) -> DogeR
     }
 }
 
+/// Where an `index_of` search over `len` items begins: 0 when `start` is
+/// omitted, and a negative `start` counts from the end, stopping at 0. The
+/// result may lie past `len`, where nothing is found.
+pub(crate) fn search_start(
+    label: impl Display,
+    start: Option<&Value>,
+    len: usize,
+) -> DogeResult<usize> {
+    let Some(start) = start else {
+        return Ok(0);
+    };
+    let n = index_arg(label, "an Int start", start)?;
+    let magnitude = usize::try_from(n.unsigned_abs()).unwrap_or(usize::MAX);
+    Ok(if n < 0 {
+        len.saturating_sub(magnitude)
+    } else {
+        magnitude
+    })
+}
+
 /// How every message names the Float range: `{subject} is past the largest
 /// Float (about 1.8e308)`.
 pub(crate) fn past_largest_float(subject: impl Display) -> String {

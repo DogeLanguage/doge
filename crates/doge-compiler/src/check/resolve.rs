@@ -3,6 +3,8 @@
 //! function's own and enclosing frames shadow the file's top-level names). It
 //! runs after the scope checks, so every name it meets is declared.
 
+use std::cell::RefCell;
+
 use super::*;
 use crate::ast::{child_funcdefs, hoisted_names};
 use crate::stdlib::Module;
@@ -12,7 +14,10 @@ pub(super) struct Resolver<'a> {
     pub(super) index: &'a ProgramIndex,
     pub(super) file_id: u32,
     pub(super) path: &'a str,
+    pub(super) source: &'a str,
     pub(super) lines: &'a [String],
+    /// Warnings found on the way; a statement's error never hides them.
+    pub(super) warnings: RefCell<Vec<Diagnostic>>,
 }
 
 /// Where a use sits: the names bound in each enclosing function frame (empty at
@@ -34,7 +39,8 @@ impl Scope<'_> {
 }
 
 impl Resolver<'_> {
-    /// Every error in the file, at most one per simple statement.
+    /// Every error in the file, at most one per simple statement, then every
+    /// warning.
     pub(super) fn file(&self, script: &Script) -> Vec<Diagnostic> {
         let top = Scope::default();
         let mut out = Vec::new();
@@ -58,6 +64,7 @@ impl Resolver<'_> {
                 other => self.stmt(other, &top, &mut out),
             }
         }
+        out.append(&mut self.warnings.take());
         out
     }
 

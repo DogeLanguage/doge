@@ -19,7 +19,7 @@ pub use bits::{bitand, bitnot, bitor, bitxor, shl, shr};
 #[cfg(test)]
 pub(crate) use compare::values_equal;
 pub use compare::{eq, ge, gt, in_, le, lt, ne, not_in, try_values_equal};
-pub(crate) use compare::{nested_too_deep, order, position_of, NESTING_LIMIT};
+pub(crate) use compare::{nested_too_deep, order, position_from, position_of, NESTING_LIMIT};
 pub use index::{index_get, index_set, iter_value, slice_get, unpack_value};
 pub(crate) use size::{check_decimal_digits, check_int_bits, decimal_digits, decimal_text_bits};
 

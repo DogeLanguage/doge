@@ -1,12 +1,13 @@
 use super::sort::sort_list;
-use crate::args::{index_arg, take, take_opt};
+use super::{found_at, join};
+use crate::args::{index_arg, search_start, str_arg, take, take_opt};
 use crate::error::{DogeError, DogeResult};
-use crate::ops::position_of;
+use crate::ops::{position_from, position_of};
 use crate::value::{Shared, Value};
 
 /// Kept in step with the `match` below by a unit test.
 pub(super) const LIST_METHODS: &[&str] = &[
-    "append", "pop", "insert", "remove", "index_of", "contains", "sort", "reverse", "clear",
+    "append", "pop", "insert", "remove", "index_of", "contains", "sort", "reverse", "clear", "join",
 ];
 
 pub(super) fn list_method(
@@ -54,12 +55,18 @@ pub(super) fn list_method(
             }
         }
         "index_of" => {
-            let [target] = take("List", name, args)?;
-            let pos = position_of(&items.borrow(), &target)?;
-            match pos {
-                Some(p) => Ok(Value::int(p)),
-                None => Err(DogeError::value_error("List.index_of: item not found")),
-            }
+            let ([target], start) = take_opt("List", name, args)?;
+            let items = items.borrow();
+            let start = search_start("List.index_of", start.as_ref(), items.len())?;
+            Ok(found_at(position_from(&items, &target, start)?))
+        }
+        "join" => {
+            let ([], sep) = take_opt("List", name, args)?;
+            let sep = match &sep {
+                Some(sep) => str_arg("List.join", sep)?,
+                None => "",
+            };
+            join("List.join", &items.borrow(), sep)
         }
         "contains" => {
             let [target] = take("List", name, args)?;
