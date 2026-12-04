@@ -155,6 +155,27 @@ pub(crate) fn take_opt<const N: usize>(
         .map_err(|_| method_arity_error(owner, method, N, Some(N.saturating_add(1)), argc))
 }
 
+/// `N` method arguments plus up to `K` optional trailing ones, in order.
+pub(crate) fn take_opts<const N: usize, const K: usize>(
+    owner: &str,
+    method: &str,
+    args: Vec<Value>,
+) -> DogeResult<([Value; N], [Option<Value>; K])> {
+    let argc = args.len();
+    if argc < N || argc > N.saturating_add(K) {
+        return Err(method_arity_error(
+            owner,
+            method,
+            N,
+            Some(N.saturating_add(K)),
+            argc,
+        ));
+    }
+    let mut args = args.into_iter();
+    let required = std::array::from_fn(|_| args.next().unwrap_or(Value::None));
+    Ok((required, std::array::from_fn(|_| args.next())))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -184,6 +205,14 @@ mod tests {
         assert!(extra.is_some());
         let err = take_opt::<1>("Bytes", "find", vec![]).unwrap_err();
         assert_eq!(err.message, "Bytes.find takes 1 or 2 arguments, got 0");
+    }
+
+    #[test]
+    fn take_opts_fills_the_optional_ones_in_order() {
+        let ([], [key, reverse]) = take_opts::<0, 2>("List", "sort", vec![Value::None]).unwrap();
+        assert!(matches!((key, reverse), (Some(Value::None), None)));
+        let err = take_opts::<0, 2>("List", "sort", vec![Value::None; 3]).unwrap_err();
+        assert_eq!(err.message, "List.sort takes 0 to 2 arguments, got 3");
     }
 
     #[test]

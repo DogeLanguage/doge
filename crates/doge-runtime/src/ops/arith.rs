@@ -162,9 +162,13 @@ fn same_payload(a: &Value, b: &Value) -> bool {
     }
 }
 
+/// Difference on two Sets.
 pub fn sub(a: &Value, b: &Value) -> DogeResult {
     if let (Value::Int(x), Value::Int(y)) = (a, b) {
         return int_sub(x, y).map(Value::Int);
+    }
+    if let Some(difference) = super::sets::set_binop(super::sets::SetOp::Difference, a, b) {
+        return difference;
     }
     numeric_binop(
         "-",

@@ -1,0 +1,7 @@
+very braces. much mixed. (error E0214)
+
+  tests/fixtures/mixed_braces.doge:1:22
+  1 | such tags = {"a": 1, "b"}
+    |                      ^^^ this {...} started as a Dict (key: value), but this item has no :
+
+such fix: give every item a key, or drop every : for a Set

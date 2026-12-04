@@ -30,9 +30,11 @@ fn http_get_returns_status_and_body() {
         Value::Dict(entries) => {
             let entries = entries.borrow();
             assert!(entries
-                .get("status")
+                .get_str("status")
                 .is_some_and(|v| crate::values_equal(v, &Value::int(404))));
-            assert!(matches!(entries.get("body"), Some(Value::Str(s)) if &**s == "much not found"));
+            assert!(
+                matches!(entries.get_str("body"), Some(Value::Str(s)) if &**s == "much not found")
+            );
         }
         other => panic!("expected a Dict, got {}", other.type_name()),
     }
@@ -122,14 +124,14 @@ fn http_request_sends_method_headers_and_body() {
         Value::Dict(entries) => {
             let entries = entries.borrow();
             assert!(entries
-                .get("status")
+                .get_str("status")
                 .is_some_and(|v| crate::values_equal(v, &Value::int(200))));
-            let headers = match entries.get("headers") {
+            let headers = match entries.get_str("headers") {
                 Some(Value::Dict(h)) => h.borrow(),
                 other => panic!("expected a headers Dict, got {other:?}"),
             };
             assert!(matches!(
-                headers.get("content-type"),
+                headers.get_str("content-type"),
                 Some(Value::Str(s)) if &**s == "application/json"
             ));
         }
@@ -212,11 +214,11 @@ fn http_get_response_includes_headers() {
     match result {
         Value::Dict(entries) => {
             let entries = entries.borrow();
-            let headers = match entries.get("headers") {
+            let headers = match entries.get_str("headers") {
                 Some(Value::Dict(h)) => h.borrow(),
                 other => panic!("expected a headers Dict, got {other:?}"),
             };
-            assert!(headers.get("content-type").is_some());
+            assert!(headers.get_str("content-type").is_some());
         }
         other => panic!("expected a Dict, got {}", other.type_name()),
     }
@@ -320,16 +322,19 @@ fn response_parts(result: Value) -> (Value, impl Fn(&str) -> String) {
         panic!("expected a Dict")
     };
     let entries = entries.borrow();
-    let headers = entries.get("headers").cloned().unwrap_or(Value::None);
+    let headers = entries.get_str("headers").cloned().unwrap_or(Value::None);
     let header = move |name: &str| match &headers {
         Value::Dict(map) => map
             .borrow()
-            .get(name)
+            .get_str(name)
             .map(Value::to_string)
             .unwrap_or_default(),
         _ => panic!("expected a headers Dict"),
     };
-    (entries.get("body").cloned().unwrap_or(Value::None), header)
+    (
+        entries.get_str("body").cloned().unwrap_or(Value::None),
+        header,
+    )
 }
 
 #[test]

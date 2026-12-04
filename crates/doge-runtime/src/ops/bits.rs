@@ -1,6 +1,7 @@
 use bigdecimal::ToPrimitive;
 use num_bigint::BigInt;
 
+use super::sets::{set_binop, SetOp};
 use super::size::{check_int_bits, shift_bits, too_large};
 use crate::display::brief_int;
 use crate::error::{DogeError, DogeResult};
@@ -44,16 +45,21 @@ fn check_shift_count(y: &Int) -> DogeResult<()> {
     Ok(())
 }
 
+/// Intersection on two Sets.
 pub fn bitand(a: &Value, b: &Value) -> DogeResult {
-    bitwise("&", a, b, |p, q| p & q, |p, q| p & q)
+    set_binop(SetOp::Intersection, a, b)
+        .unwrap_or_else(|| bitwise("&", a, b, |p, q| p & q, |p, q| p & q))
 }
 
+/// Union on two Sets.
 pub fn bitor(a: &Value, b: &Value) -> DogeResult {
-    bitwise("|", a, b, |p, q| p | q, |p, q| p | q)
+    set_binop(SetOp::Union, a, b).unwrap_or_else(|| bitwise("|", a, b, |p, q| p | q, |p, q| p | q))
 }
 
+/// Symmetric difference on two Sets.
 pub fn bitxor(a: &Value, b: &Value) -> DogeResult {
-    bitwise("^", a, b, |p, q| p ^ q, |p, q| p ^ q)
+    set_binop(SetOp::SymmetricDifference, a, b)
+        .unwrap_or_else(|| bitwise("^", a, b, |p, q| p ^ q, |p, q| p ^ q))
 }
 
 /// Never drops significant bits. A negative count is a catchable `ValueError`;

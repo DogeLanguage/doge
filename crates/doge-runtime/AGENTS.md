@@ -6,18 +6,18 @@ Generated Rust is thin glue over this crate (root rule 5).
 ## Layout
 
 - `value/`: `mod` (`Value`) + `int` (`i64` or `BigInt`) + `int_text` + `str` (`Str`, with its
-  character count) + `shared` (List/Dict/object cells, freed without recursion).
-  `ordered_map.rs`: Dict's insertion-ordered map.
-- `display.rs`: printing values; `stdout.rs`: buffered stdout.
-- `ops/`: `mod` + `arith` + `int` + `decimal` + `bits` + `compare` (equality, `in`, order) + `index`
-  (indexing, slicing, `iter_value`, unpacking) + `float` (Int meets Float) + `size` (the
-  per-number limit).
+  character count) + `key` (Dict keys, Set elements) + `shared` (cells freed without recursion).
+  `ordered_map.rs`: the Dict/Set insertion-ordered map.
+- `display.rs`: printing values. `stdout.rs`: buffered stdout.
+- `ops/`: `mod` + `arith` + `int` + `decimal` + `bits` + `sets` + `compare`
+  (equality, `in`, order) + `index` (indexing, slicing, iteration, unpacking) + `float` (Int
+  meets Float) + `size` (the per-number limit).
 - `builtins.rs`: every builtin's runtime side, `bark`, and string interpolation.
-- `functions.rs`: closure cells, `bind_positional`, and `Dispatch` (compiled method calls and calls
-  through a value). `objects.rs`: fields, bound methods, method-call errors.
+- `functions.rs`: closure cells, `bind_positional`, and `Dispatch` (compiled method and value
+  calls). `objects.rs`: fields, bound methods, method-call errors.
 - `args.rs`: the one way to read arguments: `needs` (the `{label} needs {expected}, got {value}` type
-  error), typed readers (`str_arg`, …), `take`/`take_opt` (a method's exact argument count).
-- `methods/`: `mod` (dispatch and `METHOD_TABLES`) + `list` + `dict` + `bytes` + `str` + `sort`.
+  error), typed readers (`str_arg`, …), `take`/`take_opts` (a method's argument count).
+- `methods/`: `mod` (dispatch, `METHOD_TABLES`) + `list` + `dict` + `set` + `bytes` + `str` + `sort`.
 - `codec.rs`: base64/hex.
 - `stdlib/`: `mod` + one `stdlib/<module>.rs` per [stdlib module](../../docs/STDLIB.md#modules),
   + `serialize` (JSON and DSON share it). Directories: `stdlib/howl/` (`mod` raw TCP, `wait` its
@@ -27,17 +27,17 @@ Generated Rust is thin glue over this crate (root rule 5).
   `pack.rs`: the concurrency boundary: a `Send` `Packed` mirror, deep copies, `spawn_pup`.
 - `error.rs`: `DogeError`/`ErrorKind`, an error's `Frame` stack (`AtSite`), the `Error` value's
   fields, `bonk`/`amaze` errors, the recursion guard, `os_problem`.
-  `report.rs`: the uncaught-error report both engines print (`finish_run`, `SourceMap`).
+  `report.rs`: the uncaught-error report (`finish_run`, `SourceMap`), deprecation warnings.
   `color.rs`: the one colour rule. `interrupt.rs`: the Ctrl-C stop loops and blocking waits check.
 - `bug.rs`: `report_panics_as_bugs`, the panic hook. `entry.rs`: `run_main` (a generated `main`:
-  hook, arguments, big stack) and `on_big_stack`, shared with the `doge` binary.
+  hook, arguments, big stack) and `on_big_stack`, shared with `doge`.
 
 ## Rules specific to this crate
 
 - **Never panic on a user-program error** (root rule 2): return `DogeResult`. Clippy enforces it
   outside tests (`lib.rs`, guard `no_panic_lints`); only a true invariant takes `#[expect]`.
 - New `Value` variant → the exhaustive matches in `ops/` lead to every site that must handle it.
-- A behaviour both engines need lives here: it is the lowest crate both reach.
+- A behaviour both engines need lives here: the lowest crate both reach.
 
 ## Sharp-edges guarantees (tested, root rule 11)
 

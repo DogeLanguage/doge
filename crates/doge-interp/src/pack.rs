@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use doge_runtime::{
     finish_pup, pack_snapshot, pack_value, spawn_pup, unpack_packed, DogeError, DogeResult,
-    PackMode, Packed, PackedError, Value,
+    PackMode, Packed, PackedError, PackedKey, Value,
 };
 
 use crate::{cell, Interp, Unit};
@@ -64,7 +64,7 @@ impl Interp {
             let globals = globals.borrow();
             let pairs = globals
                 .iter()
-                .map(|(name, value)| (name.clone(), pack_snapshot(&value.borrow())))
+                .map(|(name, value)| (PackedKey::Str(name.clone()), pack_snapshot(&value.borrow())))
                 .collect();
             Packed::Dict(pairs)
         });
@@ -81,7 +81,10 @@ impl Interp {
             };
             let scope = self.globals(fid);
             let mut scope = scope.borrow_mut();
-            for (name, packed) in pairs {
+            for (key, packed) in pairs {
+                let PackedKey::Str(name) = key else {
+                    continue;
+                };
                 let value = unpack_packed(packed);
                 match scope.get(&name) {
                     Some(existing) => *existing.borrow_mut() = value,

@@ -188,6 +188,7 @@ natives! {
         to_str;
         range;
         gib;
+        to_set;
     }
     consts {
         nerd_pi;
@@ -211,10 +212,24 @@ pub fn range(args: &[Value]) -> DogeResult<Value> {
 }
 
 pub fn gib(args: &[Value]) -> DogeResult<Value> {
+    optional("gib", args, crate::gib)
+}
+
+pub fn to_set(args: &[Value]) -> DogeResult<Value> {
+    optional("to_set", args, crate::to_set)
+}
+
+/// A builtin with one optional argument, which an omitted one tells apart from
+/// a passed `none`.
+fn optional(
+    runtime_fn: &str,
+    args: &[Value],
+    f: fn(Option<&Value>) -> DogeResult<Value>,
+) -> DogeResult<Value> {
     match args {
-        [] => crate::gib(None),
-        [prompt] => crate::gib(Some(prompt)),
-        _ => miscounted("gib", args.len()),
+        [] => f(None),
+        [x] => f(Some(x)),
+        _ => miscounted(runtime_fn, args.len()),
     }
 }
 

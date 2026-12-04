@@ -14,8 +14,8 @@ use bigdecimal::BigDecimal;
 use num_bigint::BigInt;
 
 use crate::error::{DogeError, DogeResult, ErrorData, ErrorDetail, ErrorKind};
-use crate::ordered_map::OrderedMap;
-use crate::value::{ObjectData, Shared, SocketData, SocketState, Value};
+use crate::ordered_map::{KeySet, OrderedMap};
+use crate::value::{Key, ObjectData, Shared, SocketData, SocketState, Value};
 
 /// Turns a self-referential value into a catchable error instead of unbounded
 /// recursion. Far below the call recursion limit because packing may run on the
@@ -42,7 +42,8 @@ pub enum Packed {
     Bool(bool),
     None,
     List(Vec<Packed>),
-    Dict(Vec<(String, Packed)>),
+    Dict(Vec<(PackedKey, Packed)>),
+    Set(Vec<PackedKey>),
     Object {
         class_id: u32,
         class_name: String,
@@ -70,6 +71,35 @@ pub enum Packed {
     },
     Socket(SocketState),
     Bowl(BowlHandle),
+}
+
+/// A Dict key or Set element on its way to another thread.
+#[derive(Debug)]
+pub enum PackedKey {
+    Int(BigInt),
+    Str(String),
+    Bool(bool),
+    None,
+}
+
+impl PackedKey {
+    fn pack(key: &Key) -> PackedKey {
+        match key {
+            Key::Int(n) => PackedKey::Int(n.to_bigint()),
+            Key::Str(s) => PackedKey::Str(s.to_string()),
+            Key::Bool(b) => PackedKey::Bool(*b),
+            Key::None => PackedKey::None,
+        }
+    }
+
+    fn unpack(self) -> Key {
+        match self {
+            PackedKey::Int(n) => Key::Int(n.into()),
+            PackedKey::Str(s) => Key::from(s),
+            PackedKey::Bool(b) => Key::Bool(b),
+            PackedKey::None => Key::None,
+        }
+    }
 }
 
 pub use crate::stdlib::pack::BowlHandle;
@@ -132,9 +162,12 @@ fn pack_at(value: &Value, mode: PackMode, depth: usize) -> DogeResult<Packed> {
             let entries = entries.borrow();
             let mut out = Vec::with_capacity(entries.len());
             for (key, val) in entries.iter() {
-                out.push((key.to_string(), pack_at(val, mode, next)?));
+                out.push((PackedKey::pack(key), pack_at(val, mode, next)?));
             }
             Packed::Dict(out)
+        }
+        Value::Set(elements) => {
+            Packed::Set(elements.borrow().keys().map(PackedKey::pack).collect())
         }
         Value::Object(obj) => {
             let obj = obj.borrow();
@@ -203,9 +236,16 @@ pub fn unpack_packed(packed: Packed) -> Value {
         Packed::Dict(pairs) => {
             let mut entries = OrderedMap::new();
             for (key, val) in pairs {
-                entries.insert(key, unpack_packed(val));
+                entries.insert(key.unpack(), unpack_packed(val));
             }
             Value::dict(entries)
+        }
+        Packed::Set(keys) => {
+            let mut elements = KeySet::new();
+            for key in keys {
+                elements.insert(key.unpack(), ());
+            }
+            Value::set(elements)
         }
         Packed::Object {
             class_id,

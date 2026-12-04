@@ -46,6 +46,10 @@ fn dict(pairs: Vec<(&str, Value)>) -> Value {
     Value::dict(map)
 }
 
+fn set(items: Vec<Value>) -> Value {
+    Value::set_from_items(items).expect("Ints and Strs are Set elements")
+}
+
 fn shibe() -> Value {
     Value::object(0, "Shibe")
 }
@@ -64,6 +68,7 @@ const KINDS: &[Sample] = &[
     sample("bytes([255])", || Value::bytes([255u8])),
     sample("[1]", || Value::list(vec![Value::int(1)])),
     sample("{a: 1}", || dict(vec![("a", Value::int(1))])),
+    sample("{1}", || set(vec![Value::int(1)])),
     sample("Shibe()", shibe),
 ];
 
@@ -388,6 +393,10 @@ fn receivers(type_name: &str) -> [Sample; 2] {
         "Dict" => [
             sample("{a: 1}", || dict(vec![("a", Value::int(1))])),
             sample("{}", || dict(Vec::new())),
+        ],
+        "Set" => [
+            sample("{1, \"a\"}", || set(vec![Value::int(1), Value::str("a")])),
+            sample("set()", || set(Vec::new())),
         ],
         "Bytes" => [
             sample("bytes([97, 98])", || Value::bytes(b"ab")),

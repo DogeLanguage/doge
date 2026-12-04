@@ -198,25 +198,69 @@ impl Parser<'_> {
         Ok(Expr::List { items, span })
     }
 
+    /// `{}` is an empty Dict. Otherwise the token after the first item decides:
+    /// `:` makes a Dict, anything else a Set, and every later item must agree.
     pub(super) fn parse_dict(&mut self, span: Span) -> Result<Expr, Diagnostic> {
         self.eat(TokenKind::LBrace)?;
+        if self.is(&TokenKind::RBrace) {
+            self.advance();
+            let span = self.since(span);
+            return Ok(Expr::Dict {
+                entries: Vec::new(),
+                span,
+            });
+        }
+        let first = self.parse_expr()?;
+        if !self.is(&TokenKind::Colon) {
+            return self.parse_set(first, span);
+        }
         let mut entries = Vec::new();
+        let mut key = first;
         loop {
-            if self.is(&TokenKind::RBrace) {
-                break;
-            }
-            let key = self.parse_expr()?;
             self.eat(TokenKind::Colon)?;
             let value = self.parse_expr()?;
             entries.push((key, value));
-            if self.is(&TokenKind::Comma) {
-                self.advance();
-            } else {
+            if !self.is(&TokenKind::Comma) {
                 break;
+            }
+            self.advance();
+            if self.is(&TokenKind::RBrace) {
+                break;
+            }
+            key = self.parse_expr()?;
+            if !self.is(&TokenKind::Colon) {
+                return Err(self.mixed_braces(key.span(), "a Dict (key: value)", "has no :"));
             }
         }
         self.eat(TokenKind::RBrace)?;
         let span = self.since(span);
         Ok(Expr::Dict { entries, span })
+    }
+
+    fn parse_set(&mut self, first: Expr, span: Span) -> Result<Expr, Diagnostic> {
+        let mut items = vec![first];
+        while self.is(&TokenKind::Comma) {
+            self.advance();
+            if self.is(&TokenKind::RBrace) {
+                break;
+            }
+            let item = self.parse_expr()?;
+            if self.is(&TokenKind::Colon) {
+                return Err(self.mixed_braces(item.span(), "a Set", "has a key and a value"));
+            }
+            items.push(item);
+        }
+        self.eat(TokenKind::RBrace)?;
+        let span = self.since(span);
+        Ok(Expr::Set { items, span })
+    }
+
+    fn mixed_braces(&self, item: Span, started: &str, problem: &str) -> Diagnostic {
+        self.diag(
+            codes::MIXED_BRACES,
+            item,
+            format!("this {{...}} started as {started}, but this item {problem}"),
+        )
+        .with_hint("give every item a key, or drop every : for a Set")
     }
 }

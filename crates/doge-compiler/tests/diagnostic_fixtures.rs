@@ -9,10 +9,11 @@ use std::path::{Path, PathBuf};
 const BLESS_ENV: &str = "DOGE_BLESS";
 
 /// Codes no single-file fixture can raise: they need an unreadable file, a
-/// project with a `doge.toml`, or a formatter bug. Their own unit tests cover them.
+/// project with a `doge.toml`, or a formatter bug, or the program to run (a
+/// runtime deprecation). Their own tests cover them.
 const CODES_WITHOUT_FIXTURE: &[&str] = &[
     "E0603", "E0605", "E0701", "E0702", "E0703", "E0704", "E0705", "E0706", "E0707", "E0708",
-    "E0709", "E0901",
+    "E0709", "E0901", "W0801",
 ];
 
 fn fixtures_dir() -> PathBuf {
@@ -147,6 +148,8 @@ fixtures! {
     leading_zero,
     missing_block,
     missing_wow,
+    mixed_braces,
+    mixed_braces_set,
     module_as_value,
     module_loose_statement,
     module_unknown_member,

@@ -125,3 +125,24 @@ fn every_native_accepts_exactly_its_table_range() {
          for an optional trailing one.",
     );
 }
+
+/// A runtime deprecation prints its code and headline, so both must match the
+/// compiler's registry, which `doge explain` and the error index follow.
+#[test]
+fn every_runtime_deprecation_is_a_registered_warning() {
+    let problems = doge_runtime::DEPRECATIONS
+        .iter()
+        .filter(|deprecation| {
+            !doge_compiler::codes::ALL.iter().any(|code| {
+                code.id == deprecation.code
+                    && code.id.starts_with('W')
+                    && code.headline == doge_runtime::DEPRECATED_HEADLINE
+            })
+        })
+        .map(|deprecation| format!("  - {}", deprecation.code))
+        .collect();
+    fail_unless(
+        problems,
+        "Register each as a W code in crates/doge-compiler/src/diagnostics/codes.rs with the runtime's deprecation headline.",
+    );
+}

@@ -12,6 +12,7 @@ use crate::color::use_color;
 use crate::error::{DogeError, DogeResult, Frame};
 
 const UNCAUGHT_HEADLINE: &str = "very error. much broken.";
+pub const DEPRECATED_HEADLINE: &str = "very deprecated. much old.";
 
 /// A tab in a shown source line prints as this many spaces, so the caret below
 /// it lines up whatever the terminal's tab stops are.
@@ -25,6 +26,7 @@ const SHOWN_OUTER_CALLS: usize = 3;
 const RED: &str = "\x1b[1;31m";
 const BLUE: &str = "\x1b[1;34m";
 const GREEN: &str = "\x1b[1;32m";
+const YELLOW: &str = "\x1b[1;33m";
 const RESET: &str = "\x1b[0m";
 
 /// Where a report reads each program file's path and source lines, by file id.
@@ -190,6 +192,48 @@ pub fn uncaught_report<S: SourceMap + ?Sized>(err: &DogeError, sources: &S, colo
         let _ = writeln!(out, "\n{} {hint}", painter.paint(GREEN, "such fix:"));
     }
     out
+}
+
+/// A runtime deprecation: a call that still works but is going away. Its `code`
+/// is registered in the compiler's code table and explained in the error index.
+pub struct Deprecation {
+    pub code: &'static str,
+    pub message: &'static str,
+    pub fix: &'static str,
+}
+
+/// Prints `what` on stderr the first time it is used in a run, after anything
+/// already printed. A deprecated call can come from a value of any type, so the
+/// compiler cannot see it, and this is the only place to warn.
+pub fn warn_deprecated(what: &Deprecation) {
+    static WARNED: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
+    let first = match WARNED.lock() {
+        Ok(mut warned) if !warned.contains(&what.code) => {
+            warned.push(what.code);
+            true
+        }
+        _ => false,
+    };
+    if first {
+        let _ = crate::stdout::flush_stdout();
+        let color = use_color(std::io::stderr().is_terminal());
+        let _ = std::io::Write::write_all(
+            &mut std::io::stderr(),
+            deprecation_report(what, color).as_bytes(),
+        );
+    }
+}
+
+fn deprecation_report(what: &Deprecation, color: bool) -> String {
+    let painter = Painter { color };
+    let headline = format!("{DEPRECATED_HEADLINE} (warning {})", what.code);
+    format!(
+        "{}\n\n  {}\n\n{} {}\n",
+        painter.paint(YELLOW, &headline),
+        what.message,
+        painter.paint(GREEN, "such fix:"),
+        what.fix
+    )
 }
 
 fn plural(count: usize, noun: &str) -> String {
@@ -421,6 +465,20 @@ mod tests {
         let mut runaway = frame(2, 3);
         runaway.end_line = 3;
         assert_eq!(underline("f(a,", &runaway), (1, 3));
+    }
+
+    #[test]
+    fn a_deprecation_names_its_code_the_change_and_the_fix() {
+        let what = Deprecation {
+            code: "W0801",
+            message: "Dict.remove is deprecated",
+            fix: "use d.pop(key)",
+        };
+        assert_eq!(
+            deprecation_report(&what, false),
+            "very deprecated. much old. (warning W0801)\n\n  Dict.remove is deprecated\n\nsuch fix: use d.pop(key)\n"
+        );
+        assert!(deprecation_report(&what, true).starts_with(YELLOW));
     }
 
     #[test]

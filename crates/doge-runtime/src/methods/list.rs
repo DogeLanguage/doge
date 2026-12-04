@@ -1,12 +1,13 @@
 use super::sort::sort_list;
-use crate::args::{index_arg, take, take_opt};
+use crate::args::{index_arg, needs, take, take_opt, take_opts};
 use crate::error::{DogeError, DogeResult};
-use crate::ops::position_of;
+use crate::ops::{iter_arg, position_of, try_values_equal};
 use crate::value::{Shared, Value};
 
 /// Kept in step with the `match` below by a unit test.
 pub(super) const LIST_METHODS: &[&str] = &[
     "append", "pop", "insert", "remove", "index_of", "contains", "sort", "reverse", "clear",
+    "extend", "copy", "count",
 ];
 
 pub(super) fn list_method(
@@ -22,11 +23,8 @@ pub(super) fn list_method(
             Ok(Value::None)
         }
         "pop" => {
-            let [] = take("List", name, args)?;
-            items
-                .borrow_mut()
-                .pop()
-                .ok_or_else(|| DogeError::index_out_of_bounds("cannot pop from an empty List"))
+            let ([], index) = take_opt("List", name, args)?;
+            pop(items, index)
         }
         "insert" => {
             let [index, item] = take("List", name, args)?;
@@ -68,8 +66,18 @@ pub(super) fn list_method(
             ))
         }
         "sort" => {
-            let ([], key) = take_opt("List", name, args)?;
-            sort_list(items, key, call)?;
+            let ([], [key, reverse]) = take_opts("List", name, args)?;
+            let reverse = match reverse {
+                None | Some(Value::Bool(false)) => false,
+                Some(Value::Bool(true)) => true,
+                Some(other) => return Err(needs("List.sort", "a Bool for reverse", &other)),
+            };
+            sort_list(
+                items,
+                key.filter(|k| !matches!(k, Value::None)),
+                reverse,
+                call,
+            )?;
             Ok(Value::None)
         }
         "reverse" => {
@@ -82,8 +90,51 @@ pub(super) fn list_method(
             items.borrow_mut().clear();
             Ok(Value::None)
         }
+        "extend" => {
+            let [more] = take("List", name, args)?;
+            let more = iter_arg("List.extend", more)?;
+            items.borrow_mut().extend(more);
+            Ok(Value::None)
+        }
+        "copy" => {
+            let [] = take("List", name, args)?;
+            Ok(Value::list(items.borrow().clone()))
+        }
+        "count" => {
+            let [target] = take("List", name, args)?;
+            let snapshot = items.borrow().clone();
+            let mut count = 0usize;
+            for element in &snapshot {
+                if try_values_equal(element, &target)? {
+                    count = count.saturating_add(1);
+                }
+            }
+            Ok(Value::int(count))
+        }
         _ => Err(DogeError::attr_error(format!(
             "a List has no method {name}"
         ))),
     }
+}
+
+/// Negative `index` counts from the end; no index takes the last element.
+fn pop(items: &Shared<Vec<Value>>, index: Option<Value>) -> DogeResult {
+    let mut list = items.borrow_mut();
+    if list.is_empty() {
+        return Err(DogeError::index_out_of_bounds(
+            "cannot pop from an empty List",
+        ));
+    }
+    let len = list.len() as i64;
+    let i = match &index {
+        Some(index) => index_arg("List.pop", "an Int index", index)?,
+        None => -1,
+    };
+    let at = if i < 0 { i.saturating_add(len) } else { i };
+    if at < 0 || at >= len {
+        return Err(DogeError::index_out_of_bounds(format!(
+            "index {i} is out of bounds for length {len}"
+        )));
+    }
+    Ok(list.remove(at as usize))
 }

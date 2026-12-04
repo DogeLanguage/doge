@@ -8,15 +8,17 @@ use std::sync::mpsc::Receiver;
 use bigdecimal::{BigDecimal, Zero};
 
 use crate::error::ErrorData;
-use crate::ordered_map::OrderedMap;
+use crate::ordered_map::{KeySet, OrderedMap};
 use crate::pack::{BowlHandle, Packed, PackedError};
 
 mod int;
 pub(crate) mod int_text;
+mod key;
 mod shared;
 mod str;
 
 pub use int::Int;
+pub use key::Key;
 pub use shared::{Contents, Shared};
 pub use str::Str;
 
@@ -44,6 +46,9 @@ pub enum Value {
     None,
     List(Shared<Vec<Value>>),
     Dict(Shared<OrderedMap>),
+    /// Unordered in meaning (`==` ignores order) but insertion-ordered in
+    /// iteration and printing, so output is deterministic.
+    Set(Shared<KeySet>),
     Object(Shared<ObjectData>),
     Function(Rc<FunctionData>),
     /// A class name used as a value: calling it constructs an instance. It carries
@@ -174,6 +179,10 @@ impl Value {
         Value::Dict(Shared::new(entries))
     }
 
+    pub fn set(elements: KeySet) -> Value {
+        Value::Set(Shared::new(elements))
+    }
+
     /// A fresh instance with no fields: the constructor fills them in with
     /// `attr_set`.
     pub fn object(class_id: u32, class_name: &str) -> Value {
@@ -227,27 +236,28 @@ impl Value {
         }))
     }
 
-    /// A dict literal. A non-`Str` key is a catchable `TypeError`; when a key
-    /// repeats, the last entry wins.
+    /// A Dict literal. A key that is not a key type is a catchable `TypeError`;
+    /// when a key repeats, the last entry wins.
     pub fn dict_from_pairs(pairs: Vec<(Value, Value)>) -> crate::error::DogeResult {
         let mut entries = OrderedMap::new();
         for (key, value) in pairs {
-            match key {
-                Value::Str(k) => {
-                    entries.insert(k, value);
-                }
-                other => {
-                    return Err(crate::error::DogeError::type_error(format!(
-                        "dict keys must be a Str, got {}",
-                        other.describe()
-                    )))
-                }
-            }
+            entries.insert(Key::of(&key)?, value);
         }
         Ok(Value::dict(entries))
     }
 
-    /// Zero, empty Str/Bytes/List/Dict, `none` and `false` are falsy; everything
+    /// A Set literal or `set(...)`. An element that is not a key type is a
+    /// catchable `TypeError`; a repeated element is kept once, where it first
+    /// appeared.
+    pub fn set_from_items(items: Vec<Value>) -> crate::error::DogeResult {
+        let mut elements = KeySet::new();
+        for item in items {
+            elements.insert(Key::of(&item)?, ());
+        }
+        Ok(Value::set(elements))
+    }
+
+    /// Zero, empty Str/Bytes/List/Dict/Set, `none` and `false` are falsy; everything
     /// else is truthy.
     pub fn truthy(&self) -> bool {
         match self {
@@ -260,6 +270,7 @@ impl Value {
             Value::None => false,
             Value::List(items) => !items.borrow().is_empty(),
             Value::Dict(entries) => !entries.borrow().is_empty(),
+            Value::Set(elements) => !elements.borrow().is_empty(),
             Value::Object(_) => true,
             Value::Function(_) => true,
             Value::Class(_) => true,
@@ -282,6 +293,7 @@ impl Value {
             Value::None => "None",
             Value::List(_) => "List",
             Value::Dict(_) => "Dict",
+            Value::Set(_) => "Set",
             Value::Object(_) => "Object",
             Value::Function(_) => "Function",
             Value::Class(_) => "Class",
@@ -391,7 +403,7 @@ mod tests {
             Value::Dict(entries) => {
                 let entries = entries.borrow();
                 assert_eq!(entries.len(), 1);
-                match entries.get("k") {
+                match entries.get_str("k") {
                     Some(Value::Int(n)) => assert_eq!(n, &Int::from(2)),
                     _ => panic!("expected Int 2"),
                 }
@@ -401,9 +413,31 @@ mod tests {
     }
 
     #[test]
-    fn dict_from_pairs_rejects_non_str_key() {
-        let err = Value::dict_from_pairs(vec![(Value::int(1), Value::int(2))]).unwrap_err();
+    fn dict_from_pairs_takes_every_key_type_but_no_other() {
+        let keys = [
+            Value::int(1),
+            Value::Bool(true),
+            Value::None,
+            Value::str("1"),
+        ];
+        let pairs = keys.iter().map(|k| (k.clone(), Value::int(0))).collect();
+        assert_eq!(
+            Value::dict_from_pairs(pairs).unwrap().to_string(),
+            "{1: 0, true: 0, none: 0, \"1\": 0}"
+        );
+        let err = Value::dict_from_pairs(vec![(Value::Float(1.0), Value::int(2))]).unwrap_err();
         assert_eq!(err.kind, crate::error::ErrorKind::TypeError);
+    }
+
+    #[test]
+    fn set_from_items_keeps_the_first_of_each() {
+        let items = vec![Value::int(3), Value::int(1), Value::int(3)];
+        assert_eq!(Value::set_from_items(items).unwrap().to_string(), "{3, 1}");
+        assert_eq!(
+            Value::set_from_items(Vec::new()).unwrap().to_string(),
+            "set()"
+        );
+        assert!(!Value::set_from_items(Vec::new()).unwrap().truthy());
     }
 
     #[test]

@@ -2,11 +2,13 @@
 //! here; [`crate::Dispatch`] runs `Object` receivers' methods itself.
 
 use crate::error::DogeResult;
+use crate::report::Deprecation;
 use crate::value::Value;
 
 mod bytes;
 mod dict;
 mod list;
+mod set;
 mod sort;
 mod str;
 #[cfg(test)]
@@ -14,7 +16,10 @@ mod tests;
 
 use bytes::bytes_method;
 use dict::dict_method;
+pub(crate) use dict::no_such_key;
 use list::list_method;
+use set::set_method;
+pub(crate) use sort::list_order;
 use str::str_method;
 
 /// `call` calls a function value through the engine's own call path, which the
@@ -28,6 +33,7 @@ pub fn builtin_method(
     match recv {
         Value::List(items) => list_method(items, name, args, call),
         Value::Dict(entries) => dict_method(entries, name, args),
+        Value::Set(elements) => set_method(elements, name, args),
         Value::Bytes(bytes) => bytes_method(bytes, name, args),
         Value::Str(text) => str_method(text, name, args),
         // Both engines route objects to their own class methods, never here; this
@@ -50,11 +56,15 @@ pub fn builtin_method(
     }
 }
 
+/// Every runtime deprecation, so a guard can check each code is registered.
+pub const DEPRECATIONS: &[&Deprecation] = &[&dict::DICT_REMOVE];
+
 /// Keyed by the user-facing type name. Each name set lives beside its type's
 /// dispatch, so binding, dispatch, and the docs guard all read the same names.
 pub const METHOD_TABLES: &[(&str, &[&str])] = &[
     ("List", list::LIST_METHODS),
     ("Dict", dict::DICT_METHODS),
+    ("Set", set::SET_METHODS),
     ("Bytes", bytes::BYTES_METHODS),
     ("Str", str::STR_METHODS),
 ];

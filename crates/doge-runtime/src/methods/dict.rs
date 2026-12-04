@@ -1,10 +1,19 @@
-use crate::args::{needs, take};
+use crate::args::{needs, take, take_opt};
 use crate::error::{DogeError, DogeResult};
 use crate::ordered_map::OrderedMap;
-use crate::value::{Shared, Value};
+use crate::report::{warn_deprecated, Deprecation};
+use crate::value::{Key, Shared, Value};
 
 /// Kept in step with the `match` below by a unit test.
-pub(super) const DICT_METHODS: &[&str] = &["keys", "values", "items", "has", "remove", "clear"];
+pub(super) const DICT_METHODS: &[&str] = &[
+    "keys", "values", "items", "has", "get", "pop", "remove", "copy", "update", "clear",
+];
+
+pub(super) const DICT_REMOVE: Deprecation = Deprecation {
+    code: "W0801",
+    message: "Dict.remove is deprecated and goes away in a future release",
+    fix: "use d.pop(key): it removes the key and returns its value the same way",
+};
 
 pub(super) fn dict_method(
     entries: &Shared<OrderedMap>,
@@ -14,12 +23,9 @@ pub(super) fn dict_method(
     match name {
         "keys" => {
             let [] = take("Dict", name, args)?;
-            let keys = entries
-                .borrow()
-                .iter()
-                .map(|(k, _)| Value::Str(k.clone()))
-                .collect();
-            Ok(Value::list(keys))
+            Ok(Value::list(
+                entries.borrow().keys().map(Key::to_value).collect(),
+            ))
         }
         "values" => {
             let [] = take("Dict", name, args)?;
@@ -31,26 +37,43 @@ pub(super) fn dict_method(
             let items = entries
                 .borrow()
                 .iter()
-                .map(|(k, v)| Value::list(vec![Value::Str(k.clone()), v.clone()]))
+                .map(|(k, v)| Value::list(vec![k.to_value(), v.clone()]))
                 .collect();
             Ok(Value::list(items))
         }
         "has" => {
             let [key] = take("Dict", name, args)?;
-            let Value::Str(k) = &key else {
-                return Err(needs("Dict.has", "a Str key", &key));
-            };
-            Ok(Value::Bool(entries.borrow().contains_key(k)))
+            Ok(Value::Bool(entries.borrow().contains_key(&Key::of(&key)?)))
+        }
+        "get" => {
+            let ([key], default) = take_opt("Dict", name, args)?;
+            let found = entries.borrow().get(&Key::of(&key)?).cloned();
+            Ok(found.or(default).unwrap_or(Value::None))
+        }
+        "pop" => {
+            let ([key], default) = take_opt("Dict", name, args)?;
+            pop(entries, &key, default)
         }
         "remove" => {
             let [key] = take("Dict", name, args)?;
-            let Value::Str(k) = &key else {
-                return Err(needs("Dict.remove", "a Str key", &key));
+            warn_deprecated(&DICT_REMOVE);
+            pop(entries, &key, None)
+        }
+        "copy" => {
+            let [] = take("Dict", name, args)?;
+            Ok(Value::dict(entries.borrow().clone()))
+        }
+        "update" => {
+            let [other] = take("Dict", name, args)?;
+            let Value::Dict(other) = &other else {
+                return Err(needs("Dict.update", "a Dict", &other));
             };
-            entries
-                .borrow_mut()
-                .remove(k)
-                .ok_or_else(|| DogeError::key_error(format!("no such key: {k:?}")))
+            let incoming = other.borrow().clone();
+            let mut entries = entries.borrow_mut();
+            for (key, value) in incoming.iter() {
+                entries.insert(key.clone(), value.clone());
+            }
+            Ok(Value::None)
         }
         "clear" => {
             let [] = take("Dict", name, args)?;
@@ -61,4 +84,19 @@ pub(super) fn dict_method(
             "a Dict has no method {name}"
         ))),
     }
+}
+
+/// Without a default, an absent key is a catchable `KeyError`: removing what is
+/// not there is a bug, not a query.
+fn pop(entries: &Shared<OrderedMap>, key: &Value, default: Option<Value>) -> DogeResult {
+    let key = Key::of(key)?;
+    let removed = entries.borrow_mut().remove(&key);
+    match (removed, default) {
+        (Some(value), _) | (None, Some(value)) => Ok(value),
+        (None, None) => Err(no_such_key(&key)),
+    }
+}
+
+pub(crate) fn no_such_key(key: &Key) -> DogeError {
+    DogeError::key_error(format!("no such key: {key}"))
 }

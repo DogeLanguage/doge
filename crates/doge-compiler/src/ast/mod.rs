@@ -189,6 +189,11 @@ pub enum Expr {
         entries: Vec<(Expr, Expr)>,
         span: Span,
     },
+    /// `{a, b}`: braces with no `:`. An empty `{}` is a Dict.
+    Set {
+        items: Vec<Expr>,
+        span: Span,
+    },
     Binary {
         op: BinOp,
         lhs: Box<Expr>,
@@ -385,6 +390,7 @@ impl Expr {
             | Expr::Ident { span, .. }
             | Expr::List { span, .. }
             | Expr::Dict { span, .. }
+            | Expr::Set { span, .. }
             | Expr::Binary { span, .. }
             | Expr::Unary { span, .. }
             | Expr::Call { span, .. }

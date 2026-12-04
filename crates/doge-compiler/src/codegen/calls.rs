@@ -260,10 +260,10 @@ impl Codegen {
                 ),
                 span,
             ),
-            BuiltinShape::Prompt if args.is_empty() => {
+            BuiltinShape::Optional if args.is_empty() => {
                 self.fail(emit, format!("{}(None)", builtin.runtime_fn), span)
             }
-            BuiltinShape::Prompt => self.fail(
+            BuiltinShape::Optional => self.fail(
                 emit,
                 format!(
                     "{}(Some(&{}))",

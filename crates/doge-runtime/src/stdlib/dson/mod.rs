@@ -8,7 +8,7 @@ use num_bigint::BigInt;
 
 use crate::args::str_arg;
 use crate::error::{DogeError, DogeResult};
-use crate::stdlib::serialize::{escape_str, too_deep, unsupported, MAX_DEPTH};
+use crate::stdlib::serialize::{escape_str, text_key, too_deep, unsupported, MAX_DEPTH};
 use crate::value::Value;
 
 mod parse;
@@ -71,7 +71,7 @@ fn emit(value: &Value, out: &mut String, depth: usize) -> Result<(), DogeError> 
                     if i > 0 {
                         out.push_str(", ");
                     }
-                    escape_str(key, out, dson_unicode);
+                    escape_str(text_key("dson", key)?, out, dson_unicode);
                     out.push_str(" is ");
                     emit(val, out, depth.saturating_add(1))?;
                 }

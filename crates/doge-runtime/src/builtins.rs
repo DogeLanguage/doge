@@ -89,10 +89,19 @@ pub fn len(v: &Value) -> DogeResult {
         Value::Bytes(b) => Ok(Value::int(b.len())),
         Value::List(items) => Ok(Value::int(items.borrow().len())),
         Value::Dict(entries) => Ok(Value::int(entries.borrow().len())),
+        Value::Set(elements) => Ok(Value::int(elements.borrow().len())),
         _ => Err(crate::error::DogeError::type_error(format!(
             "cannot take the len of {}",
             v.describe()
         ))),
+    }
+}
+
+/// `set()` is empty; `set(items)` takes anything a `for` loop walks.
+pub fn to_set(items: Option<&Value>) -> DogeResult {
+    match items {
+        None => Value::set_from_items(Vec::new()),
+        Some(items) => Value::set_from_items(crate::ops::iter_arg("set", items.clone())?),
     }
 }
 

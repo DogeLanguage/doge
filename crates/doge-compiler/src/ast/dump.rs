@@ -214,6 +214,12 @@ fn dump_expr(expr: &Expr, level: usize, out: &mut String) {
                 dump_expr(item, level + 1, out);
             }
         }
+        Expr::Set { items, .. } => {
+            line(level, "Set", out);
+            for item in items {
+                dump_expr(item, level + 1, out);
+            }
+        }
         Expr::Dict { entries, .. } => {
             line(level, "Dict", out);
             for (key, value) in entries {

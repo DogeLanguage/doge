@@ -44,6 +44,14 @@ impl Codegen {
                 let parts: Vec<String> = items.iter().map(|item| self.expr(item, emit)).collect();
                 format!("Value::list({})", sequence(parts, later_may_fail(items)))
             }
+            Expr::Set { items, .. } => {
+                let parts: Vec<String> = items.iter().map(|item| self.expr(item, emit)).collect();
+                let call = format!(
+                    "Value::set_from_items({})",
+                    sequence(parts, later_may_fail(items))
+                );
+                self.fail(emit, call, span)
+            }
             Expr::Dict { entries, .. } => {
                 let mut pairs = Vec::with_capacity(entries.len());
                 for (key, value) in entries {
