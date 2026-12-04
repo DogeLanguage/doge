@@ -14,11 +14,13 @@ use crate::pack::{BowlHandle, Packed, PackedError};
 mod int;
 pub(crate) mod int_text;
 mod key;
+mod range;
 mod shared;
 mod str;
 
 pub use int::Int;
 pub use key::Key;
+pub use range::{Range, RangeIter};
 pub use shared::{Contents, Shared};
 pub use str::Str;
 
@@ -49,6 +51,8 @@ pub enum Value {
     /// Unordered in meaning (`==` ignores order) but insertion-ordered in
     /// iteration and printing, so output is deterministic.
     Set(Shared<KeySet>),
+    /// `range(...)`: Ints made on demand, never stored.
+    Range(Rc<Range>),
     Object(Shared<ObjectData>),
     Function(Rc<FunctionData>),
     /// A class name used as a value: calling it constructs an instance. It carries
@@ -154,7 +158,7 @@ impl Value {
     )]
     pub fn int_lit(digits: &str) -> Value {
         Value::int(
-            int_text::parse_int_text(digits, 10, false)
+            int_text::parse_int_text(digits, 10)
                 .expect("compiler bug: emitted an invalid integer literal"),
         )
     }
@@ -181,6 +185,10 @@ impl Value {
 
     pub fn set(elements: KeySet) -> Value {
         Value::Set(Shared::new(elements))
+    }
+
+    pub fn range(range: Range) -> Value {
+        Value::Range(Rc::new(range))
     }
 
     /// A fresh instance with no fields: the constructor fills them in with
@@ -257,7 +265,7 @@ impl Value {
         Ok(Value::set(elements))
     }
 
-    /// Zero, empty Str/Bytes/List/Dict/Set, `none` and `false` are falsy; everything
+    /// Zero, empty Str/Bytes/List/Dict/Set/Range, `none` and `false` are falsy; everything
     /// else is truthy.
     pub fn truthy(&self) -> bool {
         match self {
@@ -271,6 +279,7 @@ impl Value {
             Value::List(items) => !items.borrow().is_empty(),
             Value::Dict(entries) => !entries.borrow().is_empty(),
             Value::Set(elements) => !elements.borrow().is_empty(),
+            Value::Range(range) => !range.is_empty(),
             Value::Object(_) => true,
             Value::Function(_) => true,
             Value::Class(_) => true,
@@ -294,6 +303,7 @@ impl Value {
             Value::List(_) => "List",
             Value::Dict(_) => "Dict",
             Value::Set(_) => "Set",
+            Value::Range(_) => "Range",
             Value::Object(_) => "Object",
             Value::Function(_) => "Function",
             Value::Class(_) => "Class",

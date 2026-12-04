@@ -164,7 +164,9 @@ struct Native {
 
 enum NativeTarget {
     Runtime(doge_runtime::NativeFn),
-    /// The one native that needs interpreter state.
+    /// A builtin that calls back into the interpreter or reads its classes.
+    Engine(doge_runtime::EngineFn),
+    /// The one native that needs the interpreter's whole state.
     PackZoom,
 }
 

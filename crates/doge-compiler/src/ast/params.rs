@@ -27,20 +27,48 @@ pub struct BindPlan<'p> {
 /// keywords.
 #[derive(Debug, Clone, PartialEq)]
 pub enum BindError {
-    TooMany { got: usize },
-    TooFew { got: usize },
-    UnknownKw { index: usize, name: String },
-    VarargKw { index: usize, name: String },
-    Repeated { index: usize, name: String },
+    TooMany {
+        got: usize,
+    },
+    TooFew {
+        got: usize,
+    },
+    UnknownKw {
+        index: usize,
+        name: String,
+    },
+    VarargKw {
+        index: usize,
+        name: String,
+    },
+    Repeated {
+        index: usize,
+        name: String,
+    },
+    /// A builtin's required parameter, which only a position can fill.
+    PositionalOnly {
+        index: usize,
+        name: String,
+    },
 }
 
 impl BindError {
     /// The detail line both engines report for this error at a call to `label`.
     pub fn message(&self, label: &str, params: &Params) -> String {
+        self.describe(label, || {
+            arity_phrase(params.required(), params.max_positional())
+        })
+    }
+
+    /// [`BindError::message`] for a callee whose accepted count `takes` words,
+    /// e.g. `1 or 2 arguments`.
+    pub fn describe(&self, label: &str, takes: impl FnOnce() -> String) -> String {
         match self {
             BindError::TooMany { got } | BindError::TooFew { got } => {
-                let takes = arity_phrase(params.required(), params.max_positional());
-                format!("{label} takes {takes}, got {got}")
+                format!("{label} takes {}, got {got}", takes())
+            }
+            BindError::PositionalOnly { name, .. } => {
+                format!("{label} takes {name} by position, not by keyword")
             }
             BindError::UnknownKw { name, .. } => format!("{label} has no parameter {name}"),
             BindError::VarargKw { name, .. } => {

@@ -16,6 +16,7 @@ pub(crate) fn unsupported(module: &str, v: &Value) -> DogeError {
         Value::Set(_) => err.with_hint(format!(
             "{module} has no sets: emit a List instead, such as sorted(s)"
         )),
+        Value::Range(_) => err.with_hint("emit a List instead: list(r)"),
         _ => err,
     }
 }

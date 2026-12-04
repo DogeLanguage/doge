@@ -17,7 +17,7 @@ value *means* belongs in `doge-runtime`, not here.
   the **only** name resolution; check, codegen, and the interpreter read it.
 - `symbols.rs`: `ProgramIndex` (per-file `FileTable`, classes, methods, effective `init`) and
   `walk_ancestry`.
-- `check/`: `mod` + `stmt` + `scopes` + `unknown` (names), `resolve` + `calls` (against the
+- `check/`: `mod` + `stmt` + `scopes` + `unknown` (names), `resolve` + `calls` + `bind` (against the
   `ProgramIndex`), `lint` (warnings). Every user diagnostic lives here.
 - `session.rs`: `SessionScope`, the REPL's top level a snippet is resolved and checked against.
 - `modules/`: `mod` + `loader` + `diag`. The import loader: stdlib, dependency, sibling, and path

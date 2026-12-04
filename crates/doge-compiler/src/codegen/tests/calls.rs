@@ -38,11 +38,32 @@ fn dispatcher_arm_fills_defaults_and_packs_variadic() {
 }
 
 #[test]
-fn range_one_and_two_args() {
+fn range_one_two_and_three_args() {
     let one = gen("for i in range(3):\n    bark i\nwow\n");
-    assert!(one.contains("range(&Value::int(0i64), &Value::int(3i64))?"));
+    assert!(one.contains("range(&Value::int(0i64), &Value::int(3i64), &Value::int(1i64))?"));
     let two = gen("for i in range(2, 5):\n    bark i\nwow\n");
-    assert!(two.contains("range(&Value::int(2i64), &Value::int(5i64))?"));
+    assert!(two.contains("range(&Value::int(2i64), &Value::int(5i64), &Value::int(1i64))?"));
+    let three = gen("for i in range(9, 0, -3):\n    bark i\nwow\n");
+    assert!(three.contains("range(&Value::int(9i64), &Value::int(0i64), &"));
+}
+
+#[test]
+fn builtin_keywords_bind_in_written_order_and_an_engine_builtin_gets_dispatch() {
+    let out = gen("such xs = [2, 1]\nbark sorted(xs, reverse = true)\nwow\n");
+    assert!(out.contains(
+        "{ let __a0 = env.v_xs.clone(); let __a1 = Value::Bool(true); \
+         sorted(&__a0, &Value::None, &__a1, &mut DISPATCH.engine(&mut *env))"
+    ));
+    assert!(out.contains("static DISPATCH"));
+    let out = gen("bark enumerate(\"ab\", start = 1)\nwow\n");
+    assert!(out.contains("enumerate(&__a0, &__a1)"));
+    assert!(!out.contains("DISPATCH"));
+}
+
+#[test]
+fn zip_passes_its_arguments_as_one_slice() {
+    let out = gen("bark zip([1], [2])\nwow\n");
+    assert!(out.contains("zip(&[Value::list("));
 }
 
 #[test]
@@ -60,7 +81,11 @@ fn builtin_as_value_constructs_a_function_value() {
 #[test]
 fn builtin_called_as_a_value_is_one_call_native() {
     let out = gen("such r = range\nbark r(3)\nwow\n");
-    assert!(out.contains("call_native(\"range\", 1, 2, &args, natives::range)"));
+    assert!(out.contains("call_native(\"range\", 1, 3, &args, natives::range)"));
+    let out = gen("such s = sorted\nbark s([2, 1])\nwow\n");
+    assert!(out.contains(
+        "call_native(\"sorted\", 1, 3, &args, |a| natives::sorted(a, &mut DISPATCH.engine(&mut *env)))"
+    ));
 }
 
 #[test]
@@ -117,7 +142,9 @@ fn no_dispatch_without_calls_through_names_or_values() {
 fn a_sort_key_reaches_its_arm_through_the_dispatch_table() {
     let out = gen("such key much x:\n    return x\nwow\nsuch xs = [2, 1]\nxs.sort(key)\nwow\n");
     assert!(out.contains("    DISPATCH.call_method(recv, name, args, env)\n"));
-    assert!(out.contains("    classes: &[],\n    functions: &[\n        (0u32, fa_0),\n    ],\n"));
+    assert!(out.contains(
+        "    classes: &[],\n    lineage: &[],\n    functions: &[\n        (0u32, fa_0),\n    ],\n"
+    ));
     assert!(out.contains("fn fa_0(f: &FunctionData, args: Vec<Value>, env: &mut Env)"));
     assert!(!out.contains("fn call_value"));
 }

@@ -3,11 +3,12 @@ use std::num::NonZeroI128;
 
 use bigdecimal::ToPrimitive;
 
+use super::try_vec_with_capacity;
 use crate::display::brief_int;
 use crate::error::{DogeError, DogeResult};
 use crate::methods::no_such_key;
 use crate::ordered_map::{KeySet, OrderedMap};
-use crate::value::{Int, Key, Str, Value};
+use crate::value::{Int, Key, Range, RangeIter, Str, Value};
 
 /// Negative indices count from the end (`-1` is the last); `None` past either
 /// end. An Int too large for a machine index is out of bounds for any real
@@ -36,6 +37,7 @@ pub(super) enum Collection<'a> {
     List(&'a RefCell<Vec<Value>>),
     Dict(&'a RefCell<OrderedMap>),
     Set(&'a RefCell<KeySet>),
+    Range(&'a Range),
     Str(&'a Str),
     Bytes(&'a [u8]),
 }
@@ -45,6 +47,7 @@ pub(super) fn collection(v: &Value) -> Option<Collection<'_>> {
         Value::List(items) => Some(Collection::List(items)),
         Value::Dict(entries) => Some(Collection::Dict(entries)),
         Value::Set(elements) => Some(Collection::Set(elements)),
+        Value::Range(range) => Some(Collection::Range(range)),
         Value::Str(s) => Some(Collection::Str(s)),
         Value::Bytes(b) => Some(Collection::Bytes(b)),
         Value::Int(_)
@@ -87,20 +90,33 @@ pub fn index_get(container: &Value, index: &Value) -> DogeResult {
             .and_then(|at| b.get(at))
             .map(|&byte| Value::int(byte))
             .ok_or_else(|| out_of_bounds(i, b.len())),
+        (Collection::Range(range), Value::Int(i)) => {
+            let len = range_len(range);
+            position(i, len)
+                .and_then(|at| range.get(at as u128))
+                .ok_or_else(|| out_of_bounds(i, len))
+        }
         (Collection::Dict(d), key) => {
             let key = Key::of(key)?;
             let found = d.borrow().get(&key).cloned();
             found.ok_or_else(|| no_such_key(&key))
         }
-        (Collection::List(_) | Collection::Str(_) | Collection::Bytes(_), _) => {
-            Err(DogeError::type_error(format!(
-                "cannot index {} with {} (need an Int)",
-                container.describe(),
-                index.describe()
-            )))
-        }
+        (
+            Collection::List(_) | Collection::Str(_) | Collection::Bytes(_) | Collection::Range(_),
+            _,
+        ) => Err(DogeError::type_error(format!(
+            "cannot index {} with {} (need an Int)",
+            container.describe(),
+            index.describe()
+        ))),
         (Collection::Set(_), _) => Err(unindexable_set()),
     }
+}
+
+/// A Range longer than any machine index (past `usize` on a 32-bit target)
+/// reads as the longest one: such positions are unreachable either way.
+fn range_len(range: &Range) -> usize {
+    usize::try_from(range.len()).unwrap_or(usize::MAX)
 }
 
 /// A Set has no positions, so `[]` and slicing have nothing to read.
@@ -137,6 +153,10 @@ pub fn index_set(container: &Value, index: &Value, value: Value) -> DogeResult<(
         (Collection::Bytes(_), _) => Err(DogeError::type_error(
             "cannot assign into a Bytes (Bytes values are immutable)",
         )),
+        (Collection::Range(_), _) => Err(DogeError::type_error(
+            "cannot assign into a Range (a Range is immutable)",
+        )
+        .with_hint("make a List first: list(r)")),
         (Collection::List(_), _) => Err(DogeError::type_error(format!(
             "cannot index a List with {} (need an Int)",
             index.describe()
@@ -259,8 +279,8 @@ impl Picks {
     }
 }
 
-/// Slices a List, Str (by character), or Bytes into a new value of the same
-/// type. Bounds clamp rather than erroring.
+/// Slices a List, Str (by character), Bytes, or Range into a new value of the
+/// same type. Bounds clamp rather than erroring.
 pub fn slice_get(container: &Value, start: &Value, end: &Value, step: &Value) -> DogeResult {
     let step = slice_step(step)?;
     let start = slice_bound("start", start)?;
@@ -280,6 +300,14 @@ pub fn slice_get(container: &Value, start: &Value, end: &Value, step: &Value) ->
             Ok(Value::bytes(
                 picks.pick::<_, Vec<u8>>(b.iter().copied(), b.len()),
             ))
+        }
+        Some(Collection::Range(range)) => {
+            let picks = Picks::new(start, end, step, range_len(range));
+            Ok(Value::range(range.pick(
+                picks.first as u128,
+                picks.step.get(),
+                picks.count as u128,
+            )))
         }
         Some(Collection::Set(_)) => Err(unindexable_set()),
         Some(Collection::Dict(_)) | None => Err(DogeError::type_error(format!(
@@ -312,43 +340,95 @@ fn slice_str(s: &Str, picks: &Picks) -> String {
     s.get(begin..finish).unwrap_or_default().to_owned()
 }
 
-/// A snapshot taken when the loop starts, so mutating the value inside the body
-/// does not change what the loop visits. A Dict yields its keys. A List no other
-/// value shares (a fresh `range`, a literal) hands over its items without a copy.
-pub fn iter_value(v: Value) -> DogeResult<Vec<Value>> {
-    snapshot(v)
-        .map_err(|other| DogeError::type_error(format!("cannot loop over {}", other.describe())))
+/// What a `for` loop walks: a snapshot of a collection's items, taken when the
+/// loop starts so that mutating the value inside the body does not change what
+/// the loop visits, or a Range's Ints made one at a time.
+#[derive(Debug)]
+pub enum Walk {
+    Items(std::vec::IntoIter<Value>),
+    Range(RangeIter),
+}
+
+impl Walk {
+    /// How many values are left.
+    fn remaining(&self) -> u128 {
+        match self {
+            Walk::Items(items) => items.len() as u128,
+            Walk::Range(range) => range.remaining(),
+        }
+    }
+
+    /// Every value left, in a `Vec`; a Range too long to hold is a catchable
+    /// `Overflow`, checked before any Int is made. `label` names the caller.
+    pub(crate) fn collect_all(self, label: &str) -> DogeResult<Vec<Value>> {
+        match self {
+            Walk::Items(items) => Ok(items.collect()),
+            Walk::Range(range) => {
+                let len = range.remaining();
+                let mut items = try_vec_with_capacity(usize::try_from(len).unwrap_or(usize::MAX), || {
+                    format!("{label} would need all {len} Ints of this range at once, more than fits in memory")
+                })
+                .map_err(|err| err.with_hint("loop over the range with for instead"))?;
+                items.extend(range);
+                Ok(items)
+            }
+        }
+    }
+}
+
+impl Iterator for Walk {
+    type Item = Value;
+
+    fn next(&mut self) -> Option<Value> {
+        match self {
+            Walk::Items(items) => items.next(),
+            Walk::Range(range) => range.next(),
+        }
+    }
+}
+
+/// Walks `v` as a `for` loop does. A Dict yields its keys. A List no other value
+/// shares (a fresh literal) hands over its items without a copy.
+pub fn iter_value(v: Value) -> DogeResult<Walk> {
+    walk(v).map_err(|other| DogeError::type_error(format!("cannot loop over {}", other.describe())))
 }
 
 /// [`iter_value`] for a builtin or method that takes anything a `for` loop walks;
 /// `label` names it in the error.
-pub(crate) fn iter_arg(label: &str, v: Value) -> DogeResult<Vec<Value>> {
-    snapshot(v).map_err(|other| {
+pub(crate) fn walk_arg(label: &str, v: Value) -> DogeResult<Walk> {
+    walk(v).map_err(|other| {
         crate::args::needs(
             label,
-            "a List, Str, Dict, Set, or Bytes to loop over",
+            "a List, Str, Dict, Set, Range, or Bytes to loop over",
             &other,
         )
     })
 }
 
+/// [`walk_arg`], every value collected into a `Vec`.
+pub(crate) fn iter_arg(label: &str, v: Value) -> DogeResult<Vec<Value>> {
+    walk_arg(label, v)?.collect_all(label)
+}
+
 /// The values a `for` loop visits, or the value back when it is not iterable.
-fn snapshot(v: Value) -> Result<Vec<Value>, Value> {
-    match v {
-        Value::List(mut items) => Ok(match items.get_mut() {
+fn walk(v: Value) -> Result<Walk, Value> {
+    let items = match v {
+        Value::Range(range) => return Ok(Walk::Range(range.iter())),
+        Value::List(mut items) => match items.get_mut() {
             Some(own) => std::mem::take(own),
             None => items.borrow().clone(),
-        }),
-        Value::Str(s) if s.is_ascii() => Ok(s
+        },
+        Value::Str(s) if s.is_ascii() => s
             .bytes()
             .map(|b| Value::Str(Str::from(char::from(b))))
-            .collect()),
-        Value::Str(s) => Ok(s.chars().map(|c| Value::Str(Str::from(c))).collect()),
-        Value::Bytes(b) => Ok(b.iter().map(|&x| Value::int(x)).collect()),
-        Value::Dict(entries) => Ok(entries.borrow().keys().map(Key::to_value).collect()),
-        Value::Set(elements) => Ok(elements.borrow().keys().map(Key::to_value).collect()),
-        other => Err(other),
-    }
+            .collect(),
+        Value::Str(s) => s.chars().map(|c| Value::Str(Str::from(c))).collect(),
+        Value::Bytes(b) => b.iter().map(|&x| Value::int(x)).collect(),
+        Value::Dict(entries) => entries.borrow().keys().map(Key::to_value).collect(),
+        Value::Set(elements) => elements.borrow().keys().map(Key::to_value).collect(),
+        other => return Err(other),
+    };
+    Ok(Walk::Items(Vec::into_iter(items)))
 }
 
 /// Walks `v` like a `for` loop. Returns exactly `fixed` values, plus one more when
@@ -361,21 +441,23 @@ pub fn unpack_value(v: Value, fixed: usize, rest: bool) -> DogeResult<Vec<Value>
             v.describe()
         )));
     }
-    let mut values = iter_value(v)?;
+    let walk = iter_value(v)?;
+    let got = walk.remaining();
+    let wanted = fixed as u128;
+    if rest && got < wanted {
+        return Err(DogeError::value_error(format!(
+            "expected at least {fixed} values to unpack, but got {got}"
+        )));
+    }
+    if !rest && got != wanted {
+        return Err(DogeError::value_error(format!(
+            "expected {fixed} values to unpack, but got {got}"
+        )));
+    }
+    let mut values = walk.collect_all("unpacking")?;
     if rest {
-        if values.len() < fixed {
-            return Err(DogeError::value_error(format!(
-                "expected at least {fixed} values to unpack, but got {}",
-                values.len()
-            )));
-        }
         let collected = values.split_off(fixed);
         values.push(Value::list(collected));
-    } else if values.len() != fixed {
-        return Err(DogeError::value_error(format!(
-            "expected {fixed} values to unpack, but got {}",
-            values.len()
-        )));
     }
     Ok(values)
 }
@@ -432,10 +514,12 @@ mod tests {
     fn a_fresh_list_is_iterated_without_a_copy_and_a_shared_one_is_snapshotted() {
         let shared = Value::list(vec![Value::int(1)]);
         let items = iter_value(shared.clone()).unwrap();
-        assert_eq!(items.len(), 1);
+        assert_eq!(items.count(), 1);
         assert_eq!(shared.to_string(), "[1]");
         assert_eq!(
-            iter_value(Value::list(vec![Value::int(2)])).unwrap().len(),
+            iter_value(Value::list(vec![Value::int(2)]))
+                .unwrap()
+                .count(),
             1
         );
     }

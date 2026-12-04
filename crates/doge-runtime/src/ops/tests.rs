@@ -457,7 +457,7 @@ fn negation_and_not() {
 #[test]
 fn iter_value_snapshots_a_list() {
     let xs = Value::list(vec![int(1), int(2)]);
-    let snapshot = iter_value(xs.clone()).unwrap();
+    let snapshot: Vec<Value> = iter_value(xs.clone()).unwrap().collect();
     if let Value::List(items) = &xs {
         items.borrow_mut().push(int(3));
     }
@@ -466,7 +466,7 @@ fn iter_value_snapshots_a_list() {
 
 #[test]
 fn iter_value_walks_str_characters() {
-    let chars = iter_value(Value::str("héllo")).unwrap();
+    let chars: Vec<Value> = iter_value(Value::str("héllo")).unwrap().collect();
     assert_eq!(chars.len(), 5);
     assert!(matches!(&chars[1], Value::Str(s) if &**s == "é"));
 }
@@ -483,7 +483,7 @@ fn iter_value_walks_dict_keys_in_insertion_order() {
         (Value::str("kind"), Value::str("shibe")),
     ])
     .unwrap();
-    let snapshot = iter_value(d.clone()).unwrap();
+    let snapshot: Vec<Value> = iter_value(d.clone()).unwrap().collect();
     let keys: Vec<&str> = snapshot
         .iter()
         .map(|k| match k {

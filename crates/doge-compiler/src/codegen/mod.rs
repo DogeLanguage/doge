@@ -104,6 +104,9 @@ struct Emit<'a> {
     uses_method_call: Cell<bool>,
     /// Set once any call through a value is compiled, so `call_value` is emitted.
     uses_call_value: Cell<bool>,
+    /// Set once a builtin that needs the engine is compiled (`sorted`, `isa`),
+    /// so `DISPATCH` is emitted for it.
+    uses_engine: Cell<bool>,
     /// Set once any bare `obj.name` value read is compiled, so `class_has_method`
     /// (the bound-method gate) is emitted.
     uses_attr_read: Cell<bool>,

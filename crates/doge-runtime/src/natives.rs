@@ -4,16 +4,19 @@
 //! argument with `none`.
 
 use crate::error::DogeResult;
-use crate::functions::function_arity_error;
+use crate::functions::{function_arity_error, Engine};
 use crate::pack::PupEntry;
 use crate::value::Value;
 use crate::zoom::ZoomTable;
 
 pub type NativeFn = fn(&[Value]) -> DogeResult<Value>;
 
+pub type EngineFn = fn(&[Value], &mut dyn Engine) -> DogeResult<Value>;
+
 const NONE: &Value = &Value::None;
 
-/// `name` is as the user wrote it, e.g. `nerd.round`.
+/// `name` is as the user wrote it, e.g. `nerd.round`. A `max` of `usize::MAX`
+/// takes any number of arguments.
 pub fn call_native(
     name: &str,
     min: usize,
@@ -22,7 +25,8 @@ pub fn call_native(
     f: impl FnOnce(&[Value]) -> DogeResult<Value>,
 ) -> DogeResult<Value> {
     if args.len() < min || args.len() > max {
-        return Err(function_arity_error(name, min, Some(max), args.len()));
+        let max = (max != usize::MAX).then_some(max);
+        return Err(function_arity_error(name, min, max, args.len()));
     }
     f(args)
 }
@@ -52,17 +56,28 @@ const fn count(names: &[&str]) -> usize {
     names.len()
 }
 
+/// A parameter after `;` is optional. An `engine` wrapper also takes the
+/// [`Engine`] running it.
 macro_rules! natives {
     (
-        fns { $($name:ident($($arg:ident),* $(; $opt:ident)?);)* }
+        fns { $($name:ident($($arg:ident),* $(; $($opt:ident),*)?);)* }
+        engine { $($engine_fn:ident($($e_arg:ident),* $(; $($e_opt:ident),*)?);)* }
         custom { $($custom:ident;)* }
         consts { $($konst:ident;)* }
     ) => {
         $(
             pub fn $name(args: &[Value]) -> DogeResult<Value> {
                 let required = count(&[$(stringify!($arg)),*]);
-                let [$($arg,)* $($opt)?] = spread(stringify!($name), args, required);
-                crate::$name($($arg,)* $($opt)?)
+                let [$($arg,)* $($($opt,)*)?] = spread(stringify!($name), args, required);
+                crate::$name($($arg,)* $($($opt,)*)?)
+            }
+        )*
+
+        $(
+            pub fn $engine_fn(args: &[Value], engine: &mut dyn Engine) -> DogeResult<Value> {
+                let required = count(&[$(stringify!($e_arg)),*]);
+                let [$($e_arg,)* $($($e_opt,)*)?] = spread(stringify!($engine_fn), args, required);
+                crate::$engine_fn($($e_arg,)* $($($e_opt,)*)? engine)
             }
         )*
 
@@ -70,6 +85,14 @@ macro_rules! natives {
             Some(match runtime_fn {
                 $(stringify!($name) => $name,)*
                 $(stringify!($custom) => $custom,)*
+                _ => return None,
+            })
+        }
+
+        /// The natives that need the [`Engine`] running them.
+        pub fn engine_native(runtime_fn: &str) -> Option<EngineFn> {
+            Some(match runtime_fn {
+                $(stringify!($engine_fn) => $engine_fn,)*
                 _ => return None,
             })
         }
@@ -91,11 +114,13 @@ natives! {
         to_bytes(x);
         to_char(n);
         to_decimal(x);
+        sum(items);
+        enumerate(items; start);
         nerd_abs(x);
         nerd_sqrt(x);
         nerd_floor(x);
         nerd_ceil(x);
-        nerd_round(x);
+        nerd_round(x; digits);
         nerd_min(a, b);
         nerd_max(a, b);
         nerd_pow(base, exponent);
@@ -141,6 +166,9 @@ natives! {
         fetch_ext(path);
         env_args();
         env_get(name);
+        env_exit(; code);
+        env_whine(x);
+        env_slurp();
         howl_listen(host, port);
         howl_connect(host, port; secs);
         howl_accept(listener; secs);
@@ -186,11 +214,20 @@ natives! {
         crypto_hash_password(password);
         crypto_verify_password(password, hash);
     }
+    engine {
+        sorted(items; key, reverse);
+        min(items; key);
+        max(items; key);
+        isa(x, class);
+    }
     custom {
         to_str;
+        type_of;
         range;
         gib;
         to_set;
+        to_list;
+        zip;
     }
     consts {
         nerd_pi;
@@ -205,12 +242,27 @@ pub fn to_str(args: &[Value]) -> DogeResult<Value> {
     Ok(crate::to_str(x))
 }
 
+pub fn type_of(args: &[Value]) -> DogeResult<Value> {
+    let [x] = spread("type_of", args, 1);
+    Ok(crate::type_of(x))
+}
+
 pub fn range(args: &[Value]) -> DogeResult<Value> {
+    let one = Value::int(1);
     match args {
-        [end] => crate::range(&Value::int(0), end),
-        [start, end] => crate::range(start, end),
+        [stop] => crate::range(&Value::int(0), stop, &one),
+        [start, stop] => crate::range(start, stop, &one),
+        [start, stop, step] => crate::range(start, stop, step),
         _ => miscounted("range", args.len()),
     }
+}
+
+pub fn zip(args: &[Value]) -> DogeResult<Value> {
+    crate::zip(args)
+}
+
+pub fn to_list(args: &[Value]) -> DogeResult<Value> {
+    optional("to_list", args, crate::to_list)
 }
 
 pub fn gib(args: &[Value]) -> DogeResult<Value> {
@@ -255,10 +307,10 @@ mod tests {
     fn call_native_checks_the_range_before_calling() {
         let err = call_native("nerd.round", 1, 1, &[], nerd_round).unwrap_err();
         assert_eq!(err.message, "nerd.round takes 1 argument, got 0");
-        let err = call_native("range", 1, 2, &vec![Value::int(1); 3], range).unwrap_err();
-        assert_eq!(err.message, "range takes 1 or 2 arguments, got 3");
-        let ok = call_native("range", 1, 2, &[Value::int(2)], range).unwrap();
-        assert_eq!(ok.to_string(), "[0, 1]");
+        let err = call_native("range", 1, 3, &vec![Value::int(1); 4], range).unwrap_err();
+        assert_eq!(err.message, "range takes 1 to 3 arguments, got 4");
+        let ok = call_native("range", 1, 3, &[Value::int(2)], range).unwrap();
+        assert_eq!(ok.to_string(), "range(0, 2)");
     }
 
     #[test]

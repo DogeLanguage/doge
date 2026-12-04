@@ -186,6 +186,7 @@ impl Walk<'_, '_> {
                 | Value::Bool(_)
                 | Value::None
                 | Value::Set(_)
+                | Value::Range(_)
                 | Value::Error(_)
                 | Value::Socket(_)
                 | Value::Pup(_)

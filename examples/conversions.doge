@@ -12,13 +12,17 @@ for bad in ["_1", "1_", "1__0", "1_.5"]:
     oh no err!
         bark err.message
 
-# int(text, base) reads digits in base 2 to 36, after an optional prefix naming it.
+# int(text, base) reads digits in base 2 to 36; the base says which digits,
+# so a 0x-style prefix is not part of them.
 bark int("ff", 16)
-bark int("0xff", 16)
-bark int("-0b1010", 2)
-bark int("0o17", 8)
+bark int("-1010", 2)
+bark int("17", base = 8)
 bark int("zz", 36)
 bark int("1_0000_0000", 2)
+pls
+    bark int("0xff", 16)
+oh no err!
+    bark err.message
 pls
     bark int("0x10", 10)
 oh no err!

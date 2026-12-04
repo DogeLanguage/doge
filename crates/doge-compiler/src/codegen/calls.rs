@@ -36,10 +36,7 @@ impl Codegen {
         emit: &Emit,
     ) -> String {
         match res {
-            Res::Builtin(_) => {
-                positional_only(kwargs);
-                self.builtin_call(name, args, span, emit)
-            }
+            Res::Builtin(_) => self.builtin_call(name, (args, kwargs), span, emit),
             Res::Function(_) => {
                 let params =
                     emit.table().funcs.get(name).expect(
@@ -225,15 +222,19 @@ impl Codegen {
     pub(super) fn builtin_call(
         &self,
         name: &str,
-        args: &[Expr],
+        (args, kwargs): (&[Expr], &[(String, Expr)]),
         span: Span,
         emit: &Emit,
     ) -> String {
         let builtin = crate::builtins::builtin(name)
             .expect("compiler bug: builtin_call on a name that is not a builtin");
+        if !kwargs.is_empty() || builtin.shape == BuiltinShape::Engine {
+            return self.bound_builtin_call(builtin, (args, kwargs), span, emit);
+        }
         if !builtin.accepts(args.len()) {
             unreachable!("compiler bug: the checker rejects a builtin call with the wrong arity");
         }
+        let one = "&Value::int(1i64)";
         match builtin.shape {
             BuiltinShape::Fallible => {
                 let mut refs: Vec<String> = args
@@ -252,20 +253,19 @@ impl Codegen {
                 let arg = self.operand(&args[0], emit, false);
                 format!("{}({arg})", builtin.runtime_fn)
             }
-            BuiltinShape::Range if args.len() == 1 => self.fail(
-                emit,
-                format!("range(&Value::int(0i64), &{})", self.expr(&args[0], emit)),
-                span,
-            ),
-            BuiltinShape::Range => self.fail(
-                emit,
-                format!(
-                    "range(&{}, &{})",
-                    self.expr(&args[0], emit),
-                    self.expr(&args[1], emit)
-                ),
-                span,
-            ),
+            BuiltinShape::Range => {
+                let mut parts: Vec<String> = args
+                    .iter()
+                    .map(|arg| format!("&{}", self.expr(arg, emit)))
+                    .collect();
+                if parts.len() == 1 {
+                    parts.insert(0, "&Value::int(0i64)".to_string());
+                }
+                if parts.len() == 2 {
+                    parts.push(one.to_string());
+                }
+                self.fail(emit, format!("range({})", parts.join(", ")), span)
+            }
             BuiltinShape::Optional if args.is_empty() => {
                 self.fail(emit, format!("{}(None)", builtin.runtime_fn), span)
             }
@@ -278,7 +278,66 @@ impl Codegen {
                 ),
                 span,
             ),
+            BuiltinShape::Variadic => {
+                let parts: Vec<String> = args.iter().map(|arg| self.expr(arg, emit)).collect();
+                self.fail(
+                    emit,
+                    format!("{}(&[{}])", builtin.runtime_fn, parts.join(", ")),
+                    span,
+                )
+            }
+            BuiltinShape::Engine => unreachable!("compiler bug: an engine builtin binds above"),
         }
+    }
+
+    /// A builtin call with keyword arguments, or one that needs the engine: each
+    /// argument is evaluated into a `let` in written order, then passed to the
+    /// parameter it binds, an omitted one as `none`.
+    fn bound_builtin_call(
+        &self,
+        builtin: &crate::builtins::BuiltinFn,
+        (args, kwargs): (&[Expr], &[(String, Expr)]),
+        span: Span,
+        emit: &Emit,
+    ) -> String {
+        let names: Vec<&str> = kwargs.iter().map(|(name, _)| name.as_str()).collect();
+        let Ok(slots) = builtin.bind(args.len(), &names) else {
+            unreachable!(
+                "compiler bug: the checker rejects a builtin call whose arguments do not bind"
+            );
+        };
+        let prelude: String = args
+            .iter()
+            .chain(kwargs.iter().map(|(_, value)| value))
+            .enumerate()
+            .map(|(i, arg)| format!("let __a{i} = {}; ", self.expr(arg, emit)))
+            .collect();
+        let runtime_fn = builtin.runtime_fn;
+        let refs = || -> Vec<String> {
+            slots
+                .iter()
+                .map(|slot| slot.map_or("&Value::None".to_string(), |i| format!("&__a{i}")))
+                .collect()
+        };
+        let call = match builtin.shape {
+            BuiltinShape::Fallible => format!("{runtime_fn}({})", refs().join(", ")),
+            BuiltinShape::Engine => {
+                emit.uses_engine.set(true);
+                format!(
+                    "{runtime_fn}({}, &mut DISPATCH.engine(&mut *env))",
+                    refs().join(", ")
+                )
+            }
+            BuiltinShape::Optional => match slots.first().copied().flatten() {
+                Some(i) => format!("{runtime_fn}(Some(&__a{i}))"),
+                None => format!("{runtime_fn}(None)"),
+            },
+            BuiltinShape::Infallible | BuiltinShape::Range | BuiltinShape::Variadic => {
+                unreachable!("compiler bug: {} takes no keyword arguments", builtin.name)
+            }
+        };
+        let call = self.fail(emit, call, span);
+        format!("{{ {prelude}{call} }}")
     }
 
     /// Emit a call's arguments in binding order, as [`Params::bind_plan`] binds

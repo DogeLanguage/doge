@@ -18,6 +18,7 @@ impl Codegen {
             analysis: &analysis,
             uses_method_call: Cell::new(false),
             uses_call_value: Cell::new(false),
+            uses_engine: Cell::new(false),
             uses_attr_read: Cell::new(false),
             uses_pup_entry: Cell::new(false),
             materialized: RefCell::new(HashSet::new()),

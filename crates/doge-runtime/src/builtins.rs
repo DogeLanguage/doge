@@ -7,11 +7,10 @@ use bigdecimal::{BigDecimal, RoundingMode, ToPrimitive};
 use crate::args::{finite_float, float_to_int, needs};
 use crate::display::{brief, brief_int};
 use crate::error::{DogeError, DogeResult};
-use crate::ops::{
-    check_decimal_digits, check_int_bits, decimal_digits, decimal_text_bits, try_vec_with_capacity,
-};
+use crate::functions::Engine;
+use crate::ops::{check_decimal_digits, check_int_bits, decimal_digits, decimal_text_bits};
 use crate::value::int_text::{parse_int_text, underscores_between_digits};
-use crate::value::{Int, Str, Value};
+use crate::value::{Range, Str, Value};
 
 const INT_TEXT_HINT: &str = "use fewer digits";
 const DECIMAL_HINT: &str = "use fewer digits or a smaller exponent";
@@ -90,6 +89,7 @@ pub fn len(v: &Value) -> DogeResult {
         Value::List(items) => Ok(Value::int(items.borrow().len())),
         Value::Dict(entries) => Ok(Value::int(entries.borrow().len())),
         Value::Set(elements) => Ok(Value::int(elements.borrow().len())),
+        Value::Range(range) => Ok(Value::int(range.len())),
         _ => Err(crate::error::DogeError::type_error(format!(
             "cannot take the len of {}",
             v.describe()
@@ -128,7 +128,7 @@ pub fn interp(parts: &[Value]) -> Value {
 
 /// Floats and Decimals truncate toward zero. A Str reads as a whole number,
 /// with `_` allowed between digits; with a `base` (2 to 36) its digits are in that
-/// base, after an optional `0b`, `0o`, or `0x` naming it. A non-numeric Str or a
+/// base, written without a `0x`-style prefix. A non-numeric Str or a
 /// NaN is a catchable `ValueError`, an infinity an `Overflow`; other non-numbers
 /// are a `TypeError`.
 pub fn to_int(v: &Value, base: &Value) -> DogeResult {
@@ -168,7 +168,8 @@ pub fn to_int(v: &Value, base: &Value) -> DogeResult {
 const MIN_RADIX: i64 = 2;
 const MAX_RADIX: i64 = 36;
 
-/// Base 10 takes no prefix; another base takes the one that names it, if any.
+/// A `0x`, `0o`, or `0b` prefix is not part of the digits: the base says
+/// which digits they are, so the prefix's own error names it.
 fn str_to_int(s: &Str, radix: u32) -> DogeResult {
     let text = s.trim();
     let bits = if radix == 10 {
@@ -178,16 +179,38 @@ fn str_to_int(s: &Str, radix: u32) -> DogeResult {
         (text.len() as u128).saturating_mul(u128::from(digit_bits))
     };
     check_int_bits(bits, "int() of this Str", INT_TEXT_HINT)?;
-    parse_int_text(text, radix, radix != 10)
-        .map(Value::int)
-        .ok_or_else(|| {
-            let in_base = if radix == 10 {
-                String::new()
-            } else {
-                format!(" in base {radix}")
-            };
-            DogeError::value_error(format!("cannot turn {s:?} into an Int{in_base}"))
-        })
+    parse_int_text(text, radix).map(Value::int).ok_or_else(|| {
+        let in_base = if radix == 10 {
+            String::new()
+        } else {
+            format!(" in base {radix}")
+        };
+        let generic = || DogeError::value_error(format!("cannot turn {s:?} into an Int{in_base}"));
+        match radix_prefixed(text) {
+            Some((prefix, named, digits)) if named == radix => DogeError::value_error(format!(
+                "{s:?} is not a base-{radix} number (drop the {prefix} prefix)"
+            ))
+            .with_hint(format!("int(\"{digits}\", {radix})")),
+            Some((_, named, digits)) => generic().with_hint(format!(
+                "for a base-{named} number, write int(\"{digits}\", {named})"
+            )),
+            None => generic(),
+        }
+    })
+}
+
+/// `text` split into a `0x`, `0o`, or `0b` prefix (in either case), the base
+/// it names, and the rest with its sign, if it starts with one after the sign.
+fn radix_prefixed(text: &str) -> Option<(&str, u32, String)> {
+    let (sign, unsigned) = text.split_at(usize::from(text.starts_with(['-', '+'])));
+    let (prefix, digits) = (unsigned.get(..2)?, unsigned.get(2..)?);
+    let named = match prefix {
+        "0x" | "0X" => 16,
+        "0o" | "0O" => 8,
+        "0b" | "0B" => 2,
+        _ => return None,
+    };
+    Some((prefix, named, format!("{sign}{digits}")))
 }
 
 /// The text with its `_` separators removed, or `None` when one is not between
@@ -326,29 +349,50 @@ pub fn to_char(v: &Value) -> DogeResult {
         .with_hint("use a code point from 0 to 1114111, outside the surrogates 55296 to 57343"))
 }
 
-/// Eager. A bound past `i64` is a catchable `ValueError`, and a span too large
-/// for memory an `Overflow`, checked before any Int is built. `range(n)` compiles
-/// to `range(0, n)`.
-pub fn range(start: &Value, end: &Value) -> DogeResult {
-    match (start, end) {
-        (Value::Int(a), Value::Int(b)) => {
-            let a = a.to_i64().ok_or_else(|| range_bound_too_large(a))?;
-            let b = b.to_i64().ok_or_else(|| range_bound_too_large(b))?;
-            let span = i128::from(b).saturating_sub(i128::from(a)).max(0);
-            let len = usize::try_from(span).unwrap_or(usize::MAX);
-            let mut items = try_vec_with_capacity(len, || {
-                format!("range({a}, {b}) would hold {span} Ints, more than fits in memory")
-            })
-            .map_err(|err| err.with_hint("count with a while loop instead"))?;
-            items.extend((a..b).map(Value::int));
-            Ok(Value::list(items))
-        }
-        (Value::Int(_), other) | (other, _) => Err(needs("range", "Int bounds", other)),
+/// Lazy: its Ints are made as they are walked, so no bound is too large to
+/// hold. A bound or step past `i64` is a catchable `ValueError`, as is a zero
+/// step. `range(n)` compiles to `range(0, n, 1)`.
+pub fn range(start: &Value, stop: &Value, step: &Value) -> DogeResult {
+    let start = range_part("bound", start)?;
+    let stop = range_part("bound", stop)?;
+    let step = range_part("step", step)?;
+    Range::new(start, stop, step)
+        .map(Value::range)
+        .ok_or_else(|| {
+            DogeError::value_error("range step cannot be zero")
+                .with_hint("count up with a positive step, or down with a negative one")
+        })
+}
+
+fn range_part(role: &str, v: &Value) -> DogeResult<i64> {
+    match v {
+        Value::Int(n) => n.to_i64().ok_or_else(|| {
+            DogeError::value_error(format!("range {role} {} is too large", brief_int(n)))
+        }),
+        other => Err(needs("range", format_args!("an Int {role}"), other)),
     }
 }
 
-fn range_bound_too_large(n: &Int) -> DogeError {
-    DogeError::value_error(format!("range bound {} is too large", brief_int(n)))
+/// The type name as a Str, the one every error message uses; an object's is its
+/// class name.
+pub fn type_of(v: &Value) -> Value {
+    match v {
+        Value::Object(o) => Value::Str(Str::from(&*o.borrow().class_name)),
+        other => Value::str(other.type_name()),
+    }
+}
+
+/// Whether `v` is an object of class `class` or of a class inheriting from it.
+/// Every other value is no class's instance.
+pub fn isa(v: &Value, class: &Value, engine: &mut dyn Engine) -> DogeResult {
+    let Value::Class(class) = class else {
+        return Err(needs("isa", "a class as its second argument", class)
+            .with_hint("for built-in types compare names: type(x) == \"Int\""));
+    };
+    Ok(Value::Bool(match v {
+        Value::Object(o) => engine.inherits(o.borrow().class_id, class.fn_id),
+        _ => false,
+    }))
 }
 
 #[cfg(test)]
@@ -381,16 +425,18 @@ mod tests {
     }
 
     #[test]
-    fn range_too_large_for_memory_is_a_catchable_overflow() {
-        let huge = Value::int(1i64 << 62);
-        let err = range(&Value::int(0), &huge).unwrap_err();
-        assert_eq!(err.kind, ErrorKind::Overflow);
-        assert!(err.message.contains("more than fits in memory"), "{err}");
-        let widest = range(&Value::int(i64::MIN), &Value::int(i64::MAX)).unwrap_err();
-        assert_eq!(widest.kind, ErrorKind::Overflow);
-        assert!(
-            matches!(range(&huge, &Value::int(0)).unwrap(), Value::List(l) if l.borrow().is_empty())
+    fn range_is_lazy_so_no_bound_is_too_large_to_hold() {
+        let one = Value::int(1);
+        let huge = range(&Value::int(0), &Value::int(1i64 << 62), &one).unwrap();
+        assert_eq!(len(&huge).unwrap().to_string(), (1i64 << 62).to_string());
+        let widest = range(&Value::int(i64::MIN), &Value::int(i64::MAX), &one).unwrap();
+        assert_eq!(
+            widest.to_string(),
+            format!("range({}, {})", i64::MIN, i64::MAX)
         );
+        let err = range(&Value::int(0), &Value::int(3), &Value::int(0)).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::ValueError);
+        assert_eq!(err.message, "range step cannot be zero");
     }
 
     #[test]
@@ -566,37 +612,32 @@ mod tests {
     }
 
     #[test]
-    fn range_two_args() {
-        let xs = range(&Value::int(2), &Value::int(5)).unwrap();
-        match xs {
-            Value::List(items) => {
-                let items = items.borrow();
-                assert_eq!(items.len(), 3);
-                assert!(values_equal(&items[0], &Value::int(2)));
-                assert!(values_equal(&items[2], &Value::int(4)));
-            }
-            _ => panic!("expected a list"),
-        }
-    }
-
-    #[test]
-    fn range_empty_when_end_not_after_start() {
-        let xs = range(&Value::int(5), &Value::int(5)).unwrap();
-        assert!(values_equal(&len(&xs).unwrap(), &Value::int(0)));
-        let ys = range(&Value::int(5), &Value::int(2)).unwrap();
-        assert!(values_equal(&len(&ys).unwrap(), &Value::int(0)));
+    fn range_walks_from_start_by_step() {
+        let one = Value::int(1);
+        let xs = range(&Value::int(2), &Value::int(5), &one).unwrap();
+        assert_eq!(xs.to_string(), "range(2, 5)");
+        assert!(values_equal(&len(&xs).unwrap(), &Value::int(3)));
+        let stepped = range(&Value::int(0), &Value::int(10), &Value::int(3)).unwrap();
+        assert_eq!(stepped.to_string(), "range(0, 10, 3)");
+        let empty = range(&Value::int(5), &Value::int(2), &one).unwrap();
+        assert!(values_equal(&len(&empty).unwrap(), &Value::int(0)));
     }
 
     #[test]
     fn range_rejects_float() {
-        assert_eq!(
-            range(&Value::int(0), &Value::Float(3.0)).unwrap_err().kind,
-            ErrorKind::TypeError
-        );
-        assert_eq!(
-            range(&Value::Float(0.0), &Value::int(3)).unwrap_err().kind,
-            ErrorKind::TypeError
-        );
+        let one = Value::int(1);
+        let err = range(&Value::int(0), &Value::Float(3.0), &one).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::TypeError);
+        assert_eq!(err.message, "range needs an Int bound, got a Float");
+        let err = range(&Value::int(0), &Value::int(3), &Value::Float(1.0)).unwrap_err();
+        assert_eq!(err.message, "range needs an Int step, got a Float");
+    }
+
+    #[test]
+    fn type_names_an_object_by_its_class() {
+        assert_eq!(type_of(&Value::int(1)).to_string(), "Int");
+        assert_eq!(type_of(&Value::object(0, "Shibe")).to_string(), "Shibe");
+        assert_eq!(type_of(&Value::class(0, "Shibe")).to_string(), "Class");
     }
 
     #[test]
@@ -621,7 +662,7 @@ mod tests {
             err.message,
             format!("bytes needs each Int in 0..=255, got -{short}")
         );
-        let err = range(&Value::int(0), &Value::int(huge)).unwrap_err();
+        let err = range(&Value::int(0), &Value::int(huge), &Value::int(1)).unwrap_err();
         assert_eq!(err.message, format!("range bound {short} is too large"));
     }
 

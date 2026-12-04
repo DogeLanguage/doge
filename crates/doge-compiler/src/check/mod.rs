@@ -10,6 +10,7 @@ use crate::resolve::{resolve_in_session, FileNames, Unknown};
 use crate::session::{self, SessionScope};
 use crate::symbols::{walk_ancestry, ProgramIndex};
 
+mod bind;
 mod calls;
 mod lint;
 mod resolve;

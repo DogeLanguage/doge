@@ -15,7 +15,7 @@ use num_bigint::BigInt;
 
 use crate::error::{DogeError, DogeResult, ErrorData, ErrorDetail, ErrorKind};
 use crate::ordered_map::{KeySet, OrderedMap};
-use crate::value::{Key, ObjectData, Shared, SocketData, SocketState, Value};
+use crate::value::{Key, ObjectData, Range, Shared, SocketData, SocketState, Value};
 
 /// Turns a self-referential value into a catchable error instead of unbounded
 /// recursion. Far below the call recursion limit because packing may run on the
@@ -44,6 +44,7 @@ pub enum Packed {
     List(Vec<Packed>),
     Dict(Vec<(PackedKey, Packed)>),
     Set(Vec<PackedKey>),
+    Range(Range),
     Object {
         class_id: u32,
         class_name: String,
@@ -163,6 +164,7 @@ fn pack_at(value: &Value, mode: PackMode, depth: usize) -> DogeResult<Packed> {
         Value::Set(elements) => {
             Packed::Set(elements.borrow().keys().map(PackedKey::pack).collect())
         }
+        Value::Range(range) => Packed::Range(**range),
         Value::Object(obj) => {
             let obj = obj.borrow();
             let mut fields = Vec::with_capacity(obj.fields.len());
@@ -241,6 +243,7 @@ pub fn unpack_packed(packed: Packed) -> Value {
             }
             Value::set(elements)
         }
+        Packed::Range(range) => Value::range(range),
         Packed::Object {
             class_id,
             class_name,

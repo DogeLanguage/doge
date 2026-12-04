@@ -21,8 +21,8 @@ pub use bits::{bitand, bitnot, bitor, bitxor, shl, shr};
 pub(crate) use compare::values_equal;
 pub use compare::{eq, ge, gt, in_, le, lt, ne, not_in, try_values_equal};
 pub(crate) use compare::{nested_too_deep, order, position_from, position_of, NESTING_LIMIT};
-pub(crate) use index::iter_arg;
-pub use index::{index_get, index_set, iter_value, slice_get, unpack_value};
+pub use index::{index_get, index_set, iter_value, slice_get, unpack_value, Walk};
+pub(crate) use index::{iter_arg, walk_arg};
 pub(crate) use size::{check_decimal_digits, check_int_bits, decimal_digits, decimal_text_bits};
 
 /// `Decimal` is deliberately excluded: it is exact and never silently joins

@@ -19,8 +19,10 @@ true
 true
 false
 false
--0.0
-0.0
+2.68
+2.68
+1200
+-1300.0
 ValueError: nerd.log needs a number above 0, got 0
 ValueError: nerd.log needs a number above 0, got -1
 nerd.asin needs a number from -1 to 1, got 2

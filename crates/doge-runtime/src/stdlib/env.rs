@@ -1,7 +1,13 @@
+use std::io::{self, Read as _, Write as _};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::OnceLock;
 
+use bigdecimal::ToPrimitive;
+
+use crate::args::needs;
+use crate::display::brief_int;
 use crate::error::{DogeError, DogeResult};
-use crate::stdlib::os_str_arg;
+use crate::stdlib::{not_utf8, os_str_arg};
 use crate::value::Value;
 
 /// Excludes the program name. Unset reads back as no arguments.
@@ -40,6 +46,95 @@ pub fn env_get(name: &Value) -> DogeResult {
     }
 }
 
+/// While set (`doge test` sets it), `env.exit` unwinds the program instead of
+/// ending the process, so the runner can fail the test that called it.
+static TRAP_EXIT: AtomicBool = AtomicBool::new(false);
+
+/// The code a trapped `env.exit` asked for, or [`NO_EXIT`].
+static TRAPPED_EXIT: AtomicI32 = AtomicI32::new(NO_EXIT);
+
+const NO_EXIT: i32 = -1;
+
+/// Whether `env.exit` unwinds (`true`) or ends the process (`false`, the default).
+pub fn trap_exit(on: bool) {
+    TRAP_EXIT.store(on, Ordering::SeqCst);
+}
+
+/// The code a trapped `env.exit` asked for since the last call, clearing it.
+pub fn take_exit() -> Option<u8> {
+    u8::try_from(TRAPPED_EXIT.swap(NO_EXIT, Ordering::SeqCst)).ok()
+}
+
+/// Whether a trapped `env.exit` is unwinding the program.
+pub fn exiting() -> bool {
+    TRAPPED_EXIT.load(Ordering::SeqCst) != NO_EXIT
+}
+
+/// Unwinds code a trapped `env.exit` is ending: a pup stops too.
+pub(crate) fn check_exit() -> DogeResult<()> {
+    match u8::try_from(TRAPPED_EXIT.load(Ordering::SeqCst)) {
+        Ok(code) => Err(exit_error(code)),
+        Err(_) => Ok(()),
+    }
+}
+
+fn exit_error(code: u8) -> DogeError {
+    DogeError::value_error(format!("env.exit({code}) ended the program early"))
+}
+
+/// Ends the process with `code` (`0` when it is `none`) after writing out
+/// everything printed so far. `pls` cannot catch it.
+pub fn env_exit(code: &Value) -> DogeResult {
+    let code = match code {
+        Value::None => 0,
+        Value::Int(n) => n.to_u8().ok_or_else(|| {
+            DogeError::value_error(format!("an exit code is 0 to 255, got {}", brief_int(n)))
+                .with_hint("use a code from 0 to 255")
+        })?,
+        other => return Err(needs("env.exit", "an Int code", other)),
+    };
+    if TRAP_EXIT.load(Ordering::SeqCst) {
+        TRAPPED_EXIT.store(i32::from(code), Ordering::SeqCst);
+        return Err(exit_error(code));
+    }
+    let _ = crate::stdout::flush_stdout();
+    std::process::exit(i32::from(code))
+}
+
+/// `x` as `bark` shows it, and a newline, on stderr. What was printed before it
+/// is written out first, so the two streams keep their order on one terminal.
+pub fn env_whine(x: &Value) -> DogeResult {
+    crate::stdout::flush_stdout()?;
+    writeln!(io::stderr().lock(), "{x}").map_err(|err| {
+        DogeError::io_error(format!(
+            "could not write to stderr: {}",
+            crate::error::os_problem(&err)
+        ))
+    })?;
+    Ok(Value::None)
+}
+
+/// All the standard input `gib` has not read, as one Str: `""` at the end of
+/// input. Input that is not UTF-8 text is a catchable `IOError`.
+pub fn env_slurp() -> DogeResult {
+    crate::stdout::flush_stdout()?;
+    let mut bytes = Vec::new();
+    let read = io::stdin().lock().read_to_end(&mut bytes);
+    crate::interrupt::check_interrupt()?;
+    read.map_err(|err| {
+        DogeError::io_error(format!(
+            "could not read input: {}",
+            crate::error::os_problem(&err)
+        ))
+    })?;
+    String::from_utf8(bytes).map(Value::str).map_err(|err| {
+        DogeError::io_error(format!(
+            "could not read input: it is {}",
+            not_utf8(err.as_bytes())
+        ))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -64,5 +159,14 @@ mod tests {
     fn get_of_an_unset_variable_is_none() {
         let unset = Value::str("DOGE_SURELY_UNSET_VARIABLE_KABOSU");
         assert!(matches!(env_get(&unset).unwrap(), Value::None));
+    }
+
+    #[test]
+    fn an_exit_code_outside_a_byte_is_refused() {
+        let err = env_exit(&Value::int(300)).unwrap_err();
+        assert_eq!(err.kind, crate::error::ErrorKind::ValueError);
+        assert_eq!(err.message, "an exit code is 0 to 255, got 300");
+        let err = env_exit(&Value::str("1")).unwrap_err();
+        assert_eq!(err.message, "env.exit needs an Int code, got a Str");
     }
 }

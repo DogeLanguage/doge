@@ -2,32 +2,46 @@
 //! matching function in the runtime `builtins`, as [`crate::stdlib`] mirrors the
 //! runtime `stdlib`.
 
+use crate::ast::BindError;
+
 /// How a direct builtin call is emitted. A builtin used as a value goes through
 /// the runtime's `natives` registry instead, whatever its shape.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum BuiltinShape {
     /// Returns `Result` at runtime, so the emitted call threads `?`/labeled-break.
     /// Arguments pass by reference; an omitted optional one passes as `none`.
     Fallible,
     /// Cannot fail: the emitted call is used directly.
     Infallible,
-    /// `range`: one argument (`0..n`) or two (`a..b`), each a fallible `range`
-    /// call with the runtime's two-argument shape.
+    /// `range`: one argument (`0..n`), two (`a..b`), or three (with a step), as
+    /// a fallible call with the runtime's three-argument shape.
     Range,
     /// No argument or one, a fallible call taking `Option<&Value>`, so an omitted
-    /// argument differs from a passed `none`: `gib` (a prompt) and `set`.
+    /// argument differs from a passed `none`: `gib` (a prompt), `set`, and `list`.
     Optional,
+    /// [`BuiltinShape::Fallible`], also handed the engine running it, which
+    /// calls a `key` function or reads the class tree.
+    Engine,
+    /// Any number of arguments, passed as one slice.
+    Variadic,
 }
 
-/// One builtin; `hint` is the call shape shown in arity diagnostics.
+/// One builtin; `hint` is the call shape shown in arity diagnostics. `params`
+/// names every parameter (a variadic builtin's one name stands for all of
+/// them). The first `min_arity` are given by position only; the optional ones
+/// after them may also be given by name.
 pub struct BuiltinFn {
     pub name: &'static str,
     pub runtime_fn: &'static str,
     pub min_arity: usize,
     pub max_arity: usize,
+    pub params: &'static [&'static str],
     pub shape: BuiltinShape,
     pub hint: &'static str,
 }
+
+/// The `max_arity` of a builtin that takes any number of arguments.
+pub const ANY_COUNT: usize = usize::MAX;
 
 impl BuiltinFn {
     pub fn arity_range(&self) -> (usize, usize) {
@@ -41,91 +55,96 @@ impl BuiltinFn {
     /// The accepted-argument phrase for an arity diagnostic, e.g. `1 argument` or
     /// `1 or 2 arguments`, worded by the shared [`crate::diagnostics::arity_phrase`].
     pub fn arity_phrase(&self) -> String {
-        crate::diagnostics::arity_phrase(self.min_arity, Some(self.max_arity))
+        let max = (self.max_arity != ANY_COUNT).then_some(self.max_arity);
+        crate::diagnostics::arity_phrase(self.min_arity, max)
+    }
+
+    /// The parameters a keyword argument may name.
+    pub fn keywords(&self) -> &'static [&'static str] {
+        match self.shape {
+            BuiltinShape::Variadic => &[],
+            _ => self.params.get(self.min_arity..).unwrap_or(&[]),
+        }
+    }
+
+    /// Binds `positional` arguments and then keyword arguments named `kwargs`:
+    /// for each parameter slot in order, the index of its argument in written
+    /// order (positionals first, then keywords), or `None` when it is omitted.
+    /// Errors come in the order a reader meets them, as for a user function.
+    pub fn bind(
+        &self,
+        positional: usize,
+        kwargs: &[&str],
+    ) -> Result<Vec<Option<usize>>, BindError> {
+        let got = positional + kwargs.len();
+        if positional > self.max_arity {
+            return Err(BindError::TooMany { got });
+        }
+        let width = if self.shape == BuiltinShape::Variadic {
+            positional
+        } else {
+            self.max_arity
+        };
+        let mut slots: Vec<Option<usize>> =
+            (0..width).map(|i| (i < positional).then_some(i)).collect();
+        for (index, &kwarg) in kwargs.iter().enumerate() {
+            let name = kwarg.to_string();
+            let Some(at) = self.params.iter().position(|param| *param == kwarg) else {
+                return Err(BindError::UnknownKw { index, name });
+            };
+            if !self.keywords().contains(&kwarg) {
+                return Err(BindError::PositionalOnly { index, name });
+            }
+            if slots[at].is_some() {
+                return Err(BindError::Repeated { index, name });
+            }
+            slots[at] = Some(positional + index);
+        }
+        if slots.iter().take(self.min_arity).any(Option::is_none) {
+            return Err(BindError::TooFew { got });
+        }
+        Ok(slots)
     }
 }
 
+/// `params` with the first `min_arity` required, then `shape` and `hint`.
+macro_rules! builtin {
+    ($name:literal => $runtime_fn:literal ($min:expr, $max:expr) [$($param:literal),*] $shape:ident, $hint:literal) => {
+        BuiltinFn {
+            name: $name,
+            runtime_fn: $runtime_fn,
+            min_arity: $min,
+            max_arity: $max,
+            params: &[$($param),*],
+            shape: BuiltinShape::$shape,
+            hint: $hint,
+        }
+    };
+}
+
 pub const BUILTINS: &[BuiltinFn] = &[
-    BuiltinFn {
-        name: "len",
-        runtime_fn: "len",
-        min_arity: 1,
-        max_arity: 1,
-        shape: BuiltinShape::Fallible,
-        hint: "len(thing)",
-    },
-    BuiltinFn {
-        name: "str",
-        runtime_fn: "to_str",
-        min_arity: 1,
-        max_arity: 1,
-        shape: BuiltinShape::Infallible,
-        hint: "str(thing)",
-    },
-    BuiltinFn {
-        name: "int",
-        runtime_fn: "to_int",
-        min_arity: 1,
-        max_arity: 2,
-        shape: BuiltinShape::Fallible,
-        hint: "int(thing) or int(text, base)",
-    },
-    BuiltinFn {
-        name: "float",
-        runtime_fn: "to_float",
-        min_arity: 1,
-        max_arity: 1,
-        shape: BuiltinShape::Fallible,
-        hint: "float(thing)",
-    },
-    BuiltinFn {
-        name: "bytes",
-        runtime_fn: "to_bytes",
-        min_arity: 1,
-        max_arity: 1,
-        shape: BuiltinShape::Fallible,
-        hint: "bytes(thing)",
-    },
-    BuiltinFn {
-        name: "char",
-        runtime_fn: "to_char",
-        min_arity: 1,
-        max_arity: 1,
-        shape: BuiltinShape::Fallible,
-        hint: "char(code_point)",
-    },
-    BuiltinFn {
-        name: "dec",
-        runtime_fn: "to_decimal",
-        min_arity: 1,
-        max_arity: 1,
-        shape: BuiltinShape::Fallible,
-        hint: "dec(thing)",
-    },
-    BuiltinFn {
-        name: "range",
-        runtime_fn: "range",
-        min_arity: 1,
-        max_arity: 2,
-        shape: BuiltinShape::Range,
-        hint: "range(n) or range(a, b)",
-    },
-    BuiltinFn {
-        name: "gib",
-        runtime_fn: "gib",
-        min_arity: 0,
-        max_arity: 1,
-        shape: BuiltinShape::Optional,
-        hint: "gib() or gib(\"prompt\")",
-    },
-    BuiltinFn {
-        name: "set",
-        runtime_fn: "to_set",
-        min_arity: 0,
-        max_arity: 1,
-        shape: BuiltinShape::Optional,
-        hint: "set() or set(items)",
-    },
+    builtin!("len" => "len" (1, 1) ["thing"] Fallible, "len(thing)"),
+    builtin!("str" => "to_str" (1, 1) ["thing"] Infallible, "str(thing)"),
+    builtin!("int" => "to_int" (1, 2) ["thing", "base"] Fallible, "int(thing) or int(text, base)"),
+    builtin!("float" => "to_float" (1, 1) ["thing"] Fallible, "float(thing)"),
+    builtin!("bytes" => "to_bytes" (1, 1) ["thing"] Fallible, "bytes(thing)"),
+    builtin!("char" => "to_char" (1, 1) ["code_point"] Fallible, "char(code_point)"),
+    builtin!("dec" => "to_decimal" (1, 1) ["thing"] Fallible, "dec(thing)"),
+    builtin!("range" => "range" (1, 3) ["start", "stop", "step"] Range,
+        "range(n), range(a, b), or range(a, b, step)"),
+    builtin!("gib" => "gib" (0, 1) ["prompt"] Optional, "gib() or gib(\"prompt\")"),
+    builtin!("set" => "to_set" (0, 1) ["items"] Optional, "set() or set(items)"),
+    builtin!("list" => "to_list" (0, 1) ["items"] Optional, "list() or list(items)"),
+    builtin!("type" => "type_of" (1, 1) ["thing"] Infallible, "type(thing)"),
+    builtin!("isa" => "isa" (2, 2) ["thing", "class"] Engine, "isa(thing, Class)"),
+    builtin!("sorted" => "sorted" (1, 3) ["items", "key", "reverse"] Engine,
+        "sorted(items) or sorted(items, key = f, reverse = true)"),
+    builtin!("sum" => "sum" (1, 1) ["items"] Fallible, "sum(items)"),
+    builtin!("min" => "min" (1, 2) ["items", "key"] Engine, "min(items) or min(items, key = f)"),
+    builtin!("max" => "max" (1, 2) ["items", "key"] Engine, "max(items) or max(items, key = f)"),
+    builtin!("enumerate" => "enumerate" (1, 2) ["items", "start"] Fallible,
+        "enumerate(items) or enumerate(items, start = 1)"),
+    builtin!("zip" => "zip" (0, ANY_COUNT) ["items"] Variadic, "zip(xs, ys)"),
 ];
 
 pub fn builtin(name: &str) -> Option<&'static BuiltinFn> {
@@ -152,20 +171,56 @@ mod tests {
     #[test]
     fn arity_phrase_matches_diagnostic_wording() {
         assert_eq!(builtin("len").unwrap().arity_phrase(), "1 argument");
-        assert_eq!(builtin("range").unwrap().arity_phrase(), "1 or 2 arguments");
+        assert_eq!(builtin("range").unwrap().arity_phrase(), "1 to 3 arguments");
+        assert_eq!(
+            builtin("zip").unwrap().arity_phrase(),
+            "at least 0 arguments"
+        );
     }
 
     #[test]
     fn accepts_reflects_declared_arities() {
         let range = builtin("range").unwrap();
         assert!(range.accepts(1));
-        assert!(range.accepts(2));
-        assert!(!range.accepts(3));
+        assert!(range.accepts(3));
+        assert!(!range.accepts(4));
         assert!(!range.accepts(0));
 
         let len = builtin("len").unwrap();
         assert!(len.accepts(1));
         assert!(!len.accepts(2));
         assert_eq!(builtin("gib").unwrap().arity_range(), (0, 1));
+    }
+
+    #[test]
+    fn optional_parameters_bind_by_name_and_required_ones_by_position() {
+        let sorted = builtin("sorted").unwrap();
+        assert_eq!(sorted.bind(1, &[]), Ok(vec![Some(0), None, None]));
+        assert_eq!(
+            sorted.bind(1, &["reverse"]),
+            Ok(vec![Some(0), None, Some(1)])
+        );
+        assert_eq!(
+            sorted.bind(1, &["reverse", "key"]),
+            Ok(vec![Some(0), Some(2), Some(1)])
+        );
+        assert!(matches!(
+            sorted.bind(0, &["items"]),
+            Err(BindError::PositionalOnly { index: 0, .. })
+        ));
+        assert!(matches!(
+            sorted.bind(2, &["key"]),
+            Err(BindError::Repeated { index: 0, .. })
+        ));
+        assert!(matches!(
+            sorted.bind(1, &["nope"]),
+            Err(BindError::UnknownKw { index: 0, .. })
+        ));
+        assert_eq!(sorted.bind(0, &["key"]), Err(BindError::TooFew { got: 1 }));
+        assert_eq!(sorted.bind(4, &[]), Err(BindError::TooMany { got: 4 }));
+        let zip = builtin("zip").unwrap();
+        assert_eq!(zip.bind(3, &[]), Ok(vec![Some(0), Some(1), Some(2)]));
+        assert!(zip.keywords().is_empty());
+        assert!(builtin("len").unwrap().keywords().is_empty());
     }
 }

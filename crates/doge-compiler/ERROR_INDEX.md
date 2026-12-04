@@ -692,8 +692,9 @@ Fix: pass each argument once.
 
 Headline: `very keyword. much unknown.`
 
-A keyword argument names no parameter of the callee, or names its `many` parameter, which cannot be
-filled by keyword.
+A keyword argument names no parameter of the callee, names its `many` parameter, which cannot be
+filled by keyword, or names a builtin's required parameter, which only a position fills
+(`sorted(items = xs)`; a builtin's optional parameters, like `reverse`, take keywords).
 
 ```doge
 such greet much name:
@@ -709,8 +710,8 @@ Fix: use a parameter name from the hint, or pass the value by position.
 
 Headline: `very keyword. much dynamic.`
 
-A keyword argument is passed where doge cannot know the callee at compile time: a method, a builtin,
-a function held in a variable, or `super`.
+A keyword argument is passed where doge cannot know the callee at compile time: a method, a
+function held in a variable, or `super`; or to a builtin that has no optional parameters (`len`).
 
 ```doge
 such xs = [1]
@@ -719,6 +720,20 @@ wow
 ```
 
 Fix: pass the arguments by position.
+
+### E0409: isa without a class
+
+Headline: `very isa. much class.`
+
+The second argument of `isa(x, cls)` is plainly not a class: a literal such as `"Int"`, or the
+name of a function. `isa` tests class membership only; built-in types have names, not classes.
+
+```doge
+bark isa(3, "Int")
+wow
+```
+
+Fix: compare the type name instead, `type(x) == "Int"`, or pass a class.
 
 ### E0501: unknown parent
 
@@ -1038,7 +1053,9 @@ The hint shows the same call in the form that replaces it, and an editor can app
 Every member of `strings` is deprecated: text helpers are methods on a Str (`s.upper()`,
 `s.split(",")`), joining is `parts.join(sep)`, and `strings.contains(s, sub)` is `sub in s`.
 `strings.index(s, sub)` becomes `s.index_of(sub)`, which gives `none` instead of `-1` when `sub`
-is absent, so check any comparison with `-1` by hand.
+is absent, so check any comparison with `-1` by hand. `nerd.min(a, b)` and `nerd.max(a, b)` become
+the builtins `min([a, b])` and `max([a, b])`, which order a NaN as sorting does (after every other
+number) instead of returning it whenever it appears.
 
 ```doge
 so strings

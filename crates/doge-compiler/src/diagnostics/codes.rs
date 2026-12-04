@@ -77,6 +77,7 @@ codes! {
     KEYWORD_REPEAT = "E0406", "very keyword. much repeat.";
     KEYWORD_UNKNOWN = "E0407", "very keyword. much unknown.";
     KEYWORD_DYNAMIC = "E0408", "very keyword. much dynamic.";
+    ISA_NOT_A_CLASS = "E0409", "very isa. much class.";
 
     PARENT_UNKNOWN = "E0501", "very parent. much unknown.";
     INHERITANCE_CYCLE = "E0502", "very loop. much family.";

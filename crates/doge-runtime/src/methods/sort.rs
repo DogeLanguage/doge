@@ -38,15 +38,71 @@ pub(super) fn sort_list(
     call: &mut dyn FnMut(Value, Vec<Value>) -> DogeResult,
 ) -> DogeResult<()> {
     let elements = items.borrow().clone();
+    let sorted = sort_values("List.sort", elements, key.as_ref(), reverse, call)?;
+    *items.borrow_mut() = sorted;
+    Ok(())
+}
+
+/// `elements` in sort order, by `key` when given; `label` names the caller in
+/// errors. Stable, also when `reverse`.
+pub(crate) fn sort_values(
+    label: &str,
+    elements: Vec<Value>,
+    key: Option<&Value>,
+    reverse: bool,
+    call: &mut dyn FnMut(Value, Vec<Value>) -> DogeResult,
+) -> DogeResult<Vec<Value>> {
+    let mut pairs = keyed(label, elements, key, call)?;
+    if reverse {
+        pairs.sort_by(|a, b| sort_order(&b.0, &a.0));
+    } else {
+        pairs.sort_by(|a, b| sort_order(&a.0, &b.0));
+    }
+    Ok(pairs.into_iter().map(|(_, e)| e).collect())
+}
+
+/// The first element that sorts before every other (`largest` false) or after
+/// every other (`largest` true), so a NaN is never the smallest and always the
+/// largest; `None` when there are no elements.
+pub(crate) fn extreme(
+    label: &str,
+    elements: Vec<Value>,
+    key: Option<&Value>,
+    largest: bool,
+    call: &mut dyn FnMut(Value, Vec<Value>) -> DogeResult,
+) -> DogeResult<Option<Value>> {
+    let wanted = if largest {
+        Ordering::Greater
+    } else {
+        Ordering::Less
+    };
+    let mut best: Option<(Value, Value)> = None;
+    for pair in keyed(label, elements, key, call)? {
+        match &best {
+            Some(current) if sort_order(&pair.0, &current.0) != wanted => {}
+            _ => best = Some(pair),
+        }
+    }
+    Ok(best.map(|(_, element)| element))
+}
+
+/// Each element paired with its sort key, every key checked to share one class
+/// so that the comparator is a total order.
+fn keyed(
+    label: &str,
+    elements: Vec<Value>,
+    key: Option<&Value>,
+    call: &mut dyn FnMut(Value, Vec<Value>) -> DogeResult,
+) -> DogeResult<Vec<(Value, Value)>> {
     let mut pairs = Vec::with_capacity(elements.len());
-    match &key {
+    match key {
         Some(f) => {
             if !matches!(
                 f,
                 Value::Function(_) | Value::Class(_) | Value::BoundMethod(_)
             ) {
                 return Err(DogeError::type_error(format!(
-                    "List.sort key must be a function, got {}",
+                    "{label} key must be a function, got {}",
                     f.describe()
                 )));
             }
@@ -60,9 +116,9 @@ pub(super) fn sort_list(
     validate_keys(&keys, &mut Vec::new()).map_err(|problem| {
         let mixed = |what: &str| {
             let subject = if key.is_some() {
-                "List.sort keys must be"
+                format!("{label} keys must be")
             } else {
-                "List.sort needs"
+                format!("{label} needs")
             };
             DogeError::type_error(format!(
                 "{subject} all numbers, all Strs, all Bytes, or all Lists, but found {what}"
@@ -75,13 +131,7 @@ pub(super) fn sort_list(
                 .with_hint("convert one with dec() or float()"),
         }
     })?;
-    if reverse {
-        pairs.sort_by(|a, b| sort_order(&b.0, &a.0));
-    } else {
-        pairs.sort_by(|a, b| sort_order(&a.0, &b.0));
-    }
-    *items.borrow_mut() = pairs.into_iter().map(|(_, e)| e).collect();
-    Ok(())
+    Ok(pairs)
 }
 
 /// `<` and friends on two Lists: the order `sort` would put them in, so a pair

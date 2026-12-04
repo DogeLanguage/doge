@@ -1,0 +1,19 @@
+very old. much deprecated. (warning W0602)
+
+  tests/fixtures/deprecated_nerd_min.doge:2:6
+  2 | bark nerd.min(3, 2.5)
+    |      ^^^^^^^^^^^^^^^^ nerd.min is deprecated and will be removed in the next release
+
+such fix: write min([3, 2.5])
+  2 | bark min([3, 2.5])
+    |      ~~~~~~~~~~~~~
+
+very old. much deprecated. (warning W0602)
+
+  tests/fixtures/deprecated_nerd_min.doge:3:6
+  3 | bark nerd.max(1 + 1, 7)
+    |      ^^^^^^^^^^^^^^^^^^ nerd.max is deprecated and will be removed in the next release
+
+such fix: write max([1 + 1, 7])
+  3 | bark max([1 + 1, 7])
+    |      ~~~~~~~~~~~~~~~

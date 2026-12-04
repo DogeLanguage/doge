@@ -749,7 +749,10 @@ fn arity_wording_parity() {
             problems.push(format!("compiler: {said:?}, expected {expected:?}"));
         }
     }
-    for builtin in doge_compiler::BUILTINS {
+    let bounded = doge_compiler::BUILTINS
+        .iter()
+        .filter(|builtin| builtin.shape != doge_compiler::BuiltinShape::Variadic);
+    for builtin in bounded {
         let (min, max) = builtin.arity_range();
         let source = format!("{}({})\nwow\n", builtin.name, args(max + 1));
         let expected = format!(

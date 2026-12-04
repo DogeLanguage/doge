@@ -42,6 +42,7 @@ mod ops;
 mod ordered_map;
 mod pack;
 mod report;
+mod sequences;
 mod stdlib;
 mod stdout;
 mod value;
@@ -49,8 +50,8 @@ mod zoom;
 
 pub use bug::{bug_report, report_panics_as_bugs};
 pub use builtins::{
-    bark, gib, interp, len, range, set_line_reader, to_bytes, to_char, to_decimal, to_float,
-    to_int, to_set, to_str, LineReader,
+    bark, gib, interp, isa, len, range, set_line_reader, to_bytes, to_char, to_decimal, to_float,
+    to_int, to_set, to_str, type_of, LineReader,
 };
 pub use color::{use_color, CLICOLOR_FORCE, NO_COLOR};
 pub use display::Repr;
@@ -61,11 +62,11 @@ pub use error::{
 };
 pub use functions::{
     bind_positional, callee_function, cell_get, cell_set, function_arity_error, Dispatch,
-    FunctionArm, Method, MethodArm,
+    DispatchEngine, Engine, FunctionArm, Lineage, Method, MethodArm,
 };
-pub use interrupt::{check_interrupt, interrupt, interrupted, take_interrupt};
+pub use interrupt::{check_interrupt, interrupt, interrupted, stopping, take_interrupt};
 pub use methods::{builtin_method, has_builtin_method, DEPRECATIONS, METHOD_TABLES};
-pub use natives::{call_native, NativeFn};
+pub use natives::{call_native, EngineFn, NativeFn};
 pub use objects::{
     attr_get, attr_get_or_bind, attr_set, method_arity_error, no_such_method, object_class_id,
 };
@@ -74,7 +75,7 @@ pub(crate) use ops::values_equal;
 pub use ops::{
     add, add_assign, bitand, bitnot, bitor, bitxor, div, eq, floordiv, ge, gt, in_, index_get,
     index_set, iter_value, le, lt, mul, ne, neg, not_, not_in, pow, rem, shl, shr, slice_get, sub,
-    try_values_equal, unpack_value,
+    try_values_equal, unpack_value, Walk,
 };
 pub use ordered_map::{KeySet, OrderedMap};
 pub use pack::{
@@ -85,13 +86,16 @@ pub use report::{
     finish_run, finish_run_with_color, uncaught_report, Deprecation, SourceMap, SourceTable,
     DEPRECATED_HEADLINE,
 };
+pub use sequences::{enumerate, max, min, sorted, sum, to_list, zip};
 pub use stdlib::chase::chase_run;
 pub use stdlib::crypto::{
     crypto_hash_password, crypto_hmac_sha256, crypto_same, crypto_sha256, crypto_sha512,
     crypto_token, crypto_verify_password,
 };
 pub use stdlib::dson::{dson_emit, dson_parse};
-pub use stdlib::env::{env_args, env_get, set_script_args};
+pub use stdlib::env::{
+    env_args, env_exit, env_get, env_slurp, env_whine, set_script_args, take_exit, trap_exit,
+};
 pub use stdlib::fetch::{
     fetch_append, fetch_basename, fetch_copy, fetch_delete, fetch_exists, fetch_ext, fetch_join,
     fetch_list, fetch_make_dir, fetch_read, fetch_read_bytes, fetch_remove_dir, fetch_rename,

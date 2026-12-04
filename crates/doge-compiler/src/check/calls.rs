@@ -1,12 +1,12 @@
 //! Call sites: each callee resolved the way codegen resolves it, then its
 //! arguments checked against what that callee accepts. A callee known at compile
-//! time (a top-level function, a constructor, a module function) binds keyword
-//! arguments and checks arity; anything reached through a value takes positional
-//! arguments only.
+//! time (a top-level function, a constructor, a builtin's optional parameters)
+//! binds keyword arguments and checks arity; anything reached through a value
+//! takes positional arguments only.
 
 use super::resolve::{Import, Resolver, Scope};
 use super::*;
-use crate::ast::{BindError, Res};
+use crate::ast::Res;
 use crate::diagnostics::arity_phrase;
 use crate::keywords::lookup;
 use crate::stdlib::{Module, Successor};
@@ -84,18 +84,11 @@ impl Resolver<'_> {
             _ => None,
         };
         if let Some(builtin) = builtin {
-            self.positional_only(site, &format!("{name} takes positional arguments only"))?;
-            let got = site.args.len();
-            if !builtin.accepts(got) {
-                return Err(self
-                    .diag(
-                        codes::ARITY,
-                        site.span,
-                        format!("{name} takes {}, got {got}", builtin.arity_phrase()),
-                    )
-                    .with_hint(builtin.hint));
+            self.bind_builtin(builtin, site, scope)?;
+            if builtin.name == "isa" {
+                return self.isa_class(site);
             }
-            return self.exprs(site.args, scope);
+            return Ok(());
         }
         if let (Res::Function(_), Some(params)) = (res, self.table().funcs.get(name)) {
             return self.bind(name, params, site, scope);
@@ -173,6 +166,10 @@ impl Resolver<'_> {
             }
             Successor::In if self.loose(site.span) => format!("{} in {}", arg(1), arg(0)),
             Successor::In => format!("({} in {})", arg(1), arg(0)),
+            Successor::Builtin(builtin) => {
+                let items: Vec<&str> = site.args.iter().map(|arg| self.text(arg.span())).collect();
+                format!("{builtin}([{}])", items.join(", "))
+            }
         };
         let diag = self.diag(
             codes::DEPRECATED_MEMBER,
@@ -185,13 +182,16 @@ impl Resolver<'_> {
                 Successor::Method(method) | Successor::MethodExcept(method, _) => {
                     format!("call the method {method} on the first argument instead")
                 }
+                Successor::Builtin(builtin) => {
+                    format!("call the builtin {builtin} on a List of the arguments instead")
+                }
             }
         } else {
             format!("write {rewrite}")
         };
         let diag = match successor {
             Successor::MethodExcept(_, note) => diag.with_hint(format!("{fix}, but {note}")),
-            Successor::Method(_) | Successor::In => {
+            Successor::Method(_) | Successor::In | Successor::Builtin(_) => {
                 diag.with_suggestion(self.lines, site.span, rewrite, fix)
             }
         };
@@ -347,66 +347,9 @@ impl Resolver<'_> {
         self.bind(&format!("{}.{method}", def.name), params, site, scope)
     }
 
-    /// Bind a call's arguments to a known header the way the call will run
-    /// ([`Params::bind_plan`]). A binding error is reported once the arguments
-    /// written before the failing one are checked: none for surplus positionals
-    /// or a short positional-only call, the positionals and earlier keywords for
-    /// a keyword error, and all of them when a keyword call leaves a parameter
-    /// unfilled.
-    fn bind<'s>(
-        &self,
-        label: &str,
-        params: &Params,
-        site: CallSite<'s>,
-        scope: &Scope<'s>,
-    ) -> Result<(), Diagnostic> {
-        let names: Vec<&str> = site.kwargs.iter().map(|(name, _)| name.as_str()).collect();
-        let err = params.bind_plan(site.args.len(), &names).err();
-        let checked_kwargs = match &err {
-            None => Some(site.kwargs.len()),
-            Some(BindError::TooMany { .. }) => None,
-            Some(BindError::TooFew { .. }) if site.kwargs.is_empty() => None,
-            Some(BindError::TooFew { .. }) => Some(site.kwargs.len()),
-            Some(
-                BindError::UnknownKw { index, .. }
-                | BindError::VarargKw { index, .. }
-                | BindError::Repeated { index, .. },
-            ) => Some(*index),
-        };
-        if let Some(checked) = checked_kwargs {
-            self.exprs(site.args, scope)?;
-            for (_, kexpr) in &site.kwargs[..checked] {
-                self.expr(kexpr, scope)?;
-            }
-        }
-        let Some(err) = err else {
-            return Ok(());
-        };
-        let code = match err {
-            BindError::TooMany { .. } | BindError::TooFew { .. } => codes::ARITY,
-            BindError::UnknownKw { .. } | BindError::VarargKw { .. } => codes::KEYWORD_UNKNOWN,
-            BindError::Repeated { .. } => codes::KEYWORD_REPEAT,
-        };
-        let signature = params.render(label);
-        let close = match &err {
-            BindError::UnknownKw { name, .. } => crate::diagnostics::best_match(
-                name,
-                params.params.iter().map(|param| param.name.as_str()),
-            ),
-            _ => None,
-        };
-        let hint = match close {
-            Some(close) => format!("did you mean {close}? {signature}"),
-            None => signature,
-        };
-        Err(self
-            .diag(code, site.span, err.message(label, params))
-            .with_hint(hint))
-    }
-
     /// Keyword arguments need a callee known at compile time; `hint` says what to
     /// do instead at this kind of call.
-    fn positional_only(&self, site: CallSite, hint: &str) -> Result<(), Diagnostic> {
+    pub(super) fn positional_only(&self, site: CallSite, hint: &str) -> Result<(), Diagnostic> {
         if site.kwargs.is_empty() {
             return Ok(());
         }

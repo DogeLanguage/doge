@@ -11,8 +11,8 @@ fn builtin_arity_error_is_precise() {
     assert_eq!(diag.message, "len takes 1 argument, got 3");
     assert_eq!(diag.hint.as_deref(), Some("len(thing)"));
 
-    let range = err("bark range(1, 2, 3)\nwow\n");
-    assert_eq!(range.message, "range takes 1 or 2 arguments, got 3");
+    let range = err("bark range(1, 2, 3, 4)\nwow\n");
+    assert_eq!(range.message, "range takes 1 to 3 arguments, got 4");
 }
 
 #[test]
