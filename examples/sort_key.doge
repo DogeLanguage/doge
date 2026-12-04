@@ -88,7 +88,7 @@ oh no err!
     bark err.message
 
 pls
-    words.sort(len, len)
+    words.sort(len, true, len)
 oh no err!
     bark err.message
 

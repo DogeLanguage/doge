@@ -4,8 +4,8 @@
 42
 {"a": 1}
 {"b": 2}
-direct: dict keys must be a Str, got an Int
-through a value: dict keys must be a Str, got an Int
+direct: Set elements and Dict keys are Int, Str, Bool, or none, got a Float
+through a value: Set elements and Dict keys are Int, Str, Bool, or none, got a Float
 kabosu naps, happy
 shibe: kabosu fetches ball x2 +1
 cheems fetches bone x3 +2
