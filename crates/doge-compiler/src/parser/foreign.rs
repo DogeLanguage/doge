@@ -77,8 +77,17 @@ impl Parser<'_> {
                 .with_hint("pls, then the block indented on the lines below"),
             _ if CATCH_WORDS.contains(&word) => foreign("doge catches an error with oh no")
                 .with_hint("oh no err!, then the handler indented below"),
-            "finally" => foreign("doge has no finally block")
-                .with_hint("put the cleanup after the whole pls / oh no, so it runs either way"),
+            "finally" if next == &TokenKind::Colon => {
+                let whole = span.to(self.tokens[self.pos + 1].span);
+                foreign("doge cleans up after a pls with anyway").with_suggestion(
+                    self.lines,
+                    whole,
+                    "anyway",
+                    "write anyway, with no colon",
+                )
+            }
+            "finally" => foreign("doge cleans up after a pls with anyway")
+                .with_hint("anyway, then the cleanup indented on the lines below"),
             "elsif" | "elseif" => swap("elif", "doge spells else-if as elif"),
             _ => return self.keyword_typo(word, span, next),
         };

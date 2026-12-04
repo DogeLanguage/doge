@@ -1,0 +1,7 @@
+very foreign. much syntax. (error E0213)
+
+  tests/fixtures/foreign_except.doge:3:1
+  3 | except:
+    | ^^^^^^ doge catches an error with oh no
+
+such fix: oh no err!, then the handler indented below

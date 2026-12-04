@@ -28,6 +28,7 @@ impl Parser<'_> {
             None
         };
         if catch.is_none() && cleanup.is_none() {
+            self.foreign_statement()?;
             return Err(self
                 .diag(
                     codes::PLS_ALONE,

@@ -125,6 +125,8 @@ fixtures! {
     float_literal_past_range,
     foreign_blocks,
     foreign_names,
+    foreign_except,
+    foreign_finally,
     foreign_operators,
     foreign_statements,
     import_cycle,
