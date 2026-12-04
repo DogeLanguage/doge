@@ -1,0 +1,7 @@
+very anyway. much lost. (error E0221)
+
+  tests/fixtures/anyway_lost.doge:1:1
+  1 | anyway
+    | ^^^^^^ anyway only follows a pls block
+
+such fix: put it right after the pls block, or after its oh no block

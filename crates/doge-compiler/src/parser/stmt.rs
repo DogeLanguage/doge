@@ -53,6 +53,13 @@ impl Parser<'_> {
             TokenKind::OhNo => Err(self
                 .unexpected("a statement")
                 .with_hint("oh no only follows the block of a pls")),
+            TokenKind::Anyway => Err(self
+                .diag(
+                    codes::ANYWAY_LOST,
+                    self.current_span(),
+                    "anyway only follows a pls block",
+                )
+                .with_hint("put it right after the pls block, or after its oh no block")),
             TokenKind::Indent => Err(self
                 .diag(
                     codes::UNEXPECTED_TOKEN,

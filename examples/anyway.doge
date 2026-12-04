@@ -1,0 +1,56 @@
+# anyway: a cleanup block that runs on every way out of a pls, and the bare oh no!
+
+such open_bowl much name:
+    bark "fill \"{name}\""
+    pls
+        if name == "":
+            bonk "a bowl needs a name"
+        return "bowl of {name}"
+    anyway
+        bark "wash the scoop"
+wow
+
+bark open_bowl("kibble")
+
+pls
+    open_bowl("")
+oh no err!
+    bark "caught: {err}"
+
+pls
+    bark int("wow")
+oh no!
+    bark "not a number"
+anyway
+    bark "much done"
+
+for treat in ["bone", "skip", "stop", "never"]:
+    pls
+        if treat == "skip":
+            continue
+        if treat == "stop":
+            bork
+        bark "eat {treat}"
+    anyway
+        bark "after {treat}"
+
+pls
+    pls
+        bonk "first"
+    anyway
+        bonk "second"
+oh no err!
+    bark "the cleanup's error wins: {err}"
+
+such nested:
+    pls
+        pls
+            return "from inside"
+        anyway
+            bark "inner cleanup"
+    anyway
+        bark "outer cleanup"
+wow
+
+bark nested()
+wow

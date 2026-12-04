@@ -27,9 +27,9 @@ value *means* belongs in `doge-runtime`, not here.
   via a caller's closure).
 - `stdlib.rs`: the module table `MODULES`, one `member!` line per member. `builtins.rs`: the
   `BuiltinFn` table `BUILTINS`. Both are the single source for check, codegen, and the interpreter.
-- `codegen/` (Rust): `mod` + `program` + `names` + `analysis` + `callable` + `stmt` + `assign` +
-  `expr` + `flatten` + `calls` + `dispatch` + `zoom`.
-- `fmt/`: `mod`, the token-stream formatter (`doge fmt`).
+- `codegen/` (Rust): `mod` + `program` + `names` + `analysis` + `callable` + `stmt` + `control`
+  + `assign` + `expr` + `flatten` + `calls` + `dispatch` + `zoom`.
+- `fmt/`: the token-stream formatter (`doge fmt`).
 - `complete.rs`: LSP completion over the keyword, builtin, module tables and AST scope facts.
 - `navigate/`: `mod` (`Navigation`) + `bind` + `declare` + `walk` + `locate` + `outline` + `hover`
   + `docs` (`stdlib_docs.tsv`: guard `hover_docs` writes it).

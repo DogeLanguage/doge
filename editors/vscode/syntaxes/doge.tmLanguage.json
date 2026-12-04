@@ -73,7 +73,7 @@
       "name": "variable.language.self.doge"
     },
     "doge-keywords": {
-      "match": "\\b(such|much|many|so|very|super|pls|bark|bonk|bork|amaze|wow)\\b|\\boh\\s+no\\b",
+      "match": "\\b(such|much|many|so|very|super|pls|anyway|bark|bonk|bork|amaze|wow)\\b|\\boh\\s+no\\b",
       "name": "keyword.other.doge"
     },
     "reserved": {

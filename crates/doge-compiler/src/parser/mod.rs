@@ -1,4 +1,6 @@
-pub(super) use crate::ast::{BinOp, Expr, InterpPart, Param, Params, Res, Script, Stmt, UnOp};
+pub(super) use crate::ast::{
+    BinOp, Catch, Expr, InterpPart, Param, Params, Res, Script, Stmt, UnOp,
+};
 pub(super) use crate::diagnostics::{codes, Code, Diagnostic, Diagnostics};
 use crate::lexer;
 pub(super) use crate::token::{Span, StrSegment, Token, TokenKind};

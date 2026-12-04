@@ -1,0 +1,16 @@
+such release much what:
+    bark "release {what}"
+wow
+
+such hold:
+    pls
+        bark "holding"
+        such bowl = {"kibble": 1}
+        bark bowl["treats"]
+    anyway
+        release("the bowl")
+wow
+
+hold()
+bark "never printed"
+wow

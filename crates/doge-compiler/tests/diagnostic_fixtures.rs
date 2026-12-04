@@ -77,6 +77,9 @@ macro_rules! fixtures {
 
 fixtures! {
     after_wow,
+    anyway_colon,
+    anyway_escape,
+    anyway_lost,
     arity_builtin,
     arity_constructor,
     arity_function,
@@ -173,7 +176,9 @@ fixtures! {
     number_bad_hex_digit,
     number_glued_to_name,
     object_body,
+    oh_no_colon_bare,
     parent_unknown,
+    pls_alone,
     python_def,
     redeclare_such,
     return_outside_function,

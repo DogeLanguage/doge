@@ -1,0 +1,9 @@
+very error. much confuse. (error E0201)
+
+  tests/fixtures/oh_no_colon_bare.doge:3:6
+  3 | oh no:
+    |      ^ doge expected ! here, but found :
+
+such fix: oh no ends with !: oh no!
+  3 | oh no!
+    |      ~

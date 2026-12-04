@@ -3,7 +3,7 @@
 
 use super::bind::{At, Binder};
 use super::Target;
-use crate::ast::{Expr, FuncDefRef, InterpPart, Res, Stmt};
+use crate::ast::{for_each_child_block, Expr, FuncDefRef, InterpPart, Res, Stmt};
 use crate::token::Span;
 
 impl<'p> Binder<'p> {
@@ -68,9 +68,8 @@ impl<'p> Binder<'p> {
                 self.walk_expr(at, cond);
                 self.walk_stmts(at, body);
             }
-            Stmt::Try { body, handler, .. } => {
-                self.walk_stmts(at, body);
-                self.walk_stmts(at, handler);
+            Stmt::Try { .. } => {
+                for_each_child_block(stmt, &mut |block| self.walk_stmts(at, block));
             }
             Stmt::FuncDef { .. } => {
                 if let Some(def) = FuncDefRef::of(stmt) {

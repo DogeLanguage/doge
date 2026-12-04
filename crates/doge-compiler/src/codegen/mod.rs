@@ -2,7 +2,8 @@ pub(super) use std::cell::{Cell, RefCell};
 pub(super) use std::collections::{HashMap, HashSet};
 
 pub(super) use crate::ast::{
-    contains_call, self_append, BinOp, Expr, FrameLayout, InterpPart, Params, Res, Slot, Stmt, UnOp,
+    contains_call, self_append, BinOp, Catch, Expr, FrameLayout, InterpPart, Params, Res, Slot,
+    Stmt, UnOp,
 };
 pub(super) use crate::builtins::BuiltinShape;
 pub(super) use crate::modules::Program;
@@ -14,6 +15,7 @@ mod analysis;
 mod assign;
 mod callable;
 mod calls;
+mod control;
 mod dispatch;
 mod expr;
 mod flatten;
@@ -26,6 +28,7 @@ mod zoom;
 
 use analysis::*;
 use assign::{Bind, Names};
+use control::Cleanup;
 use flatten::{later_may_fail, may_fail, sequence};
 use names::*;
 use zoom::emit_zoom_table;
@@ -124,6 +127,9 @@ struct Emit<'a> {
     try_stack: Vec<u32>,
     /// Enclosing loop labels, innermost last: `bork`/`continue` target the last.
     loop_stack: Vec<u32>,
+    /// Enclosing `pls` blocks with an `anyway`, innermost last: a jump out of
+    /// the last one runs its cleanup first.
+    cleanup_stack: Vec<Cleanup>,
     /// The function being emitted as a stack frame names it (`Shibe.speak`);
     /// empty at a file's top level.
     func_label: String,

@@ -1,0 +1,15 @@
+very anyway. much escape. (error E0312)
+
+  tests/fixtures/anyway_escape.doge:7:17
+  7 |                 return x
+    |                 ^^^^^^ return inside anyway would throw away an error or return value that may still be pending
+
+such fix: move the return after the pls block
+
+very anyway. much escape. (error E0312)
+
+  tests/fixtures/anyway_escape.doge:17:9
+  17 |         continue
+     |         ^^^^^^^^ continue inside anyway would throw away an error that may still be pending
+
+such fix: move the continue after the pls block

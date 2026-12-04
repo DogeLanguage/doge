@@ -63,20 +63,18 @@ impl Binder<'_> {
                     self.nav.symbols[id].detail = format!("so {name} = {value}");
                 }
             }
-            Stmt::Try {
-                err_name,
-                err_span,
-                err_slot,
-                ..
-            } => {
-                self.bind_at(
-                    file,
-                    frame,
-                    *err_slot,
-                    err_name,
-                    *err_span,
-                    SymbolKind::Variable,
-                );
+            Stmt::Try { catch, .. } => {
+                let Some(catch) = catch else { return };
+                if let Some(name) = &catch.name {
+                    self.bind_at(
+                        file,
+                        frame,
+                        catch.slot,
+                        name,
+                        catch.span,
+                        SymbolKind::Variable,
+                    );
+                }
             }
             Stmt::Import { module, path, span } => {
                 self.declare_import(file, frame, module, path.is_some(), *span)

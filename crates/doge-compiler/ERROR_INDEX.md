@@ -409,6 +409,53 @@ wow
 
 Fix: give every item a key for a Dict, or drop every `:` for a Set.
 
+### E0220: pls without a handler
+
+Headline: `very pls. much alone.`
+
+A `pls` block is followed by neither an `oh no` handler nor an `anyway` cleanup block, so it would
+do nothing a plain block does not.
+
+```doge
+pls
+    bark 1
+bark 2
+wow
+```
+
+Fix: add `oh no err!` (or a bare `oh no!`) or `anyway` below the block.
+
+### E0221: anyway without pls
+
+Headline: `very anyway. much lost.`
+
+An `anyway` block starts a statement of its own. It only cleans up after the `pls` block (and its
+`oh no` handler) right above it.
+
+```doge
+anyway
+    bark 1
+wow
+```
+
+Fix: put it right after the `pls` block, or after its `oh no` block.
+
+### E0222: anyway with a colon
+
+Headline: `very anyway. much colon.`
+
+`anyway` opens its block bare, like `pls`: its header has no `:`.
+
+```doge
+pls
+    bark 1
+anyway:
+    bark 2
+wow
+```
+
+Fix: drop the `:`.
+
 ### E0301: unknown name
 
 Headline: `very unknown. much name.`
@@ -586,6 +633,29 @@ wow
 
 Fix: declare the variable before the block (`such v = none`) and assign it inside (`v = 1`), or
 move the read below the line that sets it.
+
+### E0312: jump out of anyway
+
+Headline: `very anyway. much escape.`
+
+A `return`, `bork`, or `continue` inside an `anyway` block would leave it, throwing away what the
+`pls` left pending: an error still propagating, or a value being returned. A loop that sits
+entirely inside the `anyway` block may use `bork` and `continue` freely.
+
+```doge
+such first much xs:
+    for x in xs:
+        pls
+            bark x
+        anyway
+            return x
+    return none
+wow
+bark first([1])
+wow
+```
+
+Fix: move the `return`, `bork`, or `continue` after the `pls` block.
 
 ### W0301: unreachable code
 

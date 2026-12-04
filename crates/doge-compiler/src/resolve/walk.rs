@@ -206,16 +206,25 @@ impl Walk<'_> {
             }
             Stmt::Try {
                 body,
-                err_name,
-                handler,
-                err_slot,
+                catch,
+                cleanup,
                 ..
             } => {
                 self.block(body);
-                let err = [err_name.clone()];
-                let undeclared = self.undeclared(&err);
-                *err_slot = self.bind(err.iter())[0];
-                self.scoped(&undeclared, err.to_vec(), handler);
+                if let Some(catch) = catch {
+                    match &catch.name {
+                        Some(name) => {
+                            let err = [name.clone()];
+                            let undeclared = self.undeclared(&err);
+                            catch.slot = self.bind(err.iter())[0];
+                            self.scoped(&undeclared, err.to_vec(), &mut catch.body);
+                        }
+                        None => self.block(&mut catch.body),
+                    }
+                }
+                if let Some(cleanup) = cleanup {
+                    self.block(cleanup);
+                }
             }
             Stmt::Return { expr, .. } => {
                 if let Some(expr) = expr {

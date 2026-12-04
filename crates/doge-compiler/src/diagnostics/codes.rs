@@ -55,6 +55,9 @@ codes! {
     NESTED_TOO_DEEP = "E0212", "very deep. much nest.";
     FOREIGN_SYNTAX = "E0213", "very foreign. much syntax.";
     MIXED_BRACES = "E0214", "very braces. much mixed.";
+    PLS_ALONE = "E0220", "very pls. much alone.";
+    ANYWAY_LOST = "E0221", "very anyway. much lost.";
+    ANYWAY_COLON = "E0222", "very anyway. much colon.";
 
     UNKNOWN_NAME = "E0301", "very unknown. much name.";
     DUPLICATE_NAME = "E0302", "very twice. much name.";
@@ -67,6 +70,7 @@ codes! {
     BORK_OUTSIDE_LOOP = "E0309", "very bork. much nowhere.";
     CONTINUE_OUTSIDE_LOOP = "E0310", "very continue. much nowhere.";
     NOT_SET = "E0311", "very unset. much maybe.";
+    ANYWAY_ESCAPE = "E0312", "very anyway. much escape.";
     UNREACHABLE_CODE = "W0301", "very unreachable. much skip.";
     UNUSED_VARIABLE = "W0302", "very unused. much lonely.";
     SHADOWS_BUILTIN = "W0303", "very shadow. much builtin.";

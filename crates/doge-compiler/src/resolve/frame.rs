@@ -199,14 +199,19 @@ fn scan_regions(stmts: &[Stmt], regions: &mut Vec<Vec<String>>, out: &mut HashSe
             }
             Stmt::Try {
                 body,
-                err_name,
-                handler,
+                catch,
+                cleanup,
                 ..
             } => {
                 scan_regions(body, regions, out);
-                regions.push(vec![err_name.clone()]);
-                scan_regions(handler, regions, out);
-                regions.pop();
+                if let Some(catch) = catch {
+                    regions.push(catch.name.iter().cloned().collect());
+                    scan_regions(&catch.body, regions, out);
+                    regions.pop();
+                }
+                if let Some(cleanup) = cleanup {
+                    scan_regions(cleanup, regions, out);
+                }
             }
             other => crate::ast::for_each_child_block(other, &mut |block| {
                 scan_regions(block, regions, out)

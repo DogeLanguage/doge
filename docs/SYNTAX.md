@@ -11,7 +11,8 @@ grammar see [GRAMMAR.md](GRAMMAR.md); for builtins and modules see
 | Keyword | Context | Meaning | Example |
 |---|---|---|---|
 | `pls` | statement | `try` (opens its block bare, no `:`) | `pls` |
-| `oh no` | after `pls` block | `catch` (binds the error; header ends in `!`, not `:`) | `oh no error!` |
+| `oh no` | after `pls` block | `catch` (binds the error, or nothing when bare; header ends in `!`, not `:`) | `oh no error!` |
+| `anyway` | after `pls` (or `oh no`) block | `finally` (cleanup that runs on every way out; opens its block bare) | `anyway` |
 | `bonk` | statement | `raise` (raises a catchable error whose message is the value) | `bonk "much fail"` |
 | `amaze` | statement | `assert` (a no-op when the condition holds, else a catchable `AssertError`) | `amaze age > 0` |
 | `bork` | inside a loop | `break` | `if done: bork` |
@@ -594,7 +595,29 @@ oh no err!
 - `pls` opens the try block bare. `oh no <name>!` binds the error and
   opens the handler; the header ends with `!` instead of `:`. The name exists
   only inside the handler, like a loop variable (§5), and is bound afresh each
-  time the handler runs.
+  time the handler runs. A bare `oh no!` catches every error and binds nothing.
+- `anyway` follows the `pls` block (or its `oh no` block) and opens a cleanup
+  block, bare like `pls`. A `pls` needs an `oh no`, an `anyway`, or both.
+
+  ```doge
+  pls
+      bark int("wow")
+  oh no err!
+      bark "very error: {err}"
+  anyway
+      bark "much done"                  # runs on every path
+  ```
+
+  The cleanup runs exactly once on every way out of the `pls` and `oh no`
+  blocks: finishing normally, an error caught, an error not caught (no `oh no`,
+  or the handler raised one itself), and a `return`, `bork`, or `continue`
+  leaving them. Afterwards the pending outcome resumes: the error keeps
+  propagating, the `return` returns, the loop jump happens. An error raised
+  inside `anyway` replaces any pending one. A `return`, `bork`, or `continue`
+  that would leave the `anyway` block is a compile error (`E0312`), since it
+  would throw the pending outcome away; a loop entirely inside the block may
+  use `bork` and `continue` freely. `env.exit` and a Ctrl-C stop end the
+  program without running `anyway` (or any `oh no`).
 - Errors are structured values. `oh no err!` binds `err` to an `Error` carrying
   four fields:
 

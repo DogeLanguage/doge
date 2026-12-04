@@ -55,11 +55,10 @@ impl Codegen {
             } => self.while_loop(cond, (body, fresh), level, emit, out),
             Stmt::Try {
                 body,
-                err_name,
-                handler,
-                err_slot,
+                catch,
+                cleanup,
                 ..
-            } => self.try_block(body, (err_name, *err_slot), handler, level, emit, out),
+            } => self.try_block(body, (catch.as_ref(), cleanup.as_deref()), level, emit, out),
             Stmt::Return { expr, .. } => self.return_stmt(expr.as_ref(), level, emit, out),
             Stmt::Bonk { expr, .. } => self.bonk(expr, whole, level, emit, out),
             Stmt::Amaze { cond, message, .. } => {
@@ -80,7 +79,7 @@ impl Codegen {
         }
     }
 
-    fn block(&self, body: &[Stmt], level: usize, emit: &mut Emit, out: &mut String) {
+    pub(super) fn block(&self, body: &[Stmt], level: usize, emit: &mut Emit, out: &mut String) {
         for stmt in body {
             self.stmt(stmt, level + 1, emit, out);
         }
@@ -180,87 +179,6 @@ impl Codegen {
         out.push_str(&format!("{pad}}}\n"));
     }
 
-    /// `pls`/`oh no`: the body is a labeled block a failure breaks out of with
-    /// its error, which the handler binds as an `Error` value.
-    fn try_block(
-        &self,
-        body: &[Stmt],
-        (err_name, err_slot): (&str, Res),
-        handler: &[Stmt],
-        level: usize,
-        emit: &mut Emit,
-        out: &mut String,
-    ) {
-        let pad = "    ".repeat(level);
-        let inner = "    ".repeat(level + 1);
-        let label = self.next_label(emit);
-        out.push_str(&format!(
-            "{pad}let attempt{label}: DogeResult<()> = 'p{label}: {{\n"
-        ));
-        emit.try_stack.push(label);
-        self.block(body, level, emit, out);
-        emit.try_stack.pop();
-        out.push_str(&format!("{inner}Ok(())\n"));
-        out.push_str(&format!("{pad}}};\n"));
-        out.push_str(&format!("{pad}if let Err(e) = attempt{label} {{\n"));
-        out.push_str(&format!(
-            "{inner}{}\n",
-            self.emit_bind(
-                emit,
-                (err_name, err_slot, Bind::Fresh),
-                "error_value(&e, FILES)"
-            )
-        ));
-        self.block(handler, level, emit, out);
-        out.push_str(&format!("{pad}}}\n"));
-    }
-
-    fn return_stmt(&self, expr: Option<&Expr>, level: usize, emit: &Emit, out: &mut String) {
-        let pad = "    ".repeat(level);
-        let value = match expr {
-            Some(expr) => self.expr(expr, emit),
-            None => "Value::None".to_string(),
-        };
-        out.push_str(&format!("{pad}return Ok({value});\n"));
-    }
-
-    fn bonk(&self, expr: &Expr, whole: Span, level: usize, emit: &Emit, out: &mut String) {
-        let pad = "    ".repeat(level);
-        let error = format!("bonk_error(&{})", self.expr(expr, emit));
-        out.push_str(&format!("{pad}{};\n", self.raise(emit, &error, whole)));
-    }
-
-    /// `amaze`: the message is built inside the failure branch, so only a
-    /// failing assertion evaluates it.
-    fn amaze(
-        &self,
-        cond: &Expr,
-        message: Option<&Expr>,
-        whole: Span,
-        level: usize,
-        emit: &Emit,
-        out: &mut String,
-    ) {
-        let pad = "    ".repeat(level);
-        let cond = self.expr(cond, emit);
-        let message = match message {
-            Some(message) => format!("Some(&{})", self.expr(message, emit)),
-            None => "None".to_string(),
-        };
-        let raise = self.raise(emit, &format!("assert_error({message})"), whole);
-        out.push_str(&format!("{pad}if !({cond}).truthy() {{ {raise}; }}\n"));
-    }
-
-    /// `bork` (`break`) or `continue`, aimed at the innermost loop's label.
-    fn loop_jump(&self, jump: &str, level: usize, emit: &Emit, out: &mut String) {
-        let pad = "    ".repeat(level);
-        let label = emit
-            .loop_stack
-            .last()
-            .expect("compiler bug: the checker rejects bork or continue outside a loop");
-        out.push_str(&format!("{pad}{jump} 'l{label};\n"));
-    }
-
     /// A nested `such name:` binds its name to a function value carrying the
     /// cells it captured.
     fn nested_function(
@@ -310,19 +228,6 @@ impl Codegen {
         label
     }
 
-    /// Leave with the `DogeError` expression `error`, raised at `span`: a break
-    /// to the innermost `pls` label inside a try body, a `return` otherwise.
-    fn raise(&self, emit: &Emit, error: &str, span: Span) -> String {
-        let error = match self.site(emit, span) {
-            Some(site) => format!("{error}.at(SITES[{site}].clone())"),
-            None => error.to_string(),
-        };
-        match emit.try_stack.last() {
-            Some(label) => format!("break 'p{label} Err({error})"),
-            None => format!("return Err({error})"),
-        }
-    }
-
     /// Wrap a fallible runtime call so a failure is located at `span` and
     /// propagates correctly: a plain `?` at the function level, or a break to the
     /// innermost `pls` label when inside a try body (so `oh no` can catch it
@@ -342,7 +247,7 @@ impl Codegen {
 
     /// The `SITES` index a failure at `span` reports, as `emit.site_mode` says:
     /// `None` when the caller supplies the site.
-    fn site(&self, emit: &Emit, span: Span) -> Option<usize> {
+    pub(super) fn site(&self, emit: &Emit, span: Span) -> Option<usize> {
         let span = match emit.site_mode.get() {
             SiteMode::Own => span,
             SiteMode::Call(call) => call,

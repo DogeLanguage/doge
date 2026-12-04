@@ -1,0 +1,7 @@
+very pls. much alone. (error E0220)
+
+  tests/fixtures/pls_alone.doge:1:1
+  1 | pls
+    | ^^^ a pls block needs an oh no or an anyway after it
+
+such fix: add oh no err! or anyway below the block

@@ -94,12 +94,26 @@ impl Checker<'_> {
                     }
                 }
             }
-            Stmt::Try { body, handler, .. } => {
+            Stmt::Try {
+                body,
+                catch,
+                cleanup,
+                ..
+            } => {
                 self.check_stmts(body, ctx);
-                self.check_stmts(handler, ctx);
+                if let Some(catch) = catch {
+                    self.check_stmts(&catch.body, ctx);
+                }
+                if let Some(cleanup) = cleanup {
+                    let outer = ctx.cleanup_depth.replace(ctx.loop_depth);
+                    self.check_stmts(cleanup, ctx);
+                    ctx.cleanup_depth = outer;
+                }
             }
             Stmt::Return { expr, span } => {
-                let result = if ctx.in_function {
+                let result = if ctx.in_function && ctx.cleanup_depth.is_some() {
+                    Err(self.cleanup_escape(*span, "return"))
+                } else if ctx.in_function {
                     expr.as_ref().map_or(Ok(()), |expr| self.check_expr(expr))
                 } else {
                     Err(self
@@ -121,7 +135,10 @@ impl Checker<'_> {
                 self.report(result);
             }
             Stmt::Bork { span } => {
-                if ctx.loop_depth == 0 {
+                if ctx.leaves_cleanup() {
+                    let diag = self.cleanup_escape(*span, "bork");
+                    self.diags.push(diag);
+                } else if ctx.loop_depth == 0 {
                     let diag = self
                         .diag(
                             codes::BORK_OUTSIDE_LOOP,
@@ -133,7 +150,10 @@ impl Checker<'_> {
                 }
             }
             Stmt::Continue { span } => {
-                if ctx.loop_depth == 0 {
+                if ctx.leaves_cleanup() {
+                    let diag = self.cleanup_escape(*span, "continue");
+                    self.diags.push(diag);
+                } else if ctx.loop_depth == 0 {
                     let diag = self
                         .diag(
                             codes::CONTINUE_OUTSIDE_LOOP,
@@ -151,6 +171,22 @@ impl Checker<'_> {
                 self.report(result);
             }
         }
+    }
+
+    /// `jump` (`return`, `bork`, or `continue`) would leave an `anyway` block,
+    /// dropping the error or value still pending from its `pls`.
+    fn cleanup_escape(&self, span: Span, jump: &str) -> Diagnostic {
+        let pending = if jump == "return" {
+            "an error or return value"
+        } else {
+            "an error"
+        };
+        self.diag(
+            codes::ANYWAY_ESCAPE,
+            span,
+            format!("{jump} inside anyway would throw away {pending} that may still be pending"),
+        )
+        .with_hint(format!("move the {jump} after the pls block"))
     }
 
     /// Every top-level definition (function, object, or import) introduces a
@@ -220,6 +256,7 @@ impl Checker<'_> {
         let mut ctx = Ctx {
             in_function: true,
             loop_depth: 0,
+            cleanup_depth: None,
         };
         self.check_stmts(body, &mut ctx);
     }

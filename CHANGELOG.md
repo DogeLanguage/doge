@@ -10,6 +10,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Added
 
+- `anyway`, a cleanup block after `pls` (and its `oh no`): it runs once on every way out, a caught
+  or uncaught error, `return`, `bork`, or `continue` included, then the pending outcome resumes. A
+  bare `oh no!` catches without binding a name.
 - `NameError`, a catchable runtime error kind: a function, method, or module reading a global
   before the top-level line that sets it has run (`doge has not set later yet`).
 - Warning W0303 (`very shadow. much builtin.`) for a binding that takes a builtin's name.
@@ -128,6 +131,7 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Changed
 
+- **Breaking:** `anyway` is a keyword: rename a variable, function, or field called `anyway`.
 - **Breaking:** `range(...)` is a lazy Range, not a List: its Ints are made as they are walked, so
   `range(0, 2**62)` no longer raises. `for` loops, `len`, `in`, indexing, and slicing work as
   before, but `bark range(3)` prints `range(0, 3)`, `range(3) == [0, 1, 2]` is `false`, a Range

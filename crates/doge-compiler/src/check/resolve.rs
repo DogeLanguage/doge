@@ -125,9 +125,8 @@ impl Resolver<'_> {
                 keep(out, self.expr(cond, scope));
                 self.stmts(body, scope, out);
             }
-            Stmt::Try { body, handler, .. } => {
-                self.stmts(body, scope, out);
-                self.stmts(handler, scope, out);
+            Stmt::Try { .. } => {
+                crate::ast::for_each_child_block(stmt, &mut |block| self.stmts(block, scope, out));
             }
             Stmt::Return { expr, .. } => {
                 if let Some(expr) = expr {

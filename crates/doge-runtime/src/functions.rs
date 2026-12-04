@@ -6,6 +6,15 @@ use crate::methods::builtin_method;
 use crate::objects::no_such_method;
 use crate::value::{Cell, FunctionData, Value};
 
+/// How a compiled `pls` with an `anyway` block was left, held while the
+/// cleanup runs and resumed after it.
+pub enum Jump {
+    Normal,
+    Return(Value),
+    Break,
+    Continue,
+}
+
 pub fn cell_get(cell: &Cell) -> Value {
     cell.borrow().clone()
 }

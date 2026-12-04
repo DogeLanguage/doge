@@ -268,13 +268,20 @@ fn scope_names_at(stmts: &[Stmt], line: u32, col: u32, out: &mut Vec<String>) {
             }
             Stmt::Try {
                 body,
-                err_name,
-                handler,
+                catch,
+                cleanup,
                 ..
             } => {
                 scope_names_at(body, line, col, out);
-                push_unique(out, err_name.clone());
-                scope_names_at(handler, line, col, out);
+                if let Some(catch) = catch {
+                    if let Some(name) = &catch.name {
+                        push_unique(out, name.clone());
+                    }
+                    scope_names_at(&catch.body, line, col, out);
+                }
+                if let Some(cleanup) = cleanup {
+                    scope_names_at(cleanup, line, col, out);
+                }
             }
             _ => {}
         }

@@ -25,6 +25,7 @@ impl Codegen {
             counter: 0,
             try_stack: Vec::new(),
             loop_stack: Vec::new(),
+            cleanup_stack: Vec::new(),
             func_label: String::new(),
             sites: RefCell::new(Interned::default()),
             constants: RefCell::new(Constants::default()),
@@ -45,6 +46,7 @@ impl Codegen {
         self.enter_file(&mut emit, 0);
         emit.try_stack.clear();
         emit.loop_stack.clear();
+        emit.cleanup_stack.clear();
         emit.site_mode.set(SiteMode::Unsited);
         let dispatch = self.dispatch(&emit);
         let pup_support = self.emit_pup_support(program, &env_fields, &emit);

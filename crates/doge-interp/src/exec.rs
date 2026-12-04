@@ -65,10 +65,10 @@ impl Interp {
             dc::Stmt::ObjDef { .. } => Ok(Flow::Normal),
             dc::Stmt::Try {
                 body,
-                handler,
-                err_slot,
+                catch,
+                cleanup,
                 ..
-            } => self.exec_try(body, *err_slot, handler, cx),
+            } => self.exec_try(body, catch.as_ref(), cleanup.as_deref(), cx),
             dc::Stmt::Return { expr, .. } => self.exec_return(expr.as_ref(), cx),
             dc::Stmt::Bonk { expr, .. } => self.exec_bonk(expr, whole, cx),
             dc::Stmt::Amaze { cond, message, .. } => {
@@ -151,21 +151,33 @@ impl Interp {
     }
 
     #[inline(never)]
+    /// `pls`: an error from the body runs the handler, unless the program is
+    /// stopping. The `anyway` block runs after either way out (but not while
+    /// stopping), then the pending outcome resumes; an error inside the cleanup
+    /// replaces it.
     fn exec_try(
         &mut self,
         body: &[dc::Stmt],
-        err_slot: dc::Res,
-        handler: &[dc::Stmt],
+        catch: Option<&dc::Catch>,
+        cleanup: Option<&[dc::Stmt]>,
         cx: Ctx,
     ) -> DogeResult<Flow> {
-        match self.exec_stmts(body, cx) {
-            Ok(flow) => Ok(flow),
-            Err(err) if doge_runtime::stopping() => Err(err),
-            Err(err) => {
-                let value = error_value(&err, &self.sources);
-                self.bind(cx, (err_slot, Bind::Fresh), value);
-                self.exec_stmts(handler, cx)
+        let outcome = match (self.exec_stmts(body, cx), catch) {
+            (Err(err), Some(catch)) if !doge_runtime::stopping() => {
+                if catch.name.is_some() {
+                    let value = error_value(&err, &self.sources);
+                    self.bind(cx, (catch.slot, Bind::Fresh), value);
+                }
+                self.exec_stmts(&catch.body, cx)
             }
+            (outcome, _) => outcome,
+        };
+        match cleanup {
+            Some(cleanup) if !doge_runtime::stopping() => {
+                self.exec_stmts(cleanup, cx)?;
+                outcome
+            }
+            _ => outcome,
         }
     }
 

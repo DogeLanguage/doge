@@ -3,7 +3,9 @@
 
 use std::collections::BTreeSet;
 
-use super::{for_each_child_block, BinOp, Expr, FrameLayout, InterpPart, Params, Res, Span, Stmt};
+use super::{
+    for_each_child_block, BinOp, Catch, Expr, FrameLayout, InterpPart, Params, Res, Span, Stmt,
+};
 
 /// Whether evaluating `expr` calls anything: a function, method, constructor,
 /// or `super` method, any of which can run user code.
@@ -249,7 +251,12 @@ pub(crate) fn collect_hoisted(stmts: &[Stmt], names: &mut Vec<String>) {
                     push_unique(names, rest);
                 }
             }
-            Stmt::Try { err_name, .. } => push_unique(names, err_name),
+            Stmt::Try {
+                catch: Some(Catch {
+                    name: Some(name), ..
+                }),
+                ..
+            } => push_unique(names, name),
             _ => {}
         }
         for_each_child_block(stmt, &mut |body| collect_hoisted(body, names));
@@ -284,8 +291,14 @@ pub(crate) fn stmt_bindings(stmt: &Stmt) -> Vec<(&str, Span)> {
             .zip(var_spans.iter().copied())
             .collect(),
         Stmt::Try {
-            err_name, err_span, ..
-        } => vec![(err_name, *err_span)],
+            catch:
+                Some(Catch {
+                    name: Some(name),
+                    span,
+                    ..
+                }),
+            ..
+        } => vec![(name, *span)],
         _ => Vec::new(),
     }
 }

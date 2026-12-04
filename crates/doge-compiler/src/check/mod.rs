@@ -219,6 +219,7 @@ fn check_scopes(
     let mut ctx = Ctx {
         in_function: false,
         loop_depth: 0,
+        cleanup_depth: None,
     };
     checker.check_stmts(&script.stmts, &mut ctx);
     let session_names: Vec<String> = session
@@ -252,6 +253,16 @@ struct ClassSig {
 struct Ctx {
     in_function: bool,
     loop_depth: usize,
+    /// Inside an `anyway` block: the `loop_depth` it started at.
+    cleanup_depth: Option<usize>,
+}
+
+impl Ctx {
+    /// Whether a `bork` or `continue` here would jump out of an `anyway` block:
+    /// no loop starts inside the block, but one is around it.
+    fn leaves_cleanup(&self) -> bool {
+        self.loop_depth > 0 && self.cleanup_depth == Some(self.loop_depth)
+    }
 }
 
 impl Checker<'_> {

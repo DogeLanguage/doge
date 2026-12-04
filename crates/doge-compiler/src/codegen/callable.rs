@@ -146,6 +146,7 @@ impl Codegen {
         emit.func_label = label;
         emit.try_stack.clear();
         emit.loop_stack.clear();
+        emit.cleanup_stack.clear();
         for stmt in body {
             self.stmt(stmt, 1, emit, out);
         }
