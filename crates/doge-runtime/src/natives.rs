@@ -5,8 +5,9 @@
 
 use crate::error::DogeResult;
 use crate::functions::function_arity_error;
-use crate::pack::{Packed, PupEntry};
+use crate::pack::PupEntry;
 use crate::value::Value;
+use crate::zoom::ZoomTable;
 
 pub type NativeFn = fn(&[Value]) -> DogeResult<Value>;
 
@@ -233,11 +234,16 @@ fn optional(
     }
 }
 
-/// Not a plain [`NativeFn`]: it also needs the pup trampoline and a globals
-/// snapshot.
-pub fn pack_zoom(entry: PupEntry, globals: Packed, args: &[Value]) -> DogeResult<Value> {
+/// Not a plain [`NativeFn`]: it also needs the pup trampoline and what it
+/// needs to copy the reachable globals.
+pub fn pack_zoom(
+    entry: PupEntry,
+    table: &ZoomTable,
+    globals: &[Value],
+    args: &[Value],
+) -> DogeResult<Value> {
     let [f, job] = spread("pack_zoom", args, 2);
-    crate::pack_zoom(entry, globals, f, job)
+    crate::pack_zoom(entry, table, globals, f, job)
 }
 
 #[cfg(test)]

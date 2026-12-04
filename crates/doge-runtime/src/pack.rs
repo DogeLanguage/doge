@@ -130,12 +130,6 @@ pub fn pack_value(value: &Value, mode: PackMode) -> DogeResult<Packed> {
     pack_at(value, mode, 0)
 }
 
-/// Never fails: a global that cannot be packed arrives as `none` in the pup
-/// rather than blocking the spawn, since the pup likely never touches it.
-pub fn pack_snapshot(value: &Value) -> Packed {
-    pack_value(value, PackMode::Snapshot).unwrap_or(Packed::None)
-}
-
 fn pack_at(value: &Value, mode: PackMode, depth: usize) -> DogeResult<Packed> {
     if depth >= PACK_DEPTH_LIMIT {
         return Err(DogeError::value_error(

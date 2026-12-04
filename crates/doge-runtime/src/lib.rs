@@ -45,6 +45,7 @@ mod report;
 mod stdlib;
 mod stdout;
 mod value;
+mod zoom;
 
 pub use bug::{bug_report, report_panics_as_bugs};
 pub use builtins::{
@@ -77,8 +78,8 @@ pub use ops::{
 };
 pub use ordered_map::{KeySet, OrderedMap};
 pub use pack::{
-    finish_pup, pack_snapshot, pack_value, unpack_globals, unpack_packed, BowlHandle, PackMode,
-    Packed, PackedError, PackedKey, PupEntry,
+    finish_pup, pack_value, unpack_globals, unpack_packed, BowlHandle, PackMode, Packed,
+    PackedError, PackedKey, PupEntry,
 };
 pub use report::{
     finish_run, finish_run_with_color, uncaught_report, Deprecation, SourceMap, SourceTable,
@@ -119,6 +120,7 @@ pub use stdlib::strings::{
 };
 pub use stdout::{capture_stdout, flush_stdout, take_captured_stdout, BROKEN_PIPE_STATUS};
 pub use value::{BoundMethodData, Cell, FunctionData, Int, Key, Shared, Str, Value};
+pub use zoom::{snapshot_globals, Reach, ZoomTable};
 
 // Generated glue imports only `doge_runtime::*` when building capture cells.
 pub use std::cell::RefCell;

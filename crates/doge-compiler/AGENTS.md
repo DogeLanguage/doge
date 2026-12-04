@@ -7,7 +7,7 @@ value *means* belongs in `doge-runtime`, not here.
 
 - `keywords.rs`: the single keyword table (`KEYWORDS`, read through `keyword_names`). **Never write a
   second keyword list** (root rule 4).
-- `token.rs`: `TokenKind`, `Token`, and `Span` (byte range plus line/column).
+- `token.rs`: `TokenKind`, `Token`, `Span` (byte range plus line/column).
 - `lexer/`: `mod` + `scan` + `strings`. Indentation-aware; fuses `oh no` into one token.
 - `parser/`: `mod` (`MAX_NESTING`, `parse_repl`) + `stmt` + `compound` + `targets` + `expr` +
   `primary` + `foreign` (other languages' syntax) + `recover` (error recovery).
@@ -19,12 +19,12 @@ value *means* belongs in `doge-runtime`, not here.
   `ProgramIndex`), `lint` (warnings), `session`. Every user diagnostic lives here.
 - `modules/`: `mod` + `loader` + `diag`. The import loader: stdlib, dependency, sibling, and path
   imports into one `Program`, with cycle detection.
-- `manifest.rs` parses and validates `doge.toml` (`semver.rs`: versions and the `doge` requirement);
+- `manifest.rs` parses and validates `doge.toml` (`semver.rs`: versions, the `doge` requirement);
   `project.rs` resolves the dependency graph (git sources through a caller's closure: no network).
 - `stdlib.rs`: the module table `MODULES`, one `member!` line per member. `builtins.rs`: the
   `BuiltinFn` table `BUILTINS`. Both are the single source for check, codegen, and the interpreter.
 - `codegen/` (Rust): `mod` + `program` + `names` + `analysis` + `callable` + `stmt` + `assign` +
-  `expr` + `flatten` + `calls` + `dispatch`.
+  `expr` + `flatten` + `calls` + `dispatch` + `zoom`.
 - `fmt/`: `mod`, the token-stream formatter (`doge fmt`).
 - `complete.rs`: LSP completion over the keyword, builtin, module tables and AST scope facts.
 - `navigate/`: `mod` (`Navigation`) + `bind` + `declare` + `walk` + `locate` + `outline` + `hover`

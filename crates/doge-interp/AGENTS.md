@@ -13,7 +13,7 @@
 - `natives.rs`: registers the compiler's `BUILTINS`/`MODULES` tables in the runtime's `natives`
   registry.
 - `session.rs`: REPL snippets (own files, file 0's scope), modules, the checker's scope.
-- `pack.rs`: `pack.zoom` replays the units in a fresh interpreter on the pup's thread.
+- `pack.rs`: `pack.zoom`: the reachable globals, and replaying the units on the pup's thread.
 
 ## Rules specific to this crate
 

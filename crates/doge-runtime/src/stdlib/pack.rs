@@ -13,6 +13,7 @@ use crate::error::{DogeError, DogeResult, BIG_STACK_BYTES};
 use crate::interrupt::{self, check_interrupt, deadline_after, next_wait};
 use crate::pack::{pack_value, unpack_packed, PackMode, Packed, PackedError, PupEntry};
 use crate::value::{BowlData, PupState, Value};
+use crate::zoom::{snapshot_globals, ZoomTable};
 
 /// One end of a bowl. Every bowl value holds one, owned by the pup it lives on;
 /// a handle packed for another pup is in transit until that pup unpacks it. The
@@ -222,25 +223,38 @@ where
         .map_err(|err| DogeError::io_error(format!("cannot start a pup: {err}")))
 }
 
-/// The callee's captures and the caller's globals are snapshotted in; each
-/// argument is transferred in.
-pub fn pack_zoom(entry: PupEntry, globals: Packed, f: &Value, args: &Value) -> DogeResult {
+/// The callee's captures and the globals its code can reach are snapshotted in
+/// (see [`crate::zoom`]); each argument is transferred in.
+pub fn pack_zoom(
+    entry: PupEntry,
+    table: &ZoomTable,
+    globals: &[Value],
+    f: &Value,
+    args: &Value,
+) -> DogeResult {
     if !matches!(
         f,
         Value::Function(_) | Value::Class(_) | Value::BoundMethod(_)
     ) {
         return Err(needs("pack.zoom", "something callable to run", f));
     }
-    let items = match args {
-        Value::List(items) => items.borrow(),
-        _ => return Err(needs("pack.zoom", "a List of arguments", args)),
-    };
-    let packed_f = pack_value(f, PackMode::Snapshot)?;
-    let mut packed_args = Vec::with_capacity(items.len());
-    for item in items.iter() {
-        packed_args.push(pack_value(item, PackMode::Transfer)?);
+    if !matches!(args, Value::List(_)) {
+        return Err(needs("pack.zoom", "a List of arguments", args));
     }
-    drop(items);
+    let globals = snapshot_globals(table, globals, &[f, args])?;
+    let globals = Packed::List(
+        globals
+            .into_iter()
+            .map(|slot| slot.unwrap_or(Packed::None))
+            .collect(),
+    );
+    let packed_f = pack_value(f, PackMode::Snapshot)?;
+    let mut packed_args = Vec::new();
+    if let Value::List(items) = args {
+        for item in items.borrow().iter() {
+            packed_args.push(pack_value(item, PackMode::Transfer)?);
+        }
+    }
     spawn_pup(move || entry(globals, packed_f, packed_args))
 }
 
@@ -519,24 +533,22 @@ mod tests {
         );
     }
 
+    const NO_PROGRAM: ZoomTable<'static> = ZoomTable {
+        names: &[],
+        functions: &[],
+        classes: &[],
+    };
+
     #[test]
     fn zoom_rejects_a_non_callable_and_non_list() {
+        let zoom = |f: &Value, args: &Value| pack_zoom(stub_entry, &NO_PROGRAM, &[], f, args);
         assert_eq!(
-            pack_zoom(
-                stub_entry,
-                Packed::None,
-                &Value::int(3),
-                &Value::list(vec![])
-            )
-            .unwrap_err()
-            .kind,
+            zoom(&Value::int(3), &Value::list(vec![])).unwrap_err().kind,
             ErrorKind::TypeError
         );
         let f = Value::function(0, "worker", vec![]);
         assert_eq!(
-            pack_zoom(stub_entry, Packed::None, &f, &Value::int(3))
-                .unwrap_err()
-                .kind,
+            zoom(&f, &Value::int(3)).unwrap_err().kind,
             ErrorKind::TypeError
         );
     }

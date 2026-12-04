@@ -152,7 +152,7 @@ impl Codegen {
             emit.uses_pup_entry.set(true);
             let f = self.expr(&args[0], emit);
             let job = self.expr(&args[1], emit);
-            let call = format!("pack_zoom(pup_entry, snapshot_env(&*env), &{f}, &{job})");
+            let call = format!("pack_zoom(pup_entry, &ZOOM, &zoom_globals(&*env), &{f}, &{job})");
             return self.fail(emit, call, span);
         }
         let mut parts: Vec<String> = args

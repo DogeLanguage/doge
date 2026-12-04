@@ -593,9 +593,9 @@ over. Every misuse is a catchable error, never a crash.
 
 **Each pup is its own world.** Values are reference-counted and single-threaded,
 so a pup shares no mutable state: the callee with its captures, each argument, and
-a snapshot of the top-level variables at `zoom` time are **deep-copied** in, and
-the result is copied back. Mutating a copy changes only that copy, so there are no
-races and no locks. Two things are shared instead:
+a snapshot of the top-level variables its code can reach at `zoom` time are
+**deep-copied** in, and the result is copied back. Mutating a copy changes only
+that copy, so there are no races and no locks. Two things are shared instead:
 
 - A **bowl**: every side holds the *same* channel, first-in first-out; any pup may
   drop or sniff.
@@ -603,6 +603,16 @@ races and no locks. Two things are shared instead:
   `drop` payload is *transferred*: the pup takes the live connection and the
   sender's handle closes. One merely caught in the snapshot or a closure arrives
   closed, so a pup never steals a listener you still use.
+
+The snapshot holds only what the pup could read: starting from the callee and the
+arguments, every top-level variable or module constant some reachable function,
+method, or class names, followed through the functions, classes, and objects those
+values hold in turn. A large global the pup's code never names is not copied, and
+does not slow `zoom` down. When a reachable variable cannot be copied (it holds a
+Pup), `zoom` raises a catchable error naming it, before the pup starts. Code that
+takes values from another pup (it names `pack`, for `sniff` or `fetch`) may meet any
+function or class, so its snapshot also holds every variable any function or class
+names; one of those that cannot be copied arrives as `none`.
 
 A **Pup** and a **Bowl** are opaque, equal only to the same handle. Sending a pup
 to a pup is a `TypeError`, copying a self-referential value a `ValueError`, and a

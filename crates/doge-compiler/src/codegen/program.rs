@@ -46,7 +46,7 @@ impl Codegen {
         emit.loop_stack.clear();
         emit.site_mode.set(SiteMode::Unsited);
         let dispatch = self.dispatch(&emit);
-        let pup_support = self.emit_pup_support(&env_fields, &emit);
+        let pup_support = self.emit_pup_support(program, &env_fields, &emit);
 
         let mut out = String::new();
         out.push_str("#![allow(warnings)]\n");
@@ -80,24 +80,17 @@ impl Codegen {
     }
 
     /// The pup trampoline, emitted only when the program calls `pack.zoom`.
-    /// `snapshot_env` packs every top-level binding (a `pack.zoom` argument's
-    /// counterpart to the compiled `Env`) into a `Packed` snapshot, and `pup_entry`
-    /// rebuilds a fresh `Env` from it on the pup's thread, unpacks the callee and
-    /// its arguments, runs the call through `DISPATCH`, and packs the result home.
-    /// The two share one `env_fields` list, so their field order can never drift.
-    fn emit_pup_support(&self, env_fields: &[String], emit: &Emit) -> String {
+    /// `zoom_globals` lists every top-level binding (the compiled `Env`) and `ZOOM`
+    /// what each function and class names, so `pack.zoom` copies only what the
+    /// pup's code can reach; `pup_entry` rebuilds a fresh `Env` from that copy on
+    /// the pup's thread, unpacks the callee and its arguments, runs the call
+    /// through `DISPATCH`, and packs the result home. They share one `env_fields`
+    /// list, so their field order can never drift.
+    fn emit_pup_support(&self, program: &Program, env_fields: &[String], emit: &Emit) -> String {
         if !emit.uses_pup_entry.get() {
             return String::new();
         }
-        let mut out = String::new();
-
-        out.push_str("\nfn snapshot_env(env: &Env) -> Packed {\n");
-        out.push_str("    Packed::List(vec![\n");
-        for field in env_fields {
-            out.push_str(&format!("        pack_snapshot(&env.{field}),\n"));
-        }
-        out.push_str("    ])\n");
-        out.push_str("}\n");
+        let mut out = emit_zoom_table(program, emit.index, emit.analysis, env_fields);
 
         out.push_str(
             "\nfn pup_entry(globals: Packed, f: Packed, args: Vec<Packed>) -> Result<Packed, PackedError> {\n",

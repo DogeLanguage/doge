@@ -114,7 +114,7 @@ impl Codegen {
             } => {
                 let target = if *runtime_fn == crate::stdlib::PACK_ZOOM_RUNTIME_FN {
                     emit.uses_pup_entry.set(true);
-                    format!("|a| natives::{runtime_fn}(pup_entry, snapshot_env(&*env), a)")
+                    format!("|a| natives::{runtime_fn}(pup_entry, &ZOOM, &zoom_globals(&*env), a)")
                 } else {
                     format!("natives::{runtime_fn}")
                 };

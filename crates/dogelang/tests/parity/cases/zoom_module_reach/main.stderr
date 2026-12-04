@@ -1,0 +1,7 @@
+very error. much broken. (TypeError)
+
+  main.doge:14:1
+  14 | pack.zoom(peek, [0])
+     | ^^^^^^^^^^^^^^^^^^^^ pack.zoom cannot copy the global keeper into the pup: cannot send a Pup to another pup
+
+such fix: the pup's code reads keeper, so it must be copyable; pass what the pup needs as an argument instead

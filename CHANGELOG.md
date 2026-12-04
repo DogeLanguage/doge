@@ -200,6 +200,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Fixed
 
+- `pack.zoom` copies only the top-level variables and module constants the pup's code can reach,
+  so a large global it never names no longer slows each `zoom`. A reachable variable that cannot be
+  copied (one holding a Pup) is a catchable error naming it, where it used to arrive as `none`.
 - The language server resolves a project's git dependencies as `doge build` does (`doge.lock` and
   the shared cache), fetching a missing one in the background with progress, instead of reporting
   every git dependency as not fetched.

@@ -7,12 +7,12 @@ Generated Rust is thin glue over this crate (root rule 5).
 
 - `value/`: `mod` (`Value`) + `int` (`i64` or `BigInt`) + `int_text` + `str` (`Str`, with its
   character count) + `key` (Dict keys, Set elements) + `shared` (cells freed without recursion).
-  `ordered_map.rs`: the Dict/Set insertion-ordered map.
+  `ordered_map.rs`: Dict/Set insertion-ordered map.
 - `display.rs`: printing values. `stdout.rs`: buffered stdout.
 - `ops/`: `mod` + `arith` + `int` + `decimal` + `bits` + `sets` + `compare`
   (equality, `in`, order) + `index` (indexing, slicing, iteration, unpacking) + `float` (Int
   meets Float) + `size` (the per-number limit).
-- `builtins.rs`: every builtin's runtime side, `bark`, and string interpolation.
+- `builtins.rs`: every builtin's runtime side, `bark`, string interpolation.
 - `functions.rs`: closure cells, `bind_positional`, and `Dispatch` (compiled method and value
   calls). `objects.rs`: fields, bound methods, method-call errors.
 - `args.rs`: the one way to read arguments: `needs` (the `{label} needs {expected}, got {value}` type
@@ -24,11 +24,12 @@ Generated Rust is thin glue over this crate (root rule 5).
   sliced blocking calls, `http` the HTTP(S) client (`http` feature), `proxy`, `no_http` its
   stand-in, `tests/{mod,http}`) and `stdlib/dson/` (`mod` API + emitter, `parse`, `tests`).
 - `natives.rs`: builtin and stdlib wrappers; `call_native`, both engines' one arity check.
-  `pack.rs`: the concurrency boundary: a `Send` `Packed` mirror, deep copies, `spawn_pup`.
-- `error.rs`: `DogeError`/`ErrorKind`, an error's `Frame` stack (`AtSite`), the `Error` value's
-  fields, `bonk`/`amaze` errors, the recursion guard, `os_problem`.
+  `pack.rs`: the concurrency boundary: a `Send` `Packed` mirror, deep copies. `zoom.rs`:
+  what a pup can reach.
+- `error.rs`: `DogeError`/`ErrorKind`, an error's `Frame` stack (`AtSite`), `Error` fields,
+  `bonk`/`amaze` errors, the recursion guard, `os_problem`.
   `report.rs`: the uncaught-error report (`finish_run`, `SourceMap`), deprecation warnings.
-  `color.rs`: the one colour rule. `interrupt.rs`: the Ctrl-C stop loops and blocking waits check.
+  `color.rs`: the one colour rule. `interrupt.rs`: the Ctrl-C check of loops and blocking waits.
 - `bug.rs`: `report_panics_as_bugs`, the panic hook. `entry.rs`: `run_main` (a generated `main`:
   hook, arguments, big stack) and `on_big_stack`, shared with `doge`.
 
