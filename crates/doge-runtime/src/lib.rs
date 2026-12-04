@@ -60,7 +60,8 @@ pub use error::{
     AtSite, DogeError, DogeResult, ErrorDetail, ErrorKind, Frame, BIG_STACK_BYTES,
 };
 pub use functions::{
-    bind_positional, callee_function, cell_get, cell_set, function_arity_error, Dispatch,
+    bind_positional, callee_function, cell_get, cell_set, function_arity_error, global_cell,
+    global_cell_get, global_cell_set, global_get, global_ref, new_cell, not_set, Dispatch,
     FunctionArm, Method, MethodArm,
 };
 pub use interrupt::{check_interrupt, interrupt, interrupted, take_interrupt};

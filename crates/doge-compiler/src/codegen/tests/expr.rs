@@ -4,11 +4,11 @@ use super::gen;
 fn and_or_short_circuit_shape() {
     let and = gen("such a = true\nsuch b = false\nbark a and b\nwow\n");
     assert!(and.contains(
-            "{ let l = env.v_a.clone(); if !l.truthy() { Value::Bool(false) } else { Value::Bool((env.v_b.clone()).truthy()) } }"
+            "{ let l = global_get(&env.v_a, \"a\")?; if !l.truthy() { Value::Bool(false) } else { Value::Bool((global_get(&env.v_b, \"b\")?).truthy()) } }"
         ));
     let or = gen("such a = true\nsuch b = false\nbark a or b\nwow\n");
     assert!(or.contains(
-            "{ let l = env.v_a.clone(); if l.truthy() { Value::Bool(true) } else { Value::Bool((env.v_b.clone()).truthy()) } }"
+            "{ let l = global_get(&env.v_a, \"a\")?; if l.truthy() { Value::Bool(true) } else { Value::Bool((global_get(&env.v_b, \"b\")?).truthy()) } }"
         ));
 }
 
@@ -16,8 +16,8 @@ fn and_or_short_circuit_shape() {
 fn rust_keyword_idents_are_mangled() {
     // `match` is a Rust keyword; the `v_` prefix keeps the generated code legal.
     let out = gen("such match = 1\nbark match\nwow\n");
-    assert!(out.contains("    v_match: Value,\n"));
-    assert!(out.contains("env.v_match = Value::int(1i64);"));
+    assert!(out.contains("    v_match: Option<Value>,\n"));
+    assert!(out.contains("env.v_match = Some(Value::int(1i64));"));
 }
 
 #[test]

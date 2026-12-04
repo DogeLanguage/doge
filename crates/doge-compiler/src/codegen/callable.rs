@@ -10,6 +10,9 @@ struct CallableSpec<'a> {
     params: &'a [String],
     body: &'a [Stmt],
     frame: &'a FrameLayout,
+    /// A closure's `fn_id`, for the body to reach the running function by its
+    /// own name.
+    closure: Option<u32>,
 }
 
 impl Codegen {
@@ -23,6 +26,7 @@ impl Codegen {
             params: &info.params,
             body: &info.body,
             frame: &info.frame,
+            closure: None,
         };
         self.emit_callable(spec, emit, out)
     }
@@ -39,6 +43,7 @@ impl Codegen {
             params: &info.params,
             body: &info.body,
             frame: &info.frame,
+            closure: None,
         };
         self.emit_callable(spec, emit, out)
     }
@@ -54,6 +59,7 @@ impl Codegen {
             params: &info.params,
             body: &info.body,
             frame: &info.frame,
+            closure: Some(id),
         };
         self.emit_callable(spec, emit, out)
     }
@@ -70,6 +76,7 @@ impl Codegen {
             params,
             body,
             frame,
+            closure,
         } = spec;
         let captures: Vec<String> = frame
             .captures
@@ -109,10 +116,26 @@ impl Codegen {
                 ));
             }
         }
+        if let (Some(id), Res::Local(_) | Res::Cell(_)) = (closure, frame.itself) {
+            let own: Vec<String> = captures
+                .iter()
+                .map(|c| format!("{NAME_PREFIX}{c}.clone()"))
+                .collect();
+            let value = format!(
+                "Value::function({id}u32, \"{}\", vec![{}])",
+                escape_str(&label),
+                own.join(", ")
+            );
+            let value = match frame.itself {
+                Res::Cell(_) => format!("new_cell({value})"),
+                _ => value,
+            };
+            out.push_str(&format!("    let {NAME_PREFIX}{label} = {value};\n"));
+        }
         for (name, res) in &frame.locals {
             match res {
                 Res::Cell(_) => out.push_str(&format!(
-                    "    let {NAME_PREFIX}{name}: Cell = Rc::new(RefCell::new(Value::None));\n"
+                    "    let mut {NAME_PREFIX}{name}: Cell = new_cell(Value::None);\n"
                 )),
                 _ => out.push_str(&format!(
                     "    let mut {NAME_PREFIX}{name}: Value = Value::None;\n"

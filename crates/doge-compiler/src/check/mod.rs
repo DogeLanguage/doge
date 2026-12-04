@@ -11,6 +11,7 @@ use crate::session::{self, SessionScope};
 use crate::symbols::{walk_ancestry, ProgramIndex};
 
 mod calls;
+mod flow;
 mod lint;
 mod resolve;
 mod scopes;
@@ -167,8 +168,8 @@ fn check_one(
 }
 
 /// The scope checks over one file: names declared before use (as the resolver
-/// found them), unique definitions, constants, control flow, and the
-/// inheritance graph.
+/// found them), unique definitions, control flow, the inheritance graph, and
+/// definite assignment, redeclaration, and constants ([`flow`]).
 fn check_scopes(
     path: &str,
     lines: &[String],
@@ -179,7 +180,6 @@ fn check_scopes(
         path,
         lines,
         names,
-        consts: session.consts.iter().cloned().collect(),
         classes: session
             .classes
             .iter()
@@ -199,22 +199,17 @@ fn check_scopes(
         diags: Vec::new(),
     };
     for stmt in &script.stmts {
-        match stmt {
-            Stmt::ObjDef {
-                name, parent, span, ..
-            } => {
-                checker.classes.insert(
-                    name.clone(),
-                    ClassSig {
-                        parent: parent.clone(),
-                        span: *span,
-                    },
-                );
-            }
-            Stmt::ConstDecl { name, .. } => {
-                checker.consts.insert(name.clone());
-            }
-            _ => {}
+        if let Stmt::ObjDef {
+            name, parent, span, ..
+        } = stmt
+        {
+            checker.classes.insert(
+                name.clone(),
+                ClassSig {
+                    parent: parent.clone(),
+                    span: *span,
+                },
+            );
         }
     }
 
@@ -225,6 +220,14 @@ fn check_scopes(
         loop_depth: 0,
     };
     checker.check_stmts(&script.stmts, &mut ctx);
+    let session_names: Vec<String> = session
+        .globals
+        .iter()
+        .chain(&session.global_slots)
+        .cloned()
+        .collect();
+    let flowed = flow::file(&checker, script, (&session_names, &session.consts));
+    checker.diags.extend(flowed);
     checker.diags
 }
 
@@ -233,8 +236,6 @@ struct Checker<'a> {
     lines: &'a [String],
     /// What resolving the file found: the names it does not know.
     names: &'a FileNames,
-    /// Names bound with `so … =`; reassigning any of them is an error.
-    consts: HashSet<String>,
     /// Object definitions in this file, by name, with their parent, for validating
     /// the inheritance graph.
     classes: HashMap<String, ClassSig>,

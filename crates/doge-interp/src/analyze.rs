@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use doge_compiler as dc;
-use doge_runtime::Value;
+use doge_runtime::{DogeResult, Value};
 
 use crate::{cell, Callable, ClassData, Ctx, Interp, Locals, Template};
 
@@ -127,14 +127,14 @@ impl Interp {
                 "compiler bug: analysis registers every top-level function before hoisting",
             );
             let cx = Ctx::top(&top, fid);
-            let value = self.function_value(id, def.name, cx);
+            let value = Value::function(id as u32, def.name, Vec::new());
             self.store(cx, def.frame.binds, value);
         }
     }
 
     /// The value of the function a definition statement makes, and where the
     /// statement binds it.
-    pub(crate) fn make_function(&self, name: &str, cx: Ctx) -> (Value, dc::Res) {
+    pub(crate) fn make_function(&mut self, name: &str, cx: Ctx) -> DogeResult<(Value, dc::Res)> {
         let defined = match cx.func {
             Some(func) => &func.nested,
             None => &self.scope_of(cx.fid).block_funcs,
@@ -146,24 +146,29 @@ impl Interp {
             Callable::User(template) => template.frame.binds,
             _ => dc::Res::Unresolved,
         };
-        (self.function_value(id, name, cx), binds)
+        Ok((self.function_value(id, name, cx)?, binds))
     }
 
-    /// A function value carrying the cells its closure captures from `cx`.
-    fn function_value(&self, id: usize, name: &str, cx: Ctx) -> Value {
-        let captures = match self.callables[id].as_ref() {
-            Callable::User(template) => template
-                .frame
-                .captures
-                .iter()
-                .map(|(_, at)| match at {
-                    dc::Res::Cell(at) => cx.frame.cells.get(*at as usize).cloned(),
-                    _ => None,
-                })
-                .map(|captured| captured.unwrap_or_else(|| cell(Value::None)))
-                .collect(),
-            _ => Vec::new(),
-        };
-        Value::function(id as u32, name, captures)
+    /// A function value carrying the cells its closure captures from `cx`: an
+    /// enclosing frame's, or a top-level loop's global cells.
+    fn function_value(&mut self, id: usize, name: &str, cx: Ctx) -> DogeResult<Value> {
+        let callable = self.callables[id].clone();
+        let mut captures = Vec::new();
+        if let Callable::User(template) = callable.as_ref() {
+            for (captured, at) in &template.frame.captures {
+                captures.push(match at {
+                    dc::Res::GlobalCell(slot) => self.global_cell(cx, captured, *slot)?,
+                    dc::Res::Cell(at) => cx
+                        .frame
+                        .cells
+                        .borrow()
+                        .get(*at as usize)
+                        .cloned()
+                        .unwrap_or_else(|| cell(Value::None)),
+                    _ => cell(Value::None),
+                });
+            }
+        }
+        Ok(Value::function(id as u32, name, captures))
     }
 }

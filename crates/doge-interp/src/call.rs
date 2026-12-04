@@ -44,6 +44,10 @@ impl Interp {
         (args, kwargs): (&[dc::Expr], &[(String, dc::Expr)]),
         cx: Ctx,
     ) -> DogeResult<Value> {
+        if res.is_variable() {
+            let value = self.read_name(cx, name, res)?;
+            return self.call_with(value, (args, kwargs), cx);
+        }
         match self.slot_value(cx, res) {
             Some(value) => self.call_with(value, (args, kwargs), cx),
             None => self.call_static((name, res), (args, kwargs), cx),
@@ -188,7 +192,7 @@ impl Interp {
                 }
             }
             Callable::User(template) => {
-                self.call_user(template, captures, args, kwargs, None, label)
+                self.call_user(template, (captures, Some(id)), args, kwargs, None, label)
             }
             Callable::Ctor(class_id) => self.construct(*class_id, args, kwargs, label),
         }
@@ -200,7 +204,7 @@ impl Interp {
     fn call_user(
         &mut self,
         template: &Template,
-        captures: &[crate::Cell],
+        callee: Callee,
         args: Vec<Value>,
         kwargs: Vec<(String, Value)>,
         self_value: Option<Value>,
@@ -209,7 +213,7 @@ impl Interp {
         doge_runtime::check_interrupt()?;
         let bound = self.bind_args(&template.params, args, kwargs, label)?;
         enter_call(&mut self.depth)?;
-        let result = self.user_body(template, captures, bound, self_value);
+        let result = self.user_body(template, callee, bound, self_value);
         exit_call(&mut self.depth);
         result
     }
@@ -217,11 +221,11 @@ impl Interp {
     fn user_body(
         &mut self,
         template: &Template,
-        captures: &[crate::Cell],
+        callee: Callee,
         bound: Vec<Value>,
         self_value: Option<Value>,
     ) -> DogeResult<Value> {
-        let frame = self.call_frame(template, captures, bound, self_value);
+        let frame = self.call_frame(template, callee, bound, self_value);
         let cx = Ctx {
             frame: &frame,
             fid: template.file_id,
@@ -236,12 +240,12 @@ impl Interp {
 
     /// A call's frame: its captured cells, then a fresh cell for each of its own
     /// that a nested function captures, every slot `none` until `self` and the
-    /// parameters fill theirs.
+    /// parameters fill theirs, and a closure's own name the running function.
     #[inline(never)]
     fn call_frame(
         &self,
         template: &Template,
-        captures: &[crate::Cell],
+        (captures, id): Callee,
         bound: Vec<Value>,
         self_value: Option<Value>,
     ) -> Locals {
@@ -250,11 +254,14 @@ impl Interp {
         cells.extend(captures.iter().cloned());
         cells.resize_with(layout.cells as usize, || cell(Value::None));
         let mut values = vec![Value::None; layout.values as usize];
-        for (slot, value) in layout
+        let itself = id
+            .filter(|_| layout.itself != dc::Res::Unresolved)
+            .map(|id| Value::function(id as u32, &template.label, captures.to_vec()));
+        let slots = layout
             .params
             .iter()
-            .zip(self_value.into_iter().chain(bound))
-        {
+            .chain(itself.is_some().then_some(&layout.itself));
+        for (slot, value) in slots.zip(self_value.into_iter().chain(bound).chain(itself)) {
             match slot {
                 dc::Res::Local(at) => {
                     if let Some(place) = values.get_mut(*at as usize) {
@@ -271,7 +278,7 @@ impl Interp {
         }
         Locals {
             values: std::cell::RefCell::new(values),
-            cells,
+            cells: std::cell::RefCell::new(cells),
         }
     }
 
@@ -321,7 +328,7 @@ impl Interp {
         match self.resolve_method(class_id, name) {
             Some((template, _)) => {
                 let label = template.label.clone();
-                self.call_user(&template, &[], args, Vec::new(), Some(recv), &label)
+                self.call_user(&template, (&[], None), args, Vec::new(), Some(recv), &label)
             }
             None => Err(doge_runtime::no_such_method(&recv, name)),
         }
@@ -340,7 +347,14 @@ impl Interp {
         );
         let args = self.eval_positional(args, &[], cx)?;
         let label = template.label.clone();
-        let called = self.call_user(&template, &[], args, Vec::new(), Some(self_value), &label);
+        let called = self.call_user(
+            &template,
+            (&[], None),
+            args,
+            Vec::new(),
+            Some(self_value),
+            &label,
+        );
         self.at(called, cx, span)
     }
 
@@ -371,7 +385,14 @@ impl Interp {
         let object = Value::object(class_id, &class.name);
         match self.resolve_method(class_id, "init") {
             Some((init, _)) => {
-                self.call_user(&init, &[], args, kwargs, Some(object.clone()), label)?;
+                self.call_user(
+                    &init,
+                    (&[], None),
+                    args,
+                    kwargs,
+                    Some(object.clone()),
+                    label,
+                )?;
             }
             None => {
                 // No `init` anywhere in the chain: construction takes no arguments.
@@ -429,3 +450,7 @@ fn positional_only<T>(kwargs: &[T]) -> DogeResult<()> {
     }
     Err(DogeError::type_error(dc::KEYWORD_DYNAMIC_MESSAGE))
 }
+
+/// What a call runs with besides its arguments: the cells a closure captured,
+/// and its `fn_id` for a body that names the function itself.
+type Callee<'a> = (&'a [crate::Cell], Option<usize>);

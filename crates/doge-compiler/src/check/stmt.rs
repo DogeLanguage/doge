@@ -25,10 +25,9 @@ impl Checker<'_> {
                     .and_then(|()| self.check_distinct_targets(names, rest.as_deref(), *span));
                 self.report(result);
             }
-            Stmt::ConstDecl { name, expr, .. } => {
+            Stmt::ConstDecl { expr, .. } => {
                 let result = self.check_expr(expr);
                 self.report(result);
-                self.consts.insert(name.clone());
             }
             Stmt::Import { .. } => {}
             Stmt::Assign {
@@ -155,9 +154,9 @@ impl Checker<'_> {
     }
 
     /// Every top-level definition (function, object, or import) introduces a
-    /// name that must be unique: not a builtin, not another definition, and not a
-    /// hoisted variable/loop/error name. Within an object, method names must be
-    /// unique too.
+    /// name that must be unique: not another definition, and not a hoisted
+    /// variable/loop/error name. Within an object, method names must be unique
+    /// too.
     pub(super) fn check_unique_toplevel(&mut self, script: &Script) {
         let hoisted = crate::ast::toplevel_hoisted(&script.stmts);
         let hoisted: HashSet<&str> = hoisted.iter().map(String::as_str).collect();
@@ -172,9 +171,7 @@ impl Checker<'_> {
                 Stmt::Import { module, span, .. } => (module.as_str(), *span),
                 _ => continue,
             };
-            if crate::builtins::is_builtin(name) {
-                found.push(self.name_clash(span, format!("{name} is already a builtin"), None));
-            } else if seen.contains_key(name) || hoisted.contains(name) {
+            if seen.contains_key(name) || hoisted.contains(name) {
                 let message = format!("{name} is already defined");
                 let first = seen
                     .get(name)
@@ -265,10 +262,6 @@ impl Checker<'_> {
         let mut seen: HashMap<&str, Span> = HashMap::new();
         let mut found = Vec::new();
         for (name, span) in nested_funcs_with_span(body) {
-            if crate::builtins::is_builtin(name) {
-                found.push(self.name_clash(span, format!("{name} is already a builtin"), None));
-                continue;
-            }
             let first = match seen.get(name) {
                 Some(&first) => Some(Some(first)),
                 None => {
@@ -283,25 +276,15 @@ impl Checker<'_> {
         self.diags.extend(found);
     }
 
-    /// Verify an assignment target: the name must already be declared, and must
-    /// not be a constant. An item or field target only reads its object.
+    /// Verify an assignment target: the name must already be declared (whether
+    /// it is a constant is [`super::flow`]'s). An item or field target only reads
+    /// its object.
     pub(super) fn check_assign_target(&self, target: &Expr, span: Span) -> Result<(), Diagnostic> {
         match target {
-            Expr::Ident { name, span: at, .. } => {
-                if self.consts.contains(name) {
-                    return Err(self
-                        .diag(
-                            codes::CONST_REASSIGN,
-                            span,
-                            format!("cannot reassign so {name}: it is a constant"),
-                        )
-                        .with_hint(format!("pick a new name, or declare {name} with such")));
-                }
-                match self.unknown_at(*at) {
-                    Some(unknown) => Err(self.undeclared_assign(name, span, unknown)),
-                    None => Ok(()),
-                }
-            }
+            Expr::Ident { name, span: at, .. } => match self.unknown_at(*at) {
+                Some(unknown) => Err(self.undeclared_assign(name, span, unknown)),
+                None => Ok(()),
+            },
             Expr::Index { .. } | Expr::Attr { .. } => self.check_expr(target),
             // The parser already guaranteed a valid target shape.
             _ => Ok(()),

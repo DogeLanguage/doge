@@ -7,14 +7,34 @@ pub(super) struct Names<'a> {
     names: &'a [String],
     rest: Option<&'a String>,
     slots: &'a [Res],
+    bind: Bind,
+}
+
+/// How a statement writes a name, which decides whether a shared cell is
+/// written or replaced by a new one.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Bind {
+    /// `such`, `so`, or a nested function: a frame's cell is renewed per loop
+    /// pass instead, while a global cell is new at each declaration.
+    Declare,
+    /// A loop variable or a caught error's name: a new cell every time.
+    Fresh,
+    /// A reassignment: into the current cell.
+    Assign,
 }
 
 impl<'a> Names<'a> {
-    pub(super) fn new(names: &'a [String], rest: &'a Option<String>, slots: &'a [Res]) -> Self {
+    pub(super) fn new(
+        names: &'a [String],
+        rest: &'a Option<String>,
+        slots: &'a [Res],
+        bind: Bind,
+    ) -> Self {
         Names {
             names,
             rest: rest.as_ref(),
             slots,
+            bind,
         }
     }
 
@@ -23,6 +43,7 @@ impl<'a> Names<'a> {
             names: std::slice::from_ref(name),
             rest: None,
             slots: std::slice::from_ref(slot),
+            bind: Bind::Declare,
         }
     }
 }
@@ -70,7 +91,7 @@ impl Codegen {
         if let ([name], None, [res]) = (names.names, names.rest, names.slots) {
             out.push_str(&format!(
                 "{pad}{}\n",
-                self.emit_bind(emit, name, *res, value)
+                self.emit_bind(emit, (name, *res, names.bind), value)
             ));
             return;
         }
@@ -81,7 +102,7 @@ impl Codegen {
             let slot = format!("vals{n}[{i}].clone()");
             out.push_str(&format!(
                 "{pad}{}\n",
-                self.emit_bind(emit, name, *res, &slot)
+                self.emit_bind(emit, (name, *res, names.bind), &slot)
             ));
         }
     }
@@ -195,13 +216,14 @@ impl Codegen {
                 self.emit_append(emit, level, (name, *res, expr), whole, out);
             }
             Expr::Ident { name, res, .. } => {
-                let cur = self.variable_operand(emit, name, *res, contains_call(expr));
+                let cur =
+                    self.variable_operand(emit, (name, *res, target.span()), contains_call(expr));
                 let rhs = self.operand(expr, emit, false);
                 let call = format!("{}({cur}, {rhs})", binop_call(op));
                 let value = self.fail(emit, call, whole);
                 out.push_str(&format!(
                     "{pad}{}\n",
-                    self.emit_bind(emit, name, *res, &value)
+                    self.emit_bind(emit, (name, *res, Bind::Assign), &value)
                 ));
             }
             Expr::Index { obj, index, .. } => {
@@ -240,7 +262,7 @@ impl Codegen {
     ) {
         let pad = "    ".repeat(level);
         let line = match place {
-            Place::Name { name, res } => self.emit_bind(emit, name, res, value),
+            Place::Name { name, res } => self.emit_bind(emit, (name, res, Bind::Assign), value),
             Place::Item { recv, idx, at } => {
                 let call = format!("index_set(&{recv}, &{idx}, {value})");
                 format!("{};", self.fail(emit, call, at))
@@ -332,12 +354,16 @@ impl Codegen {
     ) {
         let pad = "    ".repeat(level);
         let n = self.next_label(emit);
-        let old = self.resolve_read(emit, name, res);
+        let old = self.resolve_read(emit, name, res, whole);
         let tail = self.expr(tail, emit);
+        let field = field_name(emit.file_id, name);
         let place = match res {
             Res::Cell(_) => format!("&mut {NAME_PREFIX}{name}.borrow_mut()"),
             Res::Local(_) => format!("&mut {NAME_PREFIX}{name}"),
-            _ => format!("&mut env.{}", field_name(emit.file_id, name)),
+            Res::GlobalCell(_) => format!(
+                "&mut env.{field}.get_or_insert_with(|| new_cell(Value::None)).borrow_mut()"
+            ),
+            _ => format!("env.{field}.get_or_insert(Value::None)"),
         };
         let call = format!("add_assign({place}, old{n}, &tail{n})");
         let call = self.fail(emit, call, whole);
@@ -347,24 +373,44 @@ impl Codegen {
     }
 
     /// A binding statement `name = value`, where the resolver put `name`: a
-    /// `Cell` local is written through `cell_set`; a plain local or an `Env`
-    /// field is a direct assignment.
-    pub(super) fn emit_bind(&self, emit: &Emit, name: &str, res: Res, value: &str) -> String {
-        match res {
-            Res::Cell(_) => format!("cell_set(&{NAME_PREFIX}{name}, {value});"),
-            Res::Local(_) => format!("{NAME_PREFIX}{name} = {value};"),
-            Res::Global(_) => format!("env.{} = {value};", field_name(emit.file_id, name)),
-            other => unreachable!("compiler bug: {name} binds as {other:?}, not a variable"),
+    /// local is assigned directly, a cell is written or replaced as `bind`
+    /// says, and a global is an `Env` field, which is unset until a binding
+    /// sets it.
+    pub(super) fn emit_bind(
+        &self,
+        emit: &Emit,
+        (name, res, bind): (&str, Res, Bind),
+        value: &str,
+    ) -> String {
+        let field = field_name(emit.file_id, name);
+        match (res, bind) {
+            (Res::Cell(_), Bind::Fresh) => format!("{NAME_PREFIX}{name} = new_cell({value});"),
+            (Res::Cell(_), _) => format!("cell_set(&{NAME_PREFIX}{name}, {value});"),
+            (Res::Local(_), _) => format!("{NAME_PREFIX}{name} = {value};"),
+            (Res::Global(_), _) => format!("env.{field} = Some({value});"),
+            (Res::GlobalCell(_), Bind::Assign) => {
+                format!("global_cell_set(&mut env.{field}, {value});")
+            }
+            (Res::GlobalCell(_), _) => format!("env.{field} = Some(new_cell({value}));"),
+            (other, _) => unreachable!("compiler bug: {name} binds as {other:?}, not a variable"),
         }
     }
 
     /// The Rust expression that reads variable `name`: a plain local clones, a
-    /// `Cell` local reads through `cell_get`, and a global is an `Env` field.
-    pub(super) fn resolve_read(&self, emit: &Emit, name: &str, res: Res) -> String {
+    /// `Cell` local reads through `cell_get`, and a global is an `Env` field,
+    /// which fails at `span` while unset.
+    pub(super) fn resolve_read(&self, emit: &Emit, name: &str, res: Res, span: Span) -> String {
+        let field = field_name(emit.file_id, name);
+        let shown = escape_str(name);
         match res {
             Res::Cell(_) => format!("cell_get(&{NAME_PREFIX}{name})"),
             Res::Local(_) => format!("{NAME_PREFIX}{name}.clone()"),
-            _ => format!("env.{}.clone()", field_name(emit.file_id, name)),
+            Res::GlobalCell(_) => self.fail(
+                emit,
+                format!("global_cell_get(&env.{field}, \"{shown}\")"),
+                span,
+            ),
+            _ => self.fail(emit, format!("global_get(&env.{field}, \"{shown}\")"), span),
         }
     }
 }

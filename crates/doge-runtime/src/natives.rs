@@ -240,7 +240,7 @@ fn optional(
 pub fn pack_zoom(
     entry: PupEntry,
     table: &ZoomTable,
-    globals: &[Value],
+    globals: &[Option<Value>],
     args: &[Value],
 ) -> DogeResult<Value> {
     let [f, job] = spread("pack_zoom", args, 2);

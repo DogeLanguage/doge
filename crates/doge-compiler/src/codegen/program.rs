@@ -86,22 +86,25 @@ impl Codegen {
     /// the pup's thread, unpacks the callee and its arguments, runs the call
     /// through `DISPATCH`, and packs the result home. They share one `env_fields`
     /// list, so their field order can never drift.
-    fn emit_pup_support(&self, program: &Program, env_fields: &[String], emit: &Emit) -> String {
+    fn emit_pup_support(&self, program: &Program, env_fields: &[EnvField], emit: &Emit) -> String {
         if !emit.uses_pup_entry.get() {
             return String::new();
         }
         let mut out = emit_zoom_table(program, emit.index, emit.analysis, env_fields);
 
         out.push_str(
-            "\nfn pup_entry(globals: Packed, f: Packed, args: Vec<Packed>) -> Result<Packed, PackedError> {\n",
+            "\nfn pup_entry(globals: Vec<Option<Packed>>, f: Packed, args: Vec<Packed>) -> Result<Packed, PackedError> {\n",
         );
         out.push_str("    let mut globals = unpack_globals(globals).into_iter();\n");
         out.push_str("    let mut env = Env {\n");
         out.push_str("        depth: 0,\n");
         for field in env_fields {
-            out.push_str(&format!(
-                "        {field}: globals.next().unwrap_or(Value::None),\n"
-            ));
+            let value = if field.cell {
+                "globals.next().flatten().map(new_cell)"
+            } else {
+                "globals.next().flatten()"
+            };
+            out.push_str(&format!("        {}: {value},\n", field.name));
         }
         out.push_str("    };\n");
         out.push_str("    let callee = unpack_packed(f);\n");
@@ -114,7 +117,7 @@ impl Codegen {
     /// The `Env` fields beyond the recursion depth: every file's global
     /// variables, the entry's as `v_` fields and each module's as `g<id>_`. A
     /// top-level function is a static definition, not a field.
-    fn env_fields(&self, program: &Program) -> Vec<String> {
+    fn env_fields(&self, program: &Program) -> Vec<EnvField> {
         program
             .files
             .iter()
@@ -123,7 +126,10 @@ impl Codegen {
                     .globals
                     .iter()
                     .filter(|global| !global.function)
-                    .map(|global| field_name(file.file_id, &global.name))
+                    .map(|global| EnvField {
+                        name: field_name(file.file_id, &global.name),
+                        cell: global.cell,
+                    })
             })
             .collect()
     }
@@ -215,6 +221,13 @@ impl Codegen {
             units.push(unit);
         }
     }
+}
+
+/// One `Env` field: a global, unset (`None`) until a binding sets it, holding
+/// a value or, for a global a top-level loop binds afresh, a cell.
+pub(super) struct EnvField {
+    pub(super) name: String,
+    pub(super) cell: bool,
 }
 
 /// One unit in a module of its own, which rustc can optimize on its own thread.

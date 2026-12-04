@@ -48,7 +48,7 @@ fn range_one_and_two_args() {
 #[test]
 fn function_as_value_constructs_a_function_value() {
     let out = gen("such greet:\n    bark 1\nwow\nsuch g = greet\nwow\n");
-    assert!(out.contains("env.v_g = Value::function(0u32, \"greet\", vec![]);"));
+    assert!(out.contains("env.v_g = Some(Value::function(0u32, \"greet\", vec![]));"));
 }
 
 #[test]
@@ -66,7 +66,7 @@ fn builtin_called_as_a_value_is_one_call_native() {
 #[test]
 fn indirect_call_goes_through_the_dispatcher() {
     let out = gen("such x = 1\nx()\nwow\n");
-    assert!(out.contains("call_value(env.v_x.clone(), vec![], &mut *env)?"));
+    assert!(out.contains("call_value(global_get(&env.v_x, \"x\")?, vec![], &mut *env)?"));
     assert!(out.contains("    DISPATCH.call_value(callee, args, env)\n"));
     assert!(!out.contains("fn call_method"));
 }
@@ -76,7 +76,7 @@ fn nested_funcdef_becomes_a_closure() {
     let out = gen("such outer:\n    such inner:\n        bark 1\n    wow\nwow\nwow\n");
     // The nested name is a hoisted cell, set to a closure value; the closure
     // body is emitted as a `c_`/`cb_` pair.
-    assert!(out.contains("let v_inner: Cell = Rc::new(RefCell::new(Value::None));"));
+    assert!(out.contains("let mut v_inner: Cell = new_cell(Value::None);"));
     assert!(out.contains("cell_set(&v_inner, Value::function(1u32, \"inner\", vec![]));"));
     assert!(out.contains("fn c_1(env: &mut Env)"));
     assert!(out.contains("fn cb_1(env: &mut Env)"));
@@ -88,7 +88,7 @@ fn closure_captures_an_enclosing_variable() {
     let out = gen(
             "such outer:\n    such count = 0\n    such bump:\n        very count = count + 1\n        return count\n    wow\n    return bump()\nwow\nwow\n",
         );
-    assert!(out.contains("let v_count: Cell = Rc::new(RefCell::new(Value::None));"));
+    assert!(out.contains("let mut v_count: Cell = new_cell(Value::None);"));
     // The closure receives `count` as a leading cell parameter.
     assert!(out.contains("fn cb_1(v_count: Cell, env: &mut Env)"));
     assert!(out.contains("let old0 = cell_get(&v_count); let tail0 = Value::int(1i64); add_assign(&mut v_count.borrow_mut(), old0, &tail0)?;"));

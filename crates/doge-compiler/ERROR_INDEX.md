@@ -427,8 +427,11 @@ Fix: declare it first (`such nmae = …`), or fix the spelling.
 
 Headline: `very twice. much name.`
 
-A function, object, import, method, or parameter reuses a name already defined in the same scope,
-or a top-level definition takes a builtin's name. The diagnostic marks where it was first defined.
+A function, object, import, method, or parameter reuses a name already defined in the same scope;
+`such` declares a name the scope may already hold (to change a variable, drop `such`); a `so`
+constant takes the name of an earlier variable; or a loop variable or caught error's name reuses a
+name its scope binds otherwise, or the variable of a loop around it. The diagnostic marks where the
+name was first defined.
 
 ```doge
 such greet:
@@ -441,7 +444,7 @@ wow
 wow
 ```
 
-Fix: rename one of them.
+Fix: rename one of them, or drop `such` to reassign: `x = 5`.
 
 ### E0303: assignment before declaration
 
@@ -461,7 +464,9 @@ Fix: declare it with `such x = 1`.
 
 Headline: `very const. much fixed.`
 
-A name declared with `so NAME = …` is assigned again.
+A name declared with `so NAME = …` is assigned again, or bound again in the same scope: by another
+`so`, by `such`, as a loop variable, as a caught error's name, or by unpacking. A function may still
+use the name for a parameter or a local of its own.
 
 ```doge
 so LIMIT = 3
@@ -558,6 +563,30 @@ wow
 
 Fix: use `continue` inside a `for` or `while` loop.
 
+### E0311: name might not be set
+
+Headline: `very unset. much maybe.`
+
+A function's variable, or a top-level one, is read where some path to the read has not set it:
+it is set only inside an `if`, a loop that may run zero times, or a `pls` that may fail before
+setting it, or the read comes before the line that sets it. A nested function counts as reading
+every variable it captures wherever it is used, and a function defined in a top-level loop keeps
+that pass's variables, so they must be set where it is defined. A global read inside a function is
+checked when it runs instead (a `NameError`).
+
+```doge
+such pick much c:
+    if c:
+        such v = 1
+    return v
+wow
+bark pick(true)
+wow
+```
+
+Fix: declare the variable before the block (`such v = none`) and assign it inside (`v = 1`), or
+move the read below the line that sets it.
+
 ### W0301: unreachable code
 
 Headline: `very unreachable. much skip.`
@@ -596,6 +625,22 @@ wow
 
 Fix: use the variable, remove it, or name it with a leading `_` (`_unused`, `for _ in …`) to show
 it is unused on purpose.
+
+### W0303: shadowed builtin
+
+Headline: `very shadow. much builtin.`
+
+A warning: a variable, constant, parameter, function, object, loop variable, or import takes the
+name of a builtin, which then means the binding in the whole scope (the whole file for a top-level
+name, the whole function for a local).
+
+```doge
+such len = 3
+bark len
+wow
+```
+
+Fix: rename the binding if the builtin is still needed there.
 
 ### E0401: wrong number of arguments
 
@@ -1277,3 +1322,18 @@ wow
 ```
 
 Fix: give the recursion a base case, or turn it into a loop.
+
+### NameError
+
+A function, method, or module reads a global before the top-level line that sets it has run.
+
+```doge
+such peek:
+    return later
+wow
+bark peek()
+such later = 3
+wow
+```
+
+Fix: set the global before calling the code that reads it.

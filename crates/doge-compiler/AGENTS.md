@@ -17,13 +17,14 @@ value *means* belongs in `doge-runtime`, not here.
   the **only** name resolution; check, codegen, and the interpreter read it.
 - `symbols.rs`: `ProgramIndex` (per-file `FileTable`, classes, methods, effective `init`) and
   `walk_ancestry`.
-- `check/`: `mod` + `stmt` + `scopes` + `unknown` (names), `resolve` + `calls` (against the
-  `ProgramIndex`), `lint` (warnings). Every user diagnostic lives here.
-- `session.rs`: `SessionScope`, the REPL's top level a snippet is resolved and checked against.
+- `check/`: `mod` + `stmt` + `scopes` + `unknown` (names), `check/flow/` (`mod` + `scope` + `names`:
+  definite assignment), `resolve` + `calls` (against the `ProgramIndex`), `lint` (warnings). Every
+  user diagnostic lives here.
+- `session.rs`: `SessionScope`, the REPL top level a snippet is checked against.
 - `modules/`: `mod` + `loader` + `diag`. The import loader: stdlib, dependency, sibling, and path
-  imports into one `Program`, with cycle detection.
+  imports into one `Program`.
 - `manifest.rs`: `doge.toml` (`semver.rs`: versions); `project.rs`: the dependency graph (git
-  through a caller's closure: no network).
+  via a caller's closure).
 - `stdlib.rs`: the module table `MODULES`, one `member!` line per member. `builtins.rs`: the
   `BuiltinFn` table `BUILTINS`. Both are the single source for check, codegen, and the interpreter.
 - `codegen/` (Rust): `mod` + `program` + `names` + `analysis` + `callable` + `stmt` + `assign` +

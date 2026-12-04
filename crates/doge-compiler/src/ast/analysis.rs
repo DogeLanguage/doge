@@ -72,7 +72,7 @@ pub fn top_level_uses(body: &[Stmt]) -> BTreeSet<&str> {
         if let Expr::Ident { name, res, .. } = e {
             if matches!(
                 res,
-                Res::Global(_) | Res::Function(_) | Res::Class | Res::Module
+                Res::Global(_) | Res::GlobalCell(_) | Res::Function(_) | Res::Class | Res::Module
             ) {
                 out.insert(name);
             }

@@ -4,8 +4,8 @@
 use doge_compiler as dc;
 use doge_runtime::{
     add, attr_get_or_bind, bitand, bitnot, bitor, bitxor, div, eq, floordiv, ge, gt, in_,
-    index_get, interp, le, lt, mul, ne, neg, not_, not_in, pow, rem, shl, shr, slice_get, sub,
-    DogeError, DogeResult, Value,
+    index_get, interp, le, lt, mul, ne, neg, not_, not_in, not_set, pow, rem, shl, shr, slice_get,
+    sub, DogeError, DogeResult, Value,
 };
 
 use crate::Interp;
@@ -195,7 +195,8 @@ impl Interp {
                 let ctor = self.classes[cid as usize].ctor_fn_id;
                 Value::class(ctor as u32, name)
             }),
-            _ => self.slot_value(cx, res),
+            dc::Res::Module | dc::Res::Unresolved => None,
+            _ => return self.read_name(cx, name, res),
         };
         // The checker rejects a module name used as a value; still no panic here.
         found.ok_or_else(|| DogeError::type_error(format!("cannot use {name} as a value")))
@@ -325,8 +326,13 @@ impl Interp {
                     let ctor = self.classes[cid as usize].ctor_fn_id;
                     return Ok(Value::class(ctor as u32, &format!("{base}.{member}")));
                 }
+                if self.globals(mfid).slot(member).is_none() {
+                    return Err(DogeError::attr_error(format!(
+                        "{base} has no member {member}"
+                    )));
+                }
                 self.global(mfid, member)
-                    .ok_or_else(|| DogeError::attr_error(format!("{base} has no member {member}")))
+                    .ok_or_else(|| not_set(&format!("{base}.{member}")))
             }
         }
     }

@@ -33,6 +33,8 @@ pub enum ErrorKind {
     Bonk,
     AssertError,
     RecursionLimit,
+    /// A name read before the line that sets it ran.
+    NameError,
 }
 
 impl ErrorKind {
@@ -50,6 +52,7 @@ impl ErrorKind {
             ErrorKind::Bonk => "Bonk",
             ErrorKind::AssertError => "AssertError",
             ErrorKind::RecursionLimit => "RecursionLimit",
+            ErrorKind::NameError => "NameError",
         }
     }
 }

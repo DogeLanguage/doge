@@ -6,7 +6,7 @@
 ## Layout
 
 - `analyze.rs`: fn ids, function templates and their frame layouts, the flat class table.
-- `names.rs`: reads and writes a name's slot (call frame or globals).
+- `names.rs`: a file's globals; reading and writing a name's slot.
 - `exec.rs`: statements and `Flow`.
 - `expr.rs`: operators via a binop map; `literals.rs`: the Str and big Int constant pool.
 - `call.rs`: functions, methods, constructors, `super`, `bind_args` (`Params::bind_plan`).

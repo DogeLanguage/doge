@@ -1,6 +1,7 @@
 //! Warnings: code after a `return`/`bork`/`continue`/`bonk` that can never run,
-//! an import nothing uses, and a local variable nothing reads. Each is certain:
-//! every use the resolver bound to the name counts, so no warning is a guess.
+//! an import nothing uses, a local variable nothing reads, and a binding that
+//! shadows a builtin. Each is certain: every use the resolver bound to the name
+//! counts, so no warning is a guess.
 
 use super::*;
 use crate::ast::stmt_bindings;
@@ -27,6 +28,7 @@ pub(super) fn file(
         lint.unused_imports(&script.stmts);
     }
     lint.functions(&script.stmts);
+    lint.shadowed_builtins();
     lint.found
 }
 
@@ -93,6 +95,33 @@ impl Lint<'_> {
                     self.found.push(diag);
                 }
             }
+        }
+    }
+
+    /// Each name a scope binds that is also a builtin's, once per scope: the
+    /// binding hides the builtin in that whole scope.
+    fn shadowed_builtins(&mut self) {
+        let mut seen = HashSet::new();
+        for decl in &self.names.declarations {
+            if !crate::builtins::is_builtin(&decl.name)
+                || !seen.insert((decl.owner.map(|owner| owner.start), decl.name.as_str()))
+            {
+                continue;
+            }
+            let name = &decl.name;
+            let scope = if decl.owner.is_some() {
+                "this function"
+            } else {
+                "this file"
+            };
+            let diag = self
+                .diag(
+                    codes::SHADOWS_BUILTIN,
+                    decl.span,
+                    format!("{name} shadows the builtin {name} in {scope}"),
+                )
+                .with_hint(format!("rename it to keep using the builtin {name}"));
+            self.found.push(diag);
         }
     }
 

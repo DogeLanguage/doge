@@ -1,6 +1,7 @@
+use std::cell::RefCell;
 use std::rc::Rc;
 
-use crate::error::{DogeError, DogeResult};
+use crate::error::{DogeError, DogeResult, ErrorKind};
 use crate::methods::builtin_method;
 use crate::objects::no_such_method;
 use crate::value::{Cell, FunctionData, Value};
@@ -11,6 +12,50 @@ pub fn cell_get(cell: &Cell) -> Value {
 
 pub fn cell_set(cell: &Cell, value: Value) {
     *cell.borrow_mut() = value;
+}
+
+pub fn new_cell(value: Value) -> Cell {
+    Rc::new(RefCell::new(value))
+}
+
+/// A global's value, or a catchable `NameError` when nothing has set it yet: a
+/// function can run before the top level reaches the line that sets it.
+pub fn global_ref<'a>(slot: &'a Option<Value>, name: &str) -> DogeResult<&'a Value> {
+    slot.as_ref().ok_or_else(|| not_set(name))
+}
+
+/// [`global_ref`], cloned.
+pub fn global_get(slot: &Option<Value>, name: &str) -> DogeResult<Value> {
+    global_ref(slot, name).cloned()
+}
+
+/// The cell a global that a top-level loop binds afresh holds, for a function
+/// defined in that loop to capture.
+pub fn global_cell(slot: &Option<Cell>, name: &str) -> DogeResult<Cell> {
+    slot.clone().ok_or_else(|| not_set(name))
+}
+
+/// The value in the cell of such a global.
+pub fn global_cell_get(slot: &Option<Cell>, name: &str) -> DogeResult<Value> {
+    slot.as_ref().map(cell_get).ok_or_else(|| not_set(name))
+}
+
+/// Reassign such a global: into its current cell, which a function defined in
+/// the same pass shares, or a new one when nothing set it yet.
+pub fn global_cell_set(slot: &mut Option<Cell>, value: Value) {
+    match slot {
+        Some(cell) => cell_set(cell, value),
+        None => *slot = Some(new_cell(value)),
+    }
+}
+
+/// Reading a name whose binding has not run yet.
+#[cold]
+#[inline(never)]
+pub fn not_set(name: &str) -> DogeError {
+    DogeError::new(ErrorKind::NameError, format!("doge has not set {name} yet")).with_hint(format!(
+        "make sure the line that sets {name} runs before this one"
+    ))
 }
 
 /// A class unwraps like a function (its `fn_id` is a constructor arm). Calling

@@ -7,7 +7,8 @@ fn method_read_as_a_value_binds_and_emits_the_gate() {
     let out = gen(
         "many Shibe:\n    such speak:\n        return 1\n    wow\nwow\nsuch a = Shibe()\nsuch f = a.speak\nwow\n",
     );
-    assert!(out.contains("attr_get_or_bind(&env.v_a, \"speak\", &class_has_method)"));
+    assert!(out
+        .contains("attr_get_or_bind(global_ref(&env.v_a, \"a\")?, \"speak\", &class_has_method)"));
     assert!(out.contains("fn class_has_method(class_id: u32, name: &str) -> bool"));
     assert!(out.contains("    DISPATCH.has_method(class_id, name)\n"));
     assert!(out.contains("        &[Method::new(\"speak\", ma_0_speak)],\n"));
@@ -30,15 +31,16 @@ fn attr_get_and_set_emission() {
     // A field read as a value binds a method when there is no field, so it emits
     // `attr_get_or_bind`; a field write is still a plain `attr_set`.
     let out = gen("such x = 1\nx.name = 2\nbark x.name\nwow\n");
-    assert!(out.contains("attr_set(&env.v_x.clone(), \"name\", Value::int(2i64))?;"));
-    assert!(out.contains("attr_get_or_bind(&env.v_x, \"name\", &class_has_method)?"));
+    assert!(out.contains("attr_set(&global_get(&env.v_x, \"x\")?, \"name\", Value::int(2i64))?;"));
+    assert!(out
+        .contains("attr_get_or_bind(global_ref(&env.v_x, \"x\")?, \"name\", &class_has_method)?"));
 }
 
 #[test]
 fn attr_in_try_breaks_to_label() {
     let out = gen("such x = 1\npls\n    bark x.name\noh no err!\n    bark err\nwow\n");
     assert!(out.contains(
-        "match attr_get_or_bind(&env.v_x, \"name\", &class_has_method) { Ok(v) => v, Err(e) => break 'p0 Err(e) }"
+        "match attr_get_or_bind((match global_ref(&env.v_x, \"x\") { Ok(v) => v, Err(e) => break 'p0 Err(e) }), \"name\", &class_has_method) { Ok(v) => v, Err(e) => break 'p0 Err(e) }"
     ));
 }
 
@@ -46,7 +48,7 @@ fn attr_in_try_breaks_to_label() {
 fn method_call_is_dynamic() {
     let out =
         gen("many S:\n    such go:\n        bark 1\n    wow\nwow\nsuch a = S()\na.go()\nwow\n");
-    assert!(out.contains("call_method(env.v_a.clone(), \"go\", vec![], &mut *env)?"));
+    assert!(out.contains("call_method(global_get(&env.v_a, \"a\")?, \"go\", vec![], &mut *env)?"));
     assert!(out.contains("    DISPATCH.call_method(recv, name, args, env)\n"));
 }
 
@@ -72,7 +74,9 @@ fn class_as_value_constructs_a_class_value() {
     // constructor arm; its id follows the builtins.
     let out = gen("many Shibe:\n    such go:\n        bark 1\n    wow\nwow\nsuch g = Shibe\nwow\n");
     let id = crate::builtins::BUILTINS.len();
-    assert!(out.contains(&format!("env.v_g = Value::class({id}u32, \"Shibe\");")));
+    assert!(out.contains(&format!(
+        "env.v_g = Some(Value::class({id}u32, \"Shibe\"));"
+    )));
 }
 
 #[test]

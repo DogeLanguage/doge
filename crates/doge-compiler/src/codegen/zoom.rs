@@ -6,6 +6,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use super::analysis::{Analysis, ArmSpec, FnInfo};
 use super::names::field_name;
+use super::program::EnvField;
 use crate::ast::{top_level_uses, FuncDefRef, Stmt};
 use crate::modules::Program;
 use crate::symbols::ProgramIndex;
@@ -82,7 +83,7 @@ pub(super) fn emit_zoom_table(
     program: &Program,
     index: &ProgramIndex,
     analysis: &Analysis,
-    env_fields: &[String],
+    env_fields: &[EnvField],
 ) -> String {
     let resolver = Resolver {
         index,
@@ -90,7 +91,7 @@ pub(super) fn emit_zoom_table(
         fields: env_fields
             .iter()
             .enumerate()
-            .map(|(at, field)| (field.as_str(), at))
+            .map(|(at, field)| (field.name.as_str(), at))
             .collect(),
     };
     let by_id: HashMap<u32, &FnInfo> = analysis
@@ -136,7 +137,7 @@ pub(super) fn emit_zoom_table(
         .collect();
     let names: Vec<String> = env_fields
         .iter()
-        .map(|field| format!("{:?}", shown_name(field)))
+        .map(|field| format!("{:?}", shown_name(&field.name)))
         .collect();
 
     let mut out = String::new();
@@ -155,10 +156,13 @@ pub(super) fn emit_zoom_table(
     out.push_str(
         "static ZOOM: ZoomTable<'static> = ZoomTable { names: ZOOM_NAMES, functions: ZOOM_FUNCTIONS, classes: ZOOM_CLASSES };\n",
     );
-    out.push_str("\nfn zoom_globals(env: &Env) -> Vec<Value> {\n    vec![");
+    out.push_str("\nfn zoom_globals(env: &Env) -> Vec<Option<Value>> {\n    vec![");
     let reads: Vec<String> = env_fields
         .iter()
-        .map(|field| format!("env.{field}.clone()"))
+        .map(|field| match field.cell {
+            true => format!("env.{}.as_ref().map(cell_get)", field.name),
+            false => format!("env.{}.clone()", field.name),
+        })
         .collect();
     out.push_str(&reads.join(", "));
     out.push_str("]\n}\n");

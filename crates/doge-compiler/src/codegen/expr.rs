@@ -23,8 +23,8 @@ impl Codegen {
             Expr::Ident { name, res, .. } => match res {
                 // A nested-function name is a `Cell` holding its function value,
                 // so reading it yields that value with no special case.
-                Res::Local(_) | Res::Cell(_) | Res::Global(_) => {
-                    self.resolve_read(emit, name, *res)
+                Res::Local(_) | Res::Cell(_) | Res::Global(_) | Res::GlobalCell(_) => {
+                    self.resolve_read(emit, name, *res, span)
                 }
                 Res::Function(_) | Res::Builtin(_) => {
                     let id = match res {
@@ -156,7 +156,11 @@ impl Codegen {
                             return format!("Value::class({id}u32, \"{base}.{name}\")");
                         }
                         if emit.index.file(fid).consts.contains(name) {
-                            return format!("env.{}.clone()", field_name(fid, name));
+                            let read = format!(
+                                "global_get(&env.{}, \"{base}.{name}\")",
+                                field_name(fid, name)
+                            );
+                            return self.fail(emit, read, span);
                         }
                         let id =
                             *emit.analysis.top_func_ids.get(&(fid, name.clone())).expect(
@@ -243,9 +247,9 @@ impl Codegen {
         match expr {
             Expr::Ident {
                 name,
-                res: res @ (Res::Local(_) | Res::Cell(_) | Res::Global(_)),
-                ..
-            } => self.variable_operand(emit, name, *res, later_call),
+                res: res @ (Res::Local(_) | Res::Cell(_) | Res::Global(_) | Res::GlobalCell(_)),
+                span,
+            } => self.variable_operand(emit, (name, *res, *span), later_call),
             _ => format!("&{}", self.expr(expr, emit)),
         }
     }
@@ -254,14 +258,17 @@ impl Codegen {
     pub(super) fn variable_operand(
         &self,
         emit: &Emit,
-        name: &str,
-        res: Res,
+        (name, res, span): (&str, Res, Span),
         later_call: bool,
     ) -> String {
         match res {
             Res::Local(_) => format!("&{NAME_PREFIX}{name}"),
-            Res::Global(_) if !later_call => format!("&env.{}", field_name(emit.file_id, name)),
-            _ => format!("&{}", self.resolve_read(emit, name, res)),
+            Res::Global(_) if !later_call => {
+                let field = field_name(emit.file_id, name);
+                let read = format!("global_ref(&env.{field}, \"{}\")", escape_str(name));
+                self.fail(emit, read, span)
+            }
+            _ => format!("&{}", self.resolve_read(emit, name, res, span)),
         }
     }
 }

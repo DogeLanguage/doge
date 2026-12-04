@@ -3,6 +3,7 @@ use doge_runtime::{
     assert_error, bonk_error, error_value, index_set, iter_value, unpack_value, DogeResult, Value,
 };
 
+use crate::names::Bind;
 use crate::{Ctx, Flow, Interp};
 
 impl Interp {
@@ -48,12 +49,16 @@ impl Interp {
                 iter,
                 body,
                 slots,
+                fresh,
                 ..
-            } => self.exec_for((vars.len(), slots), iter, body, whole, cx),
-            dc::Stmt::While { cond, body, .. } => self.exec_while(cond, body, cx),
-            dc::Stmt::FuncDef { name, .. } => {
-                let (value, binds) = self.make_function(name, cx);
-                self.store(cx, binds, value);
+            } => self.exec_for((vars.len(), slots), iter, (body, fresh), whole, cx),
+            dc::Stmt::While {
+                cond, body, fresh, ..
+            } => self.exec_while(cond, (body, fresh), cx),
+            dc::Stmt::FuncDef { name, span, .. } => {
+                let made = self.make_function(name, cx);
+                let (value, binds) = self.at(made, cx, *span)?;
+                self.bind(cx, (binds, Bind::Declare), value);
                 Ok(Flow::Normal)
             }
             // Registered during analysis; the compiler supports only top-level objects.
@@ -87,7 +92,7 @@ impl Interp {
         cx: Ctx,
     ) -> DogeResult<Flow> {
         let value = self.eval(expr, cx)?;
-        let bound = self.bind_destructure(targets, value, cx);
+        let bound = self.bind_destructure(targets, value, Bind::Declare, cx);
         self.at_stmt(bound, cx, whole)?;
         Ok(Flow::Normal)
     }
@@ -95,7 +100,7 @@ impl Interp {
     #[inline(never)]
     fn exec_const(&mut self, slot: dc::Res, expr: &dc::Expr, cx: Ctx) -> DogeResult<Flow> {
         let value = self.eval(expr, cx)?;
-        self.store(cx, slot, value);
+        self.bind(cx, (slot, Bind::Declare), value);
         Ok(Flow::Normal)
     }
 
@@ -124,12 +129,18 @@ impl Interp {
     }
 
     #[inline(never)]
-    fn exec_while(&mut self, cond: &dc::Expr, body: &[dc::Stmt], cx: Ctx) -> DogeResult<Flow> {
+    fn exec_while(
+        &mut self,
+        cond: &dc::Expr,
+        (body, fresh): (&[dc::Stmt], &[(String, dc::Res)]),
+        cx: Ctx,
+    ) -> DogeResult<Flow> {
         loop {
             self.at(doge_runtime::check_interrupt(), cx, cond.span())?;
             if !self.eval(cond, cx)?.truthy() {
                 break;
             }
+            self.renew(cx, fresh);
             match self.exec_stmts(body, cx)? {
                 Flow::Normal | Flow::Continue => {}
                 Flow::Break => break,
@@ -152,7 +163,7 @@ impl Interp {
             Err(err) if doge_runtime::interrupted() => Err(err),
             Err(err) => {
                 let value = error_value(&err, &self.sources);
-                self.store(cx, err_slot, value);
+                self.bind(cx, (err_slot, Bind::Fresh), value);
                 self.exec_stmts(handler, cx)
             }
         }
@@ -197,14 +208,15 @@ impl Interp {
         &mut self,
         targets: (usize, &[dc::Res]),
         iter: &dc::Expr,
-        body: &[dc::Stmt],
+        (body, fresh): (&[dc::Stmt], &[(String, dc::Res)]),
         head: &dc::Stmt,
         cx: Ctx,
     ) -> DogeResult<Flow> {
         let iterable = self.eval(iter, cx)?;
         for item in self.at(iter_value(iterable), cx, iter.span())? {
             self.at_stmt(doge_runtime::check_interrupt(), cx, head)?;
-            let bound = self.bind_destructure(targets, item, cx);
+            self.renew(cx, fresh);
+            let bound = self.bind_destructure(targets, item, Bind::Fresh, cx);
             self.at_stmt(bound, cx, head)?;
             match self.exec_stmts(body, cx)? {
                 Flow::Normal | Flow::Continue => {}
@@ -221,16 +233,17 @@ impl Interp {
         &mut self,
         (count, slots): (usize, &[dc::Res]),
         value: Value,
+        bind: Bind,
         cx: Ctx,
     ) -> DogeResult<()> {
         let rest = slots.len() > count;
         if let ([slot], false) = (slots, rest) {
-            self.store(cx, *slot, value);
+            self.bind(cx, (*slot, bind), value);
             return Ok(());
         }
         let values = unpack_value(value, count, rest)?;
         for (slot, value) in slots.iter().zip(values) {
-            self.store(cx, *slot, value);
+            self.bind(cx, (*slot, bind), value);
         }
         Ok(())
     }

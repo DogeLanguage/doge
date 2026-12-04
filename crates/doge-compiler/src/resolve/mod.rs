@@ -6,12 +6,14 @@
 //!
 //! Scoping: a function sees its own names, then the names of the functions it is
 //! nested in, then the file's top level. A name of the file's top level is,
-//! in order, a builtin, a top-level function, a global variable, an object, or
-//! a module.
+//! in order, a top-level function, a global variable, an object, a module, or
+//! a builtin: any binding shadows a builtin of its name in its whole scope. A
+//! loop variable or a caught error's name lives only inside its loop or
+//! handler; every other binding of the top level is a global of the file.
 
 use std::collections::{HashMap, HashSet};
 
-use crate::ast::{hoisted_names, Script, Stmt};
+use crate::ast::{hoisted_names, Res, Script, Stmt};
 use crate::modules::Program;
 use crate::session::{snippet_index, SessionScope};
 use crate::symbols::ProgramIndex;
@@ -29,6 +31,11 @@ pub struct GlobalSlot {
     pub name: String,
     /// Bound to a top-level function, which compiled code reaches statically.
     pub function: bool,
+    /// Holds a shared cell ([`crate::ast::Res::GlobalCell`]) rather than a value.
+    pub cell: bool,
+    /// A top-level loop's variable or a handler's error name: it exists only
+    /// inside its loop or handler.
+    pub scoped: bool,
 }
 
 /// What resolving one file found, besides what it wrote into the tree.
@@ -57,13 +64,22 @@ pub(crate) struct Unknown {
 }
 
 /// One name a file binds: where, the function it belongs to (`None` for the
-/// top level), and whether it is a variable rather than a definition.
+/// top level), whether it is a variable rather than a definition, and, for a
+/// loop variable or a caught error's name, the block it lives in.
 #[derive(Debug, Clone)]
 pub(crate) struct Declaration {
     pub(crate) name: String,
     pub(crate) span: Span,
     pub(crate) owner: Option<Span>,
     pub(crate) variable: bool,
+    pub(crate) scoped: Option<Block>,
+}
+
+/// The block a loop variable or a caught error's name lives in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Block {
+    Loop,
+    Handler,
 }
 
 /// The names each function's own frame binds that something reads or uses, by
@@ -126,28 +142,78 @@ impl Globals {
     /// Number every name `stmts` bind at the top level after the ones already
     /// here, in first-seen order.
     fn declare(&mut self, stmts: &[Stmt]) {
+        let cells = frame::celled_globals(stmts);
+        let plain = plain_names(stmts);
         for name in hoisted_names(stmts) {
             let function = stmts
                 .iter()
                 .any(|stmt| matches!(stmt, Stmt::FuncDef { name: def, .. } if *def == name));
-            self.add(&name, function);
+            let slot = self.add(&name, function);
+            let global = &mut self.slots[slot as usize];
+            global.cell = cells.contains(&name);
+            global.scoped = !plain.contains(&name);
         }
     }
 
-    fn add(&mut self, name: &str, function: bool) {
+    fn add(&mut self, name: &str, function: bool) -> u32 {
         if let Some(&slot) = self.by_name.get(name) {
-            self.slots[slot as usize].function = function;
-            return;
+            let global = &mut self.slots[slot as usize];
+            global.function = function;
+            global.cell = false;
+            global.scoped = false;
+            return slot;
         }
-        self.by_name
-            .insert(name.to_string(), self.slots.len() as u32);
+        let slot = self.slots.len() as u32;
+        self.by_name.insert(name.to_string(), slot);
         self.slots.push(GlobalSlot {
             name: name.to_string(),
             function,
+            cell: false,
+            scoped: false,
         });
+        slot
     }
 
     fn slot(&self, name: &str) -> Option<u32> {
         self.by_name.get(name).copied()
+    }
+
+    /// Where the file's globals hold `name`, if they do.
+    fn res(&self, name: &str) -> Option<Res> {
+        let slot = self.slot(name)?;
+        let global = &self.slots[slot as usize];
+        Some(if global.function {
+            Res::Function(slot)
+        } else if global.cell {
+            Res::GlobalCell(slot)
+        } else {
+            Res::Global(slot)
+        })
+    }
+}
+
+/// The names `stmts` bind with anything but a loop variable or a caught
+/// error's name, crossing blocks but not function bodies.
+pub(crate) fn plain_names(stmts: &[Stmt]) -> HashSet<String> {
+    let mut out = HashSet::new();
+    collect_plain(stmts, &mut out);
+    out
+}
+
+fn collect_plain(stmts: &[Stmt], out: &mut HashSet<String>) {
+    for stmt in stmts {
+        match stmt {
+            Stmt::Decl { names, rest, .. } => out.extend(names.iter().chain(rest).cloned()),
+            Stmt::ConstDecl { name, .. }
+            | Stmt::FuncDef { name, .. }
+            | Stmt::ObjDef { name, .. } => {
+                out.insert(name.clone());
+            }
+            Stmt::Import { module, .. } => {
+                out.insert(module.clone());
+            }
+            _ => {}
+        }
+        crate::ast::for_each_child_block(stmt, &mut |block| collect_plain(block, out));
     }
 }

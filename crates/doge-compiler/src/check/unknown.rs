@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::diagnostics::best_match;
-use crate::resolve::{Declaration, FileNames, Unknown};
+use crate::resolve::{Block, Declaration, FileNames, Unknown};
 
 /// Words from other languages that are unknown names in doge, with the doge
 /// spelling and how to say it. A replacement in `Some` is a drop-in fix.
@@ -102,6 +102,26 @@ impl Checker<'_> {
     ) -> Option<(Span, String, String)> {
         let mut found = self.names.declarations.iter().filter(|d| d.name == name);
         let visible = |d: &&Declaration| d.owner.is_none_or(|owner| owners.contains(&owner));
+        if let Some(gone) = found
+            .clone()
+            .find(|d| visible(d) && d.span.start < span.start && d.scoped.is_some())
+        {
+            let (what, block, keep) = match gone.scoped {
+                Some(Block::Handler) => (
+                    "caught error's name",
+                    "oh no block",
+                    "such failure = none before pls",
+                ),
+                _ => ("loop variable", "loop", "such last = none before the loop"),
+            };
+            return Some((
+                gone.span,
+                format!("{name} exists only inside this {block}"),
+                format!(
+                    "a {what} exists only inside its {block}: to keep its value, declare a variable first ({keep}) and assign it inside"
+                ),
+            ));
+        }
         if let Some(later) = found
             .clone()
             .find(|d| visible(d) && d.span.start > span.start)

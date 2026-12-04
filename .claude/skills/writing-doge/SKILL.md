@@ -138,7 +138,7 @@ bark s.speak()
   compile error (`doge check` and the REPL report it too).
 - **Errors are structured.** `oh no err!` binds `err` with `.type` `.message` `.file` `.line`. Types:
   `TypeError`, `DivisionByZero`, `Overflow`, `IndexOutOfBounds`, `KeyError`, `ValueError`, `IOError`,
-  `AttrError`, `Bonk`, `AssertError`, `RecursionLimit`. Re-raise unchanged with `bonk err`.
+  `AttrError`, `Bonk`, `AssertError`, `RecursionLimit`, `NameError`. Re-raise unchanged with `bonk err`.
 - **Methods** are called on the value, not imported: `xs.append(1)`, `d.keys()`, `s.split(",")`,
   `s.upper()`, `parts.join(", ")`. Every search is `index_of`: `none` (never `-1`) when absent. A
   List, Dict, or Set method read without a call (`such push = xs.append`) is a bound method that

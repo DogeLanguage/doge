@@ -121,7 +121,7 @@ impl PackedError {
 
 /// The generated trampoline a pup runs: (globals snapshot, callee, arguments).
 /// A plain `fn` pointer, so it is `Send`.
-pub type PupEntry = fn(Packed, Packed, Vec<Packed>) -> Result<Packed, PackedError>;
+pub type PupEntry = fn(Vec<Option<Packed>>, Packed, Vec<Packed>) -> Result<Packed, PackedError>;
 
 /// A `Pup` is a catchable `TypeError`; a structure nested too deep (as a
 /// self-referential value is) is a catchable `ValueError`. `mode` only affects
@@ -289,13 +289,12 @@ pub fn unpack_packed(packed: Packed) -> Value {
     }
 }
 
-/// In packing order. Anything but a list snapshot yields no values, so the
-/// pup's globals fall back to `none`.
-pub fn unpack_globals(globals: Packed) -> Vec<Value> {
-    match globals {
-        Packed::List(items) => items.into_iter().map(unpack_packed).collect(),
-        _ => Vec::new(),
-    }
+/// In packing order; a global the snapshot did not copy stays unset.
+pub fn unpack_globals(globals: Vec<Option<Packed>>) -> Vec<Option<Value>> {
+    globals
+        .into_iter()
+        .map(|packed| packed.map(unpack_packed))
+        .collect()
 }
 
 /// The return value is transferred: the pup is finishing, so a socket in it

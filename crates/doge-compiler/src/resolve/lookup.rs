@@ -3,7 +3,7 @@
 //! unknown names, declarations, and usage.
 
 use super::walk::Walk;
-use super::{Declaration, Unknown};
+use super::{Block, Declaration, Unknown};
 use crate::ast::{stmt_bindings, Expr, Res, Stmt};
 use crate::builtins::{is_builtin, BUILTINS};
 use crate::token::Span;
@@ -38,21 +38,15 @@ impl Walk<'_> {
     }
 
     /// A name no function frame binds, as the file's top level means it: a
-    /// builtin, a top-level function, a global variable, an object, or a module.
-    /// A write never means a builtin.
+    /// top-level function, a global variable, an object, a module, or else a
+    /// builtin. A write never means a builtin.
     fn global(&self, name: &str, write: bool) -> Res {
         let table = self.index.file(self.file_id);
-        let slot = self.globals.slot(name);
-        if !write {
-            if let Some(at) = BUILTINS.iter().position(|b| b.name == name) {
-                return Res::Builtin(at as u32);
-            }
-        }
-        if let (true, Some(slot)) = (table.funcs.contains_key(name), slot) {
-            return Res::Function(slot);
-        }
-        if let Some(slot) = slot {
-            return Res::Global(slot);
+        if let Some(res) = self.globals.res(name) {
+            return match res {
+                Res::Function(slot) if !table.funcs.contains_key(name) => Res::Global(slot),
+                other => other,
+            };
         }
         if self.index.class_in(self.file_id, name).is_some() {
             return Res::Class;
@@ -60,7 +54,10 @@ impl Walk<'_> {
         if table.stdlib_imports.contains_key(name) || table.user_imports.contains_key(name) {
             return Res::Module;
         }
-        Res::Unresolved
+        match BUILTINS.iter().position(|b| b.name == name) {
+            Some(at) if !write => Res::Builtin(at as u32),
+            _ => Res::Unresolved,
+        }
     }
 
     /// Where a binding statement here puts `name`: the innermost function's
@@ -68,11 +65,7 @@ impl Walk<'_> {
     pub(super) fn binding(&self, name: &str) -> Res {
         match self.frames.last() {
             Some(frame) => frame.res(name).unwrap_or_default(),
-            None => match self.globals.slot(name) {
-                Some(slot) if self.globals.slots[slot as usize].function => Res::Function(slot),
-                Some(slot) => Res::Global(slot),
-                None => Res::Unresolved,
-            },
+            None => self.globals.res(name).unwrap_or_default(),
         }
     }
 
@@ -112,12 +105,19 @@ impl Walk<'_> {
         }
     }
 
-    /// Whether the declare-before-use rule sees `name` here. Every builtin is
-    /// readable; only a declared name is writable.
+    /// Whether the declare-before-use rule sees `name` here. A builtin is
+    /// readable until a binding of the scope shadows it, and only a declared name
+    /// is writable. A function sees every global of its file, except where a
+    /// name of its own frame, such as a loop variable outside its loop, hides it.
     fn in_scope(&self, name: &str, write: bool) -> bool {
-        (!write && is_builtin(name))
-            || self.flow.declared.contains(name)
-            || (self.flow.in_function && self.visible.contains(name))
+        if self.flow.declared.contains(name) || (!write && is_builtin(name)) {
+            return true;
+        }
+        let framed = self
+            .frames
+            .last()
+            .is_some_and(|frame| frame.res(name).is_some());
+        self.flow.in_function && !framed && self.visible.contains(name)
     }
 
     fn unknown(&mut self, span: Span) {
@@ -135,19 +135,30 @@ impl Walk<'_> {
         self.names.unknown.insert(span.start, unknown);
     }
 
-    /// Record the variables `stmt` binds itself, where it starts.
+    /// Record the variables `stmt` binds itself, where it starts. A loop's
+    /// variables and a handler's error name live in that statement.
     pub(super) fn declare_variables(&mut self, stmt: &Stmt) {
+        let scoped = match stmt {
+            Stmt::For { .. } => Some(Block::Loop),
+            Stmt::Try { .. } => Some(Block::Handler),
+            _ => None,
+        };
         for (name, span) in stmt_bindings(stmt) {
-            self.declare(name, span, true);
+            self.record(name, span, true, scoped);
         }
     }
 
     pub(super) fn declare(&mut self, name: &str, span: Span, variable: bool) {
+        self.record(name, span, variable, None);
+    }
+
+    fn record(&mut self, name: &str, span: Span, variable: bool, scoped: Option<Block>) {
         self.names.declarations.push(Declaration {
             name: name.to_string(),
             span,
             owner: self.flow.owners.last().copied(),
             variable,
+            scoped,
         });
     }
 }

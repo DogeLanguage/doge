@@ -228,7 +228,7 @@ where
 pub fn pack_zoom(
     entry: PupEntry,
     table: &ZoomTable,
-    globals: &[Value],
+    globals: &[Option<Value>],
     f: &Value,
     args: &Value,
 ) -> DogeResult {
@@ -242,12 +242,6 @@ pub fn pack_zoom(
         return Err(needs("pack.zoom", "a List of arguments", args));
     }
     let globals = snapshot_globals(table, globals, &[f, args])?;
-    let globals = Packed::List(
-        globals
-            .into_iter()
-            .map(|slot| slot.unwrap_or(Packed::None))
-            .collect(),
-    );
     let packed_f = pack_value(f, PackMode::Snapshot)?;
     let mut packed_args = Vec::new();
     if let Value::List(items) = args {
@@ -347,7 +341,11 @@ mod tests {
     use crate::pack::finish_pup;
 
     /// zoom's argument checks fire before the trampoline is ever invoked.
-    fn stub_entry(_globals: Packed, _f: Packed, _args: Vec<Packed>) -> Result<Packed, PackedError> {
+    fn stub_entry(
+        _globals: Vec<Option<Packed>>,
+        _f: Packed,
+        _args: Vec<Packed>,
+    ) -> Result<Packed, PackedError> {
         finish_pup(Ok(Value::None))
     }
 
