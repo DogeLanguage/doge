@@ -343,7 +343,8 @@ Each script is a tiny Cargo project at `<cache>/scripts/<hash>/` depending on
 `doge-runtime`: by path in a dev checkout while that source still matches the one
 `doge` was built from, else the published release of the same version. Only the
 runtime features the program needs are on (`howl`'s HTTP client only when some file
-imports `howl`); the release profile strips the binary and keeps overflow checks.
+imports `howl`); the release profile strips the binary, keeps overflow checks, and
+splits code generation into 16 units, so a large program builds on every core.
 Its Cargo.lock is the one `doge` was tested with, embedded in the binary. All
 scripts share `<cache>/target`, so the runtime compiles once; git dependencies live
 under `<cache>/deps`. A hit needs the binary plus a byte-identical stored

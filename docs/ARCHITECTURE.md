@@ -340,6 +340,28 @@ a List or Dict). Indirect calls go through `call_value`: `Dispatch` routes a bou
 direct method call and anything else to its function arm. Both engines share this, so a stored method behaves the same
 compiled or interpreted.
 
+The generated crate's release profile (`script_crate::cargo_manifest` in `dogelang`) is
+`opt-level = 3`, `codegen-units = 16`, no LTO, overflow checks on, stripped. Measured on a 12-core
+i7-1265U: building a 6,700-line, 114-file project (wall / CPU seconds; 4 cores via `taskset`) and
+a small script, and running `bench/*.doge` (median CPU of 11 runs, as a ratio to the chosen
+profile):
+
+| Profile | Project build | Small build | Run time |
+| --- | --- | --- | --- |
+| one module (no units), `opt-level = 3` | 25.4 / 26.4 (25.6 on 4 cores) | 0.2 | |
+| **units, 16 codegen units, `opt-level = 3`** | **9.3 / 53 (14.4 on 4 cores)** | **0.2** | **1** |
+| units, 1 codegen unit | 24.3 / 24.4 | 0.3 | 0.97 to 1.08 |
+| units, 4 codegen units | 13.4 / 37 (14.6 on 4 cores) | 0.2 | 0.96 to 1.05 |
+| units, `opt-level = 2` | 9.4 / 55 | 0.2 | 0.98 to 1.05 |
+| units, `opt-level = 1` | 8.5 / 48 | 0.2 | 1.00 to 1.35 |
+| units, `lto = "thin"` | 15.9 / 135 | 2.6 | 0.80 to 0.99 |
+| units, `lto = "fat"` | 42.6 / 59 | 3.7 | 0.65 to 1.06 |
+
+Splitting is what makes a large build fast; 16 units is fastest on 12 cores and as fast as 4 on
+4 cores, and costs no run time. A lower `opt-level` saves under a tenth of the build and loses up
+to a third of the run time. LTO speeds the hot loops by up to a third but makes every first run
+of a small script ten times slower to build, which a `doge bark` edit-run loop pays each time.
+
 ## 6. Dependency resolution boundary
 
 Projects and dependencies ([PACKAGING.md](PACKAGING.md)) split across the crate boundary.

@@ -138,6 +138,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - `doge fmt` replaces a file through a temporary file and a rename, keeping its permissions.
 - `doge check --format json` also prints problems in `doge.toml`, `doge.lock`, and dependencies
   as JSON.
+- A large program builds on every core: each function, object, and closure is generated as a
+  unit rustc optimizes in parallel. A 6,700-line project builds in about 9 s instead of 25 s on
+  12 cores (14 s on 4).
 - A compiled program builds each Str literal, and each Int literal too large for 64 bits, once
   instead of at every evaluation, so a loop that uses Str literals as Dict keys, in comparisons,
   or in appends runs up to about twice as fast.
