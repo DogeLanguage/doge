@@ -1,0 +1,56 @@
+# range makes its Ints as they are walked, so it costs nothing until used.
+
+such r = range(0, 10, 3)
+bark r
+bark range(5)
+bark len(r)
+bark list(r)
+for i in range(5, 0, -2):
+    bark i
+
+# Indexing, slicing, and in work without walking it.
+bark r[1]
+bark r[-1]
+bark r[1:]
+bark r[::-1]
+bark 6 in r
+bark 7 in r
+bark 6.0 in r
+
+# A huge range is fine until a List of every Int is asked for.
+such huge = range(0, 2 ** 62)
+bark len(huge)
+bark huge[-1]
+bark 2 ** 61 in huge
+bark zip(huge, ["a", "b"])
+
+# Equal when they make the same Ints; never equal to a List.
+bark range(3) == range(0, 3, 1)
+bark range(0, 10, 3) == range(0, 11, 3)
+bark range(0) == range(5, 2)
+bark range(3) == [0, 1, 2]
+bark list(range(3)) == [0, 1, 2]
+
+# Truthy when it makes any Int; unpacking walks it.
+bark not range(0)
+such a, b, c = range(3)
+bark a + b + c
+
+# A Range cannot change; mistakes are catchable.
+pls
+    r[0] = 1
+oh no err!
+    bark err.type + ": " + err.message
+pls
+    bark range(0, 10, 0)
+oh no err!
+    bark err.type + ": " + err.message
+pls
+    bark range(0, 2.5)
+oh no err!
+    bark err.type + ": " + err.message
+pls
+    bark r.append(1)
+oh no err!
+    bark err.type + ": " + err.message
+wow

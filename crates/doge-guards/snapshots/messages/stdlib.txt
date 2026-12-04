@@ -65,8 +65,8 @@ nerd.ceil(err) TypeError: nerd.ceil needs a number, got an Error
 nerd.ceil(pack.bowl()) TypeError: nerd.ceil needs a number, got a Bowl
 nerd.ceil(nan) ValueError: nerd.ceil cannot turn NaN into an Int
 nerd.ceil(inf) Overflow: nerd.ceil cannot turn inf into an Int: an Int is always finite
-nerd.round() TypeError: nerd.round takes 1 argument, got 0
-nerd.round(none, none) TypeError: nerd.round takes 1 argument, got 2
+nerd.round() TypeError: nerd.round takes 1 or 2 arguments, got 0
+nerd.round(none, none, none) TypeError: nerd.round takes 1 or 2 arguments, got 3
 nerd.round(none) TypeError: nerd.round needs a number, got a None
 nerd.round(true) TypeError: nerd.round needs a number, got a Bool
 nerd.round("x") TypeError: nerd.round needs a number, got a Str
@@ -82,6 +82,15 @@ nerd.round(err) TypeError: nerd.round needs a number, got an Error
 nerd.round(pack.bowl()) TypeError: nerd.round needs a number, got a Bowl
 nerd.round(nan) ValueError: nerd.round cannot turn NaN into an Int
 nerd.round(inf) Overflow: nerd.round cannot turn inf into an Int: an Int is always finite
+nerd.round(3, true) TypeError: nerd.round needs an Int for digits, got a Bool
+nerd.round(3, 2.5) TypeError: nerd.round needs an Int for digits, got a Float
+nerd.round(3, dec("1.5")) TypeError: nerd.round needs an Int for digits, got a Decimal
+nerd.round(3, "x") TypeError: nerd.round needs an Int for digits, got a Str
+nerd.round(3, bytes([255])) TypeError: nerd.round needs an Int for digits, got a Bytes
+nerd.round(3, [1]) TypeError: nerd.round needs an Int for digits, got a List
+nerd.round(3, {a: 1}) TypeError: nerd.round needs an Int for digits, got a Dict
+nerd.round(3, {1}) TypeError: nerd.round needs an Int for digits, got a Set
+nerd.round(3, Shibe()) TypeError: nerd.round needs an Int for digits, got an Object
 nerd.min(none) TypeError: nerd.min takes 2 arguments, got 1
 nerd.min(none, none, none) TypeError: nerd.min takes 2 arguments, got 3
 nerd.min(none, none) TypeError: nerd.min needs a number, got a None
@@ -941,6 +950,28 @@ env.get(Shibe().wag) TypeError: env.get needs a Str, got a Method
 env.get(err) TypeError: env.get needs a Str, got an Error
 env.get(pack.bowl()) TypeError: env.get needs a Str, got a Bowl
 env.get("") ValueError: env.get needs a variable name that is not empty and has no =, got ""
+env.exit(none, none) TypeError: env.exit takes 0 or 1 arguments, got 2
+env.exit(true) TypeError: env.exit needs an Int code, got a Bool
+env.exit(2.5) TypeError: env.exit needs an Int code, got a Float
+env.exit(dec("1.5")) TypeError: env.exit needs an Int code, got a Decimal
+env.exit("x") TypeError: env.exit needs an Int code, got a Str
+env.exit(bytes([255])) TypeError: env.exit needs an Int code, got a Bytes
+env.exit([1]) TypeError: env.exit needs an Int code, got a List
+env.exit({a: 1}) TypeError: env.exit needs an Int code, got a Dict
+env.exit({1}) TypeError: env.exit needs an Int code, got a Set
+env.exit(Shibe()) TypeError: env.exit needs an Int code, got an Object
+env.exit(wag) TypeError: env.exit needs an Int code, got a Function
+env.exit(Shibe) TypeError: env.exit needs an Int code, got a Class
+env.exit(Shibe().wag) TypeError: env.exit needs an Int code, got a Method
+env.exit(err) TypeError: env.exit needs an Int code, got an Error
+env.exit(pack.bowl()) TypeError: env.exit needs an Int code, got a Bowl
+env.exit(-1) ValueError: an exit code is 0 to 255, got -1 | such fix: use a code from 0 to 255
+env.exit(2 ** 70) ValueError: an exit code is 0 to 255, got 1180591620717411303424 | such fix: use a code from 0 to 255
+env.exit(10 ** 400) ValueError: an exit code is 0 to 255, got 1000000000…0000000000 (401 digits) | such fix: use a code from 0 to 255
+env.exit(253402300800) ValueError: an exit code is 0 to 255, got 253402300800 | such fix: use a code from 0 to 255
+env.whine() TypeError: env.whine takes 1 argument, got 0
+env.whine(none, none) TypeError: env.whine takes 1 argument, got 2
+env.slurp(none) TypeError: env.slurp takes 0 arguments, got 1
 howl.listen(none) TypeError: howl.listen takes 2 arguments, got 1
 howl.listen(none, none, none) TypeError: howl.listen takes 2 arguments, got 3
 howl.listen(none, none) TypeError: howl.listen needs a Str, got a None

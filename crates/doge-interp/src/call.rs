@@ -66,8 +66,8 @@ impl Interp {
             dc::Res::Class => self.class_id_in(cx.fid, name),
             _ => None,
         };
-        if let Some(id) = builtin {
-            let args = self.eval_positional(args, kwargs, cx)?;
+        if let (Some(id), dc::Res::Builtin(at)) = (builtin, res) {
+            let args = self.eval_builtin_args(at, (args, kwargs), cx)?;
             self.call_id(id, &[], args, Vec::new(), name)
         } else if let Some(class_id) = class {
             let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
@@ -110,6 +110,39 @@ impl Interp {
             DogeError::new(ErrorKind::ValueError, format!("no function named {name}"))
         })?;
         self.call_value(value, Vec::new(), Vec::new())
+    }
+
+    /// A builtin's arguments in parameter order, evaluated in written order:
+    /// an omitted parameter before a given one reads as `none`, and omitted
+    /// trailing ones are left off, as the compiled call passes them.
+    fn eval_builtin_args(
+        &mut self,
+        at: u32,
+        (args, kwargs): (&[dc::Expr], &[(String, dc::Expr)]),
+        cx: Ctx,
+    ) -> DogeResult<Vec<Value>> {
+        if kwargs.is_empty() {
+            return self.eval_positional(args, kwargs, cx);
+        }
+        let builtin = dc::BUILTINS
+            .get(at as usize)
+            .expect("compiler bug: a resolved builtin is in the compiler's table");
+        let names: Vec<&str> = kwargs.iter().map(|(name, _)| name.as_str()).collect();
+        let slots = builtin.bind(args.len(), &names).map_err(|err| {
+            DogeError::type_error(err.describe(builtin.name, || builtin.arity_phrase()))
+        })?;
+        let mut written = Vec::with_capacity(args.len() + kwargs.len());
+        for arg in args.iter().chain(kwargs.iter().map(|(_, value)| value)) {
+            written.push(self.eval(arg, cx)?);
+        }
+        let given = slots
+            .iter()
+            .rposition(Option::is_some)
+            .map_or(0, |last| last + 1);
+        Ok(slots[..given]
+            .iter()
+            .map(|slot| slot.map_or(Value::None, |i| written[i].clone()))
+            .collect())
     }
 
     fn eval_positional(
@@ -179,6 +212,11 @@ impl Interp {
                 match native.target {
                     NativeTarget::Runtime(wrapper) => {
                         doge_runtime::call_native(&native.name, min, max, &args, wrapper)
+                    }
+                    NativeTarget::Engine(wrapper) => {
+                        doge_runtime::call_native(&native.name, min, max, &args, |args| {
+                            wrapper(args, self)
+                        })
                     }
                     NativeTarget::PackZoom => {
                         doge_runtime::call_native(&native.name, min, max, &args, |args| {

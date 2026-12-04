@@ -6,11 +6,11 @@ cannot turn "1_" into a Float
 cannot turn "1__0" into a Float
 cannot turn "1_.5" into a Float
 255
-255
 -10
 15
 1295
 256
+"0xff" is not a base-16 number (drop the 0x prefix)
 cannot turn "0x10" into an Int
 int needs a base from 2 to 36, got 37
 int with a base needs a Str of digits, got an Int

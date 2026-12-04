@@ -19,7 +19,7 @@ use dict::dict_method;
 pub(crate) use dict::no_such_key;
 use list::list_method;
 use set::set_method;
-pub(crate) use sort::list_order;
+pub(crate) use sort::{extreme, list_order, sort_values};
 use str::str_method;
 pub(crate) use str::{char_index_of, join, replace, split};
 
@@ -52,6 +52,7 @@ pub fn builtin_method(
         | Value::Decimal(_)
         | Value::Bool(_)
         | Value::None
+        | Value::Range(_)
         | Value::Function(_)
         | Value::Class(_)
         | Value::BoundMethod(_)

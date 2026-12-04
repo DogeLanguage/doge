@@ -41,16 +41,10 @@ fn parse_halves(digits: &[u8], radix: u32, powers: &[(BigInt, usize)]) -> BigInt
 }
 
 /// A digit run with an optional sign and `_` separators, each between two
-/// digits, in `radix`; `None` when the text is not exactly that. A `0x`, `0o`, or
-/// `0b` prefix is accepted when `prefixed` and it names `radix`.
-pub(crate) fn parse_int_text(text: &str, radix: u32, prefixed: bool) -> Option<BigInt> {
+/// digits, in `radix`; `None` when the text is not exactly that.
+pub(crate) fn parse_int_text(text: &str, radix: u32) -> Option<BigInt> {
     let (sign, unsigned) = split_sign(text);
-    let body = if prefixed {
-        strip_radix_prefix(unsigned, radix)
-    } else {
-        unsigned
-    };
-    let digits = digit_values(body, radix)?;
+    let digits = digit_values(unsigned, radix)?;
     let magnitude = from_digit_values(&digits, radix)?;
     Some(if sign == Sign::Minus {
         -magnitude
@@ -65,18 +59,6 @@ fn split_sign(text: &str) -> (Sign, &str) {
     } else {
         (Sign::Plus, text.strip_prefix('+').unwrap_or(text))
     }
-}
-
-fn strip_radix_prefix(text: &str, radix: u32) -> &str {
-    let marker = match radix {
-        2 => 'b',
-        8 => 'o',
-        16 => 'x',
-        _ => return text,
-    };
-    text.strip_prefix('0')
-        .and_then(|rest| rest.strip_prefix([marker, marker.to_ascii_uppercase()]))
-        .unwrap_or(text)
 }
 
 /// Each digit's value, or `None` for an empty run, a character that is not a
@@ -115,16 +97,16 @@ mod tests {
                 .map(|i| char::from(b'1' + (i * 7 % 9) as u8))
                 .collect();
             let expected: BigInt = text.parse().unwrap();
-            assert_eq!(parse_int_text(&text, 10, false), Some(expected), "{len}");
+            assert_eq!(parse_int_text(&text, 10), Some(expected), "{len}");
         }
         let hex = "f".repeat(9000);
         assert_eq!(
-            parse_int_text(&hex, 16, false),
+            parse_int_text(&hex, 16),
             BigInt::parse_bytes(hex.as_bytes(), 16)
         );
         let base7 = "6".repeat(9000);
         assert_eq!(
-            parse_int_text(&base7, 7, false),
+            parse_int_text(&base7, 7),
             BigInt::parse_bytes(base7.as_bytes(), 7)
         );
     }
@@ -134,25 +116,20 @@ mod tests {
         let n = BigInt::from(7u8).pow(200_000);
         let text = Int::from(n.clone()).to_string();
         assert_eq!(text.len(), 169_020);
-        assert_eq!(parse_int_text(&text, 10, false), Some(n.clone()));
-        assert_eq!(parse_int_text(&format!("-{text}"), 10, false), Some(-n));
+        assert_eq!(parse_int_text(&text, 10), Some(n.clone()));
+        assert_eq!(parse_int_text(&format!("-{text}"), 10), Some(-n));
     }
 
     #[test]
-    fn separators_and_prefixes() {
-        let parse = |text: &str, radix: u32, prefixed: bool| {
-            parse_int_text(text, radix, prefixed).map(|n| n.to_string())
-        };
-        assert_eq!(parse("1_000_000", 10, false).as_deref(), Some("1000000"));
-        assert_eq!(parse("-0x_ff", 16, true), None);
-        assert_eq!(parse("-0xf_f", 16, true).as_deref(), Some("-255"));
-        assert_eq!(parse("0B101", 2, true).as_deref(), Some("5"));
-        assert_eq!(parse("0o17", 8, true).as_deref(), Some("15"));
-        assert_eq!(parse("0x10", 10, true), None);
-        assert_eq!(parse("0x10", 16, false), None);
-        assert_eq!(parse("zz", 36, false).as_deref(), Some("1295"));
+    fn separators_but_no_prefixes() {
+        let parse = |text: &str, radix: u32| parse_int_text(text, radix).map(|n| n.to_string());
+        assert_eq!(parse("1_000_000", 10).as_deref(), Some("1000000"));
+        assert_eq!(parse("-f_f", 16).as_deref(), Some("-255"));
+        assert_eq!(parse("0x10", 16), None);
+        assert_eq!(parse("0b1", 16).as_deref(), Some("177"));
+        assert_eq!(parse("zz", 36).as_deref(), Some("1295"));
         for bad in ["", "-", "_1", "1_", "1__0", "+_1", "1 0", "١"] {
-            assert_eq!(parse(bad, 10, false), None, "{bad:?}");
+            assert_eq!(parse(bad, 10), None, "{bad:?}");
         }
     }
 }

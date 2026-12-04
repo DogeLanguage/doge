@@ -149,7 +149,7 @@ impl Interp {
     ) -> DogeResult<Flow> {
         match self.exec_stmts(body, cx) {
             Ok(flow) => Ok(flow),
-            Err(err) if doge_runtime::interrupted() => Err(err),
+            Err(err) if doge_runtime::stopping() => Err(err),
             Err(err) => {
                 let value = error_value(&err, &self.sources);
                 self.store(cx, err_slot, value);

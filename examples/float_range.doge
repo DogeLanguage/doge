@@ -77,9 +77,9 @@ such xs = [nan, inf, 1.5, -inf, 2]
 xs.sort()
 bark xs
 
-# nerd.min and nerd.max of a nan are nan.
-bark nerd.min(nan, 1)
-bark nerd.max(1, nan)
+# min and max order like sorting: a nan comes after every other number.
+bark min([nan, 1])
+bark max([1, nan])
 
 # A nan has no Int and an infinity is past every Int, for int() and the
 # nerd rounding helpers alike.

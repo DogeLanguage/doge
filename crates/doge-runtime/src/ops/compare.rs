@@ -201,6 +201,7 @@ fn scalar_equal(a: &Value, b: &Value) -> bool {
         (Value::Bytes(x), Value::Bytes(y)) => x == y,
         (Value::Bool(x), Value::Bool(y)) => x == y,
         (Value::None, Value::None) => true,
+        (Value::Range(x), Value::Range(y)) => x.same_as(y),
         (Value::Object(x), Value::Object(y)) => Rc::ptr_eq(x, y),
         (Value::Function(x), Value::Function(y)) => {
             x.fn_id == y.fn_id
@@ -228,6 +229,7 @@ fn scalar_equal(a: &Value, b: &Value) -> bool {
         | (Value::List(_), _)
         | (Value::Dict(_), _)
         | (Value::Set(_), _)
+        | (Value::Range(_), _)
         | (Value::Object(_), _)
         | (Value::Function(_), _)
         | (Value::Class(_), _)
@@ -295,6 +297,7 @@ fn contains(needle: &Value, container: &Value) -> DogeResult<bool> {
         Some(Collection::List(items)) => position_of(&items.borrow(), needle)?.is_some(),
         Some(Collection::Dict(entries)) => entries.borrow().contains_key(&Key::of(needle)?),
         Some(Collection::Set(elements)) => elements.borrow().contains_key(&Key::of(needle)?),
+        Some(Collection::Range(range)) => whole_number(needle).is_some_and(|n| range.contains(n)),
         Some(Collection::Str(haystack)) => match needle {
             Value::Str(sub) => haystack.contains(sub.as_str()),
             _ => {
@@ -318,12 +321,23 @@ fn contains(needle: &Value, container: &Value) -> DogeResult<bool> {
         },
         None => {
             return Err(DogeError::type_error(format!(
-                "in wants a List, Dict, Set, Str, or Bytes on the right, not {}",
+                "in wants a List, Dict, Set, Range, Str, or Bytes on the right, not {}",
                 container.describe()
             )));
         }
     };
     Ok(found)
+}
+
+/// The whole number `v` equals, for `in` on a Range: `2.0` and `dec("2")` are
+/// in `range(3)` because each `== 2`.
+fn whole_number(v: &Value) -> Option<i128> {
+    match v {
+        Value::Int(n) => n.to_i128(),
+        Value::Float(f) if f.fract() == 0.0 => f.to_i128(),
+        Value::Decimal(d) if d.is_integer() => d.to_i128(),
+        _ => None,
+    }
 }
 
 /// Numbers compare across types; Str and Bytes compare lexicographically; two

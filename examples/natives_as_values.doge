@@ -5,8 +5,11 @@ so pack
 
 # A builtin with a short form keeps it through a variable.
 such count = range
-bark count(3)
-bark count(2, 5)
+bark list(count(3))
+bark list(count(2, 5))
+bark list(count(9, 0, -3))
+such order = sorted
+bark order([3, 1, 2])
 
 # An optional trailing argument may be left off through a variable too.
 such stamp = nap.stamp

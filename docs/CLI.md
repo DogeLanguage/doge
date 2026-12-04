@@ -57,7 +57,7 @@ The `doge` binary and its build cache. Internals of the compile pipeline it driv
 | `2` | usage error: the arguments do not fit the command |
 | `101` | a doge bug (`very bug. much sorry.`) |
 | `128 + N` | `doge bark`'s script was killed by signal `N`; `141` when the reader of its output went away |
-| any other | `doge bark` exits with the script's own code |
+| any other | `doge bark` exits with the script's own code (`env.exit(code)`) |
 
 ## Diagnostics
 
@@ -201,7 +201,8 @@ output through both engines (an enforced test).
   Typing `exit`, `quit`, or `help` alone (when the session has no name of its own
   by that word) prints which command to use instead.
 - **Leaving.** Type `wow` on its own line, `:quit`, or press Ctrl-D on an empty line.
-  The session exits with status 0.
+  The session exits with status 0; a snippet that calls `env.exit(code)` ends the session
+  with that code.
 - **Input that is not a terminal** (a pipe or a file, `doge repl < session.doge`) is
   evaluated the same way, line by line, without the banner or prompts: values still
   echo on stdout and errors go to stderr. A construct still open at the end of the
@@ -287,7 +288,9 @@ are written and share that state. A failing `amaze` (or any other catchable runt
 just that test: a line marks it as it finishes, and after the run each failure is printed as an
 uncaught runtime error is ([ERRORS.md](ERRORS.md)): its error type, the failing expression's
 `path:line:column` with a caret and the message, the calls that led there, then its captured
-output. An error in the top-level code fails the file under the name `(top level)`.
+output. An error in the top-level code fails the file under the name `(top level)`. A test that
+calls `env.exit` fails too, reported as `very exit. much early.` at the call, without ending the
+run.
 `doge test` exits `0` only when at least one test ran and all of them passed; it exits 1 if any
 test fails, any file fails to compile, or no tests are found at all
 (`very empty. much untested.`), so CI catches a broken or empty suite.

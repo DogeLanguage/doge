@@ -35,9 +35,12 @@ bark nerd.isinf(-nerd.inf)
 bark nerd.isinf(10 ** 300)
 bark nerd.isnan(dec("1.5"))
 
-# min and max order -0.0 below 0, as IEEE 754 does.
-bark nerd.min(0.0, -0.0)
-bark nerd.max(-0.0, 0.0)
+# round takes a number of places, keeping the type: a Float rounds the
+# digits bark shows, and negative places round left of the point.
+bark nerd.round(2.675, 2)
+bark nerd.round(dec("2.675"), 2)
+bark nerd.round(1234, -2)
+bark nerd.round(-1250.0, -2)
 
 # A domain error is catchable and names the domain; NaN passes through.
 for bad in [0, -1]:

@@ -1,0 +1,3 @@
+such n = 3
+bark isa(n, "Int")
+wow

@@ -452,7 +452,9 @@ mod tests {
         let flagged = |name: &str| got.iter().find(|c| c.label == name).map(|c| c.deprecated);
         assert_eq!(flagged("beeg"), Some(true));
         let nerd = complete("t.doge", "so nerd\nbark nerd.\n", 2, 11);
-        assert!(nerd.iter().all(|c| !c.deprecated));
+        let nerd_flagged = |name: &str| nerd.iter().find(|c| c.label == name).map(|c| c.deprecated);
+        assert_eq!(nerd_flagged("min"), Some(true));
+        assert_eq!(nerd_flagged("round"), Some(false));
     }
 
     #[test]

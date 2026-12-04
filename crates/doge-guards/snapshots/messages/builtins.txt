@@ -136,28 +136,30 @@ dec(inf) Overflow: cannot turn inf into a Decimal: a Decimal is always finite
 dec("") ValueError: cannot turn "" into a Decimal
 dec("UTC") ValueError: cannot turn "UTC" into a Decimal
 dec("1very777") ValueError: cannot turn "1very777" into a Decimal
-range() TypeError: range takes 1 or 2 arguments, got 0
-range(none, none, none) TypeError: range takes 1 or 2 arguments, got 3
-range(none) TypeError: range needs Int bounds, got a None
-range(true) TypeError: range needs Int bounds, got a Bool
-range(2.5) TypeError: range needs Int bounds, got a Float
-range(dec("1.5")) TypeError: range needs Int bounds, got a Decimal
-range("x") TypeError: range needs Int bounds, got a Str
-range(bytes([255])) TypeError: range needs Int bounds, got a Bytes
-range([1]) TypeError: range needs Int bounds, got a List
-range({a: 1}) TypeError: range needs Int bounds, got a Dict
-range({1}) TypeError: range needs Int bounds, got a Set
-range(Shibe()) TypeError: range needs Int bounds, got an Object
-range(wag) TypeError: range needs Int bounds, got a Function
-range(Shibe) TypeError: range needs Int bounds, got a Class
-range(Shibe().wag) TypeError: range needs Int bounds, got a Method
-range(err) TypeError: range needs Int bounds, got an Error
-range(pack.bowl()) TypeError: range needs Int bounds, got a Bowl
+range() TypeError: range takes 1 to 3 arguments, got 0
+range(none, none, none, none) TypeError: range takes 1 to 3 arguments, got 4
+range(none) TypeError: range needs an Int bound, got a None
+range(true) TypeError: range needs an Int bound, got a Bool
+range(2.5) TypeError: range needs an Int bound, got a Float
+range(dec("1.5")) TypeError: range needs an Int bound, got a Decimal
+range("x") TypeError: range needs an Int bound, got a Str
+range(bytes([255])) TypeError: range needs an Int bound, got a Bytes
+range([1]) TypeError: range needs an Int bound, got a List
+range({a: 1}) TypeError: range needs an Int bound, got a Dict
+range({1}) TypeError: range needs an Int bound, got a Set
+range(Shibe()) TypeError: range needs an Int bound, got an Object
+range(wag) TypeError: range needs an Int bound, got a Function
+range(Shibe) TypeError: range needs an Int bound, got a Class
+range(Shibe().wag) TypeError: range needs an Int bound, got a Method
+range(err) TypeError: range needs an Int bound, got an Error
+range(pack.bowl()) TypeError: range needs an Int bound, got a Bowl
 range(2 ** 70) ValueError: range bound 1180591620717411303424 is too large
 range(10 ** 400) ValueError: range bound 1000000000…0000000000 (401 digits) is too large
-range(253402300800) Overflow: range(0, 253402300800) would hold 253402300800 Ints, more than fits in memory | such fix: count with a while loop instead
-range(3, 253402300800) Overflow: range(3, 253402300800) would hold 253402300797 Ints, more than fits in memory | such fix: count with a while loop instead
-range(-1, 253402300800) Overflow: range(-1, 253402300800) would hold 253402300801 Ints, more than fits in memory | such fix: count with a while loop instead
+range(-1, -1, none) TypeError: range needs an Int step, got a None
+range(-1, -1, 2.5) TypeError: range needs an Int step, got a Float
+range(-1, -1, "x") TypeError: range needs an Int step, got a Str
+range(-1, -1, [1]) TypeError: range needs an Int step, got a List
+range(-1, -1, {a: 1}) TypeError: range needs an Int step, got a Dict
 gib(none, none) TypeError: gib takes 0 or 1 arguments, got 2
 gib(none) TypeError: gib needs a Str prompt, got a None
 gib(true) TypeError: gib needs a Str prompt, got a Bool
@@ -175,14 +177,168 @@ gib(Shibe().wag) TypeError: gib needs a Str prompt, got a Method
 gib(err) TypeError: gib needs a Str prompt, got an Error
 gib(pack.bowl()) TypeError: gib needs a Str prompt, got a Bowl
 set(none, none) TypeError: set takes 0 or 1 arguments, got 2
-set(none) TypeError: set needs a List, Str, Dict, Set, or Bytes to loop over, got a None
-set(true) TypeError: set needs a List, Str, Dict, Set, or Bytes to loop over, got a Bool
-set(3) TypeError: set needs a List, Str, Dict, Set, or Bytes to loop over, got an Int
-set(2.5) TypeError: set needs a List, Str, Dict, Set, or Bytes to loop over, got a Float
-set(dec("1.5")) TypeError: set needs a List, Str, Dict, Set, or Bytes to loop over, got a Decimal
-set(Shibe()) TypeError: set needs a List, Str, Dict, Set, or Bytes to loop over, got an Object
-set(wag) TypeError: set needs a List, Str, Dict, Set, or Bytes to loop over, got a Function
-set(Shibe) TypeError: set needs a List, Str, Dict, Set, or Bytes to loop over, got a Class
-set(Shibe().wag) TypeError: set needs a List, Str, Dict, Set, or Bytes to loop over, got a Method
-set(err) TypeError: set needs a List, Str, Dict, Set, or Bytes to loop over, got an Error
-set(pack.bowl()) TypeError: set needs a List, Str, Dict, Set, or Bytes to loop over, got a Bowl
+set(none) TypeError: set needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a None
+set(true) TypeError: set needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bool
+set(3) TypeError: set needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Int
+set(2.5) TypeError: set needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Float
+set(dec("1.5")) TypeError: set needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Decimal
+set(Shibe()) TypeError: set needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Object
+set(wag) TypeError: set needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Function
+set(Shibe) TypeError: set needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Class
+set(Shibe().wag) TypeError: set needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Method
+set(err) TypeError: set needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Error
+set(pack.bowl()) TypeError: set needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bowl
+list(none, none) TypeError: list takes 0 or 1 arguments, got 2
+list(none) TypeError: list needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a None
+list(true) TypeError: list needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bool
+list(3) TypeError: list needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Int
+list(2.5) TypeError: list needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Float
+list(dec("1.5")) TypeError: list needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Decimal
+list(Shibe()) TypeError: list needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Object
+list(wag) TypeError: list needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Function
+list(Shibe) TypeError: list needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Class
+list(Shibe().wag) TypeError: list needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Method
+list(err) TypeError: list needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Error
+list(pack.bowl()) TypeError: list needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bowl
+type() TypeError: type takes 1 argument, got 0
+type(none, none) TypeError: type takes 1 argument, got 2
+isa(none) TypeError: isa takes 2 arguments, got 1
+isa(none, none, none) TypeError: isa takes 2 arguments, got 3
+isa(none, none) TypeError: isa needs a class as its second argument, got a None | such fix: for built-in types compare names: type(x) == "Int"
+isa(none, true) TypeError: isa needs a class as its second argument, got a Bool | such fix: for built-in types compare names: type(x) == "Int"
+isa(none, 3) TypeError: isa needs a class as its second argument, got an Int | such fix: for built-in types compare names: type(x) == "Int"
+isa(none, 2.5) TypeError: isa needs a class as its second argument, got a Float | such fix: for built-in types compare names: type(x) == "Int"
+isa(none, dec("1.5")) TypeError: isa needs a class as its second argument, got a Decimal | such fix: for built-in types compare names: type(x) == "Int"
+isa(none, "x") TypeError: isa needs a class as its second argument, got a Str | such fix: for built-in types compare names: type(x) == "Int"
+isa(none, bytes([255])) TypeError: isa needs a class as its second argument, got a Bytes | such fix: for built-in types compare names: type(x) == "Int"
+isa(none, [1]) TypeError: isa needs a class as its second argument, got a List | such fix: for built-in types compare names: type(x) == "Int"
+isa(none, {a: 1}) TypeError: isa needs a class as its second argument, got a Dict | such fix: for built-in types compare names: type(x) == "Int"
+isa(none, {1}) TypeError: isa needs a class as its second argument, got a Set | such fix: for built-in types compare names: type(x) == "Int"
+isa(none, Shibe()) TypeError: isa needs a class as its second argument, got an Object | such fix: for built-in types compare names: type(x) == "Int"
+sorted() TypeError: sorted takes 1 to 3 arguments, got 0
+sorted(none, none, none, none) TypeError: sorted takes 1 to 3 arguments, got 4
+sorted(none) TypeError: sorted needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a None
+sorted(true) TypeError: sorted needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bool
+sorted(3) TypeError: sorted needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Int
+sorted(2.5) TypeError: sorted needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Float
+sorted(dec("1.5")) TypeError: sorted needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Decimal
+sorted(Shibe()) TypeError: sorted needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Object
+sorted(wag) TypeError: sorted needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Function
+sorted(Shibe) TypeError: sorted needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Class
+sorted(Shibe().wag) TypeError: sorted needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Method
+sorted(err) TypeError: sorted needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Error
+sorted(pack.bowl()) TypeError: sorted needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bowl
+sorted("x", true) TypeError: sorted key must be a function, got a Bool
+sorted("x", 3) TypeError: sorted key must be a function, got an Int
+sorted("x", 2.5) TypeError: sorted key must be a function, got a Float
+sorted("x", dec("1.5")) TypeError: sorted key must be a function, got a Decimal
+sorted("x", "x") TypeError: sorted key must be a function, got a Str
+sorted("x", bytes([255])) TypeError: sorted key must be a function, got a Bytes
+sorted("x", [1]) TypeError: sorted key must be a function, got a List
+sorted("x", {a: 1}) TypeError: sorted key must be a function, got a Dict
+sorted("x", {1}) TypeError: sorted key must be a function, got a Set
+sorted("x", Shibe()) TypeError: sorted key must be a function, got an Object
+sorted("x", none, -1) TypeError: sorted needs a Bool for reverse, got an Int
+sorted("x", none, 2.5) TypeError: sorted needs a Bool for reverse, got a Float
+sorted("x", none, "x") TypeError: sorted needs a Bool for reverse, got a Str
+sorted("x", none, [1]) TypeError: sorted needs a Bool for reverse, got a List
+sorted("x", none, {a: 1}) TypeError: sorted needs a Bool for reverse, got a Dict
+sum() TypeError: sum takes 1 argument, got 0
+sum(none, none) TypeError: sum takes 1 argument, got 2
+sum(none) TypeError: sum needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a None
+sum(true) TypeError: sum needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bool
+sum(3) TypeError: sum needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Int
+sum(2.5) TypeError: sum needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Float
+sum(dec("1.5")) TypeError: sum needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Decimal
+sum("x") TypeError: sum adds numbers, but element 0 is a Str | such fix: to glue Strs use join: parts.join("")
+sum(Shibe()) TypeError: sum needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Object
+sum(wag) TypeError: sum needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Function
+sum(Shibe) TypeError: sum needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Class
+sum(Shibe().wag) TypeError: sum needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Method
+sum(err) TypeError: sum needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Error
+sum(pack.bowl()) TypeError: sum needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bowl
+min() TypeError: min takes 1 or 2 arguments, got 0
+min(none, none, none) TypeError: min takes 1 or 2 arguments, got 3
+min(none) TypeError: min needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a None
+min(true) TypeError: min needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bool
+min(3) TypeError: min needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Int
+min(2.5) TypeError: min needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Float
+min(dec("1.5")) TypeError: min needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Decimal
+min(Shibe()) TypeError: min needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Object
+min(wag) TypeError: min needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Function
+min(Shibe) TypeError: min needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Class
+min(Shibe().wag) TypeError: min needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Method
+min(err) TypeError: min needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Error
+min(pack.bowl()) TypeError: min needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bowl
+min("") ValueError: min of an empty Str has no answer | such fix: check that it has elements first: if xs:
+min([]) ValueError: min of an empty List has no answer | such fix: check that it has elements first: if xs:
+min({}) ValueError: min of an empty Dict has no answer | such fix: check that it has elements first: if xs:
+min("x", true) TypeError: min key must be a function, got a Bool
+min("x", 3) TypeError: min key must be a function, got an Int
+min("x", 2.5) TypeError: min key must be a function, got a Float
+min("x", dec("1.5")) TypeError: min key must be a function, got a Decimal
+min("x", "x") TypeError: min key must be a function, got a Str
+min("x", bytes([255])) TypeError: min key must be a function, got a Bytes
+min("x", [1]) TypeError: min key must be a function, got a List
+min("x", {a: 1}) TypeError: min key must be a function, got a Dict
+min("x", {1}) TypeError: min key must be a function, got a Set
+min("x", Shibe()) TypeError: min key must be a function, got an Object
+max() TypeError: max takes 1 or 2 arguments, got 0
+max(none, none, none) TypeError: max takes 1 or 2 arguments, got 3
+max(none) TypeError: max needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a None
+max(true) TypeError: max needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bool
+max(3) TypeError: max needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Int
+max(2.5) TypeError: max needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Float
+max(dec("1.5")) TypeError: max needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Decimal
+max(Shibe()) TypeError: max needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Object
+max(wag) TypeError: max needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Function
+max(Shibe) TypeError: max needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Class
+max(Shibe().wag) TypeError: max needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Method
+max(err) TypeError: max needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Error
+max(pack.bowl()) TypeError: max needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bowl
+max("") ValueError: max of an empty Str has no answer | such fix: check that it has elements first: if xs:
+max([]) ValueError: max of an empty List has no answer | such fix: check that it has elements first: if xs:
+max({}) ValueError: max of an empty Dict has no answer | such fix: check that it has elements first: if xs:
+max("x", true) TypeError: max key must be a function, got a Bool
+max("x", 3) TypeError: max key must be a function, got an Int
+max("x", 2.5) TypeError: max key must be a function, got a Float
+max("x", dec("1.5")) TypeError: max key must be a function, got a Decimal
+max("x", "x") TypeError: max key must be a function, got a Str
+max("x", bytes([255])) TypeError: max key must be a function, got a Bytes
+max("x", [1]) TypeError: max key must be a function, got a List
+max("x", {a: 1}) TypeError: max key must be a function, got a Dict
+max("x", {1}) TypeError: max key must be a function, got a Set
+max("x", Shibe()) TypeError: max key must be a function, got an Object
+enumerate() TypeError: enumerate takes 1 or 2 arguments, got 0
+enumerate(none, none, none) TypeError: enumerate takes 1 or 2 arguments, got 3
+enumerate(none) TypeError: enumerate needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a None
+enumerate(true) TypeError: enumerate needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bool
+enumerate(3) TypeError: enumerate needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Int
+enumerate(2.5) TypeError: enumerate needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Float
+enumerate(dec("1.5")) TypeError: enumerate needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Decimal
+enumerate(Shibe()) TypeError: enumerate needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Object
+enumerate(wag) TypeError: enumerate needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Function
+enumerate(Shibe) TypeError: enumerate needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Class
+enumerate(Shibe().wag) TypeError: enumerate needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Method
+enumerate(err) TypeError: enumerate needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Error
+enumerate(pack.bowl()) TypeError: enumerate needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bowl
+enumerate("x", true) TypeError: enumerate needs an Int start, got a Bool
+enumerate("x", 2.5) TypeError: enumerate needs an Int start, got a Float
+enumerate("x", dec("1.5")) TypeError: enumerate needs an Int start, got a Decimal
+enumerate("x", "x") TypeError: enumerate needs an Int start, got a Str
+enumerate("x", bytes([255])) TypeError: enumerate needs an Int start, got a Bytes
+enumerate("x", [1]) TypeError: enumerate needs an Int start, got a List
+enumerate("x", {a: 1}) TypeError: enumerate needs an Int start, got a Dict
+enumerate("x", {1}) TypeError: enumerate needs an Int start, got a Set
+enumerate("x", Shibe()) TypeError: enumerate needs an Int start, got an Object
+zip(none) TypeError: zip needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a None
+zip(true) TypeError: zip needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bool
+zip(3) TypeError: zip needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Int
+zip(2.5) TypeError: zip needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Float
+zip(dec("1.5")) TypeError: zip needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Decimal
+zip(Shibe()) TypeError: zip needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Object
+zip(wag) TypeError: zip needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Function
+zip(Shibe) TypeError: zip needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Class
+zip(Shibe().wag) TypeError: zip needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Method
+zip(err) TypeError: zip needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Error
+zip(pack.bowl()) TypeError: zip needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bowl

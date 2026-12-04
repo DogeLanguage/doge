@@ -79,10 +79,52 @@ pub type MethodArm<E> = fn(Value, Vec<Value>, &mut E) -> DogeResult;
 pub type FunctionArm<E> = fn(&FunctionData, Vec<Value>, &mut E) -> DogeResult;
 
 /// `classes` is indexed by class id and lists every method an instance responds to,
-/// inherited ones included, sorted by name; `functions` is sorted by `fn_id`.
+/// inherited ones included, sorted by name; `lineage` is indexed by class id too;
+/// `functions` is sorted by `fn_id`.
 pub struct Dispatch<E: 'static> {
     pub classes: &'static [&'static [Method<E>]],
+    pub lineage: &'static [Lineage],
     pub functions: &'static [(u32, FunctionArm<E>)],
+}
+
+/// Where one class sits in the program: its parent's class id, and the `fn_id`
+/// its class value carries (its constructor's arm).
+pub struct Lineage {
+    pub parent: Option<u32>,
+    pub ctor: u32,
+}
+
+/// What a builtin needs from the engine running it: a call through a function
+/// value (a `key` function), and the class tree (`isa`).
+pub trait Engine {
+    fn call(&mut self, callee: Value, args: Vec<Value>) -> DogeResult;
+
+    /// Whether the class with id `class_id` is the class whose value carries
+    /// `ctor`, or inherits from it at any depth.
+    fn inherits(&self, class_id: u32, ctor: u32) -> bool;
+}
+
+/// The compiled program's [`Engine`]: its dispatch tables and its globals.
+pub struct DispatchEngine<'a, E: 'static> {
+    dispatch: &'static Dispatch<E>,
+    env: &'a mut E,
+}
+
+impl<E> Engine for DispatchEngine<'_, E> {
+    fn call(&mut self, callee: Value, args: Vec<Value>) -> DogeResult {
+        self.dispatch.call_value(callee, args, self.env)
+    }
+
+    fn inherits(&self, class_id: u32, ctor: u32) -> bool {
+        let mut class = Some(class_id);
+        while let Some(link) = class.and_then(|id| self.dispatch.lineage.get(id as usize)) {
+            if link.ctor == ctor {
+                return true;
+            }
+            class = link.parent;
+        }
+        false
+    }
 }
 
 pub struct Method<E: 'static> {
@@ -122,6 +164,13 @@ const fn name_key(name: &str) -> u64 {
 }
 
 impl<E> Dispatch<E> {
+    pub fn engine<'a>(&'static self, env: &'a mut E) -> DispatchEngine<'a, E> {
+        DispatchEngine {
+            dispatch: self,
+            env,
+        }
+    }
+
     fn method(&self, class_id: u32, name: &str) -> Option<MethodArm<E>> {
         let methods = self.classes.get(class_id as usize)?;
         let key = name_key(name);
@@ -320,6 +369,7 @@ mod tests {
     }
 
     static TABLES: Dispatch<Calls> = Dispatch {
+        lineage: &[],
         classes: &[
             &[
                 Method::new("greeting_once", greeting_once),
@@ -390,6 +440,7 @@ mod tests {
     }
 
     static WIDE: Dispatch<Calls> = Dispatch {
+        lineage: &[],
         classes: &[&[
             Method::new("a", speak),
             Method::new("b", speak),

@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use doge_compiler as dc;
 use doge_runtime::natives as rt_natives;
-use doge_runtime::Value;
+use doge_runtime::{DogeResult, Engine, Value};
 
 use crate::{Callable, Interp, Native, NativeTarget};
 
@@ -32,10 +32,14 @@ impl Interp {
         runtime_fn: &'static str,
         arity: (usize, usize),
     ) -> usize {
-        let target = match rt_natives::native(runtime_fn) {
-            Some(wrapper) => NativeTarget::Runtime(wrapper),
-            None if runtime_fn == dc::PACK_ZOOM_RUNTIME_FN => NativeTarget::PackZoom,
-            None => {
+        let target = match (
+            rt_natives::native(runtime_fn),
+            rt_natives::engine_native(runtime_fn),
+        ) {
+            (Some(wrapper), _) => NativeTarget::Runtime(wrapper),
+            (None, Some(wrapper)) => NativeTarget::Engine(wrapper),
+            (None, None) if runtime_fn == dc::PACK_ZOOM_RUNTIME_FN => NativeTarget::PackZoom,
+            (None, None) => {
                 panic!("compiler bug: {runtime_fn} in the compiler tables has no runtime native")
             }
         };
@@ -45,6 +49,24 @@ impl Interp {
             target,
         })));
         self.callables.len() - 1
+    }
+}
+
+/// What a builtin such as `sorted` or `isa` needs from the interpreter.
+impl Engine for Interp {
+    fn call(&mut self, callee: Value, args: Vec<Value>) -> DogeResult<Value> {
+        self.call_value(callee, args, Vec::new())
+    }
+
+    fn inherits(&self, class_id: u32, ctor: u32) -> bool {
+        let mut class = Some(class_id);
+        while let Some(data) = class.and_then(|id| self.classes.get(id as usize)) {
+            if data.ctor_fn_id == ctor as usize {
+                return true;
+            }
+            class = data.parent;
+        }
+        false
     }
 }
 

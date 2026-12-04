@@ -11,7 +11,9 @@ impl Codegen {
         let uses_call_value = emit.uses_call_value.get();
         let uses_attr_read = emit.uses_attr_read.get();
         let uses_pup_entry = emit.uses_pup_entry.get();
-        if !(uses_method_call || uses_call_value || uses_attr_read || uses_pup_entry) {
+        let uses_engine = emit.uses_engine.get();
+        if !(uses_method_call || uses_call_value || uses_attr_read || uses_pup_entry || uses_engine)
+        {
             return String::new();
         }
         let method_arms = self.method_arms(emit);
@@ -22,7 +24,7 @@ impl Codegen {
             .map(|&id| self.function_arm(id, &emit.analysis.registry[id as usize], emit))
             .collect();
 
-        let mut out = dispatch_table(&ids, emit.index);
+        let mut out = dispatch_table(&ids, emit);
         if uses_method_call {
             out.push_str(
                 "\nfn call_method(recv: Value, name: &str, args: Vec<Value>, env: &mut Env) -> DogeResult<Value> {\n",
@@ -115,6 +117,8 @@ impl Codegen {
                 let target = if *runtime_fn == crate::stdlib::PACK_ZOOM_RUNTIME_FN {
                     emit.uses_pup_entry.set(true);
                     format!("|a| natives::{runtime_fn}(pup_entry, &ZOOM, &zoom_globals(&*env), a)")
+                } else if needs_engine(runtime_fn) {
+                    format!("|a| natives::{runtime_fn}(a, &mut DISPATCH.engine(&mut *env))")
                 } else {
                     format!("natives::{runtime_fn}")
                 };
@@ -163,9 +167,21 @@ impl Codegen {
 }
 
 /// `static DISPATCH`: per class id, every method an instance responds to, sorted
-/// by name (an inherited one points at the ancestor's arm), then the function
-/// arms by id.
-fn dispatch_table(ids: &[u32], index: &ProgramIndex) -> String {
+/// by name (an inherited one points at the ancestor's arm), then each class's
+/// parent and constructor arm, then the function arms by id.
+fn dispatch_table(ids: &[u32], emit: &Emit) -> String {
+    let index = emit.index;
+    let lineage: Vec<String> = index
+        .classes
+        .iter()
+        .map(|class| {
+            let parent = class
+                .parent
+                .map_or("None".to_string(), |id| format!("Some({id}u32)"));
+            let ctor = emit.analysis.ctor_ids[&(class.file_id, class.name.clone())];
+            format!("Lineage {{ parent: {parent}, ctor: {ctor}u32 }}")
+        })
+        .collect();
     let classes: Vec<String> = index
         .classes
         .iter()
@@ -190,10 +206,18 @@ fn dispatch_table(ids: &[u32], index: &ProgramIndex) -> String {
         .map(|id| format!("({id}u32, {FUNCTION_ARM_PREFIX}{id})"))
         .collect();
     format!(
-        "\nstatic DISPATCH: Dispatch<Env> = Dispatch {{\n    classes: {},\n    functions: {},\n}};\n",
+        "\nstatic DISPATCH: Dispatch<Env> = Dispatch {{\n    classes: {},\n    lineage: {},\n    functions: {},\n}};\n",
         slice_literal(&classes),
+        slice_literal(&lineage),
         slice_literal(&functions)
     )
+}
+
+/// Whether the builtin wired to `runtime_fn` takes the engine running it.
+fn needs_engine(runtime_fn: &str) -> bool {
+    crate::builtins::BUILTINS
+        .iter()
+        .any(|b| b.runtime_fn == runtime_fn && b.shape == BuiltinShape::Engine)
 }
 
 /// A `&[…]` literal with one item per line, or `&[]` when there are none.

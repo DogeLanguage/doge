@@ -345,7 +345,7 @@ fn list_pop_at_extend_copy_and_count() {
     let err = call(&xs, "extend", vec![Value::int(1)]).unwrap_err();
     assert_eq!(
         err.message,
-        "List.extend needs a List, Str, Dict, Set, or Bytes to loop over, got an Int"
+        "List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Int"
     );
 }
 

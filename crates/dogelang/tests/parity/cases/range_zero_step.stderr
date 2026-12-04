@@ -1,0 +1,7 @@
+very error. much broken. (ValueError)
+
+  range_zero_step.doge:4:6
+  4 | bark range(0, 10, 0)
+    |      ^^^^^^^^^^^^^^^ range step cannot be zero
+
+such fix: count up with a positive step, or down with a negative one

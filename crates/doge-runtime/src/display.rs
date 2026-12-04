@@ -115,6 +115,7 @@ impl fmt::Display for Value {
             Value::None => write!(f, "none"),
             Value::List(_) | Value::Dict(_) => write_container(f, self),
             Value::Set(elements) => write_set(f, &elements.borrow()),
+            Value::Range(range) => write!(f, "{range}"),
             Value::Object(o) => write!(f, "<{}>", o.borrow().class_name),
             Value::Function(func) => write!(f, "<function {}>", func.name),
             Value::Class(class) => write!(f, "<class {}>", class.name),

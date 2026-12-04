@@ -92,17 +92,17 @@
 [1, "a"].clear(none, none) TypeError: List.clear takes 0 arguments, got 2
 [1, "a"].clear(none, none, none) TypeError: List.clear takes 0 arguments, got 3
 [1, "a"].extend() TypeError: List.extend takes 1 argument, got 0
-[1, "a"].extend(none) TypeError: List.extend needs a List, Str, Dict, Set, or Bytes to loop over, got a None
-[1, "a"].extend(true) TypeError: List.extend needs a List, Str, Dict, Set, or Bytes to loop over, got a Bool
-[1, "a"].extend(3) TypeError: List.extend needs a List, Str, Dict, Set, or Bytes to loop over, got an Int
-[1, "a"].extend(2.5) TypeError: List.extend needs a List, Str, Dict, Set, or Bytes to loop over, got a Float
-[1, "a"].extend(dec("1.5")) TypeError: List.extend needs a List, Str, Dict, Set, or Bytes to loop over, got a Decimal
-[1, "a"].extend(Shibe()) TypeError: List.extend needs a List, Str, Dict, Set, or Bytes to loop over, got an Object
-[1, "a"].extend(wag) TypeError: List.extend needs a List, Str, Dict, Set, or Bytes to loop over, got a Function
-[1, "a"].extend(Shibe) TypeError: List.extend needs a List, Str, Dict, Set, or Bytes to loop over, got a Class
-[1, "a"].extend(Shibe().wag) TypeError: List.extend needs a List, Str, Dict, Set, or Bytes to loop over, got a Method
-[1, "a"].extend(err) TypeError: List.extend needs a List, Str, Dict, Set, or Bytes to loop over, got an Error
-[1, "a"].extend(pack.bowl()) TypeError: List.extend needs a List, Str, Dict, Set, or Bytes to loop over, got a Bowl
+[1, "a"].extend(none) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a None
+[1, "a"].extend(true) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bool
+[1, "a"].extend(3) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Int
+[1, "a"].extend(2.5) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Float
+[1, "a"].extend(dec("1.5")) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Decimal
+[1, "a"].extend(Shibe()) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Object
+[1, "a"].extend(wag) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Function
+[1, "a"].extend(Shibe) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Class
+[1, "a"].extend(Shibe().wag) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Method
+[1, "a"].extend(err) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Error
+[1, "a"].extend(pack.bowl()) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bowl
 [1, "a"].extend(none, none) TypeError: List.extend takes 1 argument, got 2
 [1, "a"].extend(none, none, none) TypeError: List.extend takes 1 argument, got 3
 [1, "a"].copy(none) TypeError: List.copy takes 0 arguments, got 1
@@ -204,17 +204,17 @@
 [].clear(none, none) TypeError: List.clear takes 0 arguments, got 2
 [].clear(none, none, none) TypeError: List.clear takes 0 arguments, got 3
 [].extend() TypeError: List.extend takes 1 argument, got 0
-[].extend(none) TypeError: List.extend needs a List, Str, Dict, Set, or Bytes to loop over, got a None
-[].extend(true) TypeError: List.extend needs a List, Str, Dict, Set, or Bytes to loop over, got a Bool
-[].extend(3) TypeError: List.extend needs a List, Str, Dict, Set, or Bytes to loop over, got an Int
-[].extend(2.5) TypeError: List.extend needs a List, Str, Dict, Set, or Bytes to loop over, got a Float
-[].extend(dec("1.5")) TypeError: List.extend needs a List, Str, Dict, Set, or Bytes to loop over, got a Decimal
-[].extend(Shibe()) TypeError: List.extend needs a List, Str, Dict, Set, or Bytes to loop over, got an Object
-[].extend(wag) TypeError: List.extend needs a List, Str, Dict, Set, or Bytes to loop over, got a Function
-[].extend(Shibe) TypeError: List.extend needs a List, Str, Dict, Set, or Bytes to loop over, got a Class
-[].extend(Shibe().wag) TypeError: List.extend needs a List, Str, Dict, Set, or Bytes to loop over, got a Method
-[].extend(err) TypeError: List.extend needs a List, Str, Dict, Set, or Bytes to loop over, got an Error
-[].extend(pack.bowl()) TypeError: List.extend needs a List, Str, Dict, Set, or Bytes to loop over, got a Bowl
+[].extend(none) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a None
+[].extend(true) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bool
+[].extend(3) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Int
+[].extend(2.5) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Float
+[].extend(dec("1.5")) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Decimal
+[].extend(Shibe()) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Object
+[].extend(wag) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Function
+[].extend(Shibe) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Class
+[].extend(Shibe().wag) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Method
+[].extend(err) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Error
+[].extend(pack.bowl()) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bowl
 [].extend(none, none) TypeError: List.extend takes 1 argument, got 2
 [].extend(none, none, none) TypeError: List.extend takes 1 argument, got 3
 [].copy(none) TypeError: List.copy takes 0 arguments, got 1

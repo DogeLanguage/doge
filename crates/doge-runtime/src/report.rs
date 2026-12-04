@@ -13,6 +13,7 @@ use crate::error::{DogeError, DogeResult, Frame};
 
 const UNCAUGHT_HEADLINE: &str = "very error. much broken.";
 pub const DEPRECATED_HEADLINE: &str = "very old. much deprecated.";
+const EARLY_EXIT_HEADLINE: &str = "very exit. much early.";
 
 /// A tab in a shown source line prints as this many spaces, so the caret below
 /// it lines up whatever the terminal's tab stops are.
@@ -144,9 +145,28 @@ fn finish_run_to<S: SourceMap + ?Sized>(
 ///     |      --------------
 /// ```
 pub fn uncaught_report<S: SourceMap + ?Sized>(err: &DogeError, sources: &S, color: bool) -> String {
-    let painter = Painter { color };
     let headline = format!("{UNCAUGHT_HEADLINE} ({})", err.kind.as_str());
-    let mut out = painter.paint(RED, &headline);
+    report(&headline, err, sources, color)
+}
+
+/// What `doge test` shows for a test that called `env.exit`: where the call
+/// was, under its own headline, since no error was raised.
+pub fn early_exit_report<S: SourceMap + ?Sized>(
+    err: &DogeError,
+    sources: &S,
+    color: bool,
+) -> String {
+    report(EARLY_EXIT_HEADLINE, err, sources, color)
+}
+
+fn report<S: SourceMap + ?Sized>(
+    headline: &str,
+    err: &DogeError,
+    sources: &S,
+    color: bool,
+) -> String {
+    let painter = Painter { color };
+    let mut out = painter.paint(RED, headline);
     out.push_str("\n\n");
     match err.trace().split_first() {
         None => {

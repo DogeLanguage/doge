@@ -1,0 +1,27 @@
+1. kabosu
+2. walter
+3. cheems
+32
+kabosu
+3
+["d", "e", "g", "o"]
+[3, 2, 1]
+[[2, "b"], [1, "a"], [1, "c"]]
+0
+5050
+3.5
+0.3
+1
+2
+NaN
+a
+[[1, 4], [4, 9], [9, 16]]
+[["a", 1, 0], ["b", 2, 1]]
+[]
+["a", "b"]
+[]
+[1, 2]
+TypeError: sum adds numbers, but element 0 is a Str
+ValueError: max of an empty List has no answer
+TypeError: sorted needs all numbers, all Strs, all Bytes, or all Lists, but found an Int and a Str
+TypeError: min needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Int

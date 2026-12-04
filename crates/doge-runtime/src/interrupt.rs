@@ -40,14 +40,20 @@ pub fn take_interrupt() -> bool {
     TAKEN.with(|taken| taken.replace(asked) != asked)
 }
 
-/// Unwinds interrupted code. The session that asked for the stop reports it
-/// itself; the message shows only when a later snippet fetches a pup the stop
-/// ended.
+/// Unwinds interrupted code, and code a trapped `env.exit` is ending. The
+/// session that asked for the stop reports it itself; the message shows only
+/// when a later snippet fetches a pup the stop ended.
 pub fn check_interrupt() -> DogeResult<()> {
     if interrupted() {
         return Err(DogeError::value_error("stopped by ctrl-c"));
     }
-    Ok(())
+    crate::stdlib::env::check_exit()
+}
+
+/// Whether running code must unwind past every `pls`: an interrupt, or a
+/// trapped `env.exit`.
+pub fn stopping() -> bool {
+    interrupted() || crate::stdlib::env::exiting()
 }
 
 /// What a new pup starts from: an interrupt its parent has not taken stops it.

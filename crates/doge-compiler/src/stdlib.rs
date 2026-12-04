@@ -28,6 +28,9 @@ pub enum Successor {
     MethodExcept(&'static str, &'static str),
     /// `strings.contains(s, sub)` is `sub in s`.
     In,
+    /// The arguments become one List for this builtin: `nerd.min(a, b)` is
+    /// `min([a, b])`.
+    Builtin(&'static str),
 }
 
 impl ModuleFn {
@@ -112,6 +115,16 @@ const fn count(params: &[&str]) -> usize {
 /// parameter after `;` is an optional trailing one, and a [`Successor`] after
 /// `=>` marks the member deprecated.
 macro_rules! member {
+    ($module:ident . $name:ident ( ; $opt:tt )) => {
+        ModuleFn {
+            optional: true,
+            hint: concat!(
+                stringify!($module), ".", stringify!($name), "() or ",
+                stringify!($module), ".", stringify!($name), "(", stringify!($opt), ")"
+            ),
+            ..member!($module.$name())
+        }
+    };
     ($module:ident . $name:ident ( $($param:tt),* )) => {
         ModuleFn {
             name: stringify!($name),
@@ -150,9 +163,9 @@ pub const MODULES: &[Module] = &[
             member!(nerd.sqrt(x)),
             member!(nerd.floor(x)),
             member!(nerd.ceil(x)),
-            member!(nerd.round(x)),
-            member!(nerd.min(a, b)),
-            member!(nerd.max(a, b)),
+            member!(nerd.round(x; digits)),
+            member!(nerd.min(a, b) => Successor::Builtin("min")),
+            member!(nerd.max(a, b) => Successor::Builtin("max")),
             member!(nerd.pow(base, exponent)),
             member!(nerd.log(x; base)),
             member!(nerd.exp(x)),
@@ -225,7 +238,13 @@ pub const MODULES: &[Module] = &[
     },
     Module {
         name: "env",
-        funcs: &[member!(env.args()), member!(env.get(name))],
+        funcs: &[
+            member!(env.args()),
+            member!(env.get(name)),
+            member!(env.exit(; code)),
+            member!(env.whine(x)),
+            member!(env.slurp()),
+        ],
         consts: &[],
     },
     Module {

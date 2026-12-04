@@ -204,7 +204,7 @@ impl Lexer<'_> {
                 "dson.parse: a number in this DSON",
                 "store it as a string instead",
             )?;
-            return parse_int_text(self.since(start), 8, false)
+            return parse_int_text(self.since(start), 8)
                 .map(|n| Tok::Num(Value::int(n)))
                 .ok_or_else(|| self.error("expected an octal digit"));
         }

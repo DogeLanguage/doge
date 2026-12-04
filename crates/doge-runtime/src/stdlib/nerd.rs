@@ -1,6 +1,6 @@
 use std::cmp::Ordering;
 
-use bigdecimal::{RoundingMode, Signed, ToPrimitive};
+use bigdecimal::{BigDecimal, RoundingMode, Signed, ToPrimitive, Zero};
 
 use crate::args::{finite_float, float_to_int, needs};
 use crate::display::brief;
@@ -213,9 +213,63 @@ pub fn nerd_ceil(x: &Value) -> DogeResult {
     round_like("ceil", x, f64::ceil, RoundingMode::Ceiling)
 }
 
-/// Half away from zero.
-pub fn nerd_round(x: &Value) -> DogeResult {
-    round_like("round", x, f64::round, RoundingMode::HalfUp)
+/// Half away from zero. Without `digits` the result is an Int; with them it
+/// keeps `x`'s type, rounded to that many places after the point (before it,
+/// when negative). A Float rounds its shortest decimal form, the one `bark`
+/// shows, so `nerd.round(2.675, 2)` is `2.68`.
+pub fn nerd_round(x: &Value, digits: &Value) -> DogeResult {
+    ensure_number("round", x)?;
+    let digits = match digits {
+        Value::None => return round_like("round", x, f64::round, RoundingMode::HalfUp),
+        Value::Int(n) => n
+            .to_i64()
+            .unwrap_or(if n.is_negative() { i64::MIN } else { i64::MAX }),
+        other => return Err(needs("nerd.round", "an Int for digits", other)),
+    };
+    match x {
+        Value::Int(n) if digits >= 0 => Ok(Value::Int(n.clone())),
+        Value::Int(n) => {
+            let (rounded, _) = round_places(&n.to_decimal(), digits).into_bigint_and_exponent();
+            Ok(Value::int(rounded))
+        }
+        Value::Float(f) if !f.is_finite() => Ok(x.clone()),
+        Value::Float(f) => {
+            let shortest: BigDecimal = format!("{f}")
+                .parse()
+                .map_err(|_| DogeError::value_error(format!("nerd.round cannot read {f}")))?;
+            let rounded = round_places(&shortest, digits).to_f64().unwrap_or(*f);
+            Ok(Value::Float(if rounded == 0.0 {
+                rounded.copysign(*f)
+            } else {
+                rounded
+            }))
+        }
+        Value::Decimal(d) => Ok(Value::decimal(round_places(d, digits))),
+        _ => Err(needs("nerd.round", "a number", x)),
+    }
+}
+
+/// `d` rounded half away from zero to `digits` places after the point, never
+/// written with an exponent. Places it already lacks are not added, and a
+/// rounding far left of its first digit is zero without dividing at all.
+fn round_places(d: &BigDecimal, digits: i64) -> BigDecimal {
+    let (unscaled, scale) = d.as_bigint_and_exponent();
+    if digits >= scale {
+        return d.clone();
+    }
+    let most_digits = (unscaled.bits().saturating_mul(302) / 1000).saturating_add(1);
+    let whole_digits = i64::try_from(most_digits)
+        .unwrap_or(i64::MAX)
+        .saturating_sub(scale);
+    if digits < whole_digits.saturating_neg() {
+        return BigDecimal::zero();
+    }
+    let rounded = d.with_scale_round(digits, RoundingMode::HalfUp);
+    if digits < 0 {
+        rounded.with_scale(0)
+    } else {
+        rounded
+    }
 }
 
 /// Keeps the winner's type; a tie returns `a`, except that -0.0 is below 0.
@@ -330,7 +384,7 @@ mod tests {
             &Value::int(3)
         ));
         assert!(values_equal(
-            &nerd_round(&Value::Float(2.5)).unwrap(),
+            &nerd_round(&Value::Float(2.5), &Value::None).unwrap(),
             &Value::int(3)
         ));
         assert!(values_equal(
@@ -346,9 +400,33 @@ mod tests {
             &Value::int(-2)
         ));
         assert!(values_equal(
-            &nerd_round(&dec("2.5")).unwrap(),
+            &nerd_round(&dec("2.5"), &Value::None).unwrap(),
             &Value::int(3)
         ));
+    }
+
+    #[test]
+    fn round_to_digits_keeps_the_type() {
+        let round = |x: Value, digits: i64| nerd_round(&x, &Value::int(digits)).unwrap();
+        let shown = |v: Value| format!("{} {}", v.type_name(), v);
+        assert_eq!(shown(round(Value::Float(2.675), 2)), "Float 2.68");
+        assert_eq!(shown(round(Value::Float(-2.5), 0)), "Float -3.0");
+        assert_eq!(shown(round(Value::Float(1234.5), -2)), "Float 1200.0");
+        assert_eq!(shown(round(Value::Float(-0.001), 2)), "Float -0.0");
+        assert_eq!(shown(round(Value::Float(0.1), 5)), "Float 0.1");
+        assert_eq!(shown(round(dec("2.675"), 2)), "Decimal 2.68");
+        assert_eq!(shown(round(dec("1.20"), 5)), "Decimal 1.20");
+        assert_eq!(shown(round(dec("1250"), -2)), "Decimal 1300");
+        assert_eq!(shown(round(Value::int(1234), -2)), "Int 1200");
+        assert_eq!(shown(round(Value::int(-1250), -2)), "Int -1300");
+        assert_eq!(shown(round(Value::int(1234), 2)), "Int 1234");
+        assert_eq!(shown(round(Value::int(1234), i64::MIN)), "Int 0");
+        assert_eq!(shown(round(Value::Float(f64::INFINITY), 2)), "Float inf");
+        let err = nerd_round(&Value::Float(1.5), &Value::Float(1.0)).unwrap_err();
+        assert_eq!(
+            err.message,
+            "nerd.round needs an Int for digits, got a Float"
+        );
     }
 
     #[test]
@@ -356,7 +434,7 @@ mod tests {
         for (name, op) in [
             ("floor", nerd_floor as fn(&Value) -> DogeResult),
             ("ceil", nerd_ceil),
-            ("round", nerd_round),
+            ("round", |x| nerd_round(x, &Value::None)),
         ] {
             let err = op(&Value::Float(f64::NAN)).unwrap_err();
             assert_eq!(err.kind, ErrorKind::ValueError);

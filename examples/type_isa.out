@@ -1,0 +1,25 @@
+Int
+Float
+Decimal
+Str
+Bytes
+Bool
+None
+List
+Dict
+Set
+Range
+Shibe
+Class
+Method
+Function
+true
+true
+true
+true
+false
+false
+false
+true
+false
+TypeError: isa needs a class as its second argument, got a Str

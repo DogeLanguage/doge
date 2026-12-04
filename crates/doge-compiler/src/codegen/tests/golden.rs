@@ -221,6 +221,9 @@ static DISPATCH: Dispatch<Env> = Dispatch {
     classes: &[
         &[Method::new("init", ma_0_init), Method::new("speak", ma_0_speak)],
     ],
+    lineage: &[
+        Lineage { parent: None, ctor: 19u32 },
+    ],
     functions: &[],
 };
 

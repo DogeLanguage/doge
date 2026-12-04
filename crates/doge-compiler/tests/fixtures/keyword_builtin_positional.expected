@@ -1,0 +1,7 @@
+very keyword. much unknown. (error E0407)
+
+  tests/fixtures/keyword_builtin_positional.doge:2:6
+  2 | bark sorted(items = xs)
+    |      ^^^^^^^^^^^^^^^^^^ sorted takes items by position, not by keyword
+
+such fix: sorted(items) or sorted(items, key = f, reverse = true)

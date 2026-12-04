@@ -1,7 +1,7 @@
 so nerd
 
 bark nerd.sqrt(16)
-bark nerd.min(3, 2.5)
+bark min([3, 2.5])
 bark nerd.round(2.5)
 bark nerd.pi
 bark "wow".upper()

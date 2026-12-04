@@ -321,7 +321,7 @@ impl Parser<'_> {
         let literal = self.since(start);
         if !is_float {
             check_int_bits(decimal_text_bits(literal.len()), NUMBER_WHAT, NUMBER_HINT)?;
-            if let Some(n) = parse_int_text(literal, 10, false) {
+            if let Some(n) = parse_int_text(literal, 10) {
                 return Ok(Value::int(n));
             }
         }

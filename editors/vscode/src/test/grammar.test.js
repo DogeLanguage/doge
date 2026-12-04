@@ -34,7 +34,7 @@ function matchAt(re, line) {
 
 test('builtins match at call sites', () => {
   const re = pattern('builtins');
-  for (const line of ['len("x")', 'range(3)', 'dec("0.1")', 'bark str(age)', 'such n = int(x)', 'bark char(66)']) {
+  for (const line of ['len("x")', 'range(3)', 'dec("0.1")', 'bark str(age)', 'such n = int(x)', 'bark char(66)', 'bark sorted(xs, reverse = true)', 'if isa(k, Shibe):', 'bark type(x)']) {
     assert.notEqual(matchAt(re, line), -1, `should match a builtin in: ${line}`);
   }
 });
@@ -44,6 +44,7 @@ test('builtins do not match a dot-prefixed member or a bare non-call use', () =>
   assert.equal(matchAt(re, 'such x = dog.int'), -1, 'field named int is not the builtin');
   assert.equal(matchAt(re, 'such x = d.len'), -1, 'method named len is not the builtin');
   assert.equal(matchAt(re, 'such int = 3'), -1, 'bare int without a call is not the builtin');
+  assert.equal(matchAt(re, 'bark nerd.min(1, 2)'), -1, 'module member min is not the builtin');
 });
 
 test('self matches the receiver', () => {
