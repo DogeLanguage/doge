@@ -7,7 +7,7 @@ use std::io::Write as _;
 use std::process::ExitCode;
 
 use crate::bug::report_panics_as_bugs;
-use crate::error::BIG_STACK_BYTES;
+use crate::error::{os_problem, BIG_STACK_BYTES};
 use crate::stdlib::env::set_script_args;
 
 /// The exit code of a process that panicked: the hook has already printed the bug
@@ -43,8 +43,9 @@ pub fn on_big_stack<T: Send + 'static>(
             let _ = writeln!(
                 std::io::stderr(),
                 "very thread. much refuse.\n\n  \
-                 doge could not start the thread that runs Doge code: {err}\n\n\
-                 such fix: free some memory or raise the process/thread limit (ulimit -u), then try again"
+                 doge could not start the thread that runs Doge code: {}\n\n\
+                 such fix: free some memory or raise the process/thread limit (ulimit -u), then try again",
+                os_problem(&err)
             );
             ExitCode::FAILURE
         })?;
