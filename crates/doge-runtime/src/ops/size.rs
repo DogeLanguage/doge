@@ -64,7 +64,7 @@ pub(crate) fn sum_bits(x: &Int, y: &Int) -> u128 {
 }
 
 pub(crate) fn product_bits(x: &Int, y: &Int) -> u128 {
-    u128::from(x.bits()) + u128::from(y.bits())
+    u128::from(x.bits()).saturating_add(u128::from(y.bits()))
 }
 
 /// `count` must be non-negative.
@@ -82,11 +82,11 @@ pub(crate) fn power_bits(base: &Int, exp: &Int) -> u128 {
 
 /// Bits in an Int parsed from `len` decimal characters.
 pub(crate) fn decimal_text_bits(len: usize) -> u128 {
-    (len as u128).saturating_mul(BITS_PER_DIGIT_MILLIONTHS) / MILLION + 1
+    ((len as u128).saturating_mul(BITS_PER_DIGIT_MILLIONTHS) / MILLION).saturating_add(1)
 }
 
 fn int_digits(m: &BigInt) -> u128 {
-    u128::from(m.bits()) * DIGITS_PER_BIT_MILLIONTHS / MILLION + 1
+    (u128::from(m.bits()).saturating_mul(DIGITS_PER_BIT_MILLIONTHS) / MILLION).saturating_add(1)
 }
 
 /// The integer part plus the fraction. This, not the unscaled integer alone,
@@ -113,15 +113,21 @@ pub(crate) fn decimal_sum_digits(x: &BigDecimal, y: &BigDecimal) -> u128 {
     let (x_digits, x_scale) = parts(x);
     let (y_digits, y_scale) = parts(y);
     let scale = x_scale.max(y_scale);
-    let aligned = |digits: u128, own: i128| digits.saturating_add((scale - own).unsigned_abs());
-    let digits = aligned(x_digits, x_scale).max(aligned(y_digits, y_scale)) + 1;
+    let aligned =
+        |digits: u128, own: i128| digits.saturating_add(scale.saturating_sub(own).unsigned_abs());
+    let digits = aligned(x_digits, x_scale)
+        .max(aligned(y_digits, y_scale))
+        .saturating_add(1);
     written_digits(digits, scale)
 }
 
 pub(crate) fn decimal_product_digits(x: &BigDecimal, y: &BigDecimal) -> u128 {
     let (x_digits, x_scale) = parts(x);
     let (y_digits, y_scale) = parts(y);
-    written_digits(x_digits + y_digits, x_scale + y_scale)
+    written_digits(
+        x_digits.saturating_add(y_digits),
+        x_scale.saturating_add(y_scale),
+    )
 }
 
 /// `exp` must be non-negative: the unscaled integer is raised to `exp` and the

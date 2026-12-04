@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use bigdecimal::{BigDecimal, ToPrimitive, Zero};
+use bigdecimal::{BigDecimal, ToPrimitive};
 
 use super::decimal::{decimal_divmod, decimal_pow, decimal_product, decimal_quotient, decimal_sum};
 use super::float::{float_operands, int_negative_power, int_quotient};
@@ -18,7 +18,7 @@ fn type_err_binop(sym: &str, a: &Value, b: &Value) -> DogeError {
     ))
 }
 
-fn div_by_zero(sym: &str) -> DogeError {
+pub(super) fn div_by_zero(sym: &str) -> DogeError {
     DogeError::division_by_zero(format!("cannot {sym} by zero"))
 }
 
@@ -107,12 +107,7 @@ pub fn add(a: &Value, b: &Value) -> DogeResult {
     match (a, b) {
         (Value::Int(x), Value::Int(y)) => int_add(x, y).map(Value::Int),
         (Value::Str(x), Value::Str(y)) => Ok(Value::str(concat(x, y))),
-        (Value::Bytes(x), Value::Bytes(y)) => {
-            let mut joined = Vec::with_capacity(x.len() + y.len());
-            joined.extend_from_slice(x);
-            joined.extend_from_slice(y);
-            Ok(Value::bytes(joined))
-        }
+        (Value::Bytes(x), Value::Bytes(y)) => Ok(Value::bytes([&x[..], &y[..]].concat())),
         // An Error is the one non-Str that joins a Str, because its payload is
         // text: `"caught: " + err` reads the same as barking the error.
         (Value::Str(x), Value::Error(e)) => Ok(Value::str(concat(x, &e.message))),
@@ -133,10 +128,7 @@ pub fn add(a: &Value, b: &Value) -> DogeResult {
 }
 
 fn concat(x: &str, y: &str) -> String {
-    let mut joined = String::with_capacity(x.len() + y.len());
-    joined.push_str(x);
-    joined.push_str(y);
-    joined
+    [x, y].concat()
 }
 
 /// `slot += rhs`, where `old` is what the statement read from `slot` before
@@ -225,16 +217,10 @@ pub fn mul(a: &Value, b: &Value) -> DogeResult {
 /// once; exact for Decimals up to their division precision.
 pub fn div(a: &Value, b: &Value) -> DogeResult {
     if let (Value::Int(x), Value::Int(y)) = (a, b) {
-        if y.is_zero() {
-            return Err(div_by_zero("/"));
-        }
         return int_quotient(x, y).map(Value::Float);
     }
     if let Some((x, y)) = decimal_operands("/", a, b)? {
-        if y.is_zero() {
-            return Err(div_by_zero("/"));
-        }
-        return decimal_quotient("the result of /", &x, &y).map(Value::decimal);
+        return decimal_quotient(&x, &y).map(Value::decimal);
     }
     match float_operands("/", a, b)? {
         Some((_, 0.0)) => Err(div_by_zero("/")),
@@ -247,18 +233,11 @@ pub fn div(a: &Value, b: &Value) -> DogeResult {
 /// `b`, so `a == (a // b) * b + a % b`.
 fn divmod(sym: &str, a: &Value, b: &Value) -> DogeResult<(Value, Value)> {
     if let (Value::Int(x), Value::Int(y)) = (a, b) {
-        if y.is_zero() {
-            return Err(div_by_zero(sym));
-        }
-        let (q, r) = int_divmod(x, y);
+        let (q, r) = int_divmod(x, y).ok_or_else(|| div_by_zero(sym))?;
         return Ok((Value::Int(q), Value::Int(r)));
     }
     if let Some((x, y)) = decimal_operands(sym, a, b)? {
-        if y.is_zero() {
-            return Err(div_by_zero(sym));
-        }
-        let what = format!("the result of {sym}");
-        let (q, r) = decimal_divmod(&what, &x, &y)?;
+        let (q, r) = decimal_divmod(sym, &x, &y)?;
         return Ok((Value::decimal(q), Value::decimal(r)));
     }
     match float_operands(sym, a, b)? {

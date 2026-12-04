@@ -51,10 +51,9 @@ pub fn strings_contains(s: &Value, needle: &Value) -> DogeResult {
 pub fn strings_index(s: &Value, sub: &Value) -> DogeResult {
     let s = str_arg("strings.index", s)?;
     let sub = str_arg("strings.index", sub)?;
-    let offset = match s.find(sub) {
-        Some(byte_pos) => s[..byte_pos].chars().count() as i64,
-        None => -1,
-    };
+    let offset = s
+        .split_once(sub)
+        .map_or(-1, |(before, _)| before.chars().count() as i64);
     Ok(Value::int(offset))
 }
 

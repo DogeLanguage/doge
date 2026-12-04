@@ -4,36 +4,39 @@
 //! instead, so parsing rides `num-bigint`'s sub-quadratic multiplication. (Its
 //! printing already divides and conquers with a sub-quadratic division.)
 
-use num_bigint::{BigInt, BigUint, Sign};
+use num_bigint::{BigInt, Sign};
 
 /// Digit runs up to this length parse through `num-bigint` directly.
 const LEAF_PARSE_DIGITS: usize = 4096;
 
 /// The value of `digits` (most significant first), or `None` when one is not
 /// below `radix`.
-fn from_digit_values(digits: &[u8], radix: u32) -> Option<BigUint> {
+fn from_digit_values(digits: &[u8], radix: u32) -> Option<BigInt> {
     if digits.len() <= LEAF_PARSE_DIGITS || radix.is_power_of_two() {
-        return BigUint::from_radix_be(digits, radix);
+        return BigInt::from_radix_be(Sign::Plus, digits, radix);
     }
     let mut powers = vec![(
-        BigUint::from(radix).pow(LEAF_PARSE_DIGITS as u32),
+        BigInt::from(radix).pow(LEAF_PARSE_DIGITS as u32),
         LEAF_PARSE_DIGITS,
     )];
-    while let Some((value, len)) = powers.last().filter(|(_, len)| 2 * len < digits.len()) {
-        let next = (value * value, 2 * len);
+    while let Some((value, len)) = powers
+        .last()
+        .filter(|(_, len)| len.saturating_mul(2) < digits.len())
+    {
+        let next = (value * value, len.saturating_mul(2));
         powers.push(next);
     }
     Some(parse_halves(digits, radix, &powers))
 }
 
-fn parse_halves(digits: &[u8], radix: u32, powers: &[(BigUint, usize)]) -> BigUint {
+fn parse_halves(digits: &[u8], radix: u32, powers: &[(BigInt, usize)]) -> BigInt {
     let Some(((power, low_len), lower)) = powers.split_last() else {
-        return BigUint::from_radix_be(digits, radix).unwrap_or_default();
+        return BigInt::from_radix_be(Sign::Plus, digits, radix).unwrap_or_default();
     };
     if digits.len() <= *low_len {
         return parse_halves(digits, radix, lower);
     }
-    let (high, low) = digits.split_at(digits.len() - low_len);
+    let (high, low) = digits.split_at(digits.len().saturating_sub(*low_len));
     parse_halves(high, radix, lower) * power + parse_halves(low, radix, lower)
 }
 
@@ -49,14 +52,18 @@ pub(crate) fn parse_int_text(text: &str, radix: u32, prefixed: bool) -> Option<B
     };
     let digits = digit_values(body, radix)?;
     let magnitude = from_digit_values(&digits, radix)?;
-    Some(BigInt::from_biguint(sign, magnitude))
+    Some(if sign == Sign::Minus {
+        -magnitude
+    } else {
+        magnitude
+    })
 }
 
 fn split_sign(text: &str) -> (Sign, &str) {
-    match text.as_bytes().first() {
-        Some(b'-') => (Sign::Minus, &text[1..]),
-        Some(b'+') => (Sign::Plus, &text[1..]),
-        _ => (Sign::Plus, text),
+    if let Some(rest) = text.strip_prefix('-') {
+        (Sign::Minus, rest)
+    } else {
+        (Sign::Plus, text.strip_prefix('+').unwrap_or(text))
     }
 }
 
@@ -67,11 +74,9 @@ fn strip_radix_prefix(text: &str, radix: u32) -> &str {
         16 => 'x',
         _ => return text,
     };
-    let mut chars = text.chars();
-    match (chars.next(), chars.next()) {
-        (Some('0'), Some(c)) if c.eq_ignore_ascii_case(&marker) => &text[2..],
-        _ => text,
-    }
+    text.strip_prefix('0')
+        .and_then(|rest| rest.strip_prefix([marker, marker.to_ascii_uppercase()]))
+        .unwrap_or(text)
 }
 
 /// Each digit's value, or `None` for an empty run, a character that is not a
@@ -89,10 +94,13 @@ fn digit_values(text: &str, radix: u32) -> Option<Vec<u8>> {
 
 /// Every `_` sits between two bytes `digit` accepts.
 pub(crate) fn underscores_between_digits(text: &str, digit: fn(u8) -> bool) -> bool {
-    let bytes = text.as_bytes();
-    bytes.iter().enumerate().all(|(i, &b)| {
-        b != b'_' || (i > 0 && digit(bytes[i - 1]) && bytes.get(i + 1).copied().is_some_and(digit))
-    })
+    let bytes = text.as_bytes().iter().copied();
+    let before = std::iter::once(None).chain(bytes.clone().map(Some));
+    let after = bytes.clone().map(Some).skip(1).chain(std::iter::once(None));
+    bytes
+        .zip(before)
+        .zip(after)
+        .all(|((b, prev), next)| b != b'_' || (prev.is_some_and(digit) && next.is_some_and(digit)))
 }
 
 #[cfg(test)]

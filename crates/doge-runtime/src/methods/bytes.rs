@@ -9,14 +9,11 @@ pub(super) const BYTES_METHODS: &[&str] = &[
 ];
 
 /// `decode` of invalid UTF-8 is a catchable `ValueError`.
-pub(super) fn bytes_method(recv: &Value, name: &str, args: Vec<Value>) -> DogeResult {
-    let Value::Bytes(bytes) = recv else {
-        unreachable!("compiler bug: bytes_method called on a non-Bytes")
-    };
+pub(super) fn bytes_method(bytes: &[u8], name: &str, args: Vec<Value>) -> DogeResult {
     match name {
         "hex" => {
             let [] = take("Bytes", name, args)?;
-            let mut out = String::with_capacity(bytes.len() * 2);
+            let mut out = String::with_capacity(bytes.len().saturating_mul(2));
             for byte in bytes.iter() {
                 out.push_str(&format!("{byte:02x}"));
             }
@@ -53,11 +50,10 @@ pub(super) fn bytes_method(recv: &Value, name: &str, args: Vec<Value>) -> DogeRe
             if needle.is_empty() {
                 return Ok(Value::int(start as i64));
             }
-            let offset = bytes[start..]
-                .windows(needle.len())
-                .position(|w| w == &needle[..])
-                .map(|p| (p + start) as i64)
-                .unwrap_or(-1);
+            let offset = bytes
+                .get(start..)
+                .and_then(|rest| find(rest, needle))
+                .map_or(-1, |p| p.saturating_add(start) as i64);
             Ok(Value::int(offset))
         }
         "split" => {
@@ -69,18 +65,12 @@ pub(super) fn bytes_method(recv: &Value, name: &str, args: Vec<Value>) -> DogeRe
                 return Err(DogeError::value_error("cannot split on an empty Bytes"));
             }
             let mut pieces = Vec::new();
-            let mut start = 0;
-            let mut i = 0;
-            while i + sep.len() <= bytes.len() {
-                if bytes[i..i + sep.len()] == sep[..] {
-                    pieces.push(Value::bytes(&bytes[start..i]));
-                    i += sep.len();
-                    start = i;
-                } else {
-                    i += 1;
-                }
+            let mut rest = bytes;
+            while let Some((piece, tail)) = split_once(rest, sep) {
+                pieces.push(Value::bytes(piece));
+                rest = tail;
             }
-            pieces.push(Value::bytes(&bytes[start..]));
+            pieces.push(Value::bytes(rest));
             Ok(Value::list(pieces))
         }
         // An empty needle is present, matching `in`.
@@ -100,46 +90,56 @@ pub(super) fn bytes_method(recv: &Value, name: &str, args: Vec<Value>) -> DogeRe
     }
 }
 
+/// Where a non-empty `needle` first starts in `hay`.
+fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
+    hay.windows(needle.len()).position(|w| w == needle)
+}
+
+/// The bytes before and after the first non-empty `sep` in `hay`.
+fn split_once<'a>(hay: &'a [u8], sep: &[u8]) -> Option<(&'a [u8], &'a [u8])> {
+    let (piece, tail) = hay.split_at_checked(find(hay, sep)?)?;
+    Some((piece, tail.strip_prefix(sep)?))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::error::ErrorKind;
 
+    fn on_bytes(recv: &Value, name: &str, args: Vec<Value>) -> DogeResult {
+        let Value::Bytes(bytes) = recv else {
+            panic!("not Bytes: {recv:?}");
+        };
+        bytes_method(bytes, name, args)
+    }
+
     #[test]
     fn hex_renders_lowercase() {
         let b = Value::bytes([0x00, 0xff, 0x68, 0x69]);
-        assert!(
-            matches!(bytes_method(&b, "hex", vec![]).unwrap(), Value::Str(s) if &*s == "00ff6869")
-        );
+        assert!(matches!(on_bytes(&b, "hex", vec![]).unwrap(), Value::Str(s) if &*s == "00ff6869"));
     }
 
     #[test]
     fn b64url_renders_url_safe_unpadded() {
         let b = Value::bytes([0xfb, 0xff]);
-        assert!(
-            matches!(bytes_method(&b, "b64url", vec![]).unwrap(), Value::Str(s) if &*s == "-_8")
-        );
+        assert!(matches!(on_bytes(&b, "b64url", vec![]).unwrap(), Value::Str(s) if &*s == "-_8"));
     }
 
     #[test]
     fn b64_renders_standard_padded() {
         let b = Value::bytes("hi".as_bytes());
-        assert!(matches!(bytes_method(&b, "b64", vec![]).unwrap(), Value::Str(s) if &*s == "aGk="));
+        assert!(matches!(on_bytes(&b, "b64", vec![]).unwrap(), Value::Str(s) if &*s == "aGk="));
         let empty = Value::bytes([]);
-        assert!(
-            matches!(bytes_method(&empty, "b64", vec![]).unwrap(), Value::Str(s) if s.is_empty())
-        );
+        assert!(matches!(on_bytes(&empty, "b64", vec![]).unwrap(), Value::Str(s) if s.is_empty()));
     }
 
     #[test]
     fn decode_round_trips_utf8_and_rejects_invalid() {
         let b = Value::bytes("héllo".as_bytes());
-        assert!(
-            matches!(bytes_method(&b, "decode", vec![]).unwrap(), Value::Str(s) if &*s == "héllo")
-        );
+        assert!(matches!(on_bytes(&b, "decode", vec![]).unwrap(), Value::Str(s) if &*s == "héllo"));
         let bad = Value::bytes([0xff, 0xfe]);
         assert_eq!(
-            bytes_method(&bad, "decode", vec![]).unwrap_err().kind,
+            on_bytes(&bad, "decode", vec![]).unwrap_err().kind,
             ErrorKind::ValueError
         );
     }
@@ -148,7 +148,7 @@ mod tests {
     fn unknown_method_is_an_attr_error() {
         let b = Value::bytes([1, 2, 3]);
         assert_eq!(
-            bytes_method(&b, "nope", vec![]).unwrap_err().kind,
+            on_bytes(&b, "nope", vec![]).unwrap_err().kind,
             ErrorKind::AttrError
         );
     }
@@ -173,19 +173,19 @@ mod tests {
         let body = Value::bytes("--X--preamble--X--payload".as_bytes());
         let needle = Value::bytes("--X--".as_bytes());
         assert_eq!(
-            as_int(bytes_method(&body, "find", vec![needle.clone()]).unwrap()),
+            as_int(on_bytes(&body, "find", vec![needle.clone()]).unwrap()),
             0
         );
         assert_eq!(
-            as_int(bytes_method(&body, "find", vec![needle.clone(), Value::int(1)]).unwrap()),
+            as_int(on_bytes(&body, "find", vec![needle.clone(), Value::int(1)]).unwrap()),
             13
         );
         assert_eq!(
-            as_int(bytes_method(&body, "find", vec![needle, Value::int(14)]).unwrap()),
+            as_int(on_bytes(&body, "find", vec![needle, Value::int(14)]).unwrap()),
             -1
         );
         assert_eq!(
-            as_int(bytes_method(&body, "find", vec![Value::bytes("zzz".as_bytes())]).unwrap()),
+            as_int(on_bytes(&body, "find", vec![Value::bytes("zzz".as_bytes())]).unwrap()),
             -1
         );
     }
@@ -194,11 +194,11 @@ mod tests {
     fn find_empty_needle_returns_clamped_start() {
         let b = Value::bytes([1, 2, 3]);
         assert_eq!(
-            as_int(bytes_method(&b, "find", vec![Value::bytes([])]).unwrap()),
+            as_int(on_bytes(&b, "find", vec![Value::bytes([])]).unwrap()),
             0
         );
         assert_eq!(
-            as_int(bytes_method(&b, "find", vec![Value::bytes([]), Value::int(99)]).unwrap()),
+            as_int(on_bytes(&b, "find", vec![Value::bytes([]), Value::int(99)]).unwrap()),
             3
         );
     }
@@ -207,13 +207,11 @@ mod tests {
     fn find_needs_a_bytes_and_valid_arity() {
         let b = Value::bytes([1, 2, 3]);
         assert_eq!(
-            bytes_method(&b, "find", vec![Value::int(1)])
-                .unwrap_err()
-                .kind,
+            on_bytes(&b, "find", vec![Value::int(1)]).unwrap_err().kind,
             ErrorKind::TypeError
         );
         assert_eq!(
-            bytes_method(&b, "find", vec![]).unwrap_err().kind,
+            on_bytes(&b, "find", vec![]).unwrap_err().kind,
             ErrorKind::TypeError
         );
     }
@@ -222,7 +220,7 @@ mod tests {
     fn split_keeps_empty_pieces_and_rejects_empty_sep() {
         let body = Value::bytes("--X--preamble--X--payload".as_bytes());
         let sep = Value::bytes("--X--".as_bytes());
-        match bytes_method(&body, "split", vec![sep]).unwrap() {
+        match on_bytes(&body, "split", vec![sep]).unwrap() {
             Value::List(items) => {
                 let items = items.borrow();
                 assert_eq!(items.len(), 3);
@@ -233,7 +231,7 @@ mod tests {
             other => panic!("expected a list, got {other:?}"),
         }
         assert_eq!(
-            bytes_method(&body, "split", vec![Value::bytes([])])
+            on_bytes(&body, "split", vec![Value::bytes([])])
                 .unwrap_err()
                 .kind,
             ErrorKind::ValueError
@@ -244,15 +242,15 @@ mod tests {
     fn contains_reports_sub_slice_presence() {
         let body = Value::bytes("--X--payload".as_bytes());
         assert!(matches!(
-            bytes_method(&body, "contains", vec![Value::bytes("payload".as_bytes())]).unwrap(),
+            on_bytes(&body, "contains", vec![Value::bytes("payload".as_bytes())]).unwrap(),
             Value::Bool(true)
         ));
         assert!(matches!(
-            bytes_method(&body, "contains", vec![Value::bytes("zzz".as_bytes())]).unwrap(),
+            on_bytes(&body, "contains", vec![Value::bytes("zzz".as_bytes())]).unwrap(),
             Value::Bool(false)
         ));
         assert!(matches!(
-            bytes_method(&body, "contains", vec![Value::bytes([])]).unwrap(),
+            on_bytes(&body, "contains", vec![Value::bytes([])]).unwrap(),
             Value::Bool(true)
         ));
     }

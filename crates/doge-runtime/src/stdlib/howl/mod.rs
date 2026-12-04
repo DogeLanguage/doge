@@ -250,15 +250,15 @@ pub fn howl_recv(conn: &Value, max_bytes: &Value) -> DogeResult {
             }
         };
         if valid_len > 0 {
-            let end = text_cut(&buf[..valid_len], max);
+            let end = text_cut(buf.get(..valid_len).unwrap_or_default(), max);
             let bytes: Vec<u8> = buf.drain(..end).collect();
-            let text =
-                String::from_utf8(bytes).expect("compiler bug: valid_up_to bytes are valid UTF-8");
-            return Ok(Value::str(text));
+            return String::from_utf8(bytes)
+                .map(Value::str)
+                .map_err(|_| DogeError::io_error("received bytes were not valid text"));
         }
         let mut chunk = vec![0u8; max.min(READ_CHUNK)];
         match read_some("recv", stream, &mut chunk)? {
-            0 => {
+            [] => {
                 if buf.is_empty() {
                     return Ok(Value::None);
                 }
@@ -266,7 +266,7 @@ pub fn howl_recv(conn: &Value, max_bytes: &Value) -> DogeResult {
                     "connection closed in the middle of a character",
                 ));
             }
-            got => buf.extend_from_slice(&chunk[..got]),
+            got => buf.extend_from_slice(got),
         }
     })
 }
@@ -278,10 +278,10 @@ fn text_cut(text: &[u8], max: usize) -> usize {
     if text.len() <= max {
         return text.len();
     }
-    let starts_char = |i: &usize| text[*i] & 0xC0 != 0x80;
+    let starts_char = |at: &usize| text.get(*at).is_some_and(|&b| b & 0xC0 != 0x80);
     (1..=max)
         .rev()
-        .chain(max + 1..text.len())
+        .chain(max.saturating_add(1)..text.len())
         .find(starts_char)
         .unwrap_or(text.len())
 }
@@ -299,8 +299,8 @@ pub fn howl_recv_bytes(conn: &Value, max_bytes: &Value) -> DogeResult {
         }
         let mut chunk = vec![0u8; max.min(READ_CHUNK)];
         match read_some("recv_bytes", stream, &mut chunk)? {
-            0 => Ok(Value::None),
-            got => Ok(Value::bytes(&chunk[..got])),
+            [] => Ok(Value::None),
+            got => Ok(Value::bytes(got)),
         }
     })
 }
@@ -322,11 +322,11 @@ pub fn howl_recv_line(conn: &Value, max_bytes: &Value) -> DogeResult {
             // A trailing '\r' may still be half of a "\r\n" terminator, so it
             // only counts as content once a byte other than '\n' follows it.
             let content = match newline {
-                Some(pos) => pos - usize::from(pos > 0 && buf[pos - 1] == b'\r'),
-                None => buf.len() - usize::from(buf.last() == Some(&b'\r')),
+                Some(pos) => buf.get(..pos).map_or(0, content_len),
+                None => content_len(buf),
             };
             if content > cap {
-                let end = newline.map_or(buf.len(), |pos| pos + 1);
+                let end = newline.map_or(buf.len(), |pos| pos.saturating_add(1));
                 buf.drain(..end);
                 return Err(line_too_long(cap));
             }
@@ -341,7 +341,7 @@ pub fn howl_recv_line(conn: &Value, max_bytes: &Value) -> DogeResult {
         }
         let mut chunk = [0u8; LINE_CHUNK];
         match read_some("recv_line", stream, &mut chunk)? {
-            0 => {
+            [] => {
                 if buf.is_empty() {
                     return Ok(Value::None);
                 }
@@ -351,9 +351,14 @@ pub fn howl_recv_line(conn: &Value, max_bytes: &Value) -> DogeResult {
                 }
                 return line_to_value(line);
             }
-            got => buf.extend_from_slice(&chunk[..got]),
+            got => buf.extend_from_slice(got),
         }
     })
+}
+
+/// The length of `line` without a trailing `\r`.
+fn content_len(line: &[u8]) -> usize {
+    line.strip_suffix(b"\r").unwrap_or(line).len()
 }
 
 fn line_too_long(cap: usize) -> DogeError {

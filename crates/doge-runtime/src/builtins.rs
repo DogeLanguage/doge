@@ -165,7 +165,8 @@ fn str_to_int(s: &Str, radix: u32) -> DogeResult {
     let bits = if radix == 10 {
         decimal_text_bits(text.len())
     } else {
-        (text.len() as u128).saturating_mul(u128::from(u32::BITS - (radix - 1).leading_zeros()))
+        let digit_bits = u32::BITS.saturating_sub(radix.saturating_sub(1).leading_zeros());
+        (text.len() as u128).saturating_mul(u128::from(digit_bits))
     };
     check_int_bits(bits, "int() of this Str", INT_TEXT_HINT)?;
     parse_int_text(text, radix, radix != 10)
@@ -302,7 +303,7 @@ pub fn range(start: &Value, end: &Value) -> DogeResult {
         (Value::Int(a), Value::Int(b)) => {
             let a = a.to_i64().ok_or_else(|| range_bound_too_large(a))?;
             let b = b.to_i64().ok_or_else(|| range_bound_too_large(b))?;
-            let span = (i128::from(b) - i128::from(a)).max(0);
+            let span = i128::from(b).saturating_sub(i128::from(a)).max(0);
             let len = usize::try_from(span).unwrap_or(usize::MAX);
             let mut items = try_vec_with_capacity(len, || {
                 format!("range({a}, {b}) would hold {span} Ints, more than fits in memory")

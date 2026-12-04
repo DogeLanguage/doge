@@ -26,10 +26,10 @@ pub fn builtin_method(
     call: &mut dyn FnMut(Value, Vec<Value>) -> DogeResult,
 ) -> DogeResult {
     match recv {
-        Value::List(_) => list_method(recv, name, args, call),
-        Value::Dict(_) => dict_method(recv, name, args),
-        Value::Bytes(_) => bytes_method(recv, name, args),
-        Value::Str(_) => str_method(recv, name, args),
+        Value::List(items) => list_method(items, name, args, call),
+        Value::Dict(entries) => dict_method(entries, name, args),
+        Value::Bytes(bytes) => bytes_method(bytes, name, args),
+        Value::Str(text) => str_method(text, name, args),
         // Both engines route objects to their own class methods, never here; this
         // defensive branch names the class rather than claiming "no methods".
         Value::Object(_) => Err(crate::objects::no_such_method(recv, name)),

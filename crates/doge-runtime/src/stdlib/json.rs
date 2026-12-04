@@ -108,7 +108,7 @@ fn emit(value: &Value, out: &mut String, depth: usize) -> Result<(), DogeError> 
                 if i > 0 {
                     out.push(',');
                 }
-                emit(item, out, depth + 1)?;
+                emit(item, out, depth.saturating_add(1))?;
             }
             out.push(']');
         }
@@ -122,7 +122,7 @@ fn emit(value: &Value, out: &mut String, depth: usize) -> Result<(), DogeError> 
                     let _ = write!(o, "\\u{cp:04x}");
                 });
                 out.push(':');
-                emit(val, out, depth + 1)?;
+                emit(val, out, depth.saturating_add(1))?;
             }
             out.push('}');
         }
@@ -160,16 +160,14 @@ impl StringScanner for Parser<'_> {
             if self.peek() != Some(b'\\') {
                 return Err(self.error("lone surrogate in a \\u escape"));
             }
-            self.pos += 1;
+            self.advance();
             if self.peek() != Some(b'u') {
                 return Err(self.error("lone surrogate in a \\u escape"));
             }
-            self.pos += 1;
+            self.advance();
             let lo = self.hex4()?;
-            if !(0xdc00..=0xdfff).contains(&lo) {
-                return Err(self.error("invalid low surrogate in a \\u escape"));
-            }
-            Ok(0x10000 + ((hi - 0xd800) << 10) + (lo - 0xdc00))
+            surrogate_pair(hi, lo)
+                .ok_or_else(|| self.error("invalid low surrogate in a \\u escape"))
         } else if (0xdc00..=0xdfff).contains(&hi) {
             Err(self.error("lone surrogate in a \\u escape"))
         } else {
@@ -178,10 +176,17 @@ impl StringScanner for Parser<'_> {
     }
 }
 
+/// The code point a UTF-16 surrogate pair encodes, or `None` when `lo` is not a
+/// low surrogate.
+fn surrogate_pair(hi: u32, lo: u32) -> Option<u32> {
+    let units = [u16::try_from(hi).ok()?, u16::try_from(lo).ok()?];
+    char::decode_utf16(units).next()?.ok().map(u32::from)
+}
+
 impl Parser<'_> {
     fn skip_ws(&mut self) {
         while matches!(self.peek(), Some(b' ' | b'\t' | b'\n' | b'\r')) {
-            self.pos += 1;
+            self.advance();
         }
     }
 
@@ -207,17 +212,17 @@ impl Parser<'_> {
             if self.peek() != Some(expected) {
                 return Err(self.error("unexpected character"));
             }
-            self.pos += 1;
+            self.advance();
         }
         Ok(value)
     }
 
     fn object(&mut self, depth: usize) -> DogeResult {
-        self.pos += 1; // consume '{'
+        self.advance();
         let mut map = OrderedMap::new();
         self.skip_ws();
         if self.peek() == Some(b'}') {
-            self.pos += 1;
+            self.advance();
             return Ok(Value::dict(map));
         }
         loop {
@@ -230,15 +235,15 @@ impl Parser<'_> {
             if self.peek() != Some(b':') {
                 return Err(self.error("expected ':'"));
             }
-            self.pos += 1;
+            self.advance();
             self.skip_ws();
-            let val = self.value(depth + 1)?;
+            let val = self.value(depth.saturating_add(1))?;
             map.insert(key, val);
             self.skip_ws();
             match self.peek() {
-                Some(b',') => self.pos += 1,
+                Some(b',') => self.advance(),
                 Some(b'}') => {
-                    self.pos += 1;
+                    self.advance();
                     return Ok(Value::dict(map));
                 }
                 _ => return Err(self.error("expected ',' or '}'")),
@@ -247,21 +252,21 @@ impl Parser<'_> {
     }
 
     fn array(&mut self, depth: usize) -> DogeResult {
-        self.pos += 1; // consume '['
+        self.advance();
         let mut items = Vec::new();
         self.skip_ws();
         if self.peek() == Some(b']') {
-            self.pos += 1;
+            self.advance();
             return Ok(Value::list(items));
         }
         loop {
             self.skip_ws();
-            items.push(self.value(depth + 1)?);
+            items.push(self.value(depth.saturating_add(1))?);
             self.skip_ws();
             match self.peek() {
-                Some(b',') => self.pos += 1,
+                Some(b',') => self.advance(),
                 Some(b']') => {
-                    self.pos += 1;
+                    self.advance();
                     return Ok(Value::list(items));
                 }
                 _ => return Err(self.error("expected ',' or ']'")),
@@ -274,8 +279,8 @@ impl Parser<'_> {
         for _ in 0..4 {
             match self.peek().and_then(|c| char::from(c).to_digit(16)) {
                 Some(d) => {
-                    value = value * 16 + d;
-                    self.pos += 1;
+                    value = (value << 4) | d;
+                    self.advance();
                 }
                 None => return Err(self.error("expected four hex digits after \\u")),
             }
@@ -288,11 +293,12 @@ impl Parser<'_> {
     fn number(&mut self) -> DogeResult {
         let start = self.pos;
         if self.peek() == Some(b'-') {
-            self.pos += 1;
+            self.advance();
         }
         let leading = self.pos;
         self.digits()?;
-        if self.text.as_bytes()[leading] == b'0' && self.pos - leading > 1 {
+        if self.text.as_bytes().get(leading) == Some(&b'0') && self.pos > leading.saturating_add(1)
+        {
             self.pos = leading;
             return Err(self
                 .error("a number cannot start with 0 unless it is 0 (JSON has no leading zeros)"));
@@ -300,18 +306,18 @@ impl Parser<'_> {
         let mut is_float = false;
         if self.peek() == Some(b'.') {
             is_float = true;
-            self.pos += 1;
+            self.advance();
             self.digits()?;
         }
         if matches!(self.peek(), Some(b'e' | b'E')) {
             is_float = true;
-            self.pos += 1;
+            self.advance();
             if matches!(self.peek(), Some(b'+' | b'-')) {
-                self.pos += 1;
+                self.advance();
             }
             self.digits()?;
         }
-        let literal = &self.text[start..self.pos];
+        let literal = self.since(start);
         if !is_float {
             check_int_bits(decimal_text_bits(literal.len()), NUMBER_WHAT, NUMBER_HINT)?;
             if let Some(n) = parse_int_text(literal, 10, false) {
@@ -343,7 +349,7 @@ impl Parser<'_> {
             return Err(self.error("expected a digit"));
         }
         while matches!(self.peek(), Some(c) if c.is_ascii_digit()) {
-            self.pos += 1;
+            self.advance();
         }
         Ok(())
     }

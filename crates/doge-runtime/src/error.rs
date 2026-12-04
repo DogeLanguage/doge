@@ -274,7 +274,7 @@ pub fn enter_call(depth: &mut usize) -> DogeResult<()> {
         )
         .with_hint(RECURSION_HINT));
     }
-    *depth += 1;
+    *depth = depth.saturating_add(1);
     Ok(())
 }
 
@@ -290,10 +290,10 @@ pub type DogeResult<T = crate::Value> = Result<T, DogeError>;
 pub fn os_problem(err: &io::Error) -> String {
     if err.raw_os_error().is_some() {
         let text = err.to_string();
-        return match text.rfind(" (os error ") {
-            Some(tag) => text[..tag].to_string(),
-            None => text,
-        };
+        return text
+            .rsplit_once(" (os error ")
+            .map(|(problem, _)| problem.to_string())
+            .unwrap_or(text);
     }
     match err.kind() {
         io::ErrorKind::NotFound => "not found",

@@ -7,6 +7,24 @@
 //! build it and the programs `doge` compiles can link it. It has no stable API: anything may
 //! change in any release.
 
+// Root rule 2, enforced: the guard `no_panic_lints` keeps this list complete.
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::arithmetic_side_effects,
+        clippy::expect_used,
+        clippy::indexing_slicing,
+        clippy::panic,
+        clippy::print_stderr,
+        clippy::print_stdout,
+        clippy::string_slice,
+        clippy::todo,
+        clippy::unimplemented,
+        clippy::unreachable,
+        clippy::unwrap_used
+    )
+)]
+
 mod args;
 mod bug;
 mod builtins;

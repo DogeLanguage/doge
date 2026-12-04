@@ -45,15 +45,16 @@ pub(crate) fn b64_bare_decode(s: &str) -> Result<Vec<u8>, ()> {
 }
 
 fn encode(bytes: &[u8], alphabet: &[u8; 64], pad: bool) -> String {
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    let mut out = String::with_capacity(bytes.len().div_ceil(3).saturating_mul(4));
     for chunk in bytes.chunks(3) {
-        let b0 = chunk[0] as u32;
-        let b1 = *chunk.get(1).unwrap_or(&0) as u32;
-        let b2 = *chunk.get(2).unwrap_or(&0) as u32;
-        let triple = (b0 << 16) | (b1 << 8) | b2;
-        for slot in 0..4 {
+        let mut word = [0; 4];
+        for (slot, &byte) in word.iter_mut().skip(1).zip(chunk) {
+            *slot = byte;
+        }
+        let triple = u32::from_be_bytes(word);
+        for (slot, shift) in [18, 12, 6, 0].into_iter().enumerate() {
             if slot <= chunk.len() {
-                out.push(alphabet[((triple >> (18 - 6 * slot)) & 0x3f) as usize] as char);
+                out.push(symbol(alphabet, triple >> shift));
             } else if pad {
                 out.push('=');
             }
@@ -62,14 +63,23 @@ fn encode(bytes: &[u8], alphabet: &[u8; 64], pad: bool) -> String {
     out
 }
 
+#[expect(
+    clippy::indexing_slicing,
+    reason = "the low six bits index a 64-symbol alphabet"
+)]
+fn symbol(alphabet: &[u8; 64], bits: u32) -> char {
+    char::from(alphabet[(bits & 0x3f) as usize])
+}
+
 fn decode(s: &str, alphabet: &[u8; 64], padding: Padding) -> Result<Vec<u8>, ()> {
     let data = s.trim_end_matches('=');
-    let pad_len = s.len() - data.len();
-    let tail = data.len() % 4;
-    if tail == 1 {
-        return Err(());
-    }
-    let pad_needed = (4 - tail) % 4;
+    let pad_len = s.len().saturating_sub(data.len());
+    let pad_needed = match data.len() % 4 {
+        0 => 0,
+        2 => 2,
+        3 => 1,
+        _ => return Err(()),
+    };
     let pad_ok = match padding {
         Padding::Required => pad_len == pad_needed,
         Padding::Optional => pad_len == 0 || pad_len == pad_needed,
@@ -78,57 +88,62 @@ fn decode(s: &str, alphabet: &[u8; 64], padding: Padding) -> Result<Vec<u8>, ()>
     if !pad_ok {
         return Err(());
     }
-    let mut out = Vec::with_capacity(data.len() / 4 * 3 + 2);
+    let mut out = Vec::with_capacity(data.len().saturating_mul(3) / 4);
     for quartet in data.as_bytes().chunks(4) {
         let mut acc = 0u32;
         for &c in quartet {
             acc = (acc << 6) | u32::from(b64_value(alphabet, c)?);
         }
-        let leftover_bits = 6 * quartet.len() % 8;
-        if acc & ((1 << leftover_bits) - 1) != 0 {
+        // Six bits a symbol: two symbols carry one byte, three carry two, four carry three.
+        let (leftover_bits, skipped) = match quartet.len() {
+            2 => (4, 3),
+            3 => (2, 2),
+            4 => (0, 1),
+            _ => return Err(()),
+        };
+        if acc.trailing_zeros() < leftover_bits {
             return Err(());
         }
-        acc >>= leftover_bits;
-        let byte_count = 6 * quartet.len() / 8;
-        for i in (0..byte_count).rev() {
-            out.push((acc >> (8 * i)) as u8);
-        }
+        out.extend(
+            (acc >> leftover_bits)
+                .to_be_bytes()
+                .into_iter()
+                .skip(skipped),
+        );
     }
     Ok(out)
 }
 
 /// Accepts either case.
 pub(crate) fn hex_decode(s: &str) -> Result<Vec<u8>, ()> {
-    let bytes = s.as_bytes();
-    if bytes.len() % 2 != 0 {
-        return Err(());
-    }
-    let mut out = Vec::with_capacity(bytes.len() / 2);
-    for pair in bytes.chunks(2) {
-        out.push((hex_value(pair[0])? << 4) | hex_value(pair[1])?);
+    let mut digits = s.bytes().map(hex_value);
+    let mut out = Vec::with_capacity(s.len() / 2);
+    while let Some(high) = digits.next() {
+        let low = digits.next().ok_or(())?;
+        out.push((high? << 4) | low?);
     }
     Ok(out)
 }
 
 /// The alphabets differ only in their last two symbols.
 fn b64_value(alphabet: &[u8; 64], c: u8) -> Result<u8, ()> {
+    let from = |first: u8, value: u8| c.checked_sub(first).and_then(|n| n.checked_add(value));
     match c {
-        b'A'..=b'Z' => Ok(c - b'A'),
-        b'a'..=b'z' => Ok(c - b'a' + 26),
-        b'0'..=b'9' => Ok(c - b'0' + 52),
-        _ if c == alphabet[62] => Ok(62),
-        _ if c == alphabet[63] => Ok(63),
-        _ => Err(()),
+        b'A'..=b'Z' => from(b'A', 0),
+        b'a'..=b'z' => from(b'a', 26),
+        b'0'..=b'9' => from(b'0', 52),
+        _ if c == alphabet[62] => Some(62),
+        _ if c == alphabet[63] => Some(63),
+        _ => None,
     }
+    .ok_or(())
 }
 
 fn hex_value(c: u8) -> Result<u8, ()> {
-    match c {
-        b'0'..=b'9' => Ok(c - b'0'),
-        b'a'..=b'f' => Ok(c - b'a' + 10),
-        b'A'..=b'F' => Ok(c - b'A' + 10),
-        _ => Err(()),
-    }
+    char::from(c)
+        .to_digit(16)
+        .and_then(|d| u8::try_from(d).ok())
+        .ok_or(())
 }
 
 #[cfg(test)]

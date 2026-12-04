@@ -63,10 +63,9 @@ pub(crate) fn escape_str(s: &str, out: &mut String, unicode: impl Fn(&mut String
 /// How many characters of `text` come before the byte offset `byte`: the parsers
 /// scan bytes, but a Doge user counts and indexes a Str by character.
 pub(crate) fn char_offset(text: &str, byte: usize) -> usize {
-    let bytes = text.as_bytes();
-    bytes[..byte.min(bytes.len())]
-        .iter()
-        .filter(|&&b| b & 0xC0 != 0x80)
+    text.bytes()
+        .take(byte)
+        .filter(|&b| b & 0xC0 != 0x80)
         .count()
 }
 
@@ -88,7 +87,13 @@ pub(crate) trait StringScanner {
     }
 
     fn advance(&mut self) {
-        self.seek(self.offset() + 1);
+        self.seek(self.offset().saturating_add(1));
+    }
+
+    /// The text from `start` to the cursor. The scanners stop only before or
+    /// after an ASCII byte, so both ends are character boundaries.
+    fn since(&self, start: usize) -> &str {
+        self.text().get(start..self.offset()).unwrap_or_default()
     }
 
     /// The offset is reported in characters, as Str indexing counts.
@@ -106,17 +111,17 @@ pub(crate) trait StringScanner {
         self.advance();
         let mut s = String::new();
         loop {
-            let start = self.offset();
-            let stop = self.text().as_bytes()[start..]
-                .iter()
-                .position(|&b| b == b'"' || b == b'\\' || b < 0x20)
-                .map(|len| start + len);
-            let Some(stop) = stop else {
+            let rest = self.text().get(self.offset()..).unwrap_or_default();
+            let run = rest
+                .bytes()
+                .position(|b| b == b'"' || b == b'\\' || b < 0x20)
+                .and_then(|len| rest.split_at_checked(len));
+            let Some((run, _)) = run else {
                 self.seek(self.text().len());
                 return Err(self.error("unterminated string"));
             };
-            s.push_str(&self.text()[start..stop]);
-            self.seek(stop);
+            s.push_str(run);
+            self.seek(self.offset().saturating_add(run.len()));
             match self.peek() {
                 Some(b'"') => {
                     self.advance();

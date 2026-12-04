@@ -148,7 +148,7 @@ fn wait_for(
             }
         };
         std::thread::sleep(pause.min(slice));
-        pause = (pause * 2).min(INTERRUPT_POLL);
+        pause = pause.saturating_mul(2).min(INTERRUPT_POLL);
     }
 }
 
@@ -182,7 +182,7 @@ fn exit_code(status: ExitStatus) -> i64 {
     {
         use std::os::unix::process::ExitStatusExt;
         if let Some(signal) = status.signal() {
-            return -i64::from(signal);
+            return i64::from(signal).saturating_neg();
         }
     }
     NO_EXIT_CODE

@@ -32,6 +32,33 @@ const CODEGEN_USER_DIAGNOSTICS: usize = 0;
 
 const CODEGEN_EMITTED_CONTROL_FLOW: usize = 0;
 
+/// Crates whose production code keeps root rule 2 by clippy: each one's `lib.rs` denies every
+/// `NO_PANIC_LINTS` lint outside `cfg(test)`.
+const NO_PANIC_CRATES: &[&str] = &["doge-runtime"];
+
+const NO_PANIC_LINTS: &[&str] = &[
+    "clippy::arithmetic_side_effects",
+    "clippy::expect_used",
+    "clippy::indexing_slicing",
+    "clippy::panic",
+    "clippy::print_stderr",
+    "clippy::print_stdout",
+    "clippy::string_slice",
+    "clippy::todo",
+    "clippy::unimplemented",
+    "clippy::unreachable",
+    "clippy::unwrap_used",
+];
+
+/// `#[expect]` exemptions from `NO_PANIC_LINTS`, as `path:lint`: invariants the compiler cannot
+/// see, each with its reason.
+const NO_PANIC_EXEMPTIONS: &[&str] = &[
+    "crates/doge-runtime/src/codec.rs:clippy::indexing_slicing",
+    "crates/doge-runtime/src/functions.rs:clippy::expect_used",
+    "crates/doge-runtime/src/natives.rs:clippy::panic",
+    "crates/doge-runtime/src/value/mod.rs:clippy::expect_used",
+];
+
 /// Which internal crates each crate may depend on (normal and build dependencies).
 const DEPENDENCY_MATRIX: &[(&str, &[&str])] = &[
     ("doge-compiler", &[]),
@@ -431,5 +458,114 @@ fn deps_have_reasons() {
         "Every third-party dependency states why it is worth its weight (root rule 10): add a `#` \
          comment directly above the entry or trailing it:\n  {}",
         offenders.join("\n  ")
+    );
+}
+
+/// Each attribute in `code` with its text, from `#[` or `#![` to the matching `]`.
+fn attributes(code: &str) -> Vec<&str> {
+    let mut found = Vec::new();
+    for (start, _) in code.match_indices('#') {
+        let rest = &code[start..];
+        if !(rest.starts_with("#[") || rest.starts_with("#![")) {
+            continue;
+        }
+        let mut depth = 0usize;
+        for (at, c) in rest.char_indices() {
+            match c {
+                '[' => depth += 1,
+                ']' if depth == 1 => {
+                    found.push(&rest[..=at]);
+                    break;
+                }
+                ']' => depth -= 1,
+                _ => {}
+            }
+        }
+    }
+    found
+}
+
+/// The `clippy::` lints an attribute sets to `level`, as in `level(clippy::a, clippy::b)`.
+fn lints_at(attribute: &str, level: &str) -> Vec<String> {
+    let mut lints = Vec::new();
+    let opener = format!("{level}(");
+    for (start, _) in attribute.match_indices(&opener) {
+        let before = attribute[..start].chars().next_back();
+        if before.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '.') {
+            continue;
+        }
+        let args = &attribute[start + opener.len()..];
+        let args = &args[..args.find(')').unwrap_or(args.len())];
+        lints.extend(
+            args.split(|c: char| c == ',' || c.is_whitespace())
+                .filter(|token| token.starts_with("clippy::"))
+                .map(str::to_string),
+        );
+    }
+    lints
+}
+
+#[test]
+fn no_panic_lints() {
+    let mut problems = Vec::new();
+    let mut exemptions = Vec::new();
+    for krate in NO_PANIC_CRATES {
+        let lib = format!("crates/{krate}/src/lib.rs");
+        let code = prod_code(&read_rel(&lib).expect("read a crate's lib.rs"));
+        let denied: BTreeSet<String> = attributes(&code)
+            .into_iter()
+            .map(|attribute| attribute.split_whitespace().collect::<String>())
+            .filter(|attribute| {
+                attribute.starts_with("#![deny(")
+                    || attribute.starts_with("#![cfg_attr(not(test),deny(")
+            })
+            .flat_map(|attribute| lints_at(&attribute, "deny"))
+            .collect();
+        problems.extend(
+            NO_PANIC_LINTS
+                .iter()
+                .filter(|lint| !denied.contains(**lint))
+                .map(|lint| format!("{lib} does not deny {lint} outside tests")),
+        );
+        let dir = format!("crates/{krate}/src/");
+        for source in sources() {
+            if !source.rel.starts_with(&dir) || is_test_file(&source.rel) {
+                continue;
+            }
+            let code = prod_code(&source.text);
+            for attribute in attributes(&code) {
+                for level in ["allow", "warn"] {
+                    problems.extend(
+                        lints_at(attribute, level)
+                            .into_iter()
+                            .filter(|lint| NO_PANIC_LINTS.contains(&lint.as_str()))
+                            .map(|lint| format!("{}: {level}({lint})", source.rel)),
+                    );
+                }
+                exemptions.extend(
+                    lints_at(attribute, "expect")
+                        .into_iter()
+                        .filter(|lint| NO_PANIC_LINTS.contains(&lint.as_str()))
+                        .map(|lint| format!("{}:{lint}", source.rel)),
+                );
+            }
+        }
+    }
+    assert!(
+        problems.is_empty(),
+        "Root rule 2 is enforced by clippy in {NO_PANIC_CRATES:?}: keep every NO_PANIC_LINTS \
+         lint denied outside tests, and never allow or warn one. Return a catchable DogeError \
+         instead; a genuine invariant the compiler cannot see takes \
+         #[expect(clippy::…, reason = \"…\")] and a NO_PANIC_EXEMPTIONS entry:\n  {}",
+        problems.join("\n  ")
+    );
+    verdict(
+        Ratchet {
+            constant: "NO_PANIC_EXEMPTIONS",
+            home: HOME,
+            fix: "return a catchable DogeError, or restructure so the compiler sees the \
+                  invariant (get, iterators, checked or saturating math, NonZero types)",
+        }
+        .entries(NO_PANIC_EXEMPTIONS, &exemptions),
     );
 }

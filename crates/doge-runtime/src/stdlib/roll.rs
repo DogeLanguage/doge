@@ -5,6 +5,7 @@
 //! come from `crypto.token`.
 
 use std::cell::RefCell;
+use std::num::NonZeroU64;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -59,11 +60,10 @@ impl Xoshiro256ss {
         let mut bytes = [0u8; 32];
         if getrandom::getrandom(&mut bytes).is_ok() && bytes.iter().any(|&b| b != 0) {
             let mut words = bytes.chunks_exact(8).map(|chunk| {
-                u64::from_le_bytes(
-                    chunk
-                        .try_into()
-                        .expect("compiler bug: chunks_exact(8) yields 8 bytes"),
-                )
+                chunk
+                    .iter()
+                    .rev()
+                    .fold(0u64, |word, &byte| (word << 8) | u64::from(byte))
             });
             return Xoshiro256ss {
                 s: std::array::from_fn(|_| words.next().unwrap_or_default()),
@@ -94,16 +94,17 @@ impl Xoshiro256ss {
     }
 
     /// Lemire's method: rejects the low zone that would skew the mapping, so there
-    /// is no modulo bias. `bound` must be non-zero.
-    fn below(&mut self, bound: u64) -> u64 {
+    /// is no modulo bias.
+    fn below(&mut self, bound: NonZeroU64) -> u64 {
+        let wide = u128::from(bound.get());
         let mut x = self.next_u64();
-        let mut m = (x as u128).wrapping_mul(bound as u128);
+        let mut m = (x as u128).wrapping_mul(wide);
         let mut low = m as u64;
-        if low < bound {
-            let threshold = bound.wrapping_neg() % bound;
+        if low < bound.get() {
+            let threshold = bound.get().wrapping_neg() % bound;
             while low < threshold {
                 x = self.next_u64();
-                m = (x as u128).wrapping_mul(bound as u128);
+                m = (x as u128).wrapping_mul(wide);
                 low = m as u64;
             }
         }
@@ -114,27 +115,31 @@ impl Xoshiro256ss {
         (self.next_u64() >> 11) as f64 / FLOAT_DIVISOR
     }
 
-    /// Uniform below any non-zero `bound`: Lemire's method when it fits a word,
+    /// Uniform in `0..=max`: Lemire's method when the range fits a word,
     /// otherwise rejection sampling over just enough random bits, which accepts
     /// more than half of the draws.
-    fn below_big(&mut self, bound: &BigUint) -> BigUint {
-        if let Ok(small) = u64::try_from(bound) {
-            return BigUint::from(self.below(small));
+    fn up_to_big(&mut self, max: &BigUint) -> BigUint {
+        let small_bound = u64::try_from(max)
+            .ok()
+            .and_then(|max| max.checked_add(1))
+            .and_then(NonZeroU64::new);
+        if let Some(bound) = small_bound {
+            return BigUint::from(self.below(bound));
         }
-        let bits = (bound - 1u32).bits();
+        let bits = max.bits();
         let words = bits.div_ceil(64) as usize;
-        let top_mask = u64::MAX >> (words as u64 * 64 - bits);
+        let unused_top_bits = bits.wrapping_neg() % 64;
         loop {
-            let mut digits: Vec<u32> = Vec::with_capacity(words * 2);
-            for word in 0..words {
-                let mut draw = self.next_u64();
-                if word + 1 == words {
-                    draw &= top_mask;
-                }
-                digits.extend([draw as u32, (draw >> 32) as u32]);
+            let mut draws: Vec<u64> = (0..words).map(|_| self.next_u64()).collect();
+            if let Some(top) = draws.last_mut() {
+                *top &= u64::MAX >> unused_top_bits;
             }
+            let digits = draws
+                .iter()
+                .flat_map(|&draw| [draw as u32, (draw >> 32) as u32])
+                .collect();
             let candidate = BigUint::new(digits);
-            if candidate < *bound {
+            if candidate <= *max {
                 return candidate;
             }
         }
@@ -179,10 +184,8 @@ pub fn roll_int(low: &Value, high: &Value) -> DogeResult {
         )));
     }
     let low = low.big();
-    let span = (high.big().as_ref() - low.as_ref() + 1u32)
-        .magnitude()
-        .clone();
-    let draw = with_rng(|rng| rng.below_big(&span));
+    let max = (high.big().as_ref() - low.as_ref()).magnitude().clone();
+    let draw = with_rng(|rng| rng.up_to_big(&max));
     Ok(Value::int(low.as_ref() + BigInt::from(draw)))
 }
 
@@ -193,13 +196,14 @@ pub fn roll_float() -> DogeResult {
 /// An empty List is a catchable `ValueError`.
 pub fn roll_choice(list: &Value) -> DogeResult {
     let items = list_arg("choice", list)?.borrow();
-    if items.is_empty() {
-        return Err(DogeError::value_error(
-            "roll.choice needs a non-empty List: there is nothing to choose from",
-        ));
-    }
-    let index = with_rng(|rng| rng.below(items.len() as u64)) as usize;
-    Ok(items[index].clone())
+    NonZeroU64::new(items.len() as u64)
+        .and_then(|bound| items.get(with_rng(|rng| rng.below(bound)) as usize))
+        .cloned()
+        .ok_or_else(|| {
+            DogeError::value_error(
+                "roll.choice needs a non-empty List: there is nothing to choose from",
+            )
+        })
 }
 
 /// Returns a new List: module functions are pure, only list methods mutate in
@@ -232,10 +236,16 @@ pub fn roll_sample(list: &Value, k: &Value) -> DogeResult {
 /// Partial Fisher-Yates over the first `count` positions; with
 /// `count == items.len()` it is a full shuffle.
 fn fisher_yates(rng: &mut Xoshiro256ss, items: &mut [Value], count: usize) {
-    let len = items.len();
-    for i in 0..count.min(len) {
-        let j = i + rng.below((len - i) as u64) as usize;
-        items.swap(i, j);
+    let mut rest = items;
+    for _ in 0..count {
+        let Some(bound) = NonZeroU64::new(rest.len() as u64) else {
+            break;
+        };
+        rest.swap(0, rng.below(bound) as usize);
+        let Some((_, tail)) = std::mem::take(&mut rest).split_first_mut() else {
+            break;
+        };
+        rest = tail;
     }
 }
 
@@ -326,12 +336,12 @@ mod tests {
     }
 
     #[test]
-    fn below_big_is_uniform_enough_over_a_two_word_bound() {
+    fn up_to_big_is_uniform_enough_over_a_two_word_bound() {
         let bound = BigUint::from(3u32) << 64u32;
         let mut rng = Xoshiro256ss::from_seed(1);
         let mut thirds = [0u32; 3];
         for _ in 0..3000 {
-            let draw = rng.below_big(&bound);
+            let draw = rng.up_to_big(&(&bound - 1u32));
             assert!(draw < bound);
             let third = (draw >> 64u32)
                 .to_u64_digits()

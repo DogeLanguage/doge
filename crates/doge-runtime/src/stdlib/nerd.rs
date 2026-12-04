@@ -156,8 +156,11 @@ fn natural_log(x: &Value) -> DogeResult<f64> {
         if n.is_negative() || n.is_zero() {
             return Err(outside_domain("log", POSITIVE.1, x));
         }
-        if n.bits() > LOG_SHIFT_BITS {
-            let shift = n.bits() - LOG_SHIFT_BITS;
+        if let Some(shift) = n
+            .bits()
+            .checked_sub(LOG_SHIFT_BITS)
+            .filter(|&shift| shift > 0)
+        {
             let mantissa = (n.big().as_ref() >> shift)
                 .to_f64()
                 .unwrap_or(f64::INFINITY);

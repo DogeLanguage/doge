@@ -42,25 +42,29 @@ struct ChannelState {
 impl ChannelState {
     fn hold(&mut self, owner: Option<ThreadId>) {
         let Some(owner) = owner else {
-            self.in_transit += 1;
+            self.in_transit = self.in_transit.saturating_add(1);
             return;
         };
         match self.owners.iter_mut().find(|(id, _)| *id == owner) {
-            Some((_, count)) => *count += 1,
+            Some((_, count)) => *count = count.saturating_add(1),
             None => self.owners.push((owner, 1)),
         }
     }
 
     fn release(&mut self, owner: Option<ThreadId>) {
         let Some(owner) = owner else {
-            self.in_transit -= 1;
+            self.in_transit = self.in_transit.saturating_sub(1);
             return;
         };
-        if let Some(at) = self.owners.iter().position(|(id, _)| *id == owner) {
-            self.owners[at].1 -= 1;
-            if self.owners[at].1 == 0 {
-                self.owners.swap_remove(at);
-            }
+        let Some(at) = self.owners.iter().position(|(id, _)| *id == owner) else {
+            return;
+        };
+        let emptied = self.owners.get_mut(at).is_some_and(|(_, count)| {
+            *count = count.saturating_sub(1);
+            *count == 0
+        });
+        if emptied {
+            self.owners.swap_remove(at);
         }
     }
 

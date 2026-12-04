@@ -1,11 +1,12 @@
-//! The UTC calendar conversion is hand-written integer math; only the zone rules
-//! come from `jiff`'s tz database.
+//! The calendar math and the zone rules come from `jiff`; the RFC 3339 reader and
+//! the stamp format are written here, so every message is Doge's own.
 
 use std::sync::OnceLock;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use jiff::tz::TimeZone;
-use jiff::Timestamp;
+use jiff::civil::DateTime;
+use jiff::tz::{Offset, TimeZone};
+use jiff::{SignedDuration, Timestamp};
 
 use crate::args::{number_arg, seconds_arg, str_arg};
 use crate::display::brief;
@@ -13,6 +14,9 @@ use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
 
 const SECS_PER_DAY: i64 = 86_400;
+
+/// Civil time, unlike a jiff `Timestamp`, reaches the last second of 9999 UTC.
+const EPOCH: DateTime = DateTime::constant(1970, 1, 1, 0, 0, 0, 0);
 
 /// The span [`nap_parse`] reads: 0000-01-01T00:00:00 to 9999-12-31T23:59:59.
 const FIRST_STAMP: i64 = -62_167_219_200;
@@ -60,22 +64,26 @@ pub fn nap_stamp(secs: &Value, zone: &Value) -> DogeResult {
         _ => Some(time_zone("stamp", zone)?),
     };
     let slack = if zone.is_some() { MAX_OFFSET_SECS } else { 0 };
-    if !((FIRST_STAMP - slack) as f64..=(LAST_STAMP + slack) as f64).contains(&utc) {
+    let span = FIRST_STAMP.saturating_sub(slack) as f64..=LAST_STAMP.saturating_add(slack) as f64;
+    if !span.contains(&utc) {
         return Err(stamp_out_of_range(secs, zone.map(|(name, _)| name)));
     }
     let Some((name, tz)) = zone else {
-        return Ok(Value::str(format!("{}Z", civil_time(utc as i64))));
+        let at = EPOCH
+            .checked_add(SignedDuration::from_secs(utc as i64))
+            .map_err(|_| stamp_out_of_range(secs, None))?;
+        return Ok(Value::str(format!("{}Z", civil_time(at))));
     };
     let instant = zone_instant("stamp", utc, secs)?;
-    let offset = tz.to_offset(instant).seconds();
-    let local = instant.as_second() + i64::from(offset);
-    if !(FIRST_STAMP..=LAST_STAMP).contains(&local) {
+    let offset = tz.to_offset(instant);
+    let local = offset.to_datetime(instant);
+    if !(0..=9999).contains(&local.year()) {
         return Err(stamp_out_of_range(secs, Some(name)));
     }
     Ok(Value::str(format!(
         "{}{}",
         civil_time(local),
-        offset_suffix(offset)
+        offset_suffix(offset.seconds())
     )))
 }
 
@@ -102,17 +110,21 @@ pub fn nap_offset(secs: &Value, zone: &Value) -> DogeResult {
 /// The instant at the whole second `utc`. One the time zone rules do not cover
 /// is a `ValueError` naming their span.
 fn zone_instant(fname: &str, utc: f64, secs: &Value) -> DogeResult<Timestamp> {
-    let (first, last) = (Timestamp::MIN.as_second(), Timestamp::MAX.as_second());
-    if !(first as f64..=last as f64).contains(&utc) {
-        return Err(DogeError::value_error(format!(
-            "nap.{fname} needs a timestamp from {first} to {last} ({}Z to {}Z, the span the time zone rules cover), got {}",
-            civil_time(first),
-            civil_time(last),
+    let (first, last) = (Timestamp::MIN, Timestamp::MAX);
+    let outside = || {
+        DogeError::value_error(format!(
+            "nap.{fname} needs a timestamp from {} to {} ({}Z to {}Z, the span the time zone rules cover), got {}",
+            first.as_second(),
+            last.as_second(),
+            civil_time(Offset::UTC.to_datetime(first)),
+            civil_time(Offset::UTC.to_datetime(last)),
             brief(secs)
-        )));
+        ))
+    };
+    if !(first.as_second() as f64..=last.as_second() as f64).contains(&utc) {
+        return Err(outside());
     }
-    Ok(Timestamp::from_second(utc as i64)
-        .expect("compiler bug: a second inside the zone rules' span is a Timestamp"))
+    Timestamp::from_second(utc as i64).map_err(|_| outside())
 }
 
 /// The zone's name and rules. An unknown zone is a `ValueError`.
@@ -126,14 +138,16 @@ fn time_zone<'a>(fname: &str, zone: &'a Value) -> DogeResult<(&'a str, TimeZone)
     Ok((name, tz))
 }
 
-fn civil_time(secs: i64) -> String {
-    let days = secs.div_euclid(SECS_PER_DAY);
-    let time_of_day = secs.rem_euclid(SECS_PER_DAY);
-    let (year, month, day) = civil_from_days(days);
-    let hour = time_of_day / 3600;
-    let minute = (time_of_day % 3600) / 60;
-    let second = time_of_day % 60;
-    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}")
+fn civil_time(at: DateTime) -> String {
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}",
+        at.year(),
+        at.month(),
+        at.day(),
+        at.hour(),
+        at.minute(),
+        at.second()
+    )
 }
 
 /// Widened to `"+HH:MM:SS"` for historical local-mean-time offsets that are not
@@ -186,11 +200,13 @@ fn fits(text: &[u8], layout: &[u8]) -> bool {
         })
 }
 
-/// The decimal number in `text[at..at + width]`, all digits by [`fits`].
-fn number(text: &[u8], at: usize, width: usize) -> i64 {
-    text[at..at + width]
-        .iter()
-        .fold(0i64, |n, &d| n * 10 + i64::from(d - b'0'))
+/// The decimal number in `text[at..at + width]`, all digits by [`fits`]; a layout
+/// mismatch when they are not.
+fn number<N: std::str::FromStr>(text: &[u8], at: usize, width: usize) -> Result<N, Unreadable> {
+    at.checked_add(width)
+        .and_then(|end| text.get(at..end))
+        .and_then(|digits| std::str::from_utf8(digits).ok()?.parse().ok())
+        .ok_or_else(|| LAYOUT_HINT.to_string().into())
 }
 
 /// Unix seconds for an RFC 3339 `date-time`. `T` and `Z` may be lower case, as
@@ -209,30 +225,26 @@ impl From<String> for Unreadable {
 
 fn parse_rfc3339(text: &str) -> Result<f64, Unreadable> {
     let bytes = text.as_bytes();
-    let layout_len = DATE_TIME_LAYOUT.len();
-    if bytes.len() < layout_len || !fits(&bytes[..layout_len], DATE_TIME_LAYOUT) {
+    let (Some(date_time), Some(mut rest)) = (
+        bytes.get(..DATE_TIME_LAYOUT.len()),
+        text.get(DATE_TIME_LAYOUT.len()..),
+    ) else {
+        return Err(LAYOUT_HINT.to_string().into());
+    };
+    if !fits(date_time, DATE_TIME_LAYOUT) {
         return Err(LAYOUT_HINT.to_string().into());
     }
-    let (year, month, day) = (
-        number(bytes, 0, 4),
-        number(bytes, 5, 2),
-        number(bytes, 8, 2),
-    );
-    let (hour, minute, second) = (
-        number(bytes, 11, 2),
-        number(bytes, 14, 2),
-        number(bytes, 17, 2),
-    );
-    if !(1..=12).contains(&month)
-        || !(1..=days_in_month(year, month)).contains(&day)
-        || hour > 23
-        || minute > 59
-        || second > 59
-    {
-        return Err("that date or time does not exist".to_string().into());
-    }
+    let local = DateTime::new(
+        number(bytes, 0, 4)?,
+        number(bytes, 5, 2)?,
+        number(bytes, 8, 2)?,
+        number(bytes, 11, 2)?,
+        number(bytes, 14, 2)?,
+        number(bytes, 17, 2)?,
+        0,
+    )
+    .map_err(|_| "that date or time does not exist".to_string())?;
 
-    let mut rest = &text[layout_len..];
     let mut fraction = 0.0;
     if let Some(after_point) = rest.strip_prefix('.') {
         let digits = after_point.bytes().take_while(u8::is_ascii_digit).count();
@@ -243,25 +255,28 @@ fn parse_rfc3339(text: &str) -> Result<f64, Unreadable> {
                     .into(),
             );
         }
-        fraction = format!("0.{}", &after_point[..digits])
+        let (digits, after) = after_point
+            .split_at_checked(digits)
+            .ok_or_else(|| LAYOUT_HINT.to_string())?;
+        fraction = format!("0.{digits}")
             .parse::<f64>()
             .map_err(|_| LAYOUT_HINT.to_string())?;
-        rest = &after_point[digits..];
+        rest = after;
     }
-    let offset = utc_offset(rest)?;
-
-    let days = days_from_civil(year, month, day);
-    let local = days * SECS_PER_DAY + hour * 3600 + minute * 60 + second;
-    Ok((local - offset) as f64 + fraction)
+    let east = SignedDuration::from_secs(i64::from(utc_offset(rest)?));
+    let since_epoch = local
+        .duration_since(EPOCH)
+        .checked_sub(east)
+        .ok_or_else(|| "that date or time does not exist".to_string())?;
+    Ok(since_epoch.as_secs() as f64 + fraction)
 }
 
 /// Seconds east of UTC for the time-offset that must end the text.
-fn utc_offset(rest: &str) -> Result<i64, Unreadable> {
-    let bytes = rest.as_bytes();
-    let sign = match bytes.first() {
-        Some(b'Z' | b'z') if bytes.len() == 1 => return Ok(0),
-        Some(b'+') => 1,
-        Some(b'-') => -1,
+fn utc_offset(rest: &str) -> Result<i32, Unreadable> {
+    let (negative, numeric) = match rest.as_bytes().split_first() {
+        Some((b'Z' | b'z', [])) => return Ok(0),
+        Some((b'+', numeric)) => (false, numeric),
+        Some((b'-', numeric)) => (true, numeric),
         None => {
             return Err(
                 "it needs a time zone at the end: Z for UTC, or an offset like +02:00"
@@ -271,60 +286,30 @@ fn utc_offset(rest: &str) -> Result<i64, Unreadable> {
         }
         Some(_) => return Err(LAYOUT_HINT.to_string().into()),
     };
-    let numeric = &bytes[1..];
     if !OFFSET_LAYOUTS.iter().any(|layout| fits(numeric, layout)) {
         return Err(Unreadable {
             problem: format!("the offset \"{rest}\" is not one RFC 3339 knows"),
             fix: Some("write it as +HH:MM, like +02:00"),
         });
     }
-    let (hours, minutes) = (number(numeric, 0, 2), number(numeric, 3, 2));
-    let seconds = if numeric.len() > 5 {
-        number(numeric, 6, 2)
+    let (hours, minutes): (i32, i32) = (number(numeric, 0, 2)?, number(numeric, 3, 2)?);
+    let seconds: i32 = if numeric.len() > 5 {
+        number(numeric, 6, 2)?
     } else {
         0
     };
     if hours > 23 || minutes > 59 || seconds > 59 {
         return Err(format!("the offset \"{rest}\" does not exist").into());
     }
-    Ok(sign * (hours * 3600 + minutes * 60 + seconds))
-}
-
-fn days_in_month(year: i64, month: i64) -> i64 {
-    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
-    match month {
-        2 if leap => 29,
-        2 => 28,
-        4 | 6 | 9 | 11 => 30,
-        _ => 31,
-    }
-}
-
-/// Days since the Unix epoch (1970-01-01) for a proleptic-Gregorian civil date.
-/// Howard Hinnant's public-domain `days_from_civil`; exact integer math, valid far
-/// beyond any range a script will use.
-fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
-    let y = if month <= 2 { year - 1 } else { year };
-    let era = if y >= 0 { y } else { y - 399 } / 400;
-    let yoe = y - era * 400;
-    let doy = (153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5 + day - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe - 719_468
-}
-
-/// The civil date `(year, month, day)` for a count of days since the Unix epoch.
-/// The inverse of [`days_from_civil`] (Howard Hinnant's `civil_from_days`).
-fn civil_from_days(days: i64) -> (i64, i64, i64) {
-    let z = days + 719_468;
-    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let year = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    (if month <= 2 { year + 1 } else { year }, month, day)
+    let east = hours
+        .saturating_mul(3600)
+        .saturating_add(minutes.saturating_mul(60))
+        .saturating_add(seconds);
+    Ok(if negative {
+        east.saturating_neg()
+    } else {
+        east
+    })
 }
 
 #[cfg(test)]

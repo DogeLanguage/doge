@@ -62,7 +62,7 @@ pub(super) fn write_sliced(stream: &mut TcpStream, mut rest: &[u8]) -> DogeResul
         })?;
         match wrote {
             Some(Ok(0)) | None => return Ok(Err(io::Error::from(io::ErrorKind::WriteZero))),
-            Some(Ok(sent)) => rest = &rest[sent..],
+            Some(Ok(sent)) => rest = rest.get(sent..).unwrap_or_default(),
             Some(Err(err)) => return Ok(Err(err)),
         }
     }
@@ -95,12 +95,13 @@ fn slice_ran_out(err: &io::Error) -> bool {
 }
 
 /// Reads in slices of the wait, so an interrupt stops it; the script's own
-/// `set_timeout` stays on the socket and bounds the whole read.
-pub(super) fn read_some(
+/// `set_timeout` stays on the socket and bounds the whole read. The bytes read
+/// are the front of `chunk`; none means end of input.
+pub(super) fn read_some<'a>(
     fname: &str,
     stream: &mut TcpStream,
-    chunk: &mut [u8],
-) -> DogeResult<usize> {
+    chunk: &'a mut [u8],
+) -> DogeResult<&'a [u8]> {
     let timeout = stream.read_timeout().ok().flatten();
     let mut slice_set = None;
     let read = sliced(timeout.and_then(deadline_after), |slice| {
@@ -112,7 +113,7 @@ pub(super) fn read_some(
     });
     let _ = stream.set_read_timeout(timeout);
     match read? {
-        Some(Ok(got)) => Ok(got),
+        Some(Ok(got)) => Ok(chunk.get(..got).unwrap_or(chunk)),
         Some(Err(err)) => Err(DogeError::io_error(format!(
             "cannot recv: {}",
             os_problem(&err)

@@ -27,7 +27,7 @@ struct PatternCache {
 
 impl PatternCache {
     fn get(&mut self, pat: &str) -> Option<Regex> {
-        self.tick += 1;
+        self.tick = self.tick.saturating_add(1);
         let tick = self.tick;
         self.patterns.get_mut(pat).map(|(re, used)| {
             *used = tick;
@@ -82,7 +82,10 @@ fn invalid_pattern(label: &str, pat: &str) -> DogeError {
             .with_hint("use smaller repetition counts")
         }
     };
-    let at = pat.get(..offset).map_or(0, |before| before.chars().count()) + 1;
+    let at = pat
+        .get(..offset)
+        .map_or(0, |before| before.chars().count())
+        .saturating_add(1);
     DogeError::value_error(format!(
         "{label}: the pattern \"{pat}\" is not valid: {what} at character {at}"
     ))
@@ -259,29 +262,25 @@ pub fn hunt_replace(pat: &Value, text: &Value, repl: &Value) -> DogeResult {
 /// then the longest run of letters, digits and `_`, or a braced name; a run of
 /// digits alone is a group number.
 fn group_refs(repl: &str) -> Vec<&str> {
-    let bytes = repl.as_bytes();
     let mut refs = Vec::new();
-    let mut i = 0;
-    while let Some(dollar) = bytes[i..].iter().position(|&b| b == b'$') {
-        let start = i + dollar + 1;
-        i = start;
-        match bytes.get(start) {
-            Some(b'$') => i += 1,
-            Some(b'{') => {
-                if let Some(close) = bytes[start..].iter().position(|&b| b == b'}') {
-                    refs.push(&repl[start + 1..start + close]);
-                    i = start + close + 1;
-                }
+    let mut rest = repl;
+    while let Some((_, after_dollar)) = rest.split_once('$') {
+        rest = after_dollar;
+        if let Some(after) = rest.strip_prefix('$') {
+            rest = after;
+        } else if let Some(braced) = rest.strip_prefix('{') {
+            if let Some((name, after)) = braced.split_once('}') {
+                refs.push(name);
+                rest = after;
             }
-            _ => {
-                let len = bytes[start..]
-                    .iter()
-                    .take_while(|&&b| b.is_ascii_alphanumeric() || b == b'_')
-                    .count();
-                if len > 0 {
-                    refs.push(&repl[start..start + len]);
-                    i = start + len;
-                }
+        } else {
+            let len = rest
+                .bytes()
+                .take_while(|&b| b.is_ascii_alphanumeric() || b == b'_')
+                .count();
+            if let Some((name, after)) = rest.split_at_checked(len).filter(|_| len > 0) {
+                refs.push(name);
+                rest = after;
             }
         }
     }
@@ -296,14 +295,17 @@ fn check_group(re: &Regex, group: &str) -> DogeResult<()> {
     if known {
         return Ok(());
     }
-    let digits = group.len() - group.trim_start_matches(|c: char| c.is_ascii_digit()).len();
-    let (index, rest) = group.split_at(digits);
+    let digits = group.bytes().take_while(u8::is_ascii_digit).count();
+    let (index, rest) = group.split_at_checked(digits).unwrap_or_default();
     let fix = if !rest.is_empty() && index.parse::<usize>().is_ok_and(|i| i < re.captures_len()) {
         format!(
             "to put \"{rest}\" right after group {index}, write ${{{index}}}{rest} (\"$\\{{{index}}}{rest}\" in a Doge string)"
         )
     } else if rest.is_empty() && !index.is_empty() {
-        format!("the pattern's groups are $0 to ${}", re.captures_len() - 1)
+        format!(
+            "the pattern's groups are $0 to ${}",
+            re.captures_len().saturating_sub(1)
+        )
     } else if group.is_empty() {
         "put a group number or name inside ${}".to_string()
     } else {

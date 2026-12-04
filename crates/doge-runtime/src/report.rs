@@ -59,20 +59,25 @@ impl SourceTable {
     /// `lines` split as the compiler splits a file (`split_source_lines`), so the
     /// engines show the same text.
     pub fn set(&mut self, file: u32, path: &str, lines: Vec<String>) {
-        *self.slot(file) = (path.to_string(), lines);
+        if let Some(slot) = self.slot(file) {
+            *slot = (path.to_string(), lines);
+        }
     }
 
     /// Renames `file`, keeping its lines.
     pub fn set_path(&mut self, file: u32, path: &str) {
-        self.slot(file).0 = path.to_string();
+        if let Some(slot) = self.slot(file) {
+            slot.0 = path.to_string();
+        }
     }
 
-    fn slot(&mut self, file: u32) -> &mut (String, Vec<String>) {
-        let at = file as usize;
+    /// `None` only for a file number past the address space.
+    fn slot(&mut self, file: u32) -> Option<&mut (String, Vec<String>)> {
+        let at = usize::try_from(file).ok()?;
         if self.files.len() <= at {
-            self.files.resize_with(at + 1, Default::default);
+            self.files.resize_with(at.checked_add(1)?, Default::default);
         }
-        &mut self.files[at]
+        self.files.get_mut(at)
     }
 }
 
@@ -102,11 +107,22 @@ pub fn finish_run_with_color<S: SourceMap + ?Sized>(
     sources: &S,
     color: bool,
 ) -> ExitCode {
+    finish_run_to(result, sources, color, &mut std::io::stderr())
+}
+
+/// A report `stderr` refuses (closed, or a pipe nobody reads) is dropped: there
+/// is nowhere left to say so, and the exit status still tells.
+fn finish_run_to<S: SourceMap + ?Sized>(
+    result: DogeResult<()>,
+    sources: &S,
+    color: bool,
+    stderr: &mut impl std::io::Write,
+) -> ExitCode {
     match result.and_then(|()| crate::stdout::flush_stdout()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             let _ = crate::stdout::flush_stdout();
-            eprint!("{}", uncaught_report(&err, sources, color));
+            let _ = stderr.write_all(uncaught_report(&err, sources, color).as_bytes());
             ExitCode::FAILURE
         }
     }
@@ -249,16 +265,16 @@ fn underline(source: &str, frame: &Frame) -> (usize, usize) {
     } else {
         usize::MAX
     };
-    let (mut pad, mut width) = (0, 0);
+    let (mut pad, mut width) = (0usize, 0usize);
     for (at, c) in source.chars().enumerate() {
         let columns = match c {
             '\t' => TAB_SPACES.len(),
             c => c.width().unwrap_or(0),
         };
         if at < first {
-            pad += columns;
+            pad = pad.saturating_add(columns);
         } else if at < end {
-            width += columns;
+            width = width.saturating_add(columns);
         }
     }
     (pad, width.max(1))
@@ -279,7 +295,7 @@ fn stack_entries(callers: &[Frame]) -> Vec<Entry<'_>> {
     let mut runs: Vec<(&Frame, usize)> = Vec::new();
     for frame in callers {
         match runs.last_mut() {
-            Some((last, count)) if *last == frame => *count += 1,
+            Some((last, count)) if *last == frame => *count = count.saturating_add(1),
             _ => runs.push((frame, 1)),
         }
     }
@@ -287,20 +303,25 @@ fn stack_entries(callers: &[Frame]) -> Vec<Entry<'_>> {
         .len()
         .saturating_sub(SHOWN_INNER_CALLS + SHOWN_OUTER_CALLS);
     let mut entries = Vec::new();
-    for (at, &(frame, count)) in runs.iter().enumerate() {
-        if hidden > 0 && (SHOWN_INNER_CALLS..SHOWN_INNER_CALLS + hidden).contains(&at) {
-            if at == SHOWN_INNER_CALLS {
-                let calls = runs[at..at + hidden].iter().map(|run| run.1).sum();
-                entries.push(Entry::Hidden(calls));
-            }
-            continue;
-        }
-        entries.push(Entry::Call(frame));
-        if count > 1 {
-            entries.push(Entry::Repeated(count - 1));
-        }
+    let mut runs = runs.into_iter();
+    for (frame, count) in runs.by_ref().take(SHOWN_INNER_CALLS) {
+        push_run(&mut entries, frame, count);
+    }
+    if hidden > 0 {
+        let calls = runs.by_ref().take(hidden).map(|(_, count)| count).sum();
+        entries.push(Entry::Hidden(calls));
+    }
+    for (frame, count) in runs {
+        push_run(&mut entries, frame, count);
     }
     entries
+}
+
+fn push_run<'a>(entries: &mut Vec<Entry<'a>>, frame: &'a Frame, count: usize) {
+    entries.push(Entry::Call(frame));
+    if let Some(more) = count.checked_sub(1).filter(|&more| more > 0) {
+        entries.push(Entry::Repeated(more));
+    }
 }
 
 #[cfg(test)]
@@ -310,6 +331,22 @@ mod tests {
 
     const MAIN: &[&str] = &["such f much x:", "    return x // 0", "wow", "bark f(3)"];
     const SOURCES: &[(&str, &[&str])] = &[("main.doge", MAIN)];
+
+    #[test]
+    fn a_report_stderr_refuses_still_fails_the_run_without_a_panic() {
+        struct BrokenPipe;
+        impl std::io::Write for BrokenPipe {
+            fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+                Err(std::io::ErrorKind::BrokenPipe.into())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Err(std::io::ErrorKind::BrokenPipe.into())
+            }
+        }
+        let err = Err(DogeError::value_error("much wrong"));
+        let code = finish_run_to(err, SOURCES, false, &mut BrokenPipe);
+        assert_eq!(code, ExitCode::FAILURE);
+    }
 
     fn report(err: &DogeError) -> String {
         uncaught_report(err, SOURCES, false)

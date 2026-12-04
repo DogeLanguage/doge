@@ -31,7 +31,7 @@ pub(crate) fn arity_phrase(subject: &str, min: usize, max: Option<usize>, got: u
     let noun = |count: usize| if count == 1 { "argument" } else { "arguments" };
     let accepts = match max {
         Some(max) if max == min => format!("{min} {}", noun(min)),
-        Some(max) if max == min + 1 => format!("{min} or {max} arguments"),
+        Some(max) if max == min.saturating_add(1) => format!("{min} or {max} arguments"),
         Some(max) => format!("{min} to {max} arguments"),
         None => format!("at least {min} {}", noun(min)),
     };
@@ -53,19 +53,23 @@ pub fn bind_positional<const N: usize>(
     defaults: &[fn() -> DogeResult<Value>],
     variadic: bool,
 ) -> DogeResult<[Value; N]> {
-    let named = required + defaults.len();
+    let named = required.saturating_add(defaults.len());
     let max = (!variadic).then_some(named);
     let got = args.len();
     if got < required || max.is_some_and(|max| got > max) {
         return Err(function_arity_error(label, required, max, got));
     }
     let rest = args.split_off(got.min(named));
-    for default in &defaults[args.len() - required..] {
+    for default in defaults.iter().skip(args.len().saturating_sub(required)) {
         args.push(default()?);
     }
     if variadic {
         args.push(Value::list(rest));
     }
+    #[expect(
+        clippy::expect_used,
+        reason = "codegen sizes N as required + defaults + the variadic List, all bound above"
+    )]
     Ok(<[Value; N]>::try_from(args)
         .expect("compiler bug: a dispatcher arm destructures a different slot count"))
 }
@@ -107,17 +111,14 @@ const LINEAR_SCAN_MAX: usize = 12;
 /// have non-decreasing keys, and two names of the same length up to `KEY_BYTES` are equal
 /// exactly when their keys are. A lookup compares integers and reads only a longer name.
 const fn name_key(name: &str) -> u64 {
-    let bytes = name.as_bytes();
-    let mut key = 0;
-    let mut i = 0;
-    while i < KEY_BYTES {
-        key <<= 8;
-        if i < bytes.len() {
-            key |= bytes[i] as u64;
-        }
-        i += 1;
+    let mut key = [0; KEY_BYTES];
+    let mut bytes = name.as_bytes();
+    let mut slots: &mut [u8] = &mut key;
+    while let ([byte, rest @ ..], [slot, more @ ..]) = (bytes, slots) {
+        *slot = *byte;
+        (bytes, slots) = (rest, more);
     }
-    key
+    u64::from_be_bytes(key)
 }
 
 impl<E> Dispatch<E> {
@@ -129,8 +130,9 @@ impl<E> Dispatch<E> {
         } else {
             0
         };
-        methods[start..]
+        methods
             .iter()
+            .skip(start)
             .find(|m| {
                 m.key == key
                     && m.name.len() == name.len()
@@ -179,9 +181,14 @@ impl<E> Dispatch<E> {
             return self.call_method(m.receiver.clone(), &m.method, args, env);
         }
         let f = callee_function(&callee)?;
-        match self.functions.binary_search_by_key(&f.fn_id, |(id, _)| *id) {
-            Ok(at) => (self.functions[at].1)(&f, args, env),
-            Err(_) => Err(DogeError::type_error("very confuse. much function.")),
+        let arm = self
+            .functions
+            .binary_search_by_key(&f.fn_id, |(id, _)| *id)
+            .ok()
+            .and_then(|at| self.functions.get(at));
+        match arm {
+            Some((_, arm)) => arm(&f, args, env),
+            None => Err(DogeError::type_error("very confuse. much function.")),
         }
     }
 }

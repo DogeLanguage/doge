@@ -56,7 +56,7 @@ fn emit(value: &Value, out: &mut String, depth: usize) -> Result<(), DogeError> 
                     if i > 0 {
                         out.push_str(" and ");
                     }
-                    emit(item, out, depth + 1)?;
+                    emit(item, out, depth.saturating_add(1))?;
                 }
                 out.push_str(" many");
             }
@@ -73,7 +73,7 @@ fn emit(value: &Value, out: &mut String, depth: usize) -> Result<(), DogeError> 
                     }
                     escape_str(key, out, dson_unicode);
                     out.push_str(" is ");
-                    emit(val, out, depth + 1)?;
+                    emit(val, out, depth.saturating_add(1))?;
                 }
                 out.push_str(" wow");
             }
@@ -121,13 +121,14 @@ fn emit_float(x: f64, out: &mut String) -> Result<(), DogeError> {
         out.push('0');
         return Ok(());
     }
-    let mut produced = 0;
-    while v != 0.0 && produced < OCTAL_FRACTION_LIMIT {
+    for _ in 0..OCTAL_FRACTION_LIMIT {
+        if v == 0.0 {
+            break;
+        }
         v *= 8.0;
         let digit = v.floor();
         out.push(octal_digit(digit as u32));
         v -= digit;
-        produced += 1;
     }
     Ok(())
 }

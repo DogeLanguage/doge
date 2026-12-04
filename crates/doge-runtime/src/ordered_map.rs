@@ -28,12 +28,12 @@ impl OrderedMap {
 
     pub fn get(&self, key: &str) -> Option<&Value> {
         let at = *self.index.get(key)?;
-        self.entries[at].as_ref().map(|(_, value)| value)
+        self.entries.get(at)?.as_ref().map(|(_, value)| value)
     }
 
     pub fn get_mut(&mut self, key: &str) -> Option<&mut Value> {
         let at = *self.index.get(key)?;
-        self.entries[at].as_mut().map(|(_, value)| value)
+        self.entries.get_mut(at)?.as_mut().map(|(_, value)| value)
     }
 
     pub fn contains_key(&self, key: &str) -> bool {
@@ -53,8 +53,8 @@ impl OrderedMap {
 
     pub fn remove(&mut self, key: &str) -> Option<Value> {
         let at = self.index.remove(key)?;
-        let (_, value) = self.entries[at].take()?;
-        if self.entries.len() > 2 * self.index.len() {
+        let (_, value) = self.entries.get_mut(at)?.take()?;
+        if self.entries.len() > self.index.len().saturating_mul(2) {
             self.sweep();
         }
         Some(value)
