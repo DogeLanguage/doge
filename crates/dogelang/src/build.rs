@@ -123,7 +123,7 @@ fn write_entry(paths: &CachePaths, manifest: &str, generated: &str) -> Result<()
 
 fn compile(paths: &CachePaths, target: Option<&str>, stale_checkout: bool) -> Result<(), String> {
     if std::io::stderr().is_terminal() {
-        eprintln!("{COMPILING}");
+        crate::style::eprint_block(&format!("{COMPILING}\n"));
     }
     let mut cargo = Command::new("cargo");
     cargo.args(["build", "--release", "--quiet"]);

@@ -205,6 +205,8 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   long List, Dict, argument list, or interpolated Str whose items can fail build in time
   proportional to their length: a 1000-term sum took about four minutes to build, and a List of
   200 Dicts about a minute; both now take seconds.
+- On a terminal, the `such compile. much wait.` and `such wait.` status lines stand apart from
+  the warnings printed before them with a blank line, as every other report does.
 
 ### Security
 
