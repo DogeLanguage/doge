@@ -50,6 +50,13 @@ test('`oh no err!` fuses the compound keyword with the bound name', () => {
   assert.equal(c.get('err')[0], ohColour, 'the bound name joins the group');
 });
 
+test('a bare `oh no!` and `anyway` are keyword groups of their own', () => {
+  const c = coloursByText('pls\n    x()\noh no!\n    bark 1\nanyway\n    bark 2');
+  assert.equal(c.get('no')[0], c.get('oh')[0], 'oh + no share a colour');
+  assert.ok(c.has('anyway'), 'anyway is coloured');
+  assert.notEqual(c.get('anyway')[0], c.get('oh')[0], 'anyway starts a fresh group');
+});
+
 test('`amaze` is its own group and its asserted name reuses that colour', () => {
   const c = coloursByText('such age = 7\namaze age\nwow');
   const suchColour = c.get('such')[0];

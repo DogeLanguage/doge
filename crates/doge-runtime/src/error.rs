@@ -3,8 +3,7 @@ use std::fmt;
 use std::io;
 use std::rc::Rc;
 
-use crate::report::SourceMap;
-use crate::value::Value;
+use crate::value::{ObjectData, Shared, Value};
 
 /// Past this call depth the runtime raises a catchable
 /// [`ErrorKind::RecursionLimit`].
@@ -14,8 +13,13 @@ pub const RECURSION_LIMIT: usize = 1000;
 /// stack overflow, is what stops runaway recursion.
 pub const BIG_STACK_BYTES: usize = 256 * 1024 * 1024;
 
+/// Every runtime error kind, each a built-in class: `Error` is the root, and
+/// every other kind inherits from it. A kind's class id is its position here, in
+/// every program and on both engines.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErrorKind {
+    /// An instance of `Error` itself, or of a user class inheriting it directly.
+    Error,
     TypeError,
     DivisionByZero,
     /// An Int or Decimal result past the per-number size limit, a sequence
@@ -29,7 +33,7 @@ pub enum ErrorKind {
     IOError,
     /// A missing field or method, or a method call on a type that has no methods.
     AttrError,
-    /// `bonk` of anything but a caught `Error`.
+    /// `bonk` of a value that is not an `Error`.
     Bonk,
     AssertError,
     RecursionLimit,
@@ -38,9 +42,37 @@ pub enum ErrorKind {
 }
 
 impl ErrorKind {
-    /// The name `err.type` reads.
+    /// Every kind, by class id.
+    pub const ALL: [ErrorKind; 13] = [
+        ErrorKind::Error,
+        ErrorKind::TypeError,
+        ErrorKind::DivisionByZero,
+        ErrorKind::Overflow,
+        ErrorKind::IndexOutOfBounds,
+        ErrorKind::KeyError,
+        ErrorKind::ValueError,
+        ErrorKind::IOError,
+        ErrorKind::AttrError,
+        ErrorKind::Bonk,
+        ErrorKind::AssertError,
+        ErrorKind::RecursionLimit,
+        ErrorKind::NameError,
+    ];
+
+    /// The id of this kind's built-in class.
+    pub fn class_id(self) -> u32 {
+        self as u32
+    }
+
+    /// The kind whose built-in class has id `class_id`.
+    pub fn of_class(class_id: u32) -> Option<ErrorKind> {
+        ErrorKind::ALL.get(class_id as usize).copied()
+    }
+
+    /// The name of this kind's class, which `err.type` of a built-in error reads.
     pub fn as_str(self) -> &'static str {
         match self {
+            ErrorKind::Error => "Error",
             ErrorKind::TypeError => "TypeError",
             ErrorKind::DivisionByZero => "DivisionByZero",
             ErrorKind::Overflow => "Overflow",
@@ -102,11 +134,32 @@ pub struct DogeError {
 }
 
 /// What only some errors carry, boxed so a `DogeResult` stays small on the path
-/// that does not fail: a fix hint and the call stack.
+/// that does not fail: a fix hint, the call stack, and the `Error` object that
+/// was raised, which `oh no` binds as it is.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ErrorDetail {
-    hint: Option<Cow<'static, str>>,
-    trace: Vec<Frame>,
+    pub(crate) hint: Option<Cow<'static, str>>,
+    pub(crate) trace: Vec<Frame>,
+    pub(crate) instance: Option<Instance>,
+}
+
+/// An `Error` object travelling with the error it raised. Two are the same when
+/// they are the same object.
+#[derive(Clone)]
+pub struct Instance(pub(crate) Shared<ObjectData>);
+
+impl PartialEq for Instance {
+    fn eq(&self, other: &Instance) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for Instance {}
+
+impl fmt::Debug for Instance {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "<{}>", self.0.borrow().class_name)
+    }
 }
 
 impl DogeError {
@@ -165,6 +218,28 @@ impl DogeError {
         self.detail.as_ref().map_or(&[], |detail| &detail.trace)
     }
 
+    /// The name `err.type` reads: the class of a raised `Error` object, or the
+    /// built-in kind's.
+    pub fn type_name(&self) -> String {
+        match self.instance() {
+            Some(instance) => instance.0.borrow().class_name.to_string(),
+            None => self.kind.as_str().to_string(),
+        }
+    }
+
+    pub(crate) fn instance(&self) -> Option<&Instance> {
+        self.detail.as_ref()?.instance.as_ref()
+    }
+
+    pub(crate) fn with_detail(mut self, detail: ErrorDetail) -> Self {
+        self.detail = Some(Box::new(detail));
+        self
+    }
+
+    pub(crate) fn detail(&self) -> Option<&ErrorDetail> {
+        self.detail.as_deref()
+    }
+
     /// Records the next frame outward: the raise site first, then each call the
     /// error leaves through.
     #[cold]
@@ -201,30 +276,6 @@ impl fmt::Display for DogeError {
 
 impl std::error::Error for DogeError {}
 
-#[derive(Debug)]
-pub struct ErrorData {
-    pub kind: ErrorKind,
-    pub message: Rc<str>,
-    pub file: Rc<str>,
-    pub line: u32,
-    /// Kept for `bonk err`, which re-raises with the original hint and stack.
-    pub(crate) detail: Option<Box<ErrorDetail>>,
-}
-
-/// `bonk err` re-raises a caught `Error` with its type, message, hint, and
-/// original stack, to which the `bonk` adds its own site; any other value raises
-/// a `Bonk` whose message is what `bark` would print.
-pub fn bonk_error(value: &Value) -> DogeError {
-    match value {
-        Value::Error(e) => DogeError {
-            kind: e.kind,
-            message: e.message.to_string(),
-            detail: e.detail.clone(),
-        },
-        _ => DogeError::new(ErrorKind::Bonk, value.to_string()),
-    }
-}
-
 const ASSERT_DEFAULT_MESSAGE: &str = "such amaze. much false.";
 
 pub fn assert_error(message: Option<&Value>) -> DogeError {
@@ -233,36 +284,6 @@ pub fn assert_error(message: Option<&Value>) -> DogeError {
         None => ASSERT_DEFAULT_MESSAGE.to_string(),
     };
     DogeError::new(ErrorKind::AssertError, text)
-}
-
-/// The value bound by `oh no err!`: its `file` and `line` are where the error
-/// was raised, the first frame of its trace.
-pub fn error_value<S: SourceMap + ?Sized>(err: &DogeError, sources: &S) -> Value {
-    let (file, line) = match err.trace().first() {
-        Some(frame) => (Rc::from(sources.path(frame.file)), frame.line),
-        None => (Rc::from(""), 0),
-    };
-    Value::Error(Rc::new(ErrorData {
-        kind: err.kind,
-        message: Rc::from(err.message.as_str()),
-        file,
-        line,
-        detail: err.detail.clone(),
-    }))
-}
-
-/// A field other than `type`, `message`, `file`, or `line` is a catchable
-/// [`ErrorKind::AttrError`].
-pub fn error_field(err: &ErrorData, name: &str) -> DogeResult {
-    match name {
-        "type" => Ok(Value::str(err.kind.as_str())),
-        "message" => Ok(Value::str(&err.message)),
-        "file" => Ok(Value::str(&err.file)),
-        "line" => Ok(Value::int(err.line)),
-        _ => Err(DogeError::attr_error(format!(
-            "an Error has no field {name}"
-        ))),
-    }
 }
 
 const RECURSION_HINT: &str =
@@ -320,17 +341,8 @@ pub fn os_problem(err: &io::Error) -> String {
 mod tests {
     use super::*;
 
-    const SOURCES: &[(&str, &[&str])] = &[("main.doge", &[]), ("raise.doge", &[])];
-
     fn raised_at(err: DogeError, file: u32, line: u32) -> DogeError {
         err.at(site(file, line, 1, line, 2, ""))
-    }
-
-    #[test]
-    fn bonk_error_message_is_the_barked_form() {
-        assert_eq!(bonk_error(&Value::int(5)).message, "5");
-        assert_eq!(bonk_error(&Value::str("much fail")).message, "much fail");
-        assert_eq!(bonk_error(&Value::int(5)).kind, ErrorKind::Bonk);
     }
 
     #[test]
@@ -345,31 +357,6 @@ mod tests {
     }
 
     #[test]
-    fn re_bonking_an_error_keeps_its_type_hint_and_stack() {
-        let raised = raised_at(DogeError::key_error("no such key").with_hint("look"), 0, 7);
-        let caught = error_value(&raised, SOURCES);
-        let re_raised = bonk_error(&caught);
-        assert_eq!(re_raised.kind, ErrorKind::KeyError);
-        assert_eq!(re_raised.message, "no such key");
-        assert_eq!(re_raised.hint(), Some("look"));
-        assert_eq!(re_raised.trace(), raised.trace());
-    }
-
-    #[test]
-    fn error_value_reads_file_and_line_from_the_raise_site() {
-        let raised = raised_at(DogeError::type_error("nope"), 1, 2);
-        match error_value(&raised.at(site(0, 9, 1, 9, 2, "")), SOURCES) {
-            Value::Error(e) => {
-                assert_eq!(e.kind, ErrorKind::TypeError);
-                assert_eq!(&*e.message, "nope");
-                assert_eq!(&*e.file, "raise.doge");
-                assert_eq!(e.line, 2);
-            }
-            other => panic!("expected an Error, got {other:?}"),
-        }
-    }
-
-    #[test]
     fn a_trace_grows_outward_and_a_fresh_error_has_none() {
         let fresh = DogeError::overflow("too big");
         assert!(fresh.trace().is_empty());
@@ -381,25 +368,6 @@ mod tests {
         assert_eq!(
             located.at(&site(0, 4, 2, 4, 5, "")).unwrap_err().trace()[0].col,
             2
-        );
-    }
-
-    #[test]
-    fn error_field_reads_the_four_fields_and_rejects_others() {
-        let value = error_value(&raised_at(DogeError::value_error("bad"), 1, 4), SOURCES);
-        let Value::Error(e) = value else {
-            panic!("expected an Error");
-        };
-        assert!(matches!(error_field(&e, "type").unwrap(), Value::Str(s) if &*s == "ValueError"));
-        assert!(matches!(error_field(&e, "message").unwrap(), Value::Str(s) if &*s == "bad"));
-        assert!(matches!(error_field(&e, "file").unwrap(), Value::Str(s) if &*s == "raise.doge"));
-        assert!(crate::values_equal(
-            &error_field(&e, "line").unwrap(),
-            &Value::int(4)
-        ));
-        assert_eq!(
-            error_field(&e, "nope").unwrap_err().kind,
-            ErrorKind::AttrError
         );
     }
 

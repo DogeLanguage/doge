@@ -50,7 +50,8 @@ fn write_float(f: &mut fmt::Formatter<'_>, x: f64) -> fmt::Result {
 }
 
 /// A value in the form that reads back as a Doge literal where one exists: a Str
-/// quoted and escaped, anything else as it prints. The REPL echoes this form, and
+/// quoted and escaped, an `Error` as `<Class: message>`, anything else as it
+/// prints. The REPL echoes this form, and
 /// a container shows its items in it.
 pub struct Repr<'a>(&'a Value);
 
@@ -64,6 +65,13 @@ impl fmt::Display for Repr<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.0 {
             Value::Str(s) => write_str_repr(f, s),
+            Value::Object(o) => {
+                let data = o.borrow();
+                match &data.error {
+                    Some(state) => write!(f, "<{}: {}>", data.class_name, state.message),
+                    None => write!(f, "<{}>", data.class_name),
+                }
+            }
             other => write!(f, "{other}"),
         }
     }
@@ -116,13 +124,18 @@ impl fmt::Display for Value {
             Value::List(_) | Value::Dict(_) => write_container(f, self),
             Value::Set(elements) => write_set(f, &elements.borrow()),
             Value::Range(range) => write!(f, "{range}"),
-            Value::Object(o) => write!(f, "<{}>", o.borrow().class_name),
+            Value::Object(o) => {
+                let data = o.borrow();
+                match &data.error {
+                    Some(state) => write!(f, "{}", state.message),
+                    None => write!(f, "<{}>", data.class_name),
+                }
+            }
             Value::Function(func) => write!(f, "<function {}>", func.name),
             Value::Class(class) => write!(f, "<class {}>", class.name),
             Value::BoundMethod(m) => {
                 write!(f, "<method {}.{}>", receiver_label(&m.receiver), m.method)
             }
-            Value::Error(e) => write!(f, "{}", e.message),
             Value::Socket(_) => write!(f, "<socket>"),
             Value::Pup(_) => write!(f, "<pup>"),
             Value::Bowl(_) => write!(f, "<bowl>"),
@@ -506,12 +519,15 @@ mod tests {
     }
 
     #[test]
-    fn error_prints_its_message() {
-        let err = crate::error::error_value(
+    fn an_error_prints_its_message_and_shows_its_class_in_a_collection() {
+        let err = crate::error_object::error_value(
             &crate::error::DogeError::type_error("much wrong"),
             &[("s.doge", &[] as &[&str])][..],
         );
         assert_eq!(err.to_string(), "much wrong");
-        assert_eq!(Value::list(vec![err]).to_string(), "[much wrong]");
+        assert_eq!(
+            Value::list(vec![err]).to_string(),
+            "[<TypeError: much wrong>]"
+        );
     }
 }

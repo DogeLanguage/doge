@@ -239,10 +239,10 @@ fn wrong_type_operands_are_type_errors() {
     assert_eq!(err.message, "cannot + a Str and an Int");
 }
 
-/// The `Error` value `oh no` binds for `err` raised at `line` of `s.doge`.
+/// The `Error` object `oh no` binds for `err` raised at `line` of `s.doge`.
 fn caught(err: DogeError, line: u32) -> Value {
     let raised = err.at(crate::error::site(0, line, 1, line, 2, ""));
-    crate::error::error_value(&raised, &[("s.doge", &[] as &[&str])][..])
+    crate::error_object::error_value(&raised, &[("s.doge", &[] as &[&str])][..])
 }
 
 #[test]
@@ -255,12 +255,11 @@ fn an_error_concatenates_with_a_str_as_its_message() {
 }
 
 #[test]
-fn errors_are_equal_by_type_message_and_location() {
+fn errors_are_objects_equal_only_by_identity() {
     let a = caught(DogeError::overflow("boom"), 4);
     let b = caught(DogeError::overflow("boom"), 4);
-    let c = caught(DogeError::overflow("boom"), 5);
-    assert!(values_equal(&a, &b));
-    assert!(!values_equal(&a, &c));
+    assert!(values_equal(&a, &a.clone()));
+    assert!(!values_equal(&a, &b));
     assert!(!values_equal(&a, &Value::str("boom")));
 }
 

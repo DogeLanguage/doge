@@ -49,7 +49,7 @@ impl Interp {
             }
         }
         for (class_id, parent, methods) in new_classes {
-            let parent_id = parent.and_then(|p| self.class_id_in(fid, &p));
+            let parent_id = parent.and_then(|p| self.class_named(fid, &p));
             let owner = Owner::Method { parent: parent_id };
             let class_name = self.classes[class_id as usize].name.clone();
             let mut method_templates = HashMap::new();

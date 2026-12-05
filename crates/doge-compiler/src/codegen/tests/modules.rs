@@ -91,26 +91,26 @@ fn module_objects_get_global_class_ids() {
 
     let out = gen_program(&program);
     assert!(
-        out.contains("fn n_0("),
+        out.contains("fn n_13("),
         "entry Shibe constructs via n_0:\n{out}"
     );
     assert!(
-        out.contains("fn n_1("),
+        out.contains("fn n_14("),
         "module Shibe constructs via n_1:\n{out}"
     );
     assert!(
-        out.contains("fn mf_1_bork_it("),
-        "module method is mf_1_:\n{out}"
+        out.contains("fn mf_14_bork_it("),
+        "module method is mf_14_:\n{out}"
     );
-    // Name resolution is per-file: `Shibe()` in the entry stays n_0, and the
+    // Name resolution is per-file: `Shibe()` in the entry stays n_13, and the
     // module-qualified `m.Shibe()` builds n_1.
     assert!(
-        out.contains("Value::object(1u32, \"Shibe\")"),
+        out.contains("Value::object(14u32, \"Shibe\")"),
         "module Shibe tags instances with class id 1:\n{out}"
     );
     // The dispatch table lists each class's own method under its class id.
     assert!(
-        out.contains("        &[Method::new(\"woof\", ma_0_woof)],\n        &[Method::new(\"bork_it\", ma_1_bork_it)],\n"),
+        out.contains("        &[Method::new(\"woof\", ma_13_woof)],\n        &[Method::new(\"bork_it\", ma_14_bork_it)],\n"),
         "classes 0 and 1 dispatch woof and bork_it:\n{out}"
     );
 }
@@ -177,7 +177,7 @@ fn the_zoom_table_lists_what_each_function_and_class_names() {
         "w names times, function 0:\n{out}"
     );
     assert!(
-        out.contains("static ZOOM_CLASSES: &[Reach<'static>] = &[\n    Reach { globals: &[0], functions: &[], classes: &[], receives: false }\n];"),
+        out.contains("    Reach { globals: &[0], functions: &[], classes: &[], receives: false }\n];\nstatic ZOOM: "),
         "Dog's method names big:\n{out}"
     );
 }

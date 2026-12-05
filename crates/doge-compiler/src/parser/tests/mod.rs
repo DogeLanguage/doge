@@ -178,9 +178,38 @@ fn bare_bonk_is_a_parse_error() {
 fn pls_oh_no_shape() {
     let script = parse_ok("pls\n    bark 1\noh no err!\n    bark err\nwow\n");
     match &script.stmts[0] {
-        Stmt::Try { err_name, .. } => assert_eq!(err_name, "err"),
+        Stmt::Try {
+            catch: Some(catch),
+            cleanup: None,
+            ..
+        } => assert_eq!(catch.name.as_deref(), Some("err")),
         other => panic!("expected Try, got {other:?}"),
     }
+}
+
+#[test]
+fn pls_takes_a_bare_oh_no_and_an_anyway() {
+    let script = parse_ok("pls\n    bark 1\noh no!\n    bark 2\nanyway\n    bark 3\nwow\n");
+    match &script.stmts[0] {
+        Stmt::Try {
+            catch: Some(catch),
+            cleanup: Some(cleanup),
+            ..
+        } => {
+            assert_eq!(catch.name, None);
+            assert_eq!(cleanup.len(), 1);
+        }
+        other => panic!("expected Try, got {other:?}"),
+    }
+    let script = parse_ok("pls\n    bark 1\nanyway\n    bark 3\nwow\n");
+    assert!(matches!(
+        &script.stmts[0],
+        Stmt::Try {
+            catch: None,
+            cleanup: Some(_),
+            ..
+        }
+    ));
 }
 
 #[test]

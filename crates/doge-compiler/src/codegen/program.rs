@@ -20,11 +20,14 @@ impl Codegen {
             uses_call_value: Cell::new(false),
             uses_engine: Cell::new(false),
             uses_attr_read: Cell::new(false),
+            uses_builtin_classes: Cell::new(false),
+            builtin_ctors: RefCell::new(HashSet::new()),
             uses_pup_entry: Cell::new(false),
             materialized: RefCell::new(HashSet::new()),
             counter: 0,
             try_stack: Vec::new(),
             loop_stack: Vec::new(),
+            cleanup_stack: Vec::new(),
             func_label: String::new(),
             sites: RefCell::new(Interned::default()),
             constants: RefCell::new(Constants::default()),
@@ -45,9 +48,13 @@ impl Codegen {
         self.enter_file(&mut emit, 0);
         emit.try_stack.clear();
         emit.loop_stack.clear();
+        emit.cleanup_stack.clear();
         emit.site_mode.set(SiteMode::Unsited);
         let dispatch = self.dispatch(&emit);
         let pup_support = self.emit_pup_support(program, &env_fields, &emit);
+        if !dispatch.is_empty() || emit.uses_builtin_classes.get() {
+            units.push(self.builtin_classes(&emit));
+        }
 
         let mut out = String::new();
         out.push_str("#![allow(warnings)]\n");
@@ -193,6 +200,9 @@ impl Codegen {
                     unreachable!("compiler bug: class list and ObjDef filter disagree")
                 };
                 let mut unit = String::new();
+                if index.error_kind(class).is_some() {
+                    emit.uses_builtin_classes.set(true);
+                }
                 self.constructor(index, class, &mut unit);
                 emit.current_class = Some(class.id);
                 for method in methods {
@@ -204,6 +214,24 @@ impl Codegen {
                 units.push(unit);
             }
         }
+    }
+
+    /// The wrapper of `Error.init`, which the runtime implements, and the
+    /// constructor of each built-in error class the program calls or uses as a
+    /// value.
+    fn builtin_classes(&self, emit: &Emit) -> String {
+        let mut unit = String::new();
+        let materialized = emit.materialized.borrow();
+        for class in emit.index.classes.iter().filter(|c| c.is_builtin()) {
+            let ctor = emit.analysis.ctor_ids[&(class.file_id, class.name.clone())];
+            if emit.builtin_ctors.borrow().contains(&class.id) || materialized.contains(&ctor) {
+                self.constructor(emit.index, class, &mut unit);
+            }
+        }
+        unit.push_str(&format!(
+            "\npub(crate) fn {METHOD_PREFIX}{ERROR_CLASS}_init(recv: Value, message: Value, _env: &mut Env) -> DogeResult<Value> {{\n    error_init(&recv, &message)\n}}\n"
+        ));
+        unit
     }
 
     /// Every closure (nested function, at any depth, in any file) emitted as a

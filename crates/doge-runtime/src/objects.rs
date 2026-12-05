@@ -1,26 +1,23 @@
 use crate::error::{DogeError, DogeResult};
-use crate::value::Value;
+use crate::error_object::{error_attribute, readonly_attribute};
+use crate::value::{with_article, Value};
 
-/// Objects describe themselves by class (`"an Ostrich"`), never as "an Object".
-fn a_class(name: &str) -> String {
-    let article = match name.chars().next() {
-        Some('A' | 'E' | 'I' | 'O' | 'U' | 'a' | 'e' | 'i' | 'o' | 'u') => "an",
-        _ => "a",
-    };
-    format!("{article} {name}")
-}
-
-/// A missing field is a catchable `AttrError`; reading a field off a non-object
-/// is a catchable `TypeError`.
+/// An `Error`'s built-in attributes come first. A missing field is a catchable
+/// `AttrError`; reading a field off a non-object is a catchable `TypeError`.
 pub fn attr_get(obj: &Value, name: &str) -> DogeResult {
     match obj {
         Value::Object(o) => {
             let data = o.borrow();
+            if let Some(value) = error_attribute(&data, name) {
+                return Ok(value);
+            }
             data.fields.get(name).cloned().ok_or_else(|| {
-                DogeError::attr_error(format!("{} has no field {name}", a_class(&data.class_name)))
+                DogeError::attr_error(format!(
+                    "{} has no field {name}",
+                    with_article(&data.class_name)
+                ))
             })
         }
-        Value::Error(e) => crate::error::error_field(e, name),
         _ => Err(DogeError::type_error(format!(
             "cannot read the field {name} of {}",
             obj.describe()
@@ -38,6 +35,9 @@ pub fn attr_get_or_bind(
     match obj {
         Value::Object(o) => {
             let data = o.borrow();
+            if let Some(value) = error_attribute(&data, name) {
+                return Ok(value);
+            }
             if let Some(value) = data.fields.get(name) {
                 return Ok(value.clone());
             }
@@ -46,7 +46,7 @@ pub fn attr_get_or_bind(
             }
             Err(DogeError::attr_error(format!(
                 "{} has no field or method {name}",
-                a_class(&data.class_name)
+                with_article(&data.class_name)
             )))
         }
         Value::List(_) | Value::Dict(_) | Value::Set(_)
@@ -58,11 +58,15 @@ pub fn attr_get_or_bind(
     }
 }
 
-/// A field appears the first time it is assigned.
+/// A field appears the first time it is assigned; an `Error`'s built-in
+/// attributes are read-only.
 pub fn attr_set(obj: &Value, name: &str, value: Value) -> DogeResult<()> {
     match obj {
         Value::Object(o) => {
             let mut data = o.borrow_mut();
+            if let Some(err) = readonly_attribute(&data, name) {
+                return Err(err);
+            }
             match data.fields.get_mut(name) {
                 Some(slot) => *slot = value,
                 None => {
@@ -94,7 +98,7 @@ pub fn no_such_method(recv: &Value, method: &str) -> DogeError {
             let data = o.borrow();
             DogeError::attr_error(format!(
                 "{} has no method {method}",
-                a_class(&data.class_name)
+                with_article(&data.class_name)
             ))
         }
         _ => no_methods_error(recv),

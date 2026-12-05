@@ -18,7 +18,7 @@ Generated Rust is thin glue over this crate (root rule 5).
   `Engine`. `objects.rs`: fields, bound methods, method-call errors.
 - `args.rs`: the one way to read arguments: `needs` (the one wrong-argument error), typed readers (`str_arg`, …), `take`/`take_opts`.
 - `methods/`: `mod` (dispatch, `METHOD_TABLES`) + `list` + `dict` + `set` + `bytes` + `str` + `sort`.
-- `codec.rs`: base64/hex.
+- `codec.rs`: base64, hex.
 - `stdlib/`: `mod` + one `stdlib/<module>.rs` per [stdlib module](../../docs/STDLIB.md#modules),
   + `serialize` (JSON and DSON share it). Directories: `stdlib/howl/` (`mod` raw TCP, `wait` its
   sliced blocking calls, `http` the HTTP(S) client (`http` feature), `proxy`, `no_http` its
@@ -26,8 +26,8 @@ Generated Rust is thin glue over this crate (root rule 5).
 - `natives.rs`: builtin and stdlib wrappers; `call_native`, both engines' one arity check.
   `pack.rs`: the concurrency boundary: a `Send` `Packed` mirror, deep copies. `zoom.rs`:
   what a pup can reach.
-- `error.rs`: `DogeError`/`ErrorKind`, an error's `Frame` stack (`AtSite`), `Error` fields,
-  `bonk`/`amaze` errors, the recursion guard, `os_problem`.
+- `error.rs`: `DogeError`/`ErrorKind`, `Frame` stack (`AtSite`), recursion guard,
+  `os_problem`. `error_object.rs`: `Error` objects, `bonk`, `oh no`.
   `report.rs`: the uncaught-error report (`finish_run`, `SourceMap`), deprecation warnings.
   `color.rs`: the one colour rule. `interrupt.rs`: the Ctrl-C check of loops and blocking waits.
 - `bug.rs`: `report_panics_as_bugs`, the panic hook. `entry.rs`: `run_main` (a generated `main`:

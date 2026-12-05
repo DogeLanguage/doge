@@ -10,6 +10,7 @@
     { "include": "#control" },
     { "include": "#modules" },
     { "include": "#builtins" },
+    { "include": "#builtin-classes" },
     { "include": "#self" },
     { "include": "#doge-keywords" },
     { "include": "#reserved" },
@@ -63,6 +64,7 @@
             { "include": "#control" },
             { "include": "#modules" },
             { "include": "#builtins" },
+            { "include": "#builtin-classes" },
             { "include": "#self" },
             { "include": "#operators" }
           ]
@@ -99,12 +101,16 @@
       "match": "(?<!\\.)\\b(len|str|int|float|bytes|char|dec|range|gib|set|list|type|isa|sorted|sum|min|max|enumerate|zip)\\b(?=\\s*\\()",
       "name": "support.function.builtin.doge"
     },
+    "builtin-classes": {
+      "match": "(?<!\\.)\\b(Error|TypeError|DivisionByZero|Overflow|IndexOutOfBounds|KeyError|ValueError|IOError|AttrError|Bonk|AssertError|RecursionLimit|NameError)\\b",
+      "name": "support.class.builtin.doge"
+    },
     "self": {
       "match": "\\bself\\b",
       "name": "variable.language.self.doge"
     },
     "doge-keywords": {
-      "match": "\\b(such|much|many|so|very|super|pls|bark|bonk|bork|amaze|wow)\\b|\\boh\\s+no\\b",
+      "match": "\\b(such|much|many|so|very|super|pls|anyway|bark|bonk|bork|amaze|wow)\\b|\\boh\\s+no\\b",
       "name": "keyword.other.doge"
     },
     "reserved": {

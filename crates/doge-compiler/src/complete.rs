@@ -169,6 +169,9 @@ fn general_completions(path: &str, source: &str, line: u32, col: u32) -> Vec<Com
     for builtin in BUILTINS {
         push(&mut out, builtin.name.to_string(), CompletionKind::Builtin);
     }
+    for class in crate::symbols::BUILTIN_CLASSES {
+        push(&mut out, class.to_string(), CompletionKind::Builtin);
+    }
     for module in imported_modules(path, source) {
         push(&mut out, module, CompletionKind::Module);
     }
@@ -268,13 +271,20 @@ fn scope_names_at(stmts: &[Stmt], line: u32, col: u32, out: &mut Vec<String>) {
             }
             Stmt::Try {
                 body,
-                err_name,
-                handler,
+                catch,
+                cleanup,
                 ..
             } => {
                 scope_names_at(body, line, col, out);
-                push_unique(out, err_name.clone());
-                scope_names_at(handler, line, col, out);
+                if let Some(catch) = catch {
+                    if let Some(name) = &catch.name {
+                        push_unique(out, name.clone());
+                    }
+                    scope_names_at(&catch.body, line, col, out);
+                }
+                if let Some(cleanup) = cleanup {
+                    scope_names_at(cleanup, line, col, out);
+                }
             }
             _ => {}
         }

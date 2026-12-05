@@ -1,0 +1,18 @@
+such first_even much xs:
+    for x in xs:
+        pls
+            bark x
+        anyway
+            if x % 2 == 0:
+                return x
+    return none
+wow
+
+for x in [1, 2]:
+    pls
+        bark x
+    anyway
+        for y in [3]:
+            bork
+        continue
+wow

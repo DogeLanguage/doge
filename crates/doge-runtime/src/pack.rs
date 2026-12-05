@@ -8,12 +8,14 @@
 //! the same channel); a socket moves in [`PackMode::Transfer`] positions and
 //! arrives closed in [`PackMode::Snapshot`] positions; a pup cannot cross at all.
 
+use std::borrow::Cow;
 use std::rc::Rc;
 
 use bigdecimal::BigDecimal;
 use num_bigint::BigInt;
 
-use crate::error::{DogeError, DogeResult, ErrorData, ErrorDetail, ErrorKind};
+use crate::error::{DogeError, DogeResult, ErrorDetail, ErrorKind, Frame, Instance};
+use crate::error_object::PackedErrorState;
 use crate::ordered_map::{KeySet, OrderedMap};
 use crate::value::{Key, ObjectData, Range, Shared, SocketData, SocketState, Value};
 
@@ -49,6 +51,7 @@ pub enum Packed {
         class_id: u32,
         class_name: String,
         fields: Vec<(String, Packed)>,
+        error: Option<Box<PackedErrorState>>,
     },
     Function {
         fn_id: u32,
@@ -62,13 +65,6 @@ pub enum Packed {
     BoundMethod {
         receiver: Box<Packed>,
         method: String,
-    },
-    Error {
-        kind: ErrorKind,
-        message: String,
-        file: String,
-        line: u32,
-        detail: Option<Box<ErrorDetail>>,
     },
     Socket(SocketState),
     Bowl(BowlHandle),
@@ -106,17 +102,44 @@ impl PackedKey {
 pub use crate::stdlib::pack::BowlHandle;
 
 /// A [`DogeError`] travelling back from a pup. It keeps the pup's stack, so the
-/// fetching side reports and catches the original raise site.
+/// fetching side reports and catches the original raise site, and the `Error`
+/// object raised, deep-copied like any value.
 #[derive(Debug)]
-pub struct PackedError(DogeError);
+pub struct PackedError {
+    kind: ErrorKind,
+    message: String,
+    hint: Option<Cow<'static, str>>,
+    trace: Vec<Frame>,
+    instance: Option<Box<Packed>>,
+}
 
 impl PackedError {
     pub fn from_error(err: DogeError) -> PackedError {
-        PackedError(err)
+        let detail = err.detail();
+        PackedError {
+            kind: err.kind,
+            hint: detail.and_then(|detail| detail.hint.clone()),
+            trace: err.trace().to_vec(),
+            instance: err.instance().and_then(|instance| {
+                let object = Value::Object(instance.0.clone());
+                pack_value(&object, PackMode::Transfer).ok().map(Box::new)
+            }),
+            message: err.message,
+        }
     }
 
     pub fn into_error(self) -> DogeError {
-        self.0
+        let instance = self
+            .instance
+            .and_then(|packed| match unpack_packed(*packed) {
+                Value::Object(object) => Some(Instance(object)),
+                _ => None,
+            });
+        DogeError::new(self.kind, self.message).with_detail(ErrorDetail {
+            hint: self.hint,
+            trace: self.trace,
+            instance,
+        })
     }
 }
 
@@ -175,6 +198,7 @@ fn pack_at(value: &Value, mode: PackMode, depth: usize) -> DogeResult<Packed> {
                 class_id: obj.class_id,
                 class_name: obj.class_name.to_string(),
                 fields,
+                error: obj.error.as_ref().map(|state| Box::new(state.pack())),
             }
         }
         Value::Function(func) => {
@@ -195,13 +219,6 @@ fn pack_at(value: &Value, mode: PackMode, depth: usize) -> DogeResult<Packed> {
         Value::BoundMethod(method) => Packed::BoundMethod {
             receiver: Box::new(pack_at(&method.receiver, mode, next)?),
             method: method.method.to_string(),
-        },
-        Value::Error(err) => Packed::Error {
-            kind: err.kind,
-            message: err.message.to_string(),
-            file: err.file.to_string(),
-            line: err.line,
-            detail: err.detail.clone(),
         },
         Value::Socket(socket) => Packed::Socket(pack_socket(socket, mode)),
         Value::Bowl(bowl) => Packed::Bowl(bowl.handle.clone()),
@@ -248,6 +265,7 @@ pub fn unpack_packed(packed: Packed) -> Value {
             class_id,
             class_name,
             fields,
+            error,
         } => {
             let fields = fields
                 .into_iter()
@@ -257,6 +275,7 @@ pub fn unpack_packed(packed: Packed) -> Value {
                 class_id,
                 class_name: Rc::from(class_name.as_str()),
                 fields,
+                error: error.map(|state| Box::new(state.unpack())),
             }))
         }
         Packed::Function {
@@ -274,19 +293,6 @@ pub fn unpack_packed(packed: Packed) -> Value {
         Packed::BoundMethod { receiver, method } => {
             Value::bound_method(unpack_packed(*receiver), &method)
         }
-        Packed::Error {
-            kind,
-            message,
-            file,
-            line,
-            detail,
-        } => Value::Error(Rc::new(ErrorData {
-            kind,
-            message: Rc::from(message),
-            file: Rc::from(file),
-            line,
-            detail,
-        })),
         Packed::Socket(state) => Value::socket(state),
         Packed::Bowl(handle) => Value::bowl(handle.adopt()),
     }

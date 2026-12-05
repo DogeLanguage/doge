@@ -23,6 +23,8 @@ test('enter indents after a block opener', () => {
     'many Shibe much Animal:',
     'pls',
     'oh no err!',
+    'oh no!',
+    'anyway',
     'for k, v in {"a": 1}.items():',
   ]) {
     assert.ok(indentsAfter(line), line);
@@ -38,10 +40,11 @@ test('enter keeps the indent after an ordinary line', () => {
 });
 
 test('a closing line outdents', () => {
-  for (const line of ['    wow', '    else:', '    elif x:', '    oh no err!']) {
+  for (const line of ['    wow', '    else:', '    elif x:', '    oh no err!', '    oh no!', '    anyway']) {
     assert.ok(decrease.test(line), line);
   }
   assert.ok(!decrease.test('    bark wow_count'));
+  assert.ok(!decrease.test('    anyway_count = 1'));
 });
 
 test('braces pair, comments toggle, and blocks fold by indentation', () => {

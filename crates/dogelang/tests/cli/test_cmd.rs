@@ -440,7 +440,7 @@ fn nested_functions_with_one_name_stay_apart() {
 #[test]
 fn a_test_that_calls_env_exit_fails_and_the_rest_still_run() {
     let source = "so env\n\n\
-        such test_quits:\n    pls\n        env.exit(3)\n    oh no err!\n        bark \"caught\"\n    bark \"after\"\nwow\n\n\
+        such test_quits:\n    pls\n        env.exit(3)\n    oh no err!\n        bark \"caught\"\n    anyway\n        bark \"cleanup\"\n    bark \"after\"\nwow\n\n\
         such test_after:\n    amaze 1 == 1\nwow\n\nwow\n";
     let dir = suite("exits", &[("test_exit.doge", source)]);
     let (code, stdout, _) = test_in(&dir, &["test_exit.doge"]);
@@ -457,7 +457,7 @@ fn a_test_that_calls_env_exit_fails_and_the_rest_still_run() {
         "{stdout}"
     );
     assert!(
-        !stdout.contains("caught") && !stdout.contains("\nafter\n"),
+        !stdout.contains("caught") && !stdout.contains("cleanup") && !stdout.contains("\nafter\n"),
         "{stdout}"
     );
 }

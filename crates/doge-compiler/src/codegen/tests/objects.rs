@@ -11,7 +11,7 @@ fn method_read_as_a_value_binds_and_emits_the_gate() {
         .contains("attr_get_or_bind(global_ref(&env.v_a, \"a\")?, \"speak\", &class_has_method)"));
     assert!(out.contains("fn class_has_method(class_id: u32, name: &str) -> bool"));
     assert!(out.contains("    DISPATCH.has_method(class_id, name)\n"));
-    assert!(out.contains("        &[Method::new(\"speak\", ma_0_speak)],\n"));
+    assert!(out.contains("        &[Method::new(\"speak\", ma_13_speak)],\n"));
 }
 
 #[test]
@@ -22,7 +22,7 @@ fn calling_a_bound_method_routes_through_call_method() {
         "many Shibe:\n    such speak:\n        return 1\n    wow\nwow\nsuch a = Shibe()\nsuch f = a.speak\nf()\nwow\n",
     );
     assert!(out.contains("fn call_value(callee: Value"));
-    assert!(out.contains("fn ma_0_speak(recv: Value, args: Vec<Value>, env: &mut Env)"));
+    assert!(out.contains("fn ma_13_speak(recv: Value, args: Vec<Value>, env: &mut Env)"));
     assert!(!out.contains("fn call_method"));
 }
 
@@ -55,7 +55,7 @@ fn method_call_is_dynamic() {
 #[test]
 fn self_resolves_to_param() {
     let out = gen("many Shibe:\n    such speak:\n        bark self\n    wow\nwow\nsuch k = Shibe()\nk.speak()\nwow\n");
-    assert!(out.contains("fn mb_0_speak(mut v_self: Value, env: &mut Env)"));
+    assert!(out.contains("fn mb_13_speak(mut v_self: Value, env: &mut Env)"));
     assert!(out.contains("bark(&v_self)?"));
 }
 
@@ -63,9 +63,9 @@ fn self_resolves_to_param() {
 fn no_init_class_takes_no_args() {
     let out =
         gen("many Thing:\n    such go:\n        bark 1\n    wow\nwow\nsuch t = Thing()\nwow\n");
-    assert!(out.contains("fn n_0(env: &mut Env) -> DogeResult<Value> {"));
-    assert!(out.contains("let obj = Value::object(0u32, \"Thing\");"));
-    assert!(!out.contains("mf_0_init"));
+    assert!(out.contains("fn n_13(env: &mut Env) -> DogeResult<Value> {"));
+    assert!(out.contains("let obj = Value::object(13u32, \"Thing\");"));
+    assert!(!out.contains("mf_13_init"));
 }
 
 #[test]
@@ -89,7 +89,7 @@ fn calling_a_class_value_dispatches_to_the_constructor() {
     assert!(out.contains(&format!("Value::class({id}u32, \"Shibe\")")));
     assert!(out.contains(&format!("        ({id}u32, fa_{id}),\n")));
     assert!(out.contains("let [b0] = bind_positional(\"Shibe\", args, 1usize, &[], false)?;"));
-    assert!(out.contains("    n_0(b0, env)\n"));
+    assert!(out.contains("    n_13(b0, env)\n"));
 }
 
 /// A child dispatches its inherited methods to the ancestor that defines them,
@@ -103,12 +103,12 @@ fn inherited_methods_dispatch_to_the_defining_class() {
     // table sorted by name.
     assert!(
         out.contains(
-            "        &[Method::new(\"bar\", ma_0_bar), Method::new(\"foo\", ma_0_foo)],\n        &[Method::new(\"bar\", ma_1_bar), Method::new(\"foo\", ma_0_foo)],\n"
+            "        &[Method::new(\"bar\", ma_13_bar), Method::new(\"foo\", ma_13_foo)],\n        &[Method::new(\"bar\", ma_14_bar), Method::new(\"foo\", ma_13_foo)],\n"
         ),
         "B inherits foo and overrides bar:\n{out}"
     );
-    assert!(out.contains("    mf_0_foo(recv, env)\n"), "{out}");
-    assert!(out.contains("    mf_1_bar(recv, env)\n"), "{out}");
+    assert!(out.contains("    mf_13_foo(recv, env)\n"), "{out}");
+    assert!(out.contains("    mf_14_bar(recv, env)\n"), "{out}");
     // An arity error names the class whose header the call binds to, as the
     // interpreter and the checker's `super` call do.
     assert!(
@@ -122,13 +122,13 @@ fn inherited_methods_dispatch_to_the_defining_class() {
 fn child_inherits_the_parent_init() {
     let src = "many A:\n    such init much name:\n        self.name = name\n    wow\nwow\nmany B much A:\n    such greet:\n        return self.name\n    wow\nwow\nsuch b = B(\"kabosu\")\nwow\n";
     let out = gen(src);
-    // n_1 (B's constructor) runs A's init wrapper, mf_0_init, on the new object.
+    // n_14 (B's constructor) runs A's init wrapper, mf_13_init, on the new object.
     assert!(
-        out.contains("fn n_1(v_name: Value, env: &mut Env)"),
+        out.contains("fn n_14(v_name: Value, env: &mut Env)"),
         "B's constructor takes A's init parameters:\n{out}"
     );
     assert!(
-        out.contains("mf_0_init(obj.clone()"),
+        out.contains("mf_13_init(obj.clone()"),
         "B's constructor runs the inherited init:\n{out}"
     );
 }
@@ -140,7 +140,7 @@ fn super_call_targets_the_parent_wrapper() {
     let src = "many A:\n    such speak:\n        return 1\n    wow\nwow\nmany B much A:\n    such speak:\n        return super.speak()\n    wow\nwow\nsuch b = B()\nbark b.speak()\nwow\n";
     let out = gen(src);
     assert!(
-        out.contains("mf_0_speak(v_self.clone(), &mut *env)"),
+        out.contains("mf_13_speak(v_self.clone(), &mut *env)"),
         "super.speak() in B calls A's wrapper with self:\n{out}"
     );
 }

@@ -11,11 +11,11 @@
 [1, "a"].pop([1]) TypeError: List.pop needs an Int index, got a List
 [1, "a"].pop({a: 1}) TypeError: List.pop needs an Int index, got a Dict
 [1, "a"].pop({1}) TypeError: List.pop needs an Int index, got a Set
-[1, "a"].pop(Shibe()) TypeError: List.pop needs an Int index, got an Object
+[1, "a"].pop(Shibe()) TypeError: List.pop needs an Int index, got a Shibe
 [1, "a"].pop(wag) TypeError: List.pop needs an Int index, got a Function
 [1, "a"].pop(Shibe) TypeError: List.pop needs an Int index, got a Class
 [1, "a"].pop(Shibe().wag) TypeError: List.pop needs an Int index, got a Method
-[1, "a"].pop(err) TypeError: List.pop needs an Int index, got an Error
+[1, "a"].pop(err) TypeError: List.pop needs an Int index, got a ValueError
 [1, "a"].pop(pack.bowl()) TypeError: List.pop needs an Int index, got a Bowl
 [1, "a"].pop(2 ** 70) ValueError: List.pop needs an Int index, but 1180591620717411303424 is too large
 [1, "a"].pop(10 ** 400) ValueError: List.pop needs an Int index, but 1000000000…0000000000 (401 digits) is too large
@@ -34,7 +34,7 @@
 [1, "a"].insert([1], none) TypeError: List.insert needs an Int index, got a List
 [1, "a"].insert({a: 1}, none) TypeError: List.insert needs an Int index, got a Dict
 [1, "a"].insert({1}, none) TypeError: List.insert needs an Int index, got a Set
-[1, "a"].insert(Shibe(), none) TypeError: List.insert needs an Int index, got an Object
+[1, "a"].insert(Shibe(), none) TypeError: List.insert needs an Int index, got a Shibe
 [1, "a"].insert(2 ** 70, none) ValueError: List.insert needs an Int index, but 1180591620717411303424 is too large
 [1, "a"].insert(10 ** 400, none) ValueError: List.insert needs an Int index, but 1000000000…0000000000 (401 digits) is too large
 [1, "a"].insert(253402300800, none) IndexOutOfBounds: index 253402300800 is out of bounds for length 2
@@ -53,7 +53,7 @@
 [1, "a"].index_of(none, [1]) TypeError: List.index_of needs an Int start, got a List
 [1, "a"].index_of(none, {a: 1}) TypeError: List.index_of needs an Int start, got a Dict
 [1, "a"].index_of(none, {1}) TypeError: List.index_of needs an Int start, got a Set
-[1, "a"].index_of(none, Shibe()) TypeError: List.index_of needs an Int start, got an Object
+[1, "a"].index_of(none, Shibe()) TypeError: List.index_of needs an Int start, got a Shibe
 [1, "a"].index_of(none, 2 ** 70) ValueError: List.index_of needs an Int start, but 1180591620717411303424 is too large
 [1, "a"].index_of(none, 10 ** 400) ValueError: List.index_of needs an Int start, but 1000000000…0000000000 (401 digits) is too large
 [1, "a"].index_of(none, none, none) TypeError: List.index_of takes 1 or 2 arguments, got 3
@@ -70,9 +70,9 @@
 [1, "a"].sort([1]) TypeError: List.sort key must be a function, got a List
 [1, "a"].sort({a: 1}) TypeError: List.sort key must be a function, got a Dict
 [1, "a"].sort({1}) TypeError: List.sort key must be a function, got a Set
-[1, "a"].sort(Shibe()) TypeError: List.sort key must be a function, got an Object
+[1, "a"].sort(Shibe()) TypeError: List.sort key must be a function, got a Shibe
 [1, "a"].sort(wag) TypeError: List.sort keys must be all numbers, all Strs, all Bytes, or all Lists, but found an Int and a Str
-[1, "a"].sort(err) TypeError: List.sort key must be a function, got an Error
+[1, "a"].sort(err) TypeError: List.sort key must be a function, got a ValueError
 [1, "a"].sort(pack.bowl()) TypeError: List.sort key must be a function, got a Bowl
 [1, "a"].sort(none, none) TypeError: List.sort needs a Bool for reverse, got a None
 [1, "a"].sort(none, 3) TypeError: List.sort needs a Bool for reverse, got an Int
@@ -83,7 +83,7 @@
 [1, "a"].sort(none, [1]) TypeError: List.sort needs a Bool for reverse, got a List
 [1, "a"].sort(none, {a: 1}) TypeError: List.sort needs a Bool for reverse, got a Dict
 [1, "a"].sort(none, {1}) TypeError: List.sort needs a Bool for reverse, got a Set
-[1, "a"].sort(none, Shibe()) TypeError: List.sort needs a Bool for reverse, got an Object
+[1, "a"].sort(none, Shibe()) TypeError: List.sort needs a Bool for reverse, got a Shibe
 [1, "a"].sort(none, none, none) TypeError: List.sort takes 0 to 2 arguments, got 3
 [1, "a"].reverse(none) TypeError: List.reverse takes 0 arguments, got 1
 [1, "a"].reverse(none, none) TypeError: List.reverse takes 0 arguments, got 2
@@ -97,11 +97,11 @@
 [1, "a"].extend(3) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Int
 [1, "a"].extend(2.5) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Float
 [1, "a"].extend(dec("1.5")) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Decimal
-[1, "a"].extend(Shibe()) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Object
+[1, "a"].extend(Shibe()) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Shibe
 [1, "a"].extend(wag) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Function
 [1, "a"].extend(Shibe) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Class
 [1, "a"].extend(Shibe().wag) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Method
-[1, "a"].extend(err) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Error
+[1, "a"].extend(err) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a ValueError
 [1, "a"].extend(pack.bowl()) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bowl
 [1, "a"].extend(none, none) TypeError: List.extend takes 1 argument, got 2
 [1, "a"].extend(none, none, none) TypeError: List.extend takes 1 argument, got 3
@@ -121,11 +121,11 @@
 [1, "a"].join([1]) TypeError: List.join needs a Str, got a List
 [1, "a"].join({a: 1}) TypeError: List.join needs a Str, got a Dict
 [1, "a"].join({1}) TypeError: List.join needs a Str, got a Set
-[1, "a"].join(Shibe()) TypeError: List.join needs a Str, got an Object
+[1, "a"].join(Shibe()) TypeError: List.join needs a Str, got a Shibe
 [1, "a"].join(wag) TypeError: List.join needs a Str, got a Function
 [1, "a"].join(Shibe) TypeError: List.join needs a Str, got a Class
 [1, "a"].join(Shibe().wag) TypeError: List.join needs a Str, got a Method
-[1, "a"].join(err) TypeError: List.join needs a Str, got an Error
+[1, "a"].join(err) TypeError: List.join needs a Str, got a ValueError
 [1, "a"].join(pack.bowl()) TypeError: List.join needs a Str, got a Bowl
 [1, "a"].join(none, none) TypeError: List.join takes 0 or 1 arguments, got 2
 [1, "a"].join(none, none, none) TypeError: List.join takes 0 or 1 arguments, got 3
@@ -147,7 +147,7 @@
 [].insert([1], none) TypeError: List.insert needs an Int index, got a List
 [].insert({a: 1}, none) TypeError: List.insert needs an Int index, got a Dict
 [].insert({1}, none) TypeError: List.insert needs an Int index, got a Set
-[].insert(Shibe(), none) TypeError: List.insert needs an Int index, got an Object
+[].insert(Shibe(), none) TypeError: List.insert needs an Int index, got a Shibe
 [].insert(-1, none) IndexOutOfBounds: index -1 is out of bounds for length 0
 [].insert(2 ** 70, none) ValueError: List.insert needs an Int index, but 1180591620717411303424 is too large
 [].insert(10 ** 400, none) ValueError: List.insert needs an Int index, but 1000000000…0000000000 (401 digits) is too large
@@ -167,7 +167,7 @@
 [].index_of(none, [1]) TypeError: List.index_of needs an Int start, got a List
 [].index_of(none, {a: 1}) TypeError: List.index_of needs an Int start, got a Dict
 [].index_of(none, {1}) TypeError: List.index_of needs an Int start, got a Set
-[].index_of(none, Shibe()) TypeError: List.index_of needs an Int start, got an Object
+[].index_of(none, Shibe()) TypeError: List.index_of needs an Int start, got a Shibe
 [].index_of(none, 2 ** 70) ValueError: List.index_of needs an Int start, but 1180591620717411303424 is too large
 [].index_of(none, 10 ** 400) ValueError: List.index_of needs an Int start, but 1000000000…0000000000 (401 digits) is too large
 [].index_of(none, none, none) TypeError: List.index_of takes 1 or 2 arguments, got 3
@@ -183,8 +183,8 @@
 [].sort([1]) TypeError: List.sort key must be a function, got a List
 [].sort({a: 1}) TypeError: List.sort key must be a function, got a Dict
 [].sort({1}) TypeError: List.sort key must be a function, got a Set
-[].sort(Shibe()) TypeError: List.sort key must be a function, got an Object
-[].sort(err) TypeError: List.sort key must be a function, got an Error
+[].sort(Shibe()) TypeError: List.sort key must be a function, got a Shibe
+[].sort(err) TypeError: List.sort key must be a function, got a ValueError
 [].sort(pack.bowl()) TypeError: List.sort key must be a function, got a Bowl
 [].sort(none, none) TypeError: List.sort needs a Bool for reverse, got a None
 [].sort(none, 3) TypeError: List.sort needs a Bool for reverse, got an Int
@@ -195,7 +195,7 @@
 [].sort(none, [1]) TypeError: List.sort needs a Bool for reverse, got a List
 [].sort(none, {a: 1}) TypeError: List.sort needs a Bool for reverse, got a Dict
 [].sort(none, {1}) TypeError: List.sort needs a Bool for reverse, got a Set
-[].sort(none, Shibe()) TypeError: List.sort needs a Bool for reverse, got an Object
+[].sort(none, Shibe()) TypeError: List.sort needs a Bool for reverse, got a Shibe
 [].sort(none, none, none) TypeError: List.sort takes 0 to 2 arguments, got 3
 [].reverse(none) TypeError: List.reverse takes 0 arguments, got 1
 [].reverse(none, none) TypeError: List.reverse takes 0 arguments, got 2
@@ -209,11 +209,11 @@
 [].extend(3) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Int
 [].extend(2.5) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Float
 [].extend(dec("1.5")) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Decimal
-[].extend(Shibe()) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Object
+[].extend(Shibe()) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Shibe
 [].extend(wag) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Function
 [].extend(Shibe) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Class
 [].extend(Shibe().wag) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Method
-[].extend(err) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Error
+[].extend(err) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a ValueError
 [].extend(pack.bowl()) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bowl
 [].extend(none, none) TypeError: List.extend takes 1 argument, got 2
 [].extend(none, none, none) TypeError: List.extend takes 1 argument, got 3
@@ -232,11 +232,11 @@
 [].join([1]) TypeError: List.join needs a Str, got a List
 [].join({a: 1}) TypeError: List.join needs a Str, got a Dict
 [].join({1}) TypeError: List.join needs a Str, got a Set
-[].join(Shibe()) TypeError: List.join needs a Str, got an Object
+[].join(Shibe()) TypeError: List.join needs a Str, got a Shibe
 [].join(wag) TypeError: List.join needs a Str, got a Function
 [].join(Shibe) TypeError: List.join needs a Str, got a Class
 [].join(Shibe().wag) TypeError: List.join needs a Str, got a Method
-[].join(err) TypeError: List.join needs a Str, got an Error
+[].join(err) TypeError: List.join needs a Str, got a ValueError
 [].join(pack.bowl()) TypeError: List.join needs a Str, got a Bowl
 [].join(none, none) TypeError: List.join takes 0 or 1 arguments, got 2
 [].join(none, none, none) TypeError: List.join takes 0 or 1 arguments, got 3
@@ -256,11 +256,11 @@
 {a: 1}.has([1]) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a List | such fix: key it by something that names it: a Str, or an Int id
 {a: 1}.has({a: 1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Dict | such fix: key it by something that names it: a Str, or an Int id
 {a: 1}.has({1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Set | such fix: key it by something that names it: a Str, or an Int id
-{a: 1}.has(Shibe()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got an Object | such fix: key it by something that names it: a Str, or an Int id
+{a: 1}.has(Shibe()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Shibe | such fix: key it by something that names it: a Str, or an Int id
 {a: 1}.has(wag) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Function | such fix: key it by something that names it: a Str, or an Int id
 {a: 1}.has(Shibe) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Class | such fix: key it by something that names it: a Str, or an Int id
 {a: 1}.has(Shibe().wag) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Method | such fix: key it by something that names it: a Str, or an Int id
-{a: 1}.has(err) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got an Error | such fix: key it by something that names it: a Str, or an Int id
+{a: 1}.has(err) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a ValueError | such fix: key it by something that names it: a Str, or an Int id
 {a: 1}.has(pack.bowl()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Bowl | such fix: key it by something that names it: a Str, or an Int id
 {a: 1}.has(none, none) TypeError: Dict.has takes 1 argument, got 2
 {a: 1}.has(none, none, none) TypeError: Dict.has takes 1 argument, got 3
@@ -271,11 +271,11 @@
 {a: 1}.get([1]) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a List | such fix: key it by something that names it: a Str, or an Int id
 {a: 1}.get({a: 1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Dict | such fix: key it by something that names it: a Str, or an Int id
 {a: 1}.get({1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Set | such fix: key it by something that names it: a Str, or an Int id
-{a: 1}.get(Shibe()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got an Object | such fix: key it by something that names it: a Str, or an Int id
+{a: 1}.get(Shibe()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Shibe | such fix: key it by something that names it: a Str, or an Int id
 {a: 1}.get(wag) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Function | such fix: key it by something that names it: a Str, or an Int id
 {a: 1}.get(Shibe) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Class | such fix: key it by something that names it: a Str, or an Int id
 {a: 1}.get(Shibe().wag) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Method | such fix: key it by something that names it: a Str, or an Int id
-{a: 1}.get(err) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got an Error | such fix: key it by something that names it: a Str, or an Int id
+{a: 1}.get(err) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a ValueError | such fix: key it by something that names it: a Str, or an Int id
 {a: 1}.get(pack.bowl()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Bowl | such fix: key it by something that names it: a Str, or an Int id
 {a: 1}.get(none, none, none) TypeError: Dict.get takes 1 or 2 arguments, got 3
 {a: 1}.pop() TypeError: Dict.pop takes 1 or 2 arguments, got 0
@@ -289,11 +289,11 @@
 {a: 1}.pop([1]) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a List | such fix: key it by something that names it: a Str, or an Int id
 {a: 1}.pop({a: 1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Dict | such fix: key it by something that names it: a Str, or an Int id
 {a: 1}.pop({1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Set | such fix: key it by something that names it: a Str, or an Int id
-{a: 1}.pop(Shibe()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got an Object | such fix: key it by something that names it: a Str, or an Int id
+{a: 1}.pop(Shibe()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Shibe | such fix: key it by something that names it: a Str, or an Int id
 {a: 1}.pop(wag) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Function | such fix: key it by something that names it: a Str, or an Int id
 {a: 1}.pop(Shibe) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Class | such fix: key it by something that names it: a Str, or an Int id
 {a: 1}.pop(Shibe().wag) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Method | such fix: key it by something that names it: a Str, or an Int id
-{a: 1}.pop(err) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got an Error | such fix: key it by something that names it: a Str, or an Int id
+{a: 1}.pop(err) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a ValueError | such fix: key it by something that names it: a Str, or an Int id
 {a: 1}.pop(pack.bowl()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Bowl | such fix: key it by something that names it: a Str, or an Int id
 {a: 1}.pop(0) KeyError: no such key: 0
 {a: 1}.pop(-1) KeyError: no such key: -1
@@ -316,11 +316,11 @@
 {a: 1}.remove([1]) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a List | such fix: key it by something that names it: a Str, or an Int id
 {a: 1}.remove({a: 1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Dict | such fix: key it by something that names it: a Str, or an Int id
 {a: 1}.remove({1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Set | such fix: key it by something that names it: a Str, or an Int id
-{a: 1}.remove(Shibe()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got an Object | such fix: key it by something that names it: a Str, or an Int id
+{a: 1}.remove(Shibe()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Shibe | such fix: key it by something that names it: a Str, or an Int id
 {a: 1}.remove(wag) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Function | such fix: key it by something that names it: a Str, or an Int id
 {a: 1}.remove(Shibe) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Class | such fix: key it by something that names it: a Str, or an Int id
 {a: 1}.remove(Shibe().wag) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Method | such fix: key it by something that names it: a Str, or an Int id
-{a: 1}.remove(err) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got an Error | such fix: key it by something that names it: a Str, or an Int id
+{a: 1}.remove(err) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a ValueError | such fix: key it by something that names it: a Str, or an Int id
 {a: 1}.remove(pack.bowl()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Bowl | such fix: key it by something that names it: a Str, or an Int id
 {a: 1}.remove(0) KeyError: no such key: 0
 {a: 1}.remove(-1) KeyError: no such key: -1
@@ -346,11 +346,11 @@
 {a: 1}.update(bytes([255])) TypeError: Dict.update needs a Dict, got a Bytes
 {a: 1}.update([1]) TypeError: Dict.update needs a Dict, got a List
 {a: 1}.update({1}) TypeError: Dict.update needs a Dict, got a Set
-{a: 1}.update(Shibe()) TypeError: Dict.update needs a Dict, got an Object
+{a: 1}.update(Shibe()) TypeError: Dict.update needs a Dict, got a Shibe
 {a: 1}.update(wag) TypeError: Dict.update needs a Dict, got a Function
 {a: 1}.update(Shibe) TypeError: Dict.update needs a Dict, got a Class
 {a: 1}.update(Shibe().wag) TypeError: Dict.update needs a Dict, got a Method
-{a: 1}.update(err) TypeError: Dict.update needs a Dict, got an Error
+{a: 1}.update(err) TypeError: Dict.update needs a Dict, got a ValueError
 {a: 1}.update(pack.bowl()) TypeError: Dict.update needs a Dict, got a Bowl
 {a: 1}.update(none, none) TypeError: Dict.update takes 1 argument, got 2
 {a: 1}.update(none, none, none) TypeError: Dict.update takes 1 argument, got 3
@@ -373,11 +373,11 @@
 {}.has([1]) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a List | such fix: key it by something that names it: a Str, or an Int id
 {}.has({a: 1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Dict | such fix: key it by something that names it: a Str, or an Int id
 {}.has({1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Set | such fix: key it by something that names it: a Str, or an Int id
-{}.has(Shibe()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got an Object | such fix: key it by something that names it: a Str, or an Int id
+{}.has(Shibe()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Shibe | such fix: key it by something that names it: a Str, or an Int id
 {}.has(wag) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Function | such fix: key it by something that names it: a Str, or an Int id
 {}.has(Shibe) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Class | such fix: key it by something that names it: a Str, or an Int id
 {}.has(Shibe().wag) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Method | such fix: key it by something that names it: a Str, or an Int id
-{}.has(err) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got an Error | such fix: key it by something that names it: a Str, or an Int id
+{}.has(err) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a ValueError | such fix: key it by something that names it: a Str, or an Int id
 {}.has(pack.bowl()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Bowl | such fix: key it by something that names it: a Str, or an Int id
 {}.has(none, none) TypeError: Dict.has takes 1 argument, got 2
 {}.has(none, none, none) TypeError: Dict.has takes 1 argument, got 3
@@ -388,11 +388,11 @@
 {}.get([1]) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a List | such fix: key it by something that names it: a Str, or an Int id
 {}.get({a: 1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Dict | such fix: key it by something that names it: a Str, or an Int id
 {}.get({1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Set | such fix: key it by something that names it: a Str, or an Int id
-{}.get(Shibe()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got an Object | such fix: key it by something that names it: a Str, or an Int id
+{}.get(Shibe()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Shibe | such fix: key it by something that names it: a Str, or an Int id
 {}.get(wag) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Function | such fix: key it by something that names it: a Str, or an Int id
 {}.get(Shibe) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Class | such fix: key it by something that names it: a Str, or an Int id
 {}.get(Shibe().wag) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Method | such fix: key it by something that names it: a Str, or an Int id
-{}.get(err) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got an Error | such fix: key it by something that names it: a Str, or an Int id
+{}.get(err) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a ValueError | such fix: key it by something that names it: a Str, or an Int id
 {}.get(pack.bowl()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Bowl | such fix: key it by something that names it: a Str, or an Int id
 {}.get(none, none, none) TypeError: Dict.get takes 1 or 2 arguments, got 3
 {}.pop() TypeError: Dict.pop takes 1 or 2 arguments, got 0
@@ -406,11 +406,11 @@
 {}.pop([1]) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a List | such fix: key it by something that names it: a Str, or an Int id
 {}.pop({a: 1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Dict | such fix: key it by something that names it: a Str, or an Int id
 {}.pop({1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Set | such fix: key it by something that names it: a Str, or an Int id
-{}.pop(Shibe()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got an Object | such fix: key it by something that names it: a Str, or an Int id
+{}.pop(Shibe()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Shibe | such fix: key it by something that names it: a Str, or an Int id
 {}.pop(wag) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Function | such fix: key it by something that names it: a Str, or an Int id
 {}.pop(Shibe) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Class | such fix: key it by something that names it: a Str, or an Int id
 {}.pop(Shibe().wag) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Method | such fix: key it by something that names it: a Str, or an Int id
-{}.pop(err) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got an Error | such fix: key it by something that names it: a Str, or an Int id
+{}.pop(err) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a ValueError | such fix: key it by something that names it: a Str, or an Int id
 {}.pop(pack.bowl()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Bowl | such fix: key it by something that names it: a Str, or an Int id
 {}.pop(0) KeyError: no such key: 0
 {}.pop(-1) KeyError: no such key: -1
@@ -433,11 +433,11 @@
 {}.remove([1]) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a List | such fix: key it by something that names it: a Str, or an Int id
 {}.remove({a: 1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Dict | such fix: key it by something that names it: a Str, or an Int id
 {}.remove({1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Set | such fix: key it by something that names it: a Str, or an Int id
-{}.remove(Shibe()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got an Object | such fix: key it by something that names it: a Str, or an Int id
+{}.remove(Shibe()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Shibe | such fix: key it by something that names it: a Str, or an Int id
 {}.remove(wag) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Function | such fix: key it by something that names it: a Str, or an Int id
 {}.remove(Shibe) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Class | such fix: key it by something that names it: a Str, or an Int id
 {}.remove(Shibe().wag) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Method | such fix: key it by something that names it: a Str, or an Int id
-{}.remove(err) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got an Error | such fix: key it by something that names it: a Str, or an Int id
+{}.remove(err) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a ValueError | such fix: key it by something that names it: a Str, or an Int id
 {}.remove(pack.bowl()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Bowl | such fix: key it by something that names it: a Str, or an Int id
 {}.remove(0) KeyError: no such key: 0
 {}.remove(-1) KeyError: no such key: -1
@@ -463,11 +463,11 @@
 {}.update(bytes([255])) TypeError: Dict.update needs a Dict, got a Bytes
 {}.update([1]) TypeError: Dict.update needs a Dict, got a List
 {}.update({1}) TypeError: Dict.update needs a Dict, got a Set
-{}.update(Shibe()) TypeError: Dict.update needs a Dict, got an Object
+{}.update(Shibe()) TypeError: Dict.update needs a Dict, got a Shibe
 {}.update(wag) TypeError: Dict.update needs a Dict, got a Function
 {}.update(Shibe) TypeError: Dict.update needs a Dict, got a Class
 {}.update(Shibe().wag) TypeError: Dict.update needs a Dict, got a Method
-{}.update(err) TypeError: Dict.update needs a Dict, got an Error
+{}.update(err) TypeError: Dict.update needs a Dict, got a ValueError
 {}.update(pack.bowl()) TypeError: Dict.update needs a Dict, got a Bowl
 {}.update(none, none) TypeError: Dict.update takes 1 argument, got 2
 {}.update(none, none, none) TypeError: Dict.update takes 1 argument, got 3
@@ -481,11 +481,11 @@
 {1, "a"}.add([1]) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a List | such fix: key it by something that names it: a Str, or an Int id
 {1, "a"}.add({a: 1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Dict | such fix: key it by something that names it: a Str, or an Int id
 {1, "a"}.add({1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Set | such fix: key it by something that names it: a Str, or an Int id
-{1, "a"}.add(Shibe()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got an Object | such fix: key it by something that names it: a Str, or an Int id
+{1, "a"}.add(Shibe()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Shibe | such fix: key it by something that names it: a Str, or an Int id
 {1, "a"}.add(wag) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Function | such fix: key it by something that names it: a Str, or an Int id
 {1, "a"}.add(Shibe) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Class | such fix: key it by something that names it: a Str, or an Int id
 {1, "a"}.add(Shibe().wag) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Method | such fix: key it by something that names it: a Str, or an Int id
-{1, "a"}.add(err) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got an Error | such fix: key it by something that names it: a Str, or an Int id
+{1, "a"}.add(err) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a ValueError | such fix: key it by something that names it: a Str, or an Int id
 {1, "a"}.add(pack.bowl()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Bowl | such fix: key it by something that names it: a Str, or an Int id
 {1, "a"}.add(none, none) TypeError: Set.add takes 1 argument, got 2
 {1, "a"}.add(none, none, none) TypeError: Set.add takes 1 argument, got 3
@@ -500,11 +500,11 @@
 {1, "a"}.remove([1]) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a List | such fix: key it by something that names it: a Str, or an Int id
 {1, "a"}.remove({a: 1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Dict | such fix: key it by something that names it: a Str, or an Int id
 {1, "a"}.remove({1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Set | such fix: key it by something that names it: a Str, or an Int id
-{1, "a"}.remove(Shibe()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got an Object | such fix: key it by something that names it: a Str, or an Int id
+{1, "a"}.remove(Shibe()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Shibe | such fix: key it by something that names it: a Str, or an Int id
 {1, "a"}.remove(wag) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Function | such fix: key it by something that names it: a Str, or an Int id
 {1, "a"}.remove(Shibe) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Class | such fix: key it by something that names it: a Str, or an Int id
 {1, "a"}.remove(Shibe().wag) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Method | such fix: key it by something that names it: a Str, or an Int id
-{1, "a"}.remove(err) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got an Error | such fix: key it by something that names it: a Str, or an Int id
+{1, "a"}.remove(err) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a ValueError | such fix: key it by something that names it: a Str, or an Int id
 {1, "a"}.remove(pack.bowl()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Bowl | such fix: key it by something that names it: a Str, or an Int id
 {1, "a"}.remove(0) KeyError: the Set has no element 0 | such fix: check first with: if x in s
 {1, "a"}.remove(-1) KeyError: the Set has no element -1 | such fix: check first with: if x in s
@@ -533,11 +533,11 @@
 {1, "a"}.is_subset(bytes([255])) TypeError: Set.is_subset needs a Set, got a Bytes
 {1, "a"}.is_subset([1]) TypeError: Set.is_subset needs a Set, got a List
 {1, "a"}.is_subset({a: 1}) TypeError: Set.is_subset needs a Set, got a Dict
-{1, "a"}.is_subset(Shibe()) TypeError: Set.is_subset needs a Set, got an Object
+{1, "a"}.is_subset(Shibe()) TypeError: Set.is_subset needs a Set, got a Shibe
 {1, "a"}.is_subset(wag) TypeError: Set.is_subset needs a Set, got a Function
 {1, "a"}.is_subset(Shibe) TypeError: Set.is_subset needs a Set, got a Class
 {1, "a"}.is_subset(Shibe().wag) TypeError: Set.is_subset needs a Set, got a Method
-{1, "a"}.is_subset(err) TypeError: Set.is_subset needs a Set, got an Error
+{1, "a"}.is_subset(err) TypeError: Set.is_subset needs a Set, got a ValueError
 {1, "a"}.is_subset(pack.bowl()) TypeError: Set.is_subset needs a Set, got a Bowl
 {1, "a"}.is_subset(none, none) TypeError: Set.is_subset takes 1 argument, got 2
 {1, "a"}.is_subset(none, none, none) TypeError: Set.is_subset takes 1 argument, got 3
@@ -548,11 +548,11 @@ set().add(bytes([255])) TypeError: Set elements and Dict keys are Int, Str, Bool
 set().add([1]) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a List | such fix: key it by something that names it: a Str, or an Int id
 set().add({a: 1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Dict | such fix: key it by something that names it: a Str, or an Int id
 set().add({1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Set | such fix: key it by something that names it: a Str, or an Int id
-set().add(Shibe()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got an Object | such fix: key it by something that names it: a Str, or an Int id
+set().add(Shibe()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Shibe | such fix: key it by something that names it: a Str, or an Int id
 set().add(wag) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Function | such fix: key it by something that names it: a Str, or an Int id
 set().add(Shibe) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Class | such fix: key it by something that names it: a Str, or an Int id
 set().add(Shibe().wag) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Method | such fix: key it by something that names it: a Str, or an Int id
-set().add(err) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got an Error | such fix: key it by something that names it: a Str, or an Int id
+set().add(err) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a ValueError | such fix: key it by something that names it: a Str, or an Int id
 set().add(pack.bowl()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Bowl | such fix: key it by something that names it: a Str, or an Int id
 set().add(none, none) TypeError: Set.add takes 1 argument, got 2
 set().add(none, none, none) TypeError: Set.add takes 1 argument, got 3
@@ -567,11 +567,11 @@ set().remove(bytes([255])) TypeError: Set elements and Dict keys are Int, Str, B
 set().remove([1]) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a List | such fix: key it by something that names it: a Str, or an Int id
 set().remove({a: 1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Dict | such fix: key it by something that names it: a Str, or an Int id
 set().remove({1}) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Set | such fix: key it by something that names it: a Str, or an Int id
-set().remove(Shibe()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got an Object | such fix: key it by something that names it: a Str, or an Int id
+set().remove(Shibe()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Shibe | such fix: key it by something that names it: a Str, or an Int id
 set().remove(wag) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Function | such fix: key it by something that names it: a Str, or an Int id
 set().remove(Shibe) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Class | such fix: key it by something that names it: a Str, or an Int id
 set().remove(Shibe().wag) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Method | such fix: key it by something that names it: a Str, or an Int id
-set().remove(err) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got an Error | such fix: key it by something that names it: a Str, or an Int id
+set().remove(err) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a ValueError | such fix: key it by something that names it: a Str, or an Int id
 set().remove(pack.bowl()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Bowl | such fix: key it by something that names it: a Str, or an Int id
 set().remove(0) KeyError: the Set has no element 0 | such fix: check first with: if x in s
 set().remove(-1) KeyError: the Set has no element -1 | such fix: check first with: if x in s
@@ -600,11 +600,11 @@ set().is_subset("x") TypeError: Set.is_subset needs a Set, got a Str
 set().is_subset(bytes([255])) TypeError: Set.is_subset needs a Set, got a Bytes
 set().is_subset([1]) TypeError: Set.is_subset needs a Set, got a List
 set().is_subset({a: 1}) TypeError: Set.is_subset needs a Set, got a Dict
-set().is_subset(Shibe()) TypeError: Set.is_subset needs a Set, got an Object
+set().is_subset(Shibe()) TypeError: Set.is_subset needs a Set, got a Shibe
 set().is_subset(wag) TypeError: Set.is_subset needs a Set, got a Function
 set().is_subset(Shibe) TypeError: Set.is_subset needs a Set, got a Class
 set().is_subset(Shibe().wag) TypeError: Set.is_subset needs a Set, got a Method
-set().is_subset(err) TypeError: Set.is_subset needs a Set, got an Error
+set().is_subset(err) TypeError: Set.is_subset needs a Set, got a ValueError
 set().is_subset(pack.bowl()) TypeError: Set.is_subset needs a Set, got a Bowl
 set().is_subset(none, none) TypeError: Set.is_subset takes 1 argument, got 2
 set().is_subset(none, none, none) TypeError: Set.is_subset takes 1 argument, got 3
@@ -630,11 +630,11 @@ bytes([97, 98]).index_of("x") TypeError: Bytes.index_of needs a Bytes needle, go
 bytes([97, 98]).index_of([1]) TypeError: Bytes.index_of needs a Bytes needle, got a List
 bytes([97, 98]).index_of({a: 1}) TypeError: Bytes.index_of needs a Bytes needle, got a Dict
 bytes([97, 98]).index_of({1}) TypeError: Bytes.index_of needs a Bytes needle, got a Set
-bytes([97, 98]).index_of(Shibe()) TypeError: Bytes.index_of needs a Bytes needle, got an Object
+bytes([97, 98]).index_of(Shibe()) TypeError: Bytes.index_of needs a Bytes needle, got a Shibe
 bytes([97, 98]).index_of(wag) TypeError: Bytes.index_of needs a Bytes needle, got a Function
 bytes([97, 98]).index_of(Shibe) TypeError: Bytes.index_of needs a Bytes needle, got a Class
 bytes([97, 98]).index_of(Shibe().wag) TypeError: Bytes.index_of needs a Bytes needle, got a Method
-bytes([97, 98]).index_of(err) TypeError: Bytes.index_of needs a Bytes needle, got an Error
+bytes([97, 98]).index_of(err) TypeError: Bytes.index_of needs a Bytes needle, got a ValueError
 bytes([97, 98]).index_of(pack.bowl()) TypeError: Bytes.index_of needs a Bytes needle, got a Bowl
 bytes([97, 98]).index_of(bytes([255]), none) TypeError: Bytes.index_of needs an Int start, got a None
 bytes([97, 98]).index_of(bytes([255]), true) TypeError: Bytes.index_of needs an Int start, got a Bool
@@ -645,7 +645,7 @@ bytes([97, 98]).index_of(bytes([255]), bytes([255])) TypeError: Bytes.index_of n
 bytes([97, 98]).index_of(bytes([255]), [1]) TypeError: Bytes.index_of needs an Int start, got a List
 bytes([97, 98]).index_of(bytes([255]), {a: 1}) TypeError: Bytes.index_of needs an Int start, got a Dict
 bytes([97, 98]).index_of(bytes([255]), {1}) TypeError: Bytes.index_of needs an Int start, got a Set
-bytes([97, 98]).index_of(bytes([255]), Shibe()) TypeError: Bytes.index_of needs an Int start, got an Object
+bytes([97, 98]).index_of(bytes([255]), Shibe()) TypeError: Bytes.index_of needs an Int start, got a Shibe
 bytes([97, 98]).index_of(bytes([255]), 2 ** 70) ValueError: Bytes.index_of needs an Int start, but 1180591620717411303424 is too large
 bytes([97, 98]).index_of(bytes([255]), 10 ** 400) ValueError: Bytes.index_of needs an Int start, but 1000000000…0000000000 (401 digits) is too large
 bytes([97, 98]).index_of(none, none, none) TypeError: Bytes.index_of takes 1 or 2 arguments, got 3
@@ -659,11 +659,11 @@ bytes([97, 98]).split("x") TypeError: Bytes.split needs a Bytes separator, got a
 bytes([97, 98]).split([1]) TypeError: Bytes.split needs a Bytes separator, got a List
 bytes([97, 98]).split({a: 1}) TypeError: Bytes.split needs a Bytes separator, got a Dict
 bytes([97, 98]).split({1}) TypeError: Bytes.split needs a Bytes separator, got a Set
-bytes([97, 98]).split(Shibe()) TypeError: Bytes.split needs a Bytes separator, got an Object
+bytes([97, 98]).split(Shibe()) TypeError: Bytes.split needs a Bytes separator, got a Shibe
 bytes([97, 98]).split(wag) TypeError: Bytes.split needs a Bytes separator, got a Function
 bytes([97, 98]).split(Shibe) TypeError: Bytes.split needs a Bytes separator, got a Class
 bytes([97, 98]).split(Shibe().wag) TypeError: Bytes.split needs a Bytes separator, got a Method
-bytes([97, 98]).split(err) TypeError: Bytes.split needs a Bytes separator, got an Error
+bytes([97, 98]).split(err) TypeError: Bytes.split needs a Bytes separator, got a ValueError
 bytes([97, 98]).split(pack.bowl()) TypeError: Bytes.split needs a Bytes separator, got a Bowl
 bytes([97, 98]).split(none, none) TypeError: Bytes.split takes 1 argument, got 2
 bytes([97, 98]).split(none, none, none) TypeError: Bytes.split takes 1 argument, got 3
@@ -677,11 +677,11 @@ bytes([97, 98]).contains("x") TypeError: Bytes.contains needs a Bytes needle, go
 bytes([97, 98]).contains([1]) TypeError: Bytes.contains needs a Bytes needle, got a List
 bytes([97, 98]).contains({a: 1}) TypeError: Bytes.contains needs a Bytes needle, got a Dict
 bytes([97, 98]).contains({1}) TypeError: Bytes.contains needs a Bytes needle, got a Set
-bytes([97, 98]).contains(Shibe()) TypeError: Bytes.contains needs a Bytes needle, got an Object
+bytes([97, 98]).contains(Shibe()) TypeError: Bytes.contains needs a Bytes needle, got a Shibe
 bytes([97, 98]).contains(wag) TypeError: Bytes.contains needs a Bytes needle, got a Function
 bytes([97, 98]).contains(Shibe) TypeError: Bytes.contains needs a Bytes needle, got a Class
 bytes([97, 98]).contains(Shibe().wag) TypeError: Bytes.contains needs a Bytes needle, got a Method
-bytes([97, 98]).contains(err) TypeError: Bytes.contains needs a Bytes needle, got an Error
+bytes([97, 98]).contains(err) TypeError: Bytes.contains needs a Bytes needle, got a ValueError
 bytes([97, 98]).contains(pack.bowl()) TypeError: Bytes.contains needs a Bytes needle, got a Bowl
 bytes([97, 98]).contains(none, none) TypeError: Bytes.contains takes 1 argument, got 2
 bytes([97, 98]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument, got 3
@@ -707,11 +707,11 @@ bytes([]).index_of("x") TypeError: Bytes.index_of needs a Bytes needle, got a St
 bytes([]).index_of([1]) TypeError: Bytes.index_of needs a Bytes needle, got a List
 bytes([]).index_of({a: 1}) TypeError: Bytes.index_of needs a Bytes needle, got a Dict
 bytes([]).index_of({1}) TypeError: Bytes.index_of needs a Bytes needle, got a Set
-bytes([]).index_of(Shibe()) TypeError: Bytes.index_of needs a Bytes needle, got an Object
+bytes([]).index_of(Shibe()) TypeError: Bytes.index_of needs a Bytes needle, got a Shibe
 bytes([]).index_of(wag) TypeError: Bytes.index_of needs a Bytes needle, got a Function
 bytes([]).index_of(Shibe) TypeError: Bytes.index_of needs a Bytes needle, got a Class
 bytes([]).index_of(Shibe().wag) TypeError: Bytes.index_of needs a Bytes needle, got a Method
-bytes([]).index_of(err) TypeError: Bytes.index_of needs a Bytes needle, got an Error
+bytes([]).index_of(err) TypeError: Bytes.index_of needs a Bytes needle, got a ValueError
 bytes([]).index_of(pack.bowl()) TypeError: Bytes.index_of needs a Bytes needle, got a Bowl
 bytes([]).index_of(bytes([255]), none) TypeError: Bytes.index_of needs an Int start, got a None
 bytes([]).index_of(bytes([255]), true) TypeError: Bytes.index_of needs an Int start, got a Bool
@@ -722,7 +722,7 @@ bytes([]).index_of(bytes([255]), bytes([255])) TypeError: Bytes.index_of needs a
 bytes([]).index_of(bytes([255]), [1]) TypeError: Bytes.index_of needs an Int start, got a List
 bytes([]).index_of(bytes([255]), {a: 1}) TypeError: Bytes.index_of needs an Int start, got a Dict
 bytes([]).index_of(bytes([255]), {1}) TypeError: Bytes.index_of needs an Int start, got a Set
-bytes([]).index_of(bytes([255]), Shibe()) TypeError: Bytes.index_of needs an Int start, got an Object
+bytes([]).index_of(bytes([255]), Shibe()) TypeError: Bytes.index_of needs an Int start, got a Shibe
 bytes([]).index_of(bytes([255]), 2 ** 70) ValueError: Bytes.index_of needs an Int start, but 1180591620717411303424 is too large
 bytes([]).index_of(bytes([255]), 10 ** 400) ValueError: Bytes.index_of needs an Int start, but 1000000000…0000000000 (401 digits) is too large
 bytes([]).index_of(none, none, none) TypeError: Bytes.index_of takes 1 or 2 arguments, got 3
@@ -736,11 +736,11 @@ bytes([]).split("x") TypeError: Bytes.split needs a Bytes separator, got a Str
 bytes([]).split([1]) TypeError: Bytes.split needs a Bytes separator, got a List
 bytes([]).split({a: 1}) TypeError: Bytes.split needs a Bytes separator, got a Dict
 bytes([]).split({1}) TypeError: Bytes.split needs a Bytes separator, got a Set
-bytes([]).split(Shibe()) TypeError: Bytes.split needs a Bytes separator, got an Object
+bytes([]).split(Shibe()) TypeError: Bytes.split needs a Bytes separator, got a Shibe
 bytes([]).split(wag) TypeError: Bytes.split needs a Bytes separator, got a Function
 bytes([]).split(Shibe) TypeError: Bytes.split needs a Bytes separator, got a Class
 bytes([]).split(Shibe().wag) TypeError: Bytes.split needs a Bytes separator, got a Method
-bytes([]).split(err) TypeError: Bytes.split needs a Bytes separator, got an Error
+bytes([]).split(err) TypeError: Bytes.split needs a Bytes separator, got a ValueError
 bytes([]).split(pack.bowl()) TypeError: Bytes.split needs a Bytes separator, got a Bowl
 bytes([]).split(none, none) TypeError: Bytes.split takes 1 argument, got 2
 bytes([]).split(none, none, none) TypeError: Bytes.split takes 1 argument, got 3
@@ -754,11 +754,11 @@ bytes([]).contains("x") TypeError: Bytes.contains needs a Bytes needle, got a St
 bytes([]).contains([1]) TypeError: Bytes.contains needs a Bytes needle, got a List
 bytes([]).contains({a: 1}) TypeError: Bytes.contains needs a Bytes needle, got a Dict
 bytes([]).contains({1}) TypeError: Bytes.contains needs a Bytes needle, got a Set
-bytes([]).contains(Shibe()) TypeError: Bytes.contains needs a Bytes needle, got an Object
+bytes([]).contains(Shibe()) TypeError: Bytes.contains needs a Bytes needle, got a Shibe
 bytes([]).contains(wag) TypeError: Bytes.contains needs a Bytes needle, got a Function
 bytes([]).contains(Shibe) TypeError: Bytes.contains needs a Bytes needle, got a Class
 bytes([]).contains(Shibe().wag) TypeError: Bytes.contains needs a Bytes needle, got a Method
-bytes([]).contains(err) TypeError: Bytes.contains needs a Bytes needle, got an Error
+bytes([]).contains(err) TypeError: Bytes.contains needs a Bytes needle, got a ValueError
 bytes([]).contains(pack.bowl()) TypeError: Bytes.contains needs a Bytes needle, got a Bowl
 bytes([]).contains(none, none) TypeError: Bytes.contains takes 1 argument, got 2
 bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument, got 3
@@ -771,11 +771,11 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "abc".split([1]) TypeError: Str.split needs a Str, got a List
 "abc".split({a: 1}) TypeError: Str.split needs a Str, got a Dict
 "abc".split({1}) TypeError: Str.split needs a Str, got a Set
-"abc".split(Shibe()) TypeError: Str.split needs a Str, got an Object
+"abc".split(Shibe()) TypeError: Str.split needs a Str, got a Shibe
 "abc".split(wag) TypeError: Str.split needs a Str, got a Function
 "abc".split(Shibe) TypeError: Str.split needs a Str, got a Class
 "abc".split(Shibe().wag) TypeError: Str.split needs a Str, got a Method
-"abc".split(err) TypeError: Str.split needs a Str, got an Error
+"abc".split(err) TypeError: Str.split needs a Str, got a ValueError
 "abc".split(pack.bowl()) TypeError: Str.split needs a Str, got a Bowl
 "abc".split("") ValueError: cannot split on an empty Str
 "abc".split(none, none) TypeError: Str.split takes 0 or 1 arguments, got 2
@@ -802,11 +802,11 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "abc".starts_with([1]) TypeError: Str.starts_with needs a Str, got a List
 "abc".starts_with({a: 1}) TypeError: Str.starts_with needs a Str, got a Dict
 "abc".starts_with({1}) TypeError: Str.starts_with needs a Str, got a Set
-"abc".starts_with(Shibe()) TypeError: Str.starts_with needs a Str, got an Object
+"abc".starts_with(Shibe()) TypeError: Str.starts_with needs a Str, got a Shibe
 "abc".starts_with(wag) TypeError: Str.starts_with needs a Str, got a Function
 "abc".starts_with(Shibe) TypeError: Str.starts_with needs a Str, got a Class
 "abc".starts_with(Shibe().wag) TypeError: Str.starts_with needs a Str, got a Method
-"abc".starts_with(err) TypeError: Str.starts_with needs a Str, got an Error
+"abc".starts_with(err) TypeError: Str.starts_with needs a Str, got a ValueError
 "abc".starts_with(pack.bowl()) TypeError: Str.starts_with needs a Str, got a Bowl
 "abc".starts_with(none, none) TypeError: Str.starts_with takes 1 argument, got 2
 "abc".starts_with(none, none, none) TypeError: Str.starts_with takes 1 argument, got 3
@@ -820,11 +820,11 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "abc".ends_with([1]) TypeError: Str.ends_with needs a Str, got a List
 "abc".ends_with({a: 1}) TypeError: Str.ends_with needs a Str, got a Dict
 "abc".ends_with({1}) TypeError: Str.ends_with needs a Str, got a Set
-"abc".ends_with(Shibe()) TypeError: Str.ends_with needs a Str, got an Object
+"abc".ends_with(Shibe()) TypeError: Str.ends_with needs a Str, got a Shibe
 "abc".ends_with(wag) TypeError: Str.ends_with needs a Str, got a Function
 "abc".ends_with(Shibe) TypeError: Str.ends_with needs a Str, got a Class
 "abc".ends_with(Shibe().wag) TypeError: Str.ends_with needs a Str, got a Method
-"abc".ends_with(err) TypeError: Str.ends_with needs a Str, got an Error
+"abc".ends_with(err) TypeError: Str.ends_with needs a Str, got a ValueError
 "abc".ends_with(pack.bowl()) TypeError: Str.ends_with needs a Str, got a Bowl
 "abc".ends_with(none, none) TypeError: Str.ends_with takes 1 argument, got 2
 "abc".ends_with(none, none, none) TypeError: Str.ends_with takes 1 argument, got 3
@@ -838,11 +838,11 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "abc".index_of([1]) TypeError: Str.index_of needs a Str, got a List
 "abc".index_of({a: 1}) TypeError: Str.index_of needs a Str, got a Dict
 "abc".index_of({1}) TypeError: Str.index_of needs a Str, got a Set
-"abc".index_of(Shibe()) TypeError: Str.index_of needs a Str, got an Object
+"abc".index_of(Shibe()) TypeError: Str.index_of needs a Str, got a Shibe
 "abc".index_of(wag) TypeError: Str.index_of needs a Str, got a Function
 "abc".index_of(Shibe) TypeError: Str.index_of needs a Str, got a Class
 "abc".index_of(Shibe().wag) TypeError: Str.index_of needs a Str, got a Method
-"abc".index_of(err) TypeError: Str.index_of needs a Str, got an Error
+"abc".index_of(err) TypeError: Str.index_of needs a Str, got a ValueError
 "abc".index_of(pack.bowl()) TypeError: Str.index_of needs a Str, got a Bowl
 "abc".index_of("x", none) TypeError: Str.index_of needs an Int start, got a None
 "abc".index_of("x", true) TypeError: Str.index_of needs an Int start, got a Bool
@@ -853,7 +853,7 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "abc".index_of("x", [1]) TypeError: Str.index_of needs an Int start, got a List
 "abc".index_of("x", {a: 1}) TypeError: Str.index_of needs an Int start, got a Dict
 "abc".index_of("x", {1}) TypeError: Str.index_of needs an Int start, got a Set
-"abc".index_of("x", Shibe()) TypeError: Str.index_of needs an Int start, got an Object
+"abc".index_of("x", Shibe()) TypeError: Str.index_of needs an Int start, got a Shibe
 "abc".index_of("x", 2 ** 70) ValueError: Str.index_of needs an Int start, but 1180591620717411303424 is too large
 "abc".index_of("x", 10 ** 400) ValueError: Str.index_of needs an Int start, but 1000000000…0000000000 (401 digits) is too large
 "abc".index_of(none, none, none) TypeError: Str.index_of takes 1 or 2 arguments, got 3
@@ -867,11 +867,11 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "abc".count([1]) TypeError: Str.count needs a Str, got a List
 "abc".count({a: 1}) TypeError: Str.count needs a Str, got a Dict
 "abc".count({1}) TypeError: Str.count needs a Str, got a Set
-"abc".count(Shibe()) TypeError: Str.count needs a Str, got an Object
+"abc".count(Shibe()) TypeError: Str.count needs a Str, got a Shibe
 "abc".count(wag) TypeError: Str.count needs a Str, got a Function
 "abc".count(Shibe) TypeError: Str.count needs a Str, got a Class
 "abc".count(Shibe().wag) TypeError: Str.count needs a Str, got a Method
-"abc".count(err) TypeError: Str.count needs a Str, got an Error
+"abc".count(err) TypeError: Str.count needs a Str, got a ValueError
 "abc".count(pack.bowl()) TypeError: Str.count needs a Str, got a Bowl
 "abc".count("") ValueError: cannot count an empty Str
 "abc".count(none, none) TypeError: Str.count takes 1 argument, got 2
@@ -887,7 +887,7 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "abc".replace("x", [1]) TypeError: Str.replace needs a Str, got a List
 "abc".replace("x", {a: 1}) TypeError: Str.replace needs a Str, got a Dict
 "abc".replace("x", {1}) TypeError: Str.replace needs a Str, got a Set
-"abc".replace("x", Shibe()) TypeError: Str.replace needs a Str, got an Object
+"abc".replace("x", Shibe()) TypeError: Str.replace needs a Str, got a Shibe
 "abc".replace("", "x") ValueError: cannot replace an empty Str
 "abc".replace(none, none, none) TypeError: Str.replace takes 2 arguments, got 3
 "abc".upper(none) TypeError: Str.upper takes 0 arguments, got 1
@@ -906,11 +906,11 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "abc".pad_start([1]) TypeError: Str.pad_start needs an Int width, got a List
 "abc".pad_start({a: 1}) TypeError: Str.pad_start needs an Int width, got a Dict
 "abc".pad_start({1}) TypeError: Str.pad_start needs an Int width, got a Set
-"abc".pad_start(Shibe()) TypeError: Str.pad_start needs an Int width, got an Object
+"abc".pad_start(Shibe()) TypeError: Str.pad_start needs an Int width, got a Shibe
 "abc".pad_start(wag) TypeError: Str.pad_start needs an Int width, got a Function
 "abc".pad_start(Shibe) TypeError: Str.pad_start needs an Int width, got a Class
 "abc".pad_start(Shibe().wag) TypeError: Str.pad_start needs an Int width, got a Method
-"abc".pad_start(err) TypeError: Str.pad_start needs an Int width, got an Error
+"abc".pad_start(err) TypeError: Str.pad_start needs an Int width, got a ValueError
 "abc".pad_start(pack.bowl()) TypeError: Str.pad_start needs an Int width, got a Bowl
 "abc".pad_start(2 ** 70) ValueError: Str.pad_start needs an Int width, but 1180591620717411303424 is too large
 "abc".pad_start(10 ** 400) ValueError: Str.pad_start needs an Int width, but 1000000000…0000000000 (401 digits) is too large
@@ -924,7 +924,7 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "abc".pad_start(3, [1]) TypeError: Str.pad_start needs a one-character Str fill, got a List
 "abc".pad_start(3, {a: 1}) TypeError: Str.pad_start needs a one-character Str fill, got a Dict
 "abc".pad_start(3, {1}) TypeError: Str.pad_start needs a one-character Str fill, got a Set
-"abc".pad_start(3, Shibe()) TypeError: Str.pad_start needs a one-character Str fill, got an Object
+"abc".pad_start(3, Shibe()) TypeError: Str.pad_start needs a one-character Str fill, got a Shibe
 "abc".pad_start(3, "") ValueError: Str.pad_start needs a one-character fill, got 0 characters
 "abc".pad_start(3, "1e999") ValueError: Str.pad_start needs a one-character fill, got 5 characters
 "abc".pad_start(3, "UTC") ValueError: Str.pad_start needs a one-character fill, got 3 characters
@@ -940,11 +940,11 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "abc".pad_end([1]) TypeError: Str.pad_end needs an Int width, got a List
 "abc".pad_end({a: 1}) TypeError: Str.pad_end needs an Int width, got a Dict
 "abc".pad_end({1}) TypeError: Str.pad_end needs an Int width, got a Set
-"abc".pad_end(Shibe()) TypeError: Str.pad_end needs an Int width, got an Object
+"abc".pad_end(Shibe()) TypeError: Str.pad_end needs an Int width, got a Shibe
 "abc".pad_end(wag) TypeError: Str.pad_end needs an Int width, got a Function
 "abc".pad_end(Shibe) TypeError: Str.pad_end needs an Int width, got a Class
 "abc".pad_end(Shibe().wag) TypeError: Str.pad_end needs an Int width, got a Method
-"abc".pad_end(err) TypeError: Str.pad_end needs an Int width, got an Error
+"abc".pad_end(err) TypeError: Str.pad_end needs an Int width, got a ValueError
 "abc".pad_end(pack.bowl()) TypeError: Str.pad_end needs an Int width, got a Bowl
 "abc".pad_end(2 ** 70) ValueError: Str.pad_end needs an Int width, but 1180591620717411303424 is too large
 "abc".pad_end(10 ** 400) ValueError: Str.pad_end needs an Int width, but 1000000000…0000000000 (401 digits) is too large
@@ -958,7 +958,7 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "abc".pad_end(3, [1]) TypeError: Str.pad_end needs a one-character Str fill, got a List
 "abc".pad_end(3, {a: 1}) TypeError: Str.pad_end needs a one-character Str fill, got a Dict
 "abc".pad_end(3, {1}) TypeError: Str.pad_end needs a one-character Str fill, got a Set
-"abc".pad_end(3, Shibe()) TypeError: Str.pad_end needs a one-character Str fill, got an Object
+"abc".pad_end(3, Shibe()) TypeError: Str.pad_end needs a one-character Str fill, got a Shibe
 "abc".pad_end(3, "") ValueError: Str.pad_end needs a one-character fill, got 0 characters
 "abc".pad_end(3, "1e999") ValueError: Str.pad_end needs a one-character fill, got 5 characters
 "abc".pad_end(3, "UTC") ValueError: Str.pad_end needs a one-character fill, got 3 characters
@@ -974,11 +974,11 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "abc".center([1]) TypeError: Str.center needs an Int width, got a List
 "abc".center({a: 1}) TypeError: Str.center needs an Int width, got a Dict
 "abc".center({1}) TypeError: Str.center needs an Int width, got a Set
-"abc".center(Shibe()) TypeError: Str.center needs an Int width, got an Object
+"abc".center(Shibe()) TypeError: Str.center needs an Int width, got a Shibe
 "abc".center(wag) TypeError: Str.center needs an Int width, got a Function
 "abc".center(Shibe) TypeError: Str.center needs an Int width, got a Class
 "abc".center(Shibe().wag) TypeError: Str.center needs an Int width, got a Method
-"abc".center(err) TypeError: Str.center needs an Int width, got an Error
+"abc".center(err) TypeError: Str.center needs an Int width, got a ValueError
 "abc".center(pack.bowl()) TypeError: Str.center needs an Int width, got a Bowl
 "abc".center(2 ** 70) ValueError: Str.center needs an Int width, but 1180591620717411303424 is too large
 "abc".center(10 ** 400) ValueError: Str.center needs an Int width, but 1000000000…0000000000 (401 digits) is too large
@@ -992,7 +992,7 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "abc".center(3, [1]) TypeError: Str.center needs a one-character Str fill, got a List
 "abc".center(3, {a: 1}) TypeError: Str.center needs a one-character Str fill, got a Dict
 "abc".center(3, {1}) TypeError: Str.center needs a one-character Str fill, got a Set
-"abc".center(3, Shibe()) TypeError: Str.center needs a one-character Str fill, got an Object
+"abc".center(3, Shibe()) TypeError: Str.center needs a one-character Str fill, got a Shibe
 "abc".center(3, "") ValueError: Str.center needs a one-character fill, got 0 characters
 "abc".center(3, "1e999") ValueError: Str.center needs a one-character fill, got 5 characters
 "abc".center(3, "UTC") ValueError: Str.center needs a one-character fill, got 3 characters
@@ -1040,11 +1040,11 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "".split([1]) TypeError: Str.split needs a Str, got a List
 "".split({a: 1}) TypeError: Str.split needs a Str, got a Dict
 "".split({1}) TypeError: Str.split needs a Str, got a Set
-"".split(Shibe()) TypeError: Str.split needs a Str, got an Object
+"".split(Shibe()) TypeError: Str.split needs a Str, got a Shibe
 "".split(wag) TypeError: Str.split needs a Str, got a Function
 "".split(Shibe) TypeError: Str.split needs a Str, got a Class
 "".split(Shibe().wag) TypeError: Str.split needs a Str, got a Method
-"".split(err) TypeError: Str.split needs a Str, got an Error
+"".split(err) TypeError: Str.split needs a Str, got a ValueError
 "".split(pack.bowl()) TypeError: Str.split needs a Str, got a Bowl
 "".split("") ValueError: cannot split on an empty Str
 "".split(none, none) TypeError: Str.split takes 0 or 1 arguments, got 2
@@ -1071,11 +1071,11 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "".starts_with([1]) TypeError: Str.starts_with needs a Str, got a List
 "".starts_with({a: 1}) TypeError: Str.starts_with needs a Str, got a Dict
 "".starts_with({1}) TypeError: Str.starts_with needs a Str, got a Set
-"".starts_with(Shibe()) TypeError: Str.starts_with needs a Str, got an Object
+"".starts_with(Shibe()) TypeError: Str.starts_with needs a Str, got a Shibe
 "".starts_with(wag) TypeError: Str.starts_with needs a Str, got a Function
 "".starts_with(Shibe) TypeError: Str.starts_with needs a Str, got a Class
 "".starts_with(Shibe().wag) TypeError: Str.starts_with needs a Str, got a Method
-"".starts_with(err) TypeError: Str.starts_with needs a Str, got an Error
+"".starts_with(err) TypeError: Str.starts_with needs a Str, got a ValueError
 "".starts_with(pack.bowl()) TypeError: Str.starts_with needs a Str, got a Bowl
 "".starts_with(none, none) TypeError: Str.starts_with takes 1 argument, got 2
 "".starts_with(none, none, none) TypeError: Str.starts_with takes 1 argument, got 3
@@ -1089,11 +1089,11 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "".ends_with([1]) TypeError: Str.ends_with needs a Str, got a List
 "".ends_with({a: 1}) TypeError: Str.ends_with needs a Str, got a Dict
 "".ends_with({1}) TypeError: Str.ends_with needs a Str, got a Set
-"".ends_with(Shibe()) TypeError: Str.ends_with needs a Str, got an Object
+"".ends_with(Shibe()) TypeError: Str.ends_with needs a Str, got a Shibe
 "".ends_with(wag) TypeError: Str.ends_with needs a Str, got a Function
 "".ends_with(Shibe) TypeError: Str.ends_with needs a Str, got a Class
 "".ends_with(Shibe().wag) TypeError: Str.ends_with needs a Str, got a Method
-"".ends_with(err) TypeError: Str.ends_with needs a Str, got an Error
+"".ends_with(err) TypeError: Str.ends_with needs a Str, got a ValueError
 "".ends_with(pack.bowl()) TypeError: Str.ends_with needs a Str, got a Bowl
 "".ends_with(none, none) TypeError: Str.ends_with takes 1 argument, got 2
 "".ends_with(none, none, none) TypeError: Str.ends_with takes 1 argument, got 3
@@ -1107,11 +1107,11 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "".index_of([1]) TypeError: Str.index_of needs a Str, got a List
 "".index_of({a: 1}) TypeError: Str.index_of needs a Str, got a Dict
 "".index_of({1}) TypeError: Str.index_of needs a Str, got a Set
-"".index_of(Shibe()) TypeError: Str.index_of needs a Str, got an Object
+"".index_of(Shibe()) TypeError: Str.index_of needs a Str, got a Shibe
 "".index_of(wag) TypeError: Str.index_of needs a Str, got a Function
 "".index_of(Shibe) TypeError: Str.index_of needs a Str, got a Class
 "".index_of(Shibe().wag) TypeError: Str.index_of needs a Str, got a Method
-"".index_of(err) TypeError: Str.index_of needs a Str, got an Error
+"".index_of(err) TypeError: Str.index_of needs a Str, got a ValueError
 "".index_of(pack.bowl()) TypeError: Str.index_of needs a Str, got a Bowl
 "".index_of("x", none) TypeError: Str.index_of needs an Int start, got a None
 "".index_of("x", true) TypeError: Str.index_of needs an Int start, got a Bool
@@ -1122,7 +1122,7 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "".index_of("x", [1]) TypeError: Str.index_of needs an Int start, got a List
 "".index_of("x", {a: 1}) TypeError: Str.index_of needs an Int start, got a Dict
 "".index_of("x", {1}) TypeError: Str.index_of needs an Int start, got a Set
-"".index_of("x", Shibe()) TypeError: Str.index_of needs an Int start, got an Object
+"".index_of("x", Shibe()) TypeError: Str.index_of needs an Int start, got a Shibe
 "".index_of("x", 2 ** 70) ValueError: Str.index_of needs an Int start, but 1180591620717411303424 is too large
 "".index_of("x", 10 ** 400) ValueError: Str.index_of needs an Int start, but 1000000000…0000000000 (401 digits) is too large
 "".index_of(none, none, none) TypeError: Str.index_of takes 1 or 2 arguments, got 3
@@ -1136,11 +1136,11 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "".count([1]) TypeError: Str.count needs a Str, got a List
 "".count({a: 1}) TypeError: Str.count needs a Str, got a Dict
 "".count({1}) TypeError: Str.count needs a Str, got a Set
-"".count(Shibe()) TypeError: Str.count needs a Str, got an Object
+"".count(Shibe()) TypeError: Str.count needs a Str, got a Shibe
 "".count(wag) TypeError: Str.count needs a Str, got a Function
 "".count(Shibe) TypeError: Str.count needs a Str, got a Class
 "".count(Shibe().wag) TypeError: Str.count needs a Str, got a Method
-"".count(err) TypeError: Str.count needs a Str, got an Error
+"".count(err) TypeError: Str.count needs a Str, got a ValueError
 "".count(pack.bowl()) TypeError: Str.count needs a Str, got a Bowl
 "".count("") ValueError: cannot count an empty Str
 "".count(none, none) TypeError: Str.count takes 1 argument, got 2
@@ -1156,7 +1156,7 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "".replace("x", [1]) TypeError: Str.replace needs a Str, got a List
 "".replace("x", {a: 1}) TypeError: Str.replace needs a Str, got a Dict
 "".replace("x", {1}) TypeError: Str.replace needs a Str, got a Set
-"".replace("x", Shibe()) TypeError: Str.replace needs a Str, got an Object
+"".replace("x", Shibe()) TypeError: Str.replace needs a Str, got a Shibe
 "".replace("", "x") ValueError: cannot replace an empty Str
 "".replace(none, none, none) TypeError: Str.replace takes 2 arguments, got 3
 "".upper(none) TypeError: Str.upper takes 0 arguments, got 1
@@ -1175,11 +1175,11 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "".pad_start([1]) TypeError: Str.pad_start needs an Int width, got a List
 "".pad_start({a: 1}) TypeError: Str.pad_start needs an Int width, got a Dict
 "".pad_start({1}) TypeError: Str.pad_start needs an Int width, got a Set
-"".pad_start(Shibe()) TypeError: Str.pad_start needs an Int width, got an Object
+"".pad_start(Shibe()) TypeError: Str.pad_start needs an Int width, got a Shibe
 "".pad_start(wag) TypeError: Str.pad_start needs an Int width, got a Function
 "".pad_start(Shibe) TypeError: Str.pad_start needs an Int width, got a Class
 "".pad_start(Shibe().wag) TypeError: Str.pad_start needs an Int width, got a Method
-"".pad_start(err) TypeError: Str.pad_start needs an Int width, got an Error
+"".pad_start(err) TypeError: Str.pad_start needs an Int width, got a ValueError
 "".pad_start(pack.bowl()) TypeError: Str.pad_start needs an Int width, got a Bowl
 "".pad_start(2 ** 70) ValueError: Str.pad_start needs an Int width, but 1180591620717411303424 is too large
 "".pad_start(10 ** 400) ValueError: Str.pad_start needs an Int width, but 1000000000…0000000000 (401 digits) is too large
@@ -1193,7 +1193,7 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "".pad_start(3, [1]) TypeError: Str.pad_start needs a one-character Str fill, got a List
 "".pad_start(3, {a: 1}) TypeError: Str.pad_start needs a one-character Str fill, got a Dict
 "".pad_start(3, {1}) TypeError: Str.pad_start needs a one-character Str fill, got a Set
-"".pad_start(3, Shibe()) TypeError: Str.pad_start needs a one-character Str fill, got an Object
+"".pad_start(3, Shibe()) TypeError: Str.pad_start needs a one-character Str fill, got a Shibe
 "".pad_start(3, "") ValueError: Str.pad_start needs a one-character fill, got 0 characters
 "".pad_start(3, "1e999") ValueError: Str.pad_start needs a one-character fill, got 5 characters
 "".pad_start(3, "UTC") ValueError: Str.pad_start needs a one-character fill, got 3 characters
@@ -1209,11 +1209,11 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "".pad_end([1]) TypeError: Str.pad_end needs an Int width, got a List
 "".pad_end({a: 1}) TypeError: Str.pad_end needs an Int width, got a Dict
 "".pad_end({1}) TypeError: Str.pad_end needs an Int width, got a Set
-"".pad_end(Shibe()) TypeError: Str.pad_end needs an Int width, got an Object
+"".pad_end(Shibe()) TypeError: Str.pad_end needs an Int width, got a Shibe
 "".pad_end(wag) TypeError: Str.pad_end needs an Int width, got a Function
 "".pad_end(Shibe) TypeError: Str.pad_end needs an Int width, got a Class
 "".pad_end(Shibe().wag) TypeError: Str.pad_end needs an Int width, got a Method
-"".pad_end(err) TypeError: Str.pad_end needs an Int width, got an Error
+"".pad_end(err) TypeError: Str.pad_end needs an Int width, got a ValueError
 "".pad_end(pack.bowl()) TypeError: Str.pad_end needs an Int width, got a Bowl
 "".pad_end(2 ** 70) ValueError: Str.pad_end needs an Int width, but 1180591620717411303424 is too large
 "".pad_end(10 ** 400) ValueError: Str.pad_end needs an Int width, but 1000000000…0000000000 (401 digits) is too large
@@ -1227,7 +1227,7 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "".pad_end(3, [1]) TypeError: Str.pad_end needs a one-character Str fill, got a List
 "".pad_end(3, {a: 1}) TypeError: Str.pad_end needs a one-character Str fill, got a Dict
 "".pad_end(3, {1}) TypeError: Str.pad_end needs a one-character Str fill, got a Set
-"".pad_end(3, Shibe()) TypeError: Str.pad_end needs a one-character Str fill, got an Object
+"".pad_end(3, Shibe()) TypeError: Str.pad_end needs a one-character Str fill, got a Shibe
 "".pad_end(3, "") ValueError: Str.pad_end needs a one-character fill, got 0 characters
 "".pad_end(3, "1e999") ValueError: Str.pad_end needs a one-character fill, got 5 characters
 "".pad_end(3, "UTC") ValueError: Str.pad_end needs a one-character fill, got 3 characters
@@ -1243,11 +1243,11 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "".center([1]) TypeError: Str.center needs an Int width, got a List
 "".center({a: 1}) TypeError: Str.center needs an Int width, got a Dict
 "".center({1}) TypeError: Str.center needs an Int width, got a Set
-"".center(Shibe()) TypeError: Str.center needs an Int width, got an Object
+"".center(Shibe()) TypeError: Str.center needs an Int width, got a Shibe
 "".center(wag) TypeError: Str.center needs an Int width, got a Function
 "".center(Shibe) TypeError: Str.center needs an Int width, got a Class
 "".center(Shibe().wag) TypeError: Str.center needs an Int width, got a Method
-"".center(err) TypeError: Str.center needs an Int width, got an Error
+"".center(err) TypeError: Str.center needs an Int width, got a ValueError
 "".center(pack.bowl()) TypeError: Str.center needs an Int width, got a Bowl
 "".center(2 ** 70) ValueError: Str.center needs an Int width, but 1180591620717411303424 is too large
 "".center(10 ** 400) ValueError: Str.center needs an Int width, but 1000000000…0000000000 (401 digits) is too large
@@ -1261,7 +1261,7 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "".center(3, [1]) TypeError: Str.center needs a one-character Str fill, got a List
 "".center(3, {a: 1}) TypeError: Str.center needs a one-character Str fill, got a Dict
 "".center(3, {1}) TypeError: Str.center needs a one-character Str fill, got a Set
-"".center(3, Shibe()) TypeError: Str.center needs a one-character Str fill, got an Object
+"".center(3, Shibe()) TypeError: Str.center needs a one-character Str fill, got a Shibe
 "".center(3, "") ValueError: Str.center needs a one-character fill, got 0 characters
 "".center(3, "1e999") ValueError: Str.center needs a one-character fill, got 5 characters
 "".center(3, "UTC") ValueError: Str.center needs a one-character fill, got 3 characters
@@ -1312,7 +1312,7 @@ Shibe().nope() AttrError: a Shibe has no method nope
 wag.nope() AttrError: a Function has no methods
 Shibe.nope() AttrError: a Class has no methods
 Shibe().wag.nope() AttrError: a Method has no methods
-err.nope() AttrError: an Error has no methods
+err.nope() AttrError: a ValueError has no method nope
 pack.bowl().nope() AttrError: a Bowl has no methods
 0.nope() AttrError: an Int has no methods
 -1.nope() AttrError: an Int has no methods

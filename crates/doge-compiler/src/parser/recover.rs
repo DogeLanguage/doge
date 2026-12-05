@@ -23,7 +23,7 @@ impl Parser<'_> {
                 self.recover(start);
                 while matches!(
                     self.peek(),
-                    TokenKind::Elif | TokenKind::Else | TokenKind::OhNo
+                    TokenKind::Elif | TokenKind::Else | TokenKind::OhNo | TokenKind::Anyway
                 ) {
                     let clause = self.pos;
                     self.recover(clause);

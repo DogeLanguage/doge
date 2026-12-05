@@ -24,7 +24,7 @@
 const PALETTE_SIZE = 8;
 
 // Doge keywords that stand alone as their own group.
-const KEYWORD_ALONE = new Set(['bark', 'wow', 'pls', 'bonk', 'bork', 'amaze']);
+const KEYWORD_ALONE = new Set(['bark', 'wow', 'pls', 'anyway', 'bonk', 'bork', 'amaze']);
 
 // A keyword followed by a single bound name: `so nerd`, `such age`,
 // `many Shibe`, `very age`.
@@ -33,7 +33,7 @@ const KEYWORD_WITH_NAME = new Set(['so', 'such', 'many', 'very']);
 // Every reserved word, so a group never swallows a following keyword as if it
 // were a bound name (highlighting stays sane on syntactically invalid input).
 const RESERVED = new Set([
-  'pls', 'bork', 'bonk', 'bark', 'amaze', 'wow', 'such', 'much', 'many', 'so', 'very',
+  'pls', 'anyway', 'bork', 'bonk', 'bark', 'amaze', 'wow', 'such', 'much', 'many', 'so', 'very',
   'super', 'oh', 'no',
   'if', 'elif', 'else', 'for', 'while', 'in', 'return', 'continue',
   'and', 'or', 'not', 'true', 'false', 'none',
@@ -259,7 +259,7 @@ function tokenize(text) {
     const word = tok.text;
 
     if (word === 'oh' && flat[i + 1] && flat[i + 1].kind === 'word' && flat[i + 1].text === 'no') {
-      // `oh no <name>!` — the lexer fuses `oh no`; colour both plus the bound name.
+      // `oh no <name>!` or a bare `oh no!`: colour both words plus any bound name.
       emit(i);
       emit(i + 1);
       i += 2;

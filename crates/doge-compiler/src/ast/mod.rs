@@ -48,6 +48,17 @@ pub struct Params {
     pub vararg: Option<String>,
 }
 
+/// The `oh no [err]!` clause of a `pls`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Catch {
+    /// `None` for a bare `oh no!`, which binds nothing.
+    pub name: Option<String>,
+    /// The bound name, or the `oh no` of a bare catch.
+    pub span: Span,
+    pub slot: Res,
+    pub body: Vec<Stmt>,
+}
+
 /// Variants mirror the docs/GRAMMAR.md grammar.
 // `ExprStmt` is the conventional name for a bare-expression statement.
 #[allow(clippy::enum_variant_names)]
@@ -143,14 +154,13 @@ pub enum Stmt {
         methods: Vec<Stmt>,
         span: Span,
     },
-    /// `pls … oh no err! …`
+    /// `pls … [oh no [err]! …] [anyway …]`: at least one of the two clauses.
     Try {
         body: Vec<Stmt>,
-        err_name: String,
-        handler: Vec<Stmt>,
+        catch: Option<Catch>,
+        /// The `anyway` block, run on every way out of `body` and the handler.
+        cleanup: Option<Vec<Stmt>>,
         span: Span,
-        err_span: Span,
-        err_slot: Res,
     },
     /// `return [e]`
     Return { expr: Option<Expr>, span: Span },
@@ -353,7 +363,7 @@ impl Expr {
 
 /// Call `f` with each statement block a statement contributes to its *enclosing*
 /// scope: an `if`'s branch and `else` bodies, a `for`/`while` body, and a
-/// `pls`/`oh no` body and handler. A nested function's or object's body is not
+/// `pls` body, handler, and `anyway` block. A nested function's or object's body is not
 /// visited: it is its own scope. The match has no wildcard so a new
 /// block-carrying statement cannot be silently skipped by capture analysis.
 pub fn for_each_child_block<'a>(stmt: &'a Stmt, f: &mut impl FnMut(&'a [Stmt])) {
@@ -371,9 +381,19 @@ pub fn for_each_child_block<'a>(stmt: &'a Stmt, f: &mut impl FnMut(&'a [Stmt])) 
             }
         }
         Stmt::For { body, .. } | Stmt::While { body, .. } => f(body),
-        Stmt::Try { body, handler, .. } => {
+        Stmt::Try {
+            body,
+            catch,
+            cleanup,
+            ..
+        } => {
             f(body);
-            f(handler);
+            if let Some(catch) = catch {
+                f(&catch.body);
+            }
+            if let Some(cleanup) = cleanup {
+                f(cleanup);
+            }
         }
         Stmt::Decl { .. }
         | Stmt::ConstDecl { .. }

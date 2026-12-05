@@ -33,6 +33,7 @@ mod color;
 mod display;
 mod entry;
 mod error;
+mod error_object;
 mod format;
 mod functions;
 mod interrupt;
@@ -59,14 +60,17 @@ pub use color::{use_color, CLICOLOR_FORCE, NO_COLOR};
 pub use display::Repr;
 pub use entry::{on_big_stack, run_main, script_args};
 pub use error::{
-    assert_error, bonk_error, enter_call, error_field, error_value, exit_call, os_problem, site,
-    AtSite, DogeError, DogeResult, ErrorDetail, ErrorKind, Frame, BIG_STACK_BYTES,
+    assert_error, enter_call, exit_call, os_problem, site, AtSite, DogeError, DogeResult,
+    ErrorDetail, ErrorKind, Frame, BIG_STACK_BYTES,
+};
+pub use error_object::{
+    bonk_error, error_init, error_object, error_value, ErrorState, ERROR_ATTRIBUTES,
 };
 pub use format::{format_value, FormatSpec};
 pub use functions::{
     bind_positional, callee_function, cell_get, cell_set, function_arity_error, global_cell,
     global_cell_get, global_cell_set, global_get, global_ref, new_cell, not_set, Dispatch,
-    DispatchEngine, Engine, FunctionArm, Lineage, Method, MethodArm,
+    DispatchEngine, Engine, FunctionArm, Jump, Lineage, Method, MethodArm,
 };
 pub use interrupt::{
     catch_interrupts, check_interrupt, interrupt, interrupted, stopping, take_interrupt,

@@ -24,15 +24,15 @@ These are the ones Python instinct gets wrong. Internalize them before writing:
 
 - **Every script ends with `wow`** on its own line at top level. Forgetting it is a compile error.
 - **`def`, `class`, `print`, `try`/`except` do not exist.** Use `such` (function), `many` (object),
-  `bark` (print), `pls`/`oh no` (try/catch).
+  `bark` (print), `pls`/`oh no`/`anyway` (try/catch/finally).
 - **Function and object definitions close with `wow`** aligned under the definition. Control-flow blocks
-  (`if`/`elif`/`else`/`for`/`while`/`pls`/`oh no`) close by **dedent only — no `wow`**.
+  (`if`/`elif`/`else`/`for`/`while`/`pls`/`oh no`/`anyway`) close by **dedent only — no `wow`**.
 - **Declare before use:** `such x = ...` introduces a name; assigning to an undeclared name is a compile
   error (this catches typos). Reassign with `x = ...`; a second `such x` in one scope is an error.
 - **Read a name only where every path set it**: one set only inside an `if`/loop needs
   `such x = none` first. Loop and `oh no` names live only in their block, with a name of their own.
 - **Indent with spaces, never tabs.** A tab in leading whitespace is a compile error.
-- **`pls` opens its block bare (no `:`)**; the catch header is `oh no name!` — ending in `!`, not `:`.
+- **`pls` and `anyway` open bare (no `:`)**; the catch is `oh no name!` (or bare `oh no!`), not `:`.
 - **`/` always returns a Float** (`5 / 2` is `2.5`); use `//` for integer division. Comparisons do not
   chain: write `1 < x and x < 10`.
 
@@ -43,7 +43,7 @@ These are the ones Python instinct gets wrong. Internalize them before writing:
 | `such x = v` | declare variable (`let`) | `bark e` | print |
 | `such f much a, b:` … `wow` | define function | `bonk e` | raise (catchable) |
 | `such f:` … `wow` | function, no params (`much` omitted) | `amaze cond` | assert (opt. `, msg`) |
-| `many Name:` … `wow` | define object/class | `pls` … `oh no err!` … | try / catch |
+| `many Name:` … `wow` | define object/class | `pls` … `oh no err!` … `anyway` | try/catch/finally |
 | `many Child much Parent:` | inherit | `bork` | break |
 | `much` | intro params, or parent class | `continue` | continue |
 | `many rest` (last param/target) | trailing collector | `return e` | return (`none` if omitted) |
@@ -76,7 +76,7 @@ for name in shibes:
 pls
     such n = int(gib("age? "))   # gib reads a line; int, len, sorted, … are builtins
 oh no err!
-    bark "very error: " + err    # err is a structured Error; str()s to its message
+    bark "very error: " + err    # err is an Error object; str()s to its message
 ```
 
 Objects, inheritance, `self`, `super`:
@@ -105,13 +105,11 @@ bark s.speak()
 
 - **Numbers.** `Int` is arbitrary precision (never wraps; past 32 MiB per Int/Decimal it is a
   catchable `Overflow`). `/` → Float, `//` → integer, `**` → power
-  (right-assoc). Int literals also come as `0xff`, `0o755`, `0b1010`; a single `_` may separate digits
-  (`1_000_000`); `9lives`, `1if`, and `010` are errors. A Float
-  literal may take an exponent (`2.5e-3`, `1E5`, `1e300`; always a Float), and
-  a Float prints as the shortest text that reads back, scientific below 0.0001 or from 1e16 (`1e-5`,
-  `1e16`), plain otherwise (`0.0001`, `3.0`). Floats are IEEE 754 doubles (`inf`, `NaN`;
-  NaN equals nothing and sorts last). An Int never becomes `inf`: one past the largest Float mixed
-  with a Float is a catchable `Overflow`. `Decimal` (exact,
+  (right-assoc). Int literals also come as `0xff`, `0o755`, `0b1010`, `1_000_000`. A Float literal
+  may take an exponent (`2.5e-3`, `1E5`), and a Float prints as the shortest text that reads back,
+  scientific below 0.0001 or from 1e16. Floats are IEEE 754 doubles (`inf`, `NaN`; NaN equals
+  nothing and sorts last). An Int past the largest Float mixed with a Float is a catchable
+  `Overflow`. `Decimal` (exact,
   via `dec("19.99")`, no literal) is for money; it mixes with Int but **mixing Decimal with Float is a
   catchable `TypeError`**; convert one side.
 - **Strings** are character-indexed (`"héllo"[1]` is `"é"`); `Bytes` (via `bytes(x)`) are
@@ -122,8 +120,7 @@ bark s.speak()
 - **Raw** `r"\d+"`: no escapes, no holes. **Multiline** `"""` ends its line; the closing `"""`
   starts one, and its indentation is stripped from every line.
 - **Escapes** recognized in strings: `\n \t \r \0 \" \\ \{ \} \xNN \u{…}` (`\xNN` = two hex digits
-  `00`–`7f`; `\u{…}` = 1–6 hex, a Unicode scalar). CRLF wire protocols write `"…\r\n"`; any other `\c`
-  is a lex error.
+  `00`–`7f`; `\u{…}` = 1–6 hex, a Unicode scalar); any other `\c` is a lex error.
 - **Truthiness** follows Python: `0`, `""`, `[]`, `{}`, `set()`, `none`, `false` are falsy. `and`/`or`
   short-circuit and yield a **Bool**, not the operand.
 - **Membership:** `x in xs` (element / dict key / substring), `x not in xs`.
@@ -139,13 +136,15 @@ bark s.speak()
   nested function, pass positionally**: a keyword there is a compile error.
 - **`range(...)` is lazy, not a List**: `list(range(n))` makes one. Checks: `type(x) == "Int"`,
   `isa(x, Animal)`.
-- **Errors are structured.** `oh no err!` binds `err` with `.type` `.message` `.file` `.line`. Types:
-  `TypeError`, `DivisionByZero`, `Overflow`, `IndexOutOfBounds`, `KeyError`, `ValueError`, `IOError`,
-  `AttrError`, `Bonk`, `AssertError`, `RecursionLimit`, `NameError`. Re-raise unchanged with `bonk err`.
+- **Errors are structured.** `oh no err!` binds an object with `.type` `.message` `.file` `.line`
+  `.hint`. Classes: `Error`, and inheriting it `TypeError`, `DivisionByZero`, `Overflow`,
+  `IndexOutOfBounds`, `KeyError`, `ValueError`, `IOError`, `AttrError`, `Bonk`, `AssertError`,
+  `RecursionLimit`, `NameError`. Own errors: `many Gone much Error:` with `super.init(msg)` in
+  `init`; `bonk Gone(…)`, test `isa(err, Gone)`. Re-raise unchanged with `bonk err`.
 - **Methods** are called on the value, not imported: `xs.append(1)`, `d.keys()`, `s.split(",")`,
   `s.upper()`, `parts.join(", ")`. Every search is `index_of`: `none` (never `-1`) when absent. A
   List, Dict, or Set method read without a call (`such push = xs.append`) is a bound method that
-  mutates `xs` when called; Bytes and Str methods are called directly.
+  mutates `xs` when called.
 - **Imports & modules** live at the top level. The math module is `nerd` (there is no `math`); others
   include `fetch` (files) and `howl` (net/HTTP). Every module and member is in
   `references/stdlib.md`. A `so name` that matches no stdlib loads the sibling `name.doge`; a module

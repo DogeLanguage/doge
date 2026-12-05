@@ -8,6 +8,7 @@ use crate::token::TokenKind;
 /// them with a friendly hint instead of a vague "unexpected identifier".
 pub const KEYWORDS: &[(&str, TokenKind)] = &[
     ("pls", TokenKind::Pls),
+    ("anyway", TokenKind::Anyway),
     ("bork", TokenKind::Bork),
     ("bonk", TokenKind::Bonk),
     ("bark", TokenKind::Bark),

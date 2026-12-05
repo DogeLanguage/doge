@@ -16,6 +16,18 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   align, sign, `0`, width, `,`/`_` grouping, precision, and the types `f e % x X o b`). A spec's
   shape is checked at compile time (`E0117`–`E0121`); a spec the value cannot take is a catchable
   `TypeError`. Multiline mistakes are `E0115` and `E0116`.
+- `anyway`, a cleanup block after `pls` (and its `oh no`): it runs once on every way out, a caught
+  or uncaught error, `return`, `bork`, or `continue` included, then the pending outcome resumes. A
+  bare `oh no!` catches without binding a name.
+- Error classes. `Error` is a built-in class and every runtime error kind (`KeyError`, `ValueError`,
+  …) is a built-in class inheriting it, so `many DogMissing much Error:` (or `much KeyError`) makes
+  your own, `bonk DogMissing("walter")` raises it, and `oh no err!` binds that same object with its
+  fields; `isa(err, KeyError)` catches a whole family. Every error has a read-only `err.hint`, the
+  `such fix:` text or `none` (GitHub issue #83).
+- `bonk` of a class name is a compile error (E0509), assigning `self.type`, `self.message`,
+  `self.file`, `self.line`, or `self.hint` in an error class is one too (E0510), and `bonk` of an
+  object whose class does not inherit `Error` warns that it raises a plain `Bonk` (W0501), with a fix
+  that makes the class an `Error`.
 - `NameError`, a catchable runtime error kind: a function, method, or module reading a global
   before the top-level line that sets it has run (`doge has not set later yet`).
 - Warning W0303 (`very shadow. much builtin.`) for a binding that takes a builtin's name.
@@ -134,6 +146,15 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Changed
 
+- **Breaking:** `anyway` is a keyword: rename a variable, function, or field called `anyway`.
+- **Breaking:** a caught error is an object of its error class: `type(err)` is its class name
+  (`"KeyError"`) instead of `"Error"`, two errors are equal only when they are the same object, and
+  inside a List or Dict an error shows as `<KeyError: message>`. Compare `err.type` or use
+  `isa(err, KeyError)` instead of comparing errors.
+- **Breaking:** `Error` and the error kind names are built-in classes: rename a top-level function,
+  class, or variable that uses one (E0302).
+- A runtime message that describes an object names its class (`cannot take the len of a Shibe`)
+  instead of `an Object`.
 - **Breaking:** `range(...)` is a lazy Range, not a List: its Ints are made as they are walked, so
   `range(0, 2**62)` no longer raises. `for` loops, `len`, `in`, indexing, and slicing work as
   before, but `bark range(3)` prints `range(0, 3)`, `range(3) == [0, 1, 2]` is `false`, a Range

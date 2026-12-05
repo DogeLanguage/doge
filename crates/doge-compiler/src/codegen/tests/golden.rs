@@ -178,7 +178,7 @@ fn main() -> std::process::ExitCode {
 }
 
 fn run(env: &mut Env) -> DogeResult<()> {
-    env.v_kabosu = Some(n_0(str_const(0), Value::int(18i64), &mut *env).at(&SITES[0])?);
+    env.v_kabosu = Some(n_13(str_const(0), Value::int(18i64), &mut *env).at(&SITES[0])?);
     let _ = call_method(global_get(&env.v_kabosu, "kabosu").at(&SITES[1])?, "speak", vec![], &mut *env).at(&SITES[2])?;
     Ok(())
 }
@@ -186,45 +186,60 @@ fn run(env: &mut Env) -> DogeResult<()> {
 mod u_0 {
     use super::*;
 
-    pub(crate) fn n_0(v_name: Value, v_age: Value, env: &mut Env) -> DogeResult<Value> {
-        let obj = Value::object(0u32, "Shibe");
-        mf_0_init(obj.clone(), v_name, v_age, env)?;
+    pub(crate) fn n_13(v_name: Value, v_age: Value, env: &mut Env) -> DogeResult<Value> {
+        let obj = Value::object(13u32, "Shibe");
+        mf_13_init(obj.clone(), v_name, v_age, env)?;
         Ok(obj)
     }
 
-    pub(crate) fn mf_0_init(v_self: Value, v_name: Value, v_age: Value, env: &mut Env) -> DogeResult<Value> {
+    pub(crate) fn mf_13_init(v_self: Value, v_name: Value, v_age: Value, env: &mut Env) -> DogeResult<Value> {
         enter_call(&mut env.depth)?;
-        let result = mb_0_init(v_self, v_name, v_age, env);
+        let result = mb_13_init(v_self, v_name, v_age, env);
         exit_call(&mut env.depth);
         result
     }
 
-    pub(crate) fn mb_0_init(mut v_self: Value, mut v_name: Value, mut v_age: Value, env: &mut Env) -> DogeResult<Value> {
+    pub(crate) fn mb_13_init(mut v_self: Value, mut v_name: Value, mut v_age: Value, env: &mut Env) -> DogeResult<Value> {
         attr_set(&v_self.clone(), "name", v_name.clone()).at(&SITES[3])?;
         attr_set(&v_self.clone(), "age", v_age.clone()).at(&SITES[4])?;
         Ok(Value::None)
     }
 
-    pub(crate) fn mf_0_speak(v_self: Value, env: &mut Env) -> DogeResult<Value> {
+    pub(crate) fn mf_13_speak(v_self: Value, env: &mut Env) -> DogeResult<Value> {
         enter_call(&mut env.depth)?;
-        let result = mb_0_speak(v_self, env);
+        let result = mb_13_speak(v_self, env);
         exit_call(&mut env.depth);
         result
     }
 
-    pub(crate) fn mb_0_speak(mut v_self: Value, env: &mut Env) -> DogeResult<Value> {
+    pub(crate) fn mb_13_speak(mut v_self: Value, env: &mut Env) -> DogeResult<Value> {
         let _ = bark(&{ let mut chain = attr_get_or_bind(&v_self, "name", &class_has_method).at(&SITES[5])?; chain = add(&chain, &str_const(1)).at(&SITES[6])?; chain }).at(&SITES[7])?;
         Ok(Value::None)
     }
 }
 use u_0::*;
 
+mod u_1 {
+    use super::*;
+
+    pub(crate) fn mf_0_init(recv: Value, message: Value, _env: &mut Env) -> DogeResult<Value> {
+        error_init(&recv, &message)
+    }
+}
+use u_1::*;
+
 static DISPATCH: Dispatch<Env> = Dispatch {
     classes: &[
-        &[Method::new("init", ma_0_init), Method::new("speak", ma_0_speak)],
+"#,
+        &builtin_rows(r#"        &[Method::new("init", ma_0_init)],"#, |_| String::new()),
+        r#"        &[Method::new("init", ma_13_init), Method::new("speak", ma_13_speak)],
     ],
     lineage: &[
 "#,
+        &builtin_rows("        Lineage { parent: ", |id| {
+            let parent = if id == 0 { "None".to_string() } else { "Some(0u32)".to_string() };
+            format!("{parent}, ctor: {}u32 }},", crate::builtins::BUILTINS.len() + 1 + id)
+        }),
         &root_lineage(crate::builtins::BUILTINS.len()),
         r#"    ],
     functions: &[],
@@ -239,13 +254,18 @@ fn class_has_method(class_id: u32, name: &str) -> bool {
 }
 
 fn ma_0_init(recv: Value, args: Vec<Value>, env: &mut Env) -> DogeResult<Value> {
-    let [b0, b1] = bind_positional("Shibe.init", args, 2usize, &[], false)?;
-    mf_0_init(recv, b0, b1, env)
+    let [b0] = bind_positional("Error.init", args, 0usize, &[|| Ok(Value::None)], false)?;
+    mf_0_init(recv, b0, env)
 }
 
-fn ma_0_speak(recv: Value, args: Vec<Value>, env: &mut Env) -> DogeResult<Value> {
+fn ma_13_init(recv: Value, args: Vec<Value>, env: &mut Env) -> DogeResult<Value> {
+    let [b0, b1] = bind_positional("Shibe.init", args, 2usize, &[], false)?;
+    mf_13_init(recv, b0, b1, env)
+}
+
+fn ma_13_speak(recv: Value, args: Vec<Value>, env: &mut Env) -> DogeResult<Value> {
     let [] = bind_positional("Shibe.speak", args, 0usize, &[], false)?;
-    mf_0_speak(recv, env)
+    mf_13_speak(recv, env)
 }
 "#,
     ]
@@ -258,6 +278,13 @@ fn lines_static_escapes_quotes() {
     let out = gen("bark \"hi\"\nwow\n");
     assert!(out.contains("static L0: &[&str] = &["));
     assert!(out.contains(r#"    "bark \"hi\"","#));
+}
+
+/// One line per built-in error class: `head`, then what `tail` gives for its id.
+fn builtin_rows(head: &str, tail: impl Fn(usize) -> String) -> String {
+    (0..crate::symbols::BUILTIN_CLASSES.len())
+        .map(|id| format!("{head}{}\n", tail(id)))
+        .collect()
 }
 
 /// The Str constant pool a generated program emits for `texts`.

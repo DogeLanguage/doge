@@ -178,3 +178,27 @@ fn every_runtime_deprecation_is_a_registered_warning() {
         "Register each as a W code in crates/doge-compiler/src/diagnostics/codes.rs with the runtime's deprecation headline.",
     );
 }
+
+/// The built-in classes the compiler gives every program are the runtime's
+/// error kinds, at the same class ids, and both keep the same `Error`
+/// attributes read-only.
+#[test]
+fn builtin_classes_are_the_runtime_error_kinds() {
+    let mut problems: Vec<String> = doge_compiler::BUILTIN_CLASSES
+        .iter()
+        .zip(doge_runtime::ErrorKind::ALL)
+        .enumerate()
+        .filter(|(id, (name, kind))| **name != kind.as_str() || kind.class_id() as usize != *id)
+        .map(|(id, (name, kind))| format!("  - class {id}: {name} vs {}", kind.as_str()))
+        .collect();
+    if doge_compiler::BUILTIN_CLASSES.len() != doge_runtime::ErrorKind::ALL.len() {
+        problems.push("  - the two lists differ in length".to_string());
+    }
+    if doge_compiler::ERROR_ATTRIBUTES != doge_runtime::ERROR_ATTRIBUTES {
+        problems.push("  - the read-only Error attributes differ".to_string());
+    }
+    fail_unless(
+        problems,
+        "Keep BUILTIN_CLASSES and ERROR_ATTRIBUTES in crates/doge-compiler/src/symbols.rs in step with ErrorKind::ALL and ERROR_ATTRIBUTES in doge-runtime.",
+    );
+}

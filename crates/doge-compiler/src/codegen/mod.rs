@@ -2,19 +2,20 @@ pub(super) use std::cell::{Cell, RefCell};
 pub(super) use std::collections::{HashMap, HashSet};
 
 pub(super) use crate::ast::{
-    contains_call, self_append, BinOp, Expr, FormatSpec, FrameLayout, InterpPart, Params, Res,
-    Slot, Stmt, UnOp,
+    contains_call, self_append, BinOp, Catch, Expr, FormatSpec, FrameLayout, InterpPart, Params,
+    Res, Slot, Stmt, UnOp,
 };
 pub(super) use crate::builtins::BuiltinShape;
 pub(super) use crate::modules::Program;
 pub(super) use crate::stdlib::Module;
-pub(super) use crate::symbols::{Class, FileTable, ProgramIndex};
+pub(super) use crate::symbols::{Class, FileTable, ProgramIndex, ERROR_CLASS};
 pub(super) use crate::token::Span;
 
 mod analysis;
 mod assign;
 mod callable;
 mod calls;
+mod control;
 mod dispatch;
 mod expr;
 mod flatten;
@@ -27,6 +28,7 @@ mod zoom;
 
 use analysis::*;
 use assign::{Bind, Names};
+use control::Cleanup;
 use flatten::{later_may_fail, may_fail, part_may_fail, sequence};
 use names::*;
 use zoom::emit_zoom_table;
@@ -111,6 +113,11 @@ struct Emit<'a> {
     /// Set once any bare `obj.name` value read is compiled, so `class_has_method`
     /// (the bound-method gate) is emitted.
     uses_attr_read: Cell<bool>,
+    /// Set once the program constructs a built-in error class or defines a class
+    /// inheriting one, so their constructors and `Error.init` are emitted.
+    uses_builtin_classes: Cell<bool>,
+    /// The built-in classes whose constructor a call names directly.
+    builtin_ctors: RefCell<HashSet<u32>>,
     /// Set once a `pack.zoom` call is compiled, so the pup trampoline
     /// (`snapshot_env` + `pup_entry`) is emitted.
     uses_pup_entry: Cell<bool>,
@@ -125,6 +132,9 @@ struct Emit<'a> {
     try_stack: Vec<u32>,
     /// Enclosing loop labels, innermost last: `bork`/`continue` target the last.
     loop_stack: Vec<u32>,
+    /// Enclosing `pls` blocks with an `anyway`, innermost last: a jump out of
+    /// the last one runs its cleanup first.
+    cleanup_stack: Vec<Cleanup>,
     /// The function being emitted as a stack frame names it (`Shibe.speak`);
     /// empty at a file's top level.
     func_label: String,
@@ -184,10 +194,10 @@ impl Emit<'_> {
         self.index.file(self.file_id)
     }
 
-    /// The class named `name` defined in the file currently being emitted, if any.
-    /// Resolution is per-file: two files may each define a `Shibe`.
+    /// The class `name` means in the file currently being emitted: one it
+    /// defines, else a built-in class. Two files may each define a `Shibe`.
     fn class(&self, name: &str) -> Option<&Class> {
-        self.index.class_in(self.file_id, name)
+        self.index.class_named(self.file_id, name)
     }
 
     /// The module `expr` names, when it is a name the resolver bound to one.

@@ -77,6 +77,19 @@ fn shadowing_a_parent_class_leaves_its_children_working() {
 }
 
 #[test]
+fn an_error_class_from_an_earlier_snippet_stays_an_error() {
+    const GONE: &str = "many Gone much KeyError:\n    such kind:\n        return 1\n    wow\nwow\n";
+    assert_eq!(
+        session_outcome(&[GONE, "Gone(\"walter\").message\n"]),
+        Ok("\"walter\"".to_string())
+    );
+    assert_eq!(
+        session_outcome(&[GONE, "[Gone(), isa(Gone(), KeyError)]\n"]),
+        Ok("[<Gone: Gone>, true]".to_string())
+    );
+}
+
+#[test]
 fn a_failed_snippet_does_not_leave_its_later_names_behind() {
     assert_eq!(
         session_outcome(&["such a = 1\nsuch b = 1 // 0\nsuch c = 3\n", "a\n"]),

@@ -7,7 +7,7 @@ use std::sync::mpsc::Receiver;
 
 use bigdecimal::{BigDecimal, Zero};
 
-use crate::error::ErrorData;
+use crate::error_object::ErrorState;
 use crate::ordered_map::{KeySet, OrderedMap};
 use crate::pack::{BowlHandle, Packed, PackedError};
 
@@ -64,7 +64,6 @@ pub enum Value {
     /// It is name-based and carries no `fn_id`, so both engines route it back
     /// through their method dispatch.
     BoundMethod(Rc<BoundMethodData>),
-    Error(Rc<ErrorData>),
     /// A `howl` socket. Opaque (no methods or fields), compared by `Rc` identity,
     /// and closed automatically when the last reference is dropped.
     Socket(Rc<SocketData>),
@@ -137,6 +136,9 @@ pub struct ObjectData {
     pub class_id: u32,
     pub class_name: Rc<str>,
     pub fields: HashMap<String, Value>,
+    /// Set on an instance of `Error` or a class inheriting it: what its built-in
+    /// attributes read.
+    pub error: Option<Box<ErrorState>>,
 }
 
 impl Contents for ObjectData {
@@ -198,6 +200,7 @@ impl Value {
             class_id,
             class_name: Rc::from(class_name),
             fields: HashMap::new(),
+            error: None,
         }))
     }
 
@@ -284,7 +287,6 @@ impl Value {
             Value::Function(_) => true,
             Value::Class(_) => true,
             Value::BoundMethod(_) => true,
-            Value::Error(_) => true,
             Value::Socket(_) => true,
             Value::Pup(_) => true,
             Value::Bowl(_) => true,
@@ -308,7 +310,6 @@ impl Value {
             Value::Function(_) => "Function",
             Value::Class(_) => "Class",
             Value::BoundMethod(_) => "Method",
-            Value::Error(_) => "Error",
             Value::Socket(_) => "Socket",
             Value::Pup(_) => "Pup",
             Value::Bowl(_) => "Bowl",
@@ -317,14 +318,23 @@ impl Value {
 
     /// The type name with its article (`"a Str"`, `"an Int"`), so every
     /// diagnostic reads the same.
+    /// An object is described by its class (`"an Ostrich"`), never as "an
+    /// Object".
     pub fn describe(&self) -> String {
-        let name = self.type_name();
-        let article = match name.chars().next() {
-            Some('A' | 'E' | 'I' | 'O' | 'U') => "an",
-            _ => "a",
-        };
-        format!("{article} {name}")
+        match self {
+            Value::Object(o) => with_article(&o.borrow().class_name),
+            other => with_article(other.type_name()),
+        }
     }
+}
+
+/// `name` after `a` or `an`, as it is spoken.
+pub(crate) fn with_article(name: &str) -> String {
+    let article = match name.chars().next() {
+        Some('A' | 'E' | 'I' | 'O' | 'U' | 'a' | 'e' | 'i' | 'o' | 'u') => "an",
+        _ => "a",
+    };
+    format!("{article} {name}")
 }
 
 /// `[1, <itself>]`, for tests of values that contain themselves.

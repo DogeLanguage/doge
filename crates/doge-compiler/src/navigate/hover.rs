@@ -50,6 +50,23 @@ pub fn hover(program: &Program, nav: &Navigation, occurrence: &Occurrence) -> Op
             }
             Some(text)
         }
+        Target::BuiltinClass(name) => {
+            let header = match name {
+                "Error" => "many Error:".to_string(),
+                kind => format!("many {kind} much Error:"),
+            };
+            let mut text = code(&header);
+            let summary = crate::diagnostics::explain(name).and_then(|entry| {
+                entry
+                    .split("\n\n")
+                    .nth(1)
+                    .map(|paragraph| paragraph.replace('\n', " "))
+            });
+            if let Some(summary) = summary {
+                text.push_str(&format!("\n\n{summary}"));
+            }
+            Some(text)
+        }
         Target::StdlibMember(module, member) => {
             let shape = module
                 .func(member)

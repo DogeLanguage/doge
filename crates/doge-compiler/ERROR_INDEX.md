@@ -513,6 +513,53 @@ wow
 
 Fix: give every item a key for a Dict, or drop every `:` for a Set.
 
+### E0220: pls without a handler
+
+Headline: `very pls. much alone.`
+
+A `pls` block is followed by neither an `oh no` handler nor an `anyway` cleanup block, so it would
+do nothing a plain block does not.
+
+```doge
+pls
+    bark 1
+bark 2
+wow
+```
+
+Fix: add `oh no err!` (or a bare `oh no!`) or `anyway` below the block.
+
+### E0221: anyway without pls
+
+Headline: `very anyway. much lost.`
+
+An `anyway` block starts a statement of its own. It only cleans up after the `pls` block (and its
+`oh no` handler) right above it.
+
+```doge
+anyway
+    bark 1
+wow
+```
+
+Fix: put it right after the `pls` block, or after its `oh no` block.
+
+### E0222: anyway with a colon
+
+Headline: `very anyway. much colon.`
+
+`anyway` opens its block bare, like `pls`: its header has no `:`.
+
+```doge
+pls
+    bark 1
+anyway:
+    bark 2
+wow
+```
+
+Fix: drop the `:`.
+
 ### E0301: unknown name
 
 Headline: `very unknown. much name.`
@@ -690,6 +737,29 @@ wow
 
 Fix: declare the variable before the block (`such v = none`) and assign it inside (`v = 1`), or
 move the read below the line that sets it.
+
+### E0312: jump out of anyway
+
+Headline: `very anyway. much escape.`
+
+A `return`, `bork`, or `continue` inside an `anyway` block would leave it, throwing away what the
+`pls` left pending: an error still propagating, or a value being returned. A loop that sits
+entirely inside the `anyway` block may use `bork` and `continue` freely.
+
+```doge
+such first much xs:
+    for x in xs:
+        pls
+            bark x
+        anyway
+            return x
+    return none
+wow
+bark first([1])
+wow
+```
+
+Fix: move the `return`, `bork`, or `continue` after the `pls` block.
 
 ### W0301: unreachable code
 
@@ -1030,6 +1100,66 @@ wow
 
 Fix: move the object definition to the top level.
 
+### E0509: bonk of a class
+
+Headline: `very bonk. much class.`
+
+`bonk` names a class instead of an error value: `DogMissing` is the class, `DogMissing(…)` builds
+one to raise.
+
+```doge
+many Timeout much Error:
+    such describe:
+        return "slow"
+    wow
+wow
+bonk Timeout
+wow
+```
+
+Fix: build an instance: `bonk Timeout()`.
+
+### E0510: Error attribute assigned
+
+Headline: `very error. much readonly.`
+
+A method of an `Error` class assigns `self.type`, `self.message`, `self.file`, `self.line`, or
+`self.hint`. Doge keeps those on every `Error`: the message comes from `super.init(message)`, the
+rest from where the error is raised.
+
+```doge
+many Timeout much Error:
+    such init:
+        self.type = "slow"
+    wow
+wow
+bark Timeout().type
+wow
+```
+
+Fix: pick another field name, such as `self.kind`; set the message with `super.init(message)`.
+
+### W0501: bonk of a plain object
+
+Headline: `very bonk. much plain.`
+
+`bonk` raises an instance of a class that does not inherit `Error`. It still raises, but as a plain
+`Bonk` whose message is the object's display form (`<Shibe>`), so the handler cannot read its
+fields or catch it by class.
+
+```doge
+many Shibe:
+    such init much name:
+        self.name = name
+    wow
+wow
+bonk Shibe("kabosu")
+wow
+```
+
+Fix: make the class an error, `many Shibe much Error:`; the fix edits the root of the family when
+this file defines it.
+
 ### E0601: unknown module
 
 Headline: `very import. much unknown.`
@@ -1315,9 +1445,22 @@ Fix: report it at https://github.com/DogeLanguage/doge/issues with the script.
 ## Runtime error kinds
 
 A runtime error stops the program unless a `pls` block catches it, where `oh no err!` binds it and
-`err.type` names its kind. Uncaught, it prints the `very error. much broken.` report: its kind, the
+`err.type` names its kind. Each kind is a built-in class that inherits `Error`, so `isa(err,
+KeyError)` tests for one and `many Missing much KeyError:` extends one. Uncaught, it prints the `very error. much broken.` report: its kind, the
 failing expression's `path:line:column` under a caret with the message, and the calls that led
 there ([ERRORS.md](../../docs/ERRORS.md)); the program exits with status 1.
+
+### Error
+
+The root class of every error. An `Error` raised as is, or an instance of a class that inherits it
+directly (`many DogMissing much Error:`), whose `err.type` is its own class name.
+
+```doge
+bonk Error("much fail")
+wow
+```
+
+Fix: catch it where it can be handled, with `pls`/`oh no`; test for a family with `isa(err, Error)`.
 
 ### TypeError
 
@@ -1409,7 +1552,7 @@ Fix: check the name against the type's methods in docs/STDLIB.md, or set the fie
 
 ### Bonk
 
-A value raised with `bonk`. The message is the value's display form.
+A value that is not an `Error` raised with `bonk`. The message is the value's display form.
 
 ```doge
 bonk "much fail"

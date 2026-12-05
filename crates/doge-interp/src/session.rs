@@ -272,6 +272,8 @@ impl Interp {
         scope
     }
 
+    /// A class an earlier snippet defined, its methods flattened down its
+    /// ancestry; a built-in error class it inherits stays its parent.
     fn class_info(&self, name: &str, class_id: u32) -> ClassInfo {
         let parent_of = |cid: u32| self.classes[cid as usize].parent;
         let mut methods: Vec<dc::FuncInfo> = Vec::new();
@@ -282,9 +284,11 @@ impl Interp {
                 }
             }
         }
+        let builtin = dc::walk_ancestry(class_id, parent_of, self.classes.len())
+            .find_map(|cid| dc::BUILTIN_CLASSES.get(cid as usize));
         ClassInfo {
             name: name.to_string(),
-            parent: None,
+            parent: builtin.map(|class| class.to_string()),
             methods,
         }
     }

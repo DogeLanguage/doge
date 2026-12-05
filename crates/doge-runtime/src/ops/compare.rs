@@ -212,9 +212,6 @@ fn scalar_equal(a: &Value, b: &Value) -> bool {
                     .all(|(p, q)| Rc::ptr_eq(p, q))
         }
         (Value::Class(x), Value::Class(y)) => x.fn_id == y.fn_id,
-        (Value::Error(x), Value::Error(y)) => {
-            x.kind == y.kind && x.message == y.message && x.file == y.file && x.line == y.line
-        }
         (Value::Socket(x), Value::Socket(y)) => Rc::ptr_eq(x, y),
         (Value::Pup(x), Value::Pup(y)) => Rc::ptr_eq(x, y),
         (Value::Bowl(x), Value::Bowl(y)) => Rc::ptr_eq(x, y),
@@ -234,7 +231,6 @@ fn scalar_equal(a: &Value, b: &Value) -> bool {
         | (Value::Function(_), _)
         | (Value::Class(_), _)
         | (Value::BoundMethod(_), _)
-        | (Value::Error(_), _)
         | (Value::Socket(_), _)
         | (Value::Pup(_), _)
         | (Value::Bowl(_), _) => false,

@@ -215,7 +215,8 @@ impl Lint<'_> {
 
 /// Whether running `stmt` never falls through to the next statement: a
 /// `return`, `bork`, `continue`, or `bonk`, an `if` whose every branch (with an
-/// `else`) leaves, or a `pls` whose body and handler both leave.
+/// `else`) leaves, or a `pls` whose body and handler both leave or whose
+/// `anyway` leaves.
 fn leaves_block(stmt: &Stmt) -> bool {
     let block_leaves = |block: &[Stmt]| block.iter().any(leaves_block);
     match stmt {
@@ -225,7 +226,15 @@ fn leaves_block(stmt: &Stmt) -> bool {
             else_body: Some(else_body),
             ..
         } => branches.iter().all(|(_, body)| block_leaves(body)) && block_leaves(else_body),
-        Stmt::Try { body, handler, .. } => block_leaves(body) && block_leaves(handler),
+        Stmt::Try {
+            body,
+            catch,
+            cleanup,
+            ..
+        } => {
+            (block_leaves(body) && catch.as_ref().is_none_or(|c| block_leaves(&c.body)))
+                || cleanup.as_deref().is_some_and(block_leaves)
+        }
         _ => false,
     }
 }

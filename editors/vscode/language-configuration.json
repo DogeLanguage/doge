@@ -60,8 +60,8 @@
     "offSide": true
   },
   "indentationRules": {
-    "increaseIndentPattern": "^(?:\\s*(?:[^#\"]|\"(?:[^\"\\\\]|\\\\.)*\")*:|\\s*pls|\\s*oh no\\s+\\w+\\s*!)\\s*(?:#.*)?$",
-    "decreaseIndentPattern": "^\\s*(?:elif\\b.*:|else\\s*:|oh no\\s+\\w+\\s*!|wow)\\s*(?:#.*)?$"
+    "increaseIndentPattern": "^(?:\\s*(?:[^#\"]|\"(?:[^\"\\\\]|\\\\.)*\")*:|\\s*pls|\\s*anyway|\\s*oh no(?:\\s+\\w+)?\\s*!)\\s*(?:#.*)?$",
+    "decreaseIndentPattern": "^\\s*(?:elif\\b.*:|else\\s*:|oh no(?:\\s+\\w+)?\\s*!|anyway|wow)\\s*(?:#.*)?$"
   },
   "onEnterRules": [
     {
@@ -71,7 +71,7 @@
       }
     },
     {
-      "beforeText": "^\\s*(?:pls|oh no\\s+\\w+\\s*!)\\s*(?:#.*)?$",
+      "beforeText": "^\\s*(?:pls|anyway|oh no(?:\\s+\\w+)?\\s*!)\\s*(?:#.*)?$",
       "action": {
         "indent": "indent"
       }

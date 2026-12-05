@@ -37,7 +37,10 @@ impl Codegen {
                 // A class name as a value: a callable that builds an instance,
                 // materialized as a `Value::class` over its constructor arm.
                 Res::Class => {
-                    let id = emit.analysis.ctor_ids[&(emit.file_id, name.clone())];
+                    let class = emit
+                        .class(name)
+                        .expect("compiler bug: a name resolved to a class names one");
+                    let id = emit.analysis.ctor_ids[&(class.file_id, name.clone())];
                     emit.materialized.borrow_mut().insert(id);
                     format!("Value::class({id}u32, \"{}\")", escape_str(name))
                 }

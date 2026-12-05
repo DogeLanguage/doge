@@ -47,6 +47,15 @@ test('builtins do not match a dot-prefixed member or a bare non-call use', () =>
   assert.equal(matchAt(re, 'bark nerd.min(1, 2)'), -1, 'module member min is not the builtin');
 });
 
+test('built-in error classes match as names, not as members or parts of a name', () => {
+  const re = pattern('builtin-classes');
+  for (const line of ['many Gone much Error:', 'if isa(err, KeyError):', 'bonk ValueError("bad")']) {
+    assert.notEqual(matchAt(re, line), -1, `should match a built-in class in: ${line}`);
+  }
+  assert.equal(matchAt(re, 'bark err.Error'), -1, 'a member named Error is not the class');
+  assert.equal(matchAt(re, 'many MyError:'), -1, 'a class name ending in Error is not the class');
+});
+
 test('self matches the receiver', () => {
   const re = pattern('self');
   assert.notEqual(matchAt(re, '        self.name = name'), -1);

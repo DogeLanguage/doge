@@ -1,0 +1,25 @@
+so util
+such e = KeyError("a")
+e.init("b")
+bark e.message
+such f = e.init
+f()
+bark e.message
+pls
+    e.init(1, 2)
+oh no err!
+    bark err.message
+such K = KeyError
+pls
+    K(1, 2)
+oh no err!
+    bark err.message
+bark KeyError(message = "kw").message
+pls
+    bonk util.Gone("bone")
+oh no err!
+    bark [isa(err, util.Gone), isa(err, Error), err.type, err.what]
+such g = util.Gone
+bark g("x").type
+bark type(util.Gone("y"))
+wow

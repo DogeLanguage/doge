@@ -133,11 +133,12 @@ default `such amaze. much false.` when none is given.
 Tone: meme in the framing, precision in the content. Never sacrifice clarity for
 the joke.
 
-A *caught* error (`pls`/`oh no`) is not just this text: `oh no err!` binds a
-structured `Error` value carrying the same category, message, and raise location
-the report above shows — `err.type` / `err.message` / `err.file` / `err.line`.
-The value's fields and `bonk err` re-raise semantics live in
-[SYNTAX.md](SYNTAX.md) §7.
+A *caught* error (`pls`/`oh no`) is not just this text: `oh no err!` binds an
+`Error` object carrying the same class, message, hint, and raise location the
+report above shows, as `err.type`, `err.message`, `err.hint`, `err.file`, and
+`err.line`. A user error class (`many DogMissing much Error:`) is reported under
+its own name, `very error. much broken. (DogMissing)`. The attributes and the
+`bonk err` re-raise semantics live in [SYNTAX.md](SYNTAX.md) §7.
 
 Rules:
 

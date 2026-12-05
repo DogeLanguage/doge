@@ -80,6 +80,16 @@ impl State {
         }
     }
 
+    /// The state after an `anyway` block that ran from wherever the `pls` it
+    /// cleans up for may have stopped, once that `pls` ended at `self`.
+    fn then(self, cleaned: State) -> State {
+        State {
+            set: self.set.union(&cleaned.set).cloned().collect(),
+            declared: self.declared.union(&cleaned.declared).cloned().collect(),
+            live: self.live && cleaned.live,
+        }
+    }
+
     fn dead(mut self) -> State {
         self.live = false;
         self
@@ -231,15 +241,28 @@ impl Flow<'_, '_> {
             }
             Stmt::Try {
                 body,
-                err_name,
-                err_span,
-                handler,
+                catch,
+                cleanup,
                 ..
             } => {
-                let caught = state.clone();
+                let entry = state.clone();
                 let tried = self.block(body, state);
-                let caught = self.scoped(&[(err_name, *err_span)], handler, caught);
-                tried.join(caught)
+                let after = match catch {
+                    Some(catch) => {
+                        let names: Vec<(&String, Span)> =
+                            catch.name.iter().map(|name| (name, catch.span)).collect();
+                        let caught = self.scoped(&names, &catch.body, entry.clone());
+                        tried.join(caught)
+                    }
+                    None => tried,
+                };
+                match cleanup {
+                    Some(cleanup) => {
+                        let cleaned = self.block(cleanup, entry.join(after.clone()));
+                        after.then(cleaned)
+                    }
+                    None => after,
+                }
             }
             Stmt::FuncDef {
                 name,

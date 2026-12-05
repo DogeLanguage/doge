@@ -103,6 +103,10 @@ fn numeric_binop(
     }
 }
 
+fn is_error(v: &Value) -> bool {
+    matches!(v, Value::Object(o) if o.borrow().error.is_some())
+}
+
 pub fn add(a: &Value, b: &Value) -> DogeResult {
     match (a, b) {
         (Value::Int(x), Value::Int(y)) => int_add(x, y).map(Value::Int),
@@ -110,8 +114,8 @@ pub fn add(a: &Value, b: &Value) -> DogeResult {
         (Value::Bytes(x), Value::Bytes(y)) => Ok(Value::bytes([&x[..], &y[..]].concat())),
         // An Error is the one non-Str that joins a Str, because its payload is
         // text: `"caught: " + err` reads the same as barking the error.
-        (Value::Str(x), Value::Error(e)) => Ok(Value::str(concat(x, &e.message))),
-        (Value::Error(e), Value::Str(y)) => Ok(Value::str(concat(&e.message, y))),
+        (Value::Str(x), other) if is_error(other) => Ok(Value::str(concat(x, &other.to_string()))),
+        (other, Value::Str(y)) if is_error(other) => Ok(Value::str(concat(&other.to_string(), y))),
         (Value::List(x), Value::List(y)) => {
             let mut joined = x.borrow().clone();
             joined.extend(y.borrow().iter().cloned());
@@ -144,7 +148,7 @@ pub fn add_assign(slot: &mut Value, old: Value, rhs: &Value) -> DogeResult<()> {
     drop(old);
     match (&mut *slot, rhs) {
         (Value::Str(text), Value::Str(tail)) => text.push_str(tail),
-        (Value::Str(text), Value::Error(e)) => text.push_str(&e.message),
+        (Value::Str(text), other) if is_error(other) => text.push_str(&other.to_string()),
         (Value::List(items), Value::List(more)) => match items.get_mut() {
             Some(own) => own.extend(more.borrow().iter().cloned()),
             None => *slot = add(slot, rhs)?,

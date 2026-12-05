@@ -28,8 +28,8 @@ mod token;
 
 pub use ast::{
     child_funcdefs, dump, hoisted_names, self_append, top_level_uses, BinOp, BindError, BindPlan,
-    Expr, FormatSpec, FrameLayout, FuncDefRef, InterpPart, Param, Params, Res, Script, Slot, Stmt,
-    UnOp,
+    Catch, Expr, FormatSpec, FrameLayout, FuncDefRef, InterpPart, Param, Params, Res, Script, Slot,
+    Stmt, UnOp,
 };
 pub use builtins::{builtin, is_builtin, BuiltinFn, BuiltinShape, BUILTINS};
 pub use check::{check_snippet, KEYWORD_DYNAMIC_MESSAGE};
@@ -58,6 +58,7 @@ pub use resolve::{resolve_snippet, FileNames, GlobalSlot};
 pub use session::{ClassInfo, FuncInfo, ModuleInfo, SessionScope};
 pub use stdlib::{module as stdlib_module, Module, ModuleFn, MODULES, PACK_ZOOM_RUNTIME_FN};
 pub use symbols::walk_ancestry;
+pub use symbols::{error_init_params, BUILTIN_CLASSES, ERROR_ATTRIBUTES};
 pub use token::Span;
 
 /// Lex and parse `source` (named `path` for diagnostics) into a [`Script`], or

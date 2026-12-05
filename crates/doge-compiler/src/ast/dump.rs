@@ -139,13 +139,22 @@ fn dump_stmt(stmt: &Stmt, level: usize, out: &mut String) {
         }
         Stmt::Try {
             body,
-            err_name,
-            handler,
+            catch,
+            cleanup,
             ..
         } => {
             line(level, "Try", out);
             dump_block("body", body, level + 1, out);
-            dump_block(&format!("catch {err_name}"), handler, level + 1, out);
+            if let Some(catch) = catch {
+                let heading = match &catch.name {
+                    Some(name) => format!("catch {name}"),
+                    None => "catch".to_string(),
+                };
+                dump_block(&heading, &catch.body, level + 1, out);
+            }
+            if let Some(cleanup) = cleanup {
+                dump_block("anyway", cleanup, level + 1, out);
+            }
         }
         Stmt::Return { expr, .. } => match expr {
             Some(expr) => {

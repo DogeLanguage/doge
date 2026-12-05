@@ -1,0 +1,9 @@
+very foreign. much syntax. (error E0213)
+
+  tests/fixtures/foreign_finally.doge:3:1
+  3 | finally:
+    | ^^^^^^^ doge cleans up after a pls with anyway
+
+such fix: write anyway, with no colon
+  3 | anyway
+    | ~~~~~~

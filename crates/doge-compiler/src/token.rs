@@ -75,6 +75,7 @@ pub enum StrSegment {
 #[derive(Debug, Clone, PartialEq)]
 pub enum TokenKind {
     Pls,
+    Anyway,
     Bork,
     Bonk,
     Bark,
@@ -163,6 +164,7 @@ impl TokenKind {
             // Spelled through the KEYWORDS table; listing the variants keeps this
             // match exhaustive, so a new keyword must be added here.
             TokenKind::Pls
+            | TokenKind::Anyway
             | TokenKind::Bork
             | TokenKind::Bonk
             | TokenKind::Bark

@@ -3,9 +3,10 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::ast::{FuncDefRef, Params, Stmt};
+use crate::ast::{Expr, FuncDefRef, Param, Params, Stmt};
 use crate::modules::{Program, ProgramFile};
 use crate::stdlib::Module;
+use crate::token::Span;
 
 /// A file's top-level names, gathered once so any file's code can resolve calls,
 /// constants, and members into another file. Indexed program-wide by `file_id`.
@@ -21,6 +22,49 @@ pub(crate) struct FileTable {
     pub(crate) user_imports: HashMap<String, u32>,
 }
 
+/// The built-in classes, by class id: `Error`, then each runtime error kind, which
+/// inherits it. Every program has them, before its own classes, and every file
+/// sees them unless it defines a class of the same name.
+pub const BUILTIN_CLASSES: [&str; 13] = [
+    "Error",
+    "TypeError",
+    "DivisionByZero",
+    "Overflow",
+    "IndexOutOfBounds",
+    "KeyError",
+    "ValueError",
+    "IOError",
+    "AttrError",
+    "Bonk",
+    "AssertError",
+    "RecursionLimit",
+    "NameError",
+];
+
+/// The `file_id` of a built-in class, which no file defines.
+pub(crate) const BUILTIN_FILE: u32 = u32::MAX;
+
+/// The class id of `Error`, the root of every error class.
+pub const ERROR_CLASS: u32 = 0;
+
+/// The attributes doge keeps on every `Error`, which no program may assign.
+pub const ERROR_ATTRIBUTES: [&str; 5] = ["type", "message", "file", "line", "hint"];
+
+/// `Error.init(message = none)`: the one method a built-in class defines. A
+/// message left out (or `none`) keeps the class name.
+pub fn error_init_params() -> Params {
+    Params {
+        params: vec![Param {
+            name: "message".to_string(),
+            default: Some(Expr::None {
+                span: Span::default(),
+            }),
+            span: Span::default(),
+        }],
+        vararg: None,
+    }
+}
+
 /// A top-level `many Name:` object definition. `id` is its program-wide index,
 /// the class tag stored on every instance, assigned across every file so a
 /// module's objects and the entry's never collide.
@@ -32,6 +76,16 @@ pub(crate) struct Class {
     pub(crate) parent: Option<u32>,
     /// Each method as `(name, params)`; `params` excludes the implicit `self`.
     pub(crate) methods: Vec<(String, Params)>,
+    /// Its `many Name` header, or the default span where no source has one: a
+    /// built-in class, or one an earlier REPL snippet defined.
+    pub(crate) header: Span,
+}
+
+impl Class {
+    /// `Error` or a built-in error kind.
+    pub(crate) fn is_builtin(&self) -> bool {
+        self.file_id == BUILTIN_FILE
+    }
 }
 
 /// Every file's [`FileTable`] (indexed by `file_id`) and every class (indexed by
@@ -68,10 +122,24 @@ impl ProgramIndex {
         self.classes.get(id as usize)
     }
 
+    /// The class file `file_id` defines as `name`: a module member.
     pub(crate) fn class_in(&self, file_id: u32, name: &str) -> Option<&Class> {
         self.classes
             .iter()
             .find(|c| c.file_id == file_id && c.name == name)
+    }
+
+    /// The class `name` means in file `file_id`: one the file defines, else a
+    /// built-in class.
+    pub(crate) fn class_named(&self, file_id: u32, name: &str) -> Option<&Class> {
+        self.class_in(file_id, name)
+            .or_else(|| self.class_in(BUILTIN_FILE, name))
+    }
+
+    /// The built-in error class `class` inherits from, nearest first: the kind of
+    /// error its instances raise.
+    pub(crate) fn error_kind<'a>(&'a self, class: &'a Class) -> Option<&'a Class> {
+        self.ancestry(class).find(|c| c.is_builtin())
     }
 
     /// `class`, then its parent, grandparent, and so on.
@@ -192,10 +260,32 @@ pub(crate) fn file_table_of(
 
 /// Classes gathered in id order, with each one's parent still a name: a parent may
 /// be declared after its child, so parents resolve only in [`ClassTable::link`].
-#[derive(Default)]
+/// It starts with the [`BUILTIN_CLASSES`].
 pub(crate) struct ClassTable {
     classes: Vec<Class>,
     parent_names: Vec<Option<String>>,
+}
+
+impl Default for ClassTable {
+    fn default() -> Self {
+        let mut table = ClassTable {
+            classes: Vec::new(),
+            parent_names: Vec::new(),
+        };
+        for (id, name) in BUILTIN_CLASSES.into_iter().enumerate() {
+            let (parent, methods) = match id {
+                0 => (None, vec![("init".to_string(), error_init_params())]),
+                _ => (Some(BUILTIN_CLASSES[0].to_string()), Vec::new()),
+            };
+            table.add(
+                BUILTIN_FILE,
+                (name.to_string(), Span::default()),
+                parent,
+                methods,
+            );
+        }
+        table
+    }
 }
 
 impl ClassTable {
@@ -203,7 +293,7 @@ impl ClassTable {
     pub(crate) fn add(
         &mut self,
         file_id: u32,
-        name: String,
+        (name, header): (String, Span),
         parent: Option<String>,
         methods: Vec<(String, Params)>,
     ) {
@@ -213,6 +303,7 @@ impl ClassTable {
             id: self.classes.len() as u32,
             parent: None,
             methods,
+            header,
         });
         self.parent_names.push(parent);
     }
@@ -224,7 +315,7 @@ impl ClassTable {
                 name,
                 parent,
                 methods,
-                ..
+                span,
             } = stmt
             {
                 let methods = methods
@@ -232,22 +323,27 @@ impl ClassTable {
                     .filter_map(FuncDefRef::of)
                     .map(|def| (def.name.to_string(), def.params.clone()))
                     .collect();
-                self.add(file_id, name.clone(), parent.clone(), methods);
+                self.add(file_id, (name.clone(), *span), parent.clone(), methods);
             }
         }
     }
 
-    /// Resolve every parent name to a class of the same file. An unresolved name
-    /// only survives in an unchecked program, and simply leaves `parent` as `None`.
+    /// Resolve every parent name to a class of the same file, else a built-in
+    /// class. An unresolved name only survives in an unchecked program, and simply
+    /// leaves `parent` as `None`.
     pub(crate) fn link(self) -> Vec<Class> {
         let mut classes = self.classes;
         for (id, parent) in self.parent_names.iter().enumerate() {
             if let Some(parent) = parent {
                 let file_id = classes[id].file_id;
-                classes[id].parent = classes
-                    .iter()
-                    .find(|c| c.file_id == file_id && &c.name == parent)
-                    .map(|c| c.id);
+                let named = |file: u32| {
+                    classes
+                        .iter()
+                        .find(|c| c.file_id == file && &c.name == parent)
+                        .map(|c| c.id)
+                };
+                let found = named(file_id).or_else(|| named(BUILTIN_FILE));
+                classes[id].parent = found;
             }
         }
         classes

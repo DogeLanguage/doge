@@ -1,4 +1,4 @@
-//! Compound statements: `if`/`elif`/`else`, `for`, `while`, and `pls`/`oh no`,
+//! Compound statements: `if`/`elif`/`else`, `for`, `while`, and `pls`/`oh no`/`anyway`,
 //! with their headers and the indented blocks they own.
 
 use super::*;
@@ -17,27 +17,81 @@ impl Parser<'_> {
             ));
         }
         let body = self.parse_block()?;
+        let catch = if self.is(&TokenKind::OhNo) {
+            Some(self.parse_catch()?)
+        } else {
+            None
+        };
+        let cleanup = if self.is(&TokenKind::Anyway) {
+            Some(self.parse_anyway()?)
+        } else {
+            None
+        };
+        if catch.is_none() && cleanup.is_none() {
+            self.foreign_statement()?;
+            return Err(self
+                .diag(
+                    codes::PLS_ALONE,
+                    span,
+                    "a pls block needs an oh no or an anyway after it",
+                )
+                .with_hint("add oh no err! or anyway below the block"));
+        }
+        Ok(Stmt::Try {
+            body,
+            catch,
+            cleanup,
+            span,
+        })
+    }
+
+    /// `oh no [name]!` and the handler block.
+    fn parse_catch(&mut self) -> Result<Catch, Diagnostic> {
+        let oh_no = self.current_span();
         self.eat(TokenKind::OhNo)?;
-        let (err_name, err_span) = self.eat_ident("the caught error's name after oh no")?;
+        let (name, span) = if self.is(&TokenKind::Bang) || self.is(&TokenKind::Colon) {
+            (None, oh_no)
+        } else {
+            let (name, span) = self.eat_ident("the caught error's name, or !, after oh no")?;
+            (Some(name), span)
+        };
         if self.is(&TokenKind::Colon) {
             let colon = self.current_span();
+            let header = match &name {
+                Some(name) => format!("oh no {name}!"),
+                None => "oh no!".to_string(),
+            };
             return Err(self.unexpected("!").with_suggestion(
                 self.lines,
                 colon,
                 "!",
-                format!("oh no ends with !: oh no {err_name}!"),
+                format!("oh no ends with !: {header}"),
             ));
         }
         self.eat(TokenKind::Bang)?;
-        let handler = self.parse_block()?;
-        Ok(Stmt::Try {
-            body,
-            err_name,
-            handler,
+        let body = self.parse_block()?;
+        Ok(Catch {
+            name,
             span,
-            err_span,
-            err_slot: Res::Unresolved,
+            slot: Res::Unresolved,
+            body,
         })
+    }
+
+    /// `anyway` and its block, which opens bare like `pls`.
+    fn parse_anyway(&mut self) -> Result<Vec<Stmt>, Diagnostic> {
+        self.eat(TokenKind::Anyway)?;
+        if self.is(&TokenKind::Colon) {
+            let colon = self.current_span();
+            return Err(self
+                .diag(
+                    codes::ANYWAY_COLON,
+                    colon,
+                    "anyway opens its block bare, like pls",
+                )
+                .with_suggestion(self.lines, colon, "", "drop the :"));
+        }
+        self.parse_block()
     }
 
     pub(super) fn parse_if(&mut self) -> Result<Stmt, Diagnostic> {
