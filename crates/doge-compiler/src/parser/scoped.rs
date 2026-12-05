@@ -103,6 +103,17 @@ impl Parser<'_> {
         })
     }
 
+    /// A `for` after an expression in parentheses, where `close` is due: doge
+    /// has comprehensions only inside `[ ]` and `{ }`.
+    pub(super) fn reject_bare_for(&self, close: TokenKind) -> Result<(), Diagnostic> {
+        if !self.is(&TokenKind::For) {
+            return Ok(());
+        }
+        Err(self
+            .unexpected(&close.describe())
+            .with_hint("a comprehension needs brackets: [x for x in xs]"))
+    }
+
     /// `many` where no call's arguments are: a spread exists only there.
     pub(super) fn spread_lost(&self, span: Span) -> Diagnostic {
         self.diag(

@@ -1,0 +1,14 @@
+so pack
+such base = 100
+such scale = 3
+such pup = pack.zoom(much n: [base + x * scale for x in range(n)], [3])
+bark pack.fetch(pup)
+such make much k:
+    return much n: n * k
+wow
+bark pack.fetch(pack.zoom(make(7), [6]))
+such helper much n:
+    return [much: i for i in range(n + 1)][-1]() + base
+wow
+bark pack.fetch(pack.zoom(much n: helper(n), [1]))
+wow

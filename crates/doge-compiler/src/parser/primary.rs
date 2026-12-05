@@ -66,6 +66,7 @@ impl Parser<'_> {
                 } else {
                     self.parse_expr()?
                 });
+                self.reject_bare_for(TokenKind::RParen)?;
             }
             if self.is(&TokenKind::Comma) {
                 self.advance();
@@ -192,6 +193,7 @@ impl Parser<'_> {
             TokenKind::LParen => {
                 self.advance();
                 let inner = self.parse_expr()?;
+                self.reject_bare_for(TokenKind::RParen)?;
                 self.eat(TokenKind::RParen)?;
                 Ok(inner)
             }

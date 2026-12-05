@@ -92,3 +92,18 @@ fn a_spread_is_a_call_argument_before_any_keyword() {
         assert_eq!(parse_err(source).headline(), "very spread. much lost.");
     }
 }
+
+#[test]
+fn a_for_in_parentheses_asks_for_brackets() {
+    for source in [
+        "bark sum(x for x in xs)\nwow\n",
+        "bark (x for x in xs)\nwow\n",
+    ] {
+        let err = parse_err(source);
+        assert_eq!(err.headline(), "very error. much confuse.");
+        assert_eq!(
+            err.hint.as_deref(),
+            Some("a comprehension needs brackets: [x for x in xs]")
+        );
+    }
+}
