@@ -167,6 +167,68 @@ fn a_non_utf8_argument_reaches_the_script_lossily_on_both_engines() {
     }
 }
 
+/// Each shape nested as deep as `doge check` accepts ([`doge_compiler::MAX_NESTING`])
+/// builds and runs, and the interpreter agrees.
+#[test]
+fn the_deepest_nesting_check_accepts_builds_and_runs_on_both_engines() {
+    let dir = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("deepest-nesting");
+    std::fs::create_dir_all(&dir).expect("create the scratch dir");
+    let shapes = [
+        ("list", "bark len(", "[", "1", "]", ")"),
+        ("call", "bark ", "f(1, ", "1", ")", ""),
+        (
+            "comprehension",
+            "bark len(",
+            "[y for y in ",
+            "[1]",
+            "]",
+            ")",
+        ),
+    ];
+    let header = "such f much a, many r:\n    return a\nwow\n";
+    for (name, lead, open, inner, close, tail) in shapes {
+        let program = |depth: usize| {
+            let (opens, closes) = (open.repeat(depth), close.repeat(depth));
+            format!("{header}{lead}{opens}{inner}{closes}{tail}\nwow\n")
+        };
+        let script = dir.join(format!("{name}.doge"));
+        let accepted = |depth: usize| {
+            std::fs::write(&script, program(depth)).expect("write the probe");
+            let output = doge_cached().arg("check").arg(&script).output();
+            output.expect("the doge binary should run").status.success()
+        };
+        let depth = (1..=doge_compiler::MAX_NESTING)
+            .rev()
+            .find(|&depth| accepted(depth))
+            .unwrap_or_else(|| panic!("no {name} depth passes check"));
+        assert!(
+            depth + 5 >= doge_compiler::MAX_NESTING,
+            "{name}: only {depth} deep"
+        );
+        std::fs::write(&script, program(depth)).expect("write the probe");
+        for interp in [false, true] {
+            let mut command = doge_cached();
+            if interp {
+                command.env("DOGE_INTERP", "1");
+            }
+            let output = command
+                .arg("bark")
+                .arg(&script)
+                .output()
+                .expect("doge should run");
+            assert_eq!(
+                (
+                    String::from_utf8_lossy(&output.stdout),
+                    output.status.success()
+                ),
+                ("1\n".into(), true),
+                "{name} at depth {depth}, interp={interp}, stderr:\n{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+    }
+}
+
 /// 990 calls deep, each frame evaluating a 120-deep expression: within the
 /// recursion limit, but past an 8 MiB native stack in a release build.
 #[test]
