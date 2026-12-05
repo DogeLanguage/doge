@@ -143,6 +143,10 @@ mod tests {
         fn inherits(&self, _: u32, _: u32) -> bool {
             false
         }
+
+        fn has_method(&self, _: u32, _: &str) -> bool {
+            false
+        }
     }
 
     fn ints(ns: &[i64]) -> Value {

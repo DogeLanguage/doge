@@ -58,6 +58,10 @@ impl Engine for Interp {
         self.call_value(callee, args, Vec::new())
     }
 
+    fn has_method(&self, class_id: u32, name: &str) -> bool {
+        self.method_of(class_id, name).is_some()
+    }
+
     fn inherits(&self, class_id: u32, ctor: u32) -> bool {
         let mut class = Some(class_id);
         while let Some(data) = class.and_then(|id| self.classes.get(id as usize)) {

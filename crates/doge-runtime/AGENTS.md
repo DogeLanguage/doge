@@ -9,7 +9,8 @@ Generated Rust is thin glue over this crate (root rule 5).
   character count) + `key` (Dict keys, Set elements) + `range` + `shared` (cells freed without
   recursion).
   `ordered_map.rs`: Dict/Set insertion-ordered map.
-- `display.rs`: printing values. `format.rs`: format specs. `stdout.rs`, `stdin.rs`: stdio.
+- `display.rs`: printing. `hooks.rs`: `show`, `equals`. `format.rs`: specs.
+  `stdout.rs`, `stdin.rs`: stdio.
 - `ops/`: `mod` + `arith` + `int` + `decimal` + `bits` + `sets` + `compare`
   (equality, `in`, order) + `index` (indexing, slicing, iteration, unpacking) + `float` (Int
   meets Float) + `size` (the per-number limit).

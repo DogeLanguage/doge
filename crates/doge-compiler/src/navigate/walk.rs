@@ -80,7 +80,13 @@ impl<'p> Binder<'p> {
                     self.walk_function(at, def, at.class);
                 }
             }
-            Stmt::ObjDef { methods, span, .. } => {
+            Stmt::ObjDef {
+                methods,
+                consts,
+                span,
+                ..
+            } => {
+                self.walk_stmts(at, consts);
                 let class = self.defined.get(&(at.file, span.start)).copied();
                 for method in methods.iter().filter_map(FuncDefRef::of) {
                     self.walk_function(at, method, class);

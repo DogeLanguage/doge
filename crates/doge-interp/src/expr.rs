@@ -181,12 +181,12 @@ impl Interp {
                 dc::InterpPart::Expr(hole, None) => rendered.push(self.eval(hole, cx)?),
                 dc::InterpPart::Expr(hole, Some(spec)) => {
                     let value = self.eval(hole, cx)?;
-                    let formatted = format_value(&value, &runtime_spec(spec));
+                    let formatted = format_value(&value, &runtime_spec(spec), self);
                     rendered.push(self.at(formatted, cx, spec.span)?);
                 }
             }
         }
-        Ok(interp(&rendered))
+        interp(&rendered, self)
     }
 
     fn str_literal(&mut self, text: &str) -> Value {
@@ -235,7 +235,8 @@ impl Interp {
             _ => {
                 let left = self.eval(lhs, cx)?;
                 let right = self.eval(rhs, cx)?;
-                self.at(self.binop(op, &left, &right), cx, span)
+                let result = self.binop(op, &left, &right);
+                self.at(result, cx, span)
             }
         }
     }
@@ -255,7 +256,7 @@ impl Interp {
         Ok(Value::Bool(self.eval(rhs, cx)?.truthy()))
     }
 
-    pub(crate) fn binop(&self, op: dc::BinOp, l: &Value, r: &Value) -> DogeResult<Value> {
+    pub(crate) fn binop(&mut self, op: dc::BinOp, l: &Value, r: &Value) -> DogeResult<Value> {
         match op {
             dc::BinOp::Add => add(l, r),
             dc::BinOp::Sub => sub(l, r),
@@ -269,14 +270,14 @@ impl Interp {
             dc::BinOp::BitXor => bitxor(l, r),
             dc::BinOp::Shl => shl(l, r),
             dc::BinOp::Shr => shr(l, r),
-            dc::BinOp::Eq => eq(l, r),
-            dc::BinOp::NotEq => ne(l, r),
+            dc::BinOp::Eq => eq(l, r, self),
+            dc::BinOp::NotEq => ne(l, r, self),
             dc::BinOp::Lt => lt(l, r),
             dc::BinOp::LtEq => le(l, r),
             dc::BinOp::Gt => gt(l, r),
             dc::BinOp::GtEq => ge(l, r),
-            dc::BinOp::In => in_(l, r),
-            dc::BinOp::NotIn => not_in(l, r),
+            dc::BinOp::In => in_(l, r, self),
+            dc::BinOp::NotIn => not_in(l, r, self),
             dc::BinOp::And | dc::BinOp::Or => {
                 unreachable!(
                     "compiler bug: eval_binary short-circuits and/or, so binop never sees them"

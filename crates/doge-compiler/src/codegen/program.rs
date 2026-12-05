@@ -17,6 +17,12 @@ impl Codegen {
             uses_method_call: Cell::new(false),
             uses_call_value: Cell::new(false),
             uses_engine: Cell::new(false),
+            hooks: index.classes.iter().any(|class| {
+                let methods = class.methods.iter();
+                methods
+                    .map(|(name, _)| name)
+                    .any(|name| name == "show" || name == "equals")
+            }),
             uses_attr_read: Cell::new(false),
             uses_class_consts: Cell::new(false),
             uses_builtin_classes: Cell::new(false),
@@ -49,6 +55,9 @@ impl Codegen {
         emit.loop_stack.clear();
         emit.cleanup_stack.clear();
         emit.site_mode.set(SiteMode::Unsited);
+        if emit.uses_builtin_classes.get() && emit.hooks {
+            emit.uses_engine.set(true);
+        }
         let dispatch = self.dispatch(&emit);
         let pup_support = self.emit_pup_support(program, &env_fields, &emit);
         if !dispatch.is_empty() || emit.uses_builtin_classes.get() {
@@ -230,7 +239,8 @@ impl Codegen {
             }
         }
         unit.push_str(&format!(
-            "\npub(crate) fn {METHOD_PREFIX}{ERROR_CLASS}_init(recv: Value, message: Value, _env: &mut Env) -> DogeResult<Value> {{\n    error_init(&recv, &message)\n}}\n"
+            "\npub(crate) fn {METHOD_PREFIX}{ERROR_CLASS}_init(recv: Value, message: Value, env: &mut Env) -> DogeResult<Value> {{\n    error_init(&recv, &message, {})\n}}\n",
+            emit.engine()
         ));
         unit
     }

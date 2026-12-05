@@ -2,6 +2,7 @@ use super::sort::sort_list;
 use super::{found_at, join};
 use crate::args::{index_arg, needs, search_start, str_arg, take, take_opt, take_opts};
 use crate::error::{DogeError, DogeResult};
+use crate::functions::Engine;
 use crate::ops::{iter_arg, position_from, position_of, try_values_equal};
 use crate::value::{Shared, Value};
 
@@ -15,7 +16,7 @@ pub(super) fn list_method(
     items: &Shared<Vec<Value>>,
     name: &str,
     args: Vec<Value>,
-    call: &mut dyn FnMut(Value, Vec<Value>) -> DogeResult,
+    engine: &mut dyn Engine,
 ) -> DogeResult {
     match name {
         "append" => {
@@ -43,7 +44,8 @@ pub(super) fn list_method(
         }
         "remove" => {
             let [target] = take("List", name, args)?;
-            let pos = position_of(&items.borrow(), &target)?;
+            let snapshot = items.borrow().clone();
+            let pos = position_of(&snapshot, &target, engine)?;
             match pos {
                 Some(p) => {
                     items.borrow_mut().remove(p);
@@ -54,9 +56,9 @@ pub(super) fn list_method(
         }
         "index_of" => {
             let ([target], start) = take_opt("List", name, args)?;
-            let items = items.borrow();
+            let items = items.borrow().clone();
             let start = search_start("List.index_of", start.as_ref(), items.len())?;
-            Ok(found_at(position_from(&items, &target, start)?))
+            Ok(found_at(position_from(&items, &target, start, engine)?))
         }
         "join" => {
             let ([], sep) = take_opt("List", name, args)?;
@@ -68,8 +70,9 @@ pub(super) fn list_method(
         }
         "contains" => {
             let [target] = take("List", name, args)?;
+            let snapshot = items.borrow().clone();
             Ok(Value::Bool(
-                position_of(&items.borrow(), &target)?.is_some(),
+                position_of(&snapshot, &target, engine)?.is_some(),
             ))
         }
         "sort" => {
@@ -83,7 +86,7 @@ pub(super) fn list_method(
                 items,
                 key.filter(|k| !matches!(k, Value::None)),
                 reverse,
-                call,
+                &mut |f, args| engine.call(f, args),
             )?;
             Ok(Value::None)
         }
@@ -112,7 +115,7 @@ pub(super) fn list_method(
             let snapshot = items.borrow().clone();
             let mut count = 0usize;
             for element in &snapshot {
-                if try_values_equal(element, &target)? {
+                if try_values_equal(element, &target, engine)? {
                     count = count.saturating_add(1);
                 }
             }

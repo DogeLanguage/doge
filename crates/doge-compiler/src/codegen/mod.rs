@@ -108,6 +108,8 @@ struct Emit<'a> {
     /// Set once a builtin that needs the engine is compiled (`sorted`, `isa`),
     /// so `DISPATCH` is emitted for it.
     uses_engine: Cell<bool>,
+    /// Whether some class of the program defines a `show` or `equals` hook.
+    hooks: bool,
     /// Set once any bare `obj.name` value read is compiled, so `class_has_method`
     /// (the bound-method gate) is emitted.
     uses_attr_read: Cell<bool>,
@@ -191,6 +193,18 @@ struct Constants {
 }
 
 impl Emit<'_> {
+    /// The argument that hands a runtime call that only a `show` or `equals`
+    /// hook needs an engine: the program's, when some class defines a hook
+    /// (every operand before it must then own its value, since the engine takes
+    /// the whole `env`), else `NoHooks`.
+    fn engine(&self) -> &'static str {
+        if !self.hooks {
+            return "&mut NoHooks";
+        }
+        self.uses_engine.set(true);
+        "&mut DISPATCH.engine(&mut *env)"
+    }
+
     fn table(&self) -> &FileTable {
         self.index.file(self.file_id)
     }

@@ -158,17 +158,19 @@ fn definition(
     else {
         return Ok(None);
     };
-    let Some(Target::Symbol(id)) = nav.at(0, offset).map(|o| o.target) else {
-        return Ok(None);
+    let (import, symbol) = match nav.at(0, offset).map(|o| o.target) {
+        Some(Target::Symbol(id)) => (nav.symbols[id].import, Some(&nav.symbols[id])),
+        Some(Target::Module(import)) => (Some(import), None),
+        _ => return Ok(None),
     };
-    let symbol = &nav.symbols[id];
-    let found = match symbol.import {
-        Some(doge_compiler::ImportOf::File(file)) => program
+    let found = match (import, symbol) {
+        (Some(doge_compiler::ImportOf::File(file)), _) => program
             .files
             .get(file as usize)
             .and_then(|f| state.uri_for(&f.path))
             .map(|uri| Location::new(uri, Range::default())),
-        _ => location(state, &program, symbol.file_id, symbol.span),
+        (_, Some(symbol)) => location(state, &program, symbol.file_id, symbol.span),
+        (_, None) => None,
     };
     Ok(found.map(GotoDefinitionResponse::Scalar))
 }
@@ -308,6 +310,10 @@ fn rename_target(nav: &Navigation, occurrence: &Occurrence) -> Answer<usize> {
             "doge cannot rename {}.{member}: it is part of the standard library",
             module.name
         ))),
+        Target::Module(_) => Err(Refused(
+            "doge cannot rename this: it names a module, so rename its file, or the name after aka"
+                .to_string(),
+        )),
     }
 }
 

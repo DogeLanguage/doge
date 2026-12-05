@@ -26,9 +26,7 @@ impl Interp {
         args: Vec<Value>,
     ) -> DogeResult<Value> {
         if !matches!(recv, Value::Object(_)) {
-            return builtin_method(&recv, name, args, &mut |f, a| {
-                self.call_value(f, a, Vec::new())
-            });
+            return builtin_method(&recv, name, args, self);
         }
         let class_id = object_class_id(&recv)?;
         match self.method_of(class_id, name) {
@@ -55,7 +53,7 @@ impl Interp {
                 let label = label.unwrap_or(ERROR_INIT_LABEL);
                 let bound = self.bind_args(&dc::error_init_params(), args, kwargs, label)?;
                 let message = bound.into_iter().next().unwrap_or(Value::None);
-                doge_runtime::error_init(&recv, &message)
+                doge_runtime::error_init(&recv, &message, self)
             }
         }
     }

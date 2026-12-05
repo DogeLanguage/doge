@@ -47,7 +47,7 @@ These are the ones Python instinct gets wrong. Internalize them before writing:
 | `many Child much Parent:` | inherit | `bork` | break |
 | `much` | intro params, parent class, lambda | `continue` | continue |
 | `many rest` (last param/target) | trailing collector; `f(many xs)` spreads | `return e` | return (`none` if omitted) |
-| `so name` | import module | `super.m(a)` | call parent method |
+| `so name [aka n]` | import module (as `n`) | `super.m(a)` | call parent method |
 | `so NAME = v` | constant (no reassign) | `very x = v` | reassign (flavored `x = v`) |
 
 Universal keywords: `if elif else for while in return continue and or not true false none`.
@@ -106,12 +106,10 @@ bark s.speak()
 - **Numbers.** `Int` is arbitrary precision (never wraps; past 32 MiB per Int/Decimal it is a
   catchable `Overflow`). `/` → Float, `//` → integer, `**` → power
   (right-assoc). Int literals also come as `0xff`, `0o755`, `0b1010`, `1_000_000`. A Float literal
-  may take an exponent (`2.5e-3`, `1E5`), and a Float prints as the shortest text that reads back,
-  scientific below 0.0001 or from 1e16. Floats are IEEE 754 doubles (`inf`, `NaN`; NaN equals
-  nothing and sorts last). An Int past the largest Float mixed with a Float is a catchable
-  `Overflow`. `Decimal` (exact,
-  via `dec("19.99")`, no literal) is for money; it mixes with Int but **mixing Decimal with Float is a
-  catchable `TypeError`**; convert one side.
+  may take an exponent (`2.5e-3`, `1E5`), and a Float prints as the shortest text that reads back.
+  Floats are IEEE 754 doubles (`inf`, `NaN`; NaN equals nothing and sorts last). `Decimal` (exact,
+  via `dec("19.99")`) is for money; it mixes with Int but **mixing Decimal with Float is a
+  catchable `TypeError`**.
 - **Strings** are character-indexed (`"héllo"[1]` is `"é"`); `Bytes` (via `bytes(x)`) are
   byte-indexed. Negative indices and slices work: `xs[-1]`, `xs[1:3]`, `xs[::-1]`.
 - **Interpolation** `"{expr}"` holes render any expression with its display form. Write `\{` for a
@@ -119,13 +117,13 @@ bark s.speak()
   (`[[fill]align][sign][0][width][,|_][.precision][type]`).
 - **Raw** `r"\d+"`: no escapes, no holes. **Multiline** `"""` ends its line; the closing `"""`
   starts one, and its indentation is stripped from every line.
-- **Escapes:** `\n \t \r \0 \" \\ \{ \} \xNN` (`00`–`7f`) `\u{…}`; any other `\c` is a lex error.
+- **Escapes:** `\n \t \r \0 \" \\ \{ \} \xNN` `\u{…}`; any other `\c` is a lex error.
 - **Truthiness** follows Python: `0`, `""`, `[]`, `{}`, `set()`, `none`, `false` are falsy. `and`/`or`
   short-circuit and yield a **Bool**, not the operand.
-- **Membership:** `x in xs` (element / dict key / substring), `x not in xs`.
+- **Membership:** `x in xs` (element, key, substring), `x not in xs`.
 - **`{1, 2}` is a Set, `{}` an empty Dict** (empty Set: `set()`). Keys: Int, Str, Bool, `none`.
-- **Ternary:** `a if cond else b` (the `else` is required).
-- **Destructuring:** `such a, b = [1, 2]`, swap `a, b = b, a`, rest `such head, many rest = xs`.
+- **Ternary:** `a if cond else b` (`else` required).
+- **Destructuring:** `such a, b = [1, 2]`, swap `a, b = b, a`, `such head, many rest = xs`.
 - **Augmented assignment** covers every arithmetic and bitwise operator
   (`+= -= *= /= //= %= **= &= |= ^= <<= >>=`) on any assignable target: `count += 1`, `xs[i] *= 2`.
 - **Functions are values** (`such g = greet`); so are classes and bound methods (`xs.append`).
@@ -141,7 +139,9 @@ bark s.speak()
   `.hint`. Classes: `Error`, and inheriting it `TypeError`, `DivisionByZero`, `Overflow`,
   `IndexOutOfBounds`, `KeyError`, `ValueError`, `IOError`, `AttrError`, `Bonk`, `AssertError`,
   `RecursionLimit`, `NameError`. Own errors: `many Gone much Error:` with `super.init(msg)` in
-  `init`; `bonk Gone(…)`, test `isa(err, Gone)`. Re-raise unchanged with `bonk err`.
+  `init`; `bonk Gone(…)`, test `isa(err, Gone)`; re-raise: `bonk err`.
+- **Classes** have methods and `so NAME = v` constants (`Point.NAME`), or nothing. `such show:`
+  returns its printed text; `such equals much o:` decides `==`.
 - **Methods** are called on the value, not imported: `xs.append(1)`, `d.keys()`, `s.split(",")`,
   `s.upper()`, `parts.join(", ")`. Every search is `index_of`: `none` (never `-1`) when absent. A
   List, Dict, or Set method read without a call (`such push = xs.append`) is a bound method that
@@ -149,7 +149,7 @@ bark s.speak()
 - **Imports & modules** live at the top level. The math module is `nerd` (there is no `math`); others
   include `fetch` (files) and `howl` (net/HTTP). Every module and member is in
   `references/stdlib.md`. A `so name` that matches no stdlib loads the sibling `name.doge`; a module
-  file holds **only** definitions.
+  file holds **only** definitions. `so nerd aka n` binds `n` only.
 
 ## Running, checking, testing
 

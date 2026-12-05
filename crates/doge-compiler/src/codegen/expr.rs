@@ -220,7 +220,8 @@ impl Codegen {
                         }
                     })
                     .collect();
-                let call = format!("interp(&[{}])", pieces.join(", "));
+                let call = format!("interp(&[{}], {})", pieces.join(", "), emit.engine());
+                let call = self.fail(emit, call, span);
                 if held {
                     format!("{{ {prelude}{call} }}")
                 } else {
@@ -273,8 +274,9 @@ impl Codegen {
         let call = format!(
             "format_value({}, &FormatSpec {{ fill: {fill:?}, align: {align:?}, sign: {sign:?}, \
              zero: {zero}, width: {width:?}, grouping: {grouping:?}, precision: {precision:?}, \
-             kind: {kind:?} }})",
-            self.operand(hole, emit, false)
+             kind: {kind:?} }}, {})",
+            self.operand(hole, emit, emit.hooks),
+            emit.engine()
         );
         self.fail(emit, call, *span)
     }
@@ -301,6 +303,12 @@ impl Codegen {
             return format!(
                 "{{ let l = {l}; if {decided} {{ Value::Bool({value}) }} else {{ Value::Bool(({r}).truthy()) }} }}"
             );
+        }
+        if matches!(op, BinOp::Eq | BinOp::NotEq | BinOp::In | BinOp::NotIn) {
+            let l = self.operand(lhs, emit, emit.hooks || contains_call(rhs));
+            let r = self.operand(rhs, emit, emit.hooks);
+            let call = format!("{}({l}, {r}, {})", binop_call(op), emit.engine());
+            return self.fail(emit, call, span);
         }
         let l = self.operand(lhs, emit, contains_call(rhs));
         let r = self.operand(rhs, emit, false);

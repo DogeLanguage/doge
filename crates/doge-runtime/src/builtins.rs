@@ -14,8 +14,9 @@ const INT_TEXT_HINT: &str = "use fewer digits";
 const DECIMAL_HINT: &str = "use fewer digits or a smaller exponent";
 
 /// Evaluates to `none`, so `bark` can sit anywhere an expression is expected.
-pub fn bark(v: &Value) -> DogeResult {
-    crate::stdout::print(format_args!("{v}"), true)?;
+pub fn bark(v: &Value, engine: &mut dyn Engine) -> DogeResult {
+    let text = crate::display::display(v, engine)?;
+    crate::stdout::print(format_args!("{text}"), true)?;
     Ok(Value::None)
 }
 
@@ -68,25 +69,28 @@ pub fn to_set(items: Option<&Value>) -> DogeResult {
     }
 }
 
-pub fn to_str(v: &Value) -> Value {
+pub fn to_str(v: &Value, engine: &mut dyn Engine) -> DogeResult {
     match v {
-        Value::Str(_) => v.clone(),
-        other => Value::str(other.to_string()),
+        Value::Str(_) => Ok(v.clone()),
+        other => crate::display::display(other, engine).map(Value::str),
     }
 }
 
 /// String interpolation: each part shows as `bark` would print it.
-pub fn interp(parts: &[Value]) -> Value {
+pub fn interp(parts: &[Value], engine: &mut dyn Engine) -> DogeResult {
     let mut out = String::new();
     for part in parts {
         match part {
             Value::Str(s) => out.push_str(s),
+            Value::Object(_) | Value::List(_) | Value::Dict(_) => {
+                out.push_str(&crate::display::display(part, engine)?);
+            }
             other => {
                 let _ = write!(out, "{other}");
             }
         }
     }
-    Value::str(out)
+    Ok(Value::str(out))
 }
 
 /// Floats and Decimals truncate toward zero. A Str reads as a whole number,
@@ -404,7 +408,10 @@ mod tests {
 
     #[test]
     fn bark_returns_none() {
-        assert!(matches!(bark(&Value::str("much hello")), Ok(Value::None)));
+        assert!(matches!(
+            bark(&Value::str("much hello"), &mut crate::functions::NoProgram),
+            Ok(Value::None)
+        ));
     }
 
     #[test]
@@ -428,15 +435,23 @@ mod tests {
             Value::str(", "),
             Value::None,
         ];
-        assert!(matches!(interp(&parts), Value::Str(s) if &*s == "age 7, none"));
+        assert!(
+            matches!(interp(&parts, &mut crate::functions::NoProgram), Ok(Value::Str(s)) if &*s == "age 7, none")
+        );
         let nested = [Value::str("["), Value::str("hi"), Value::str("]")];
-        assert!(matches!(interp(&nested), Value::Str(s) if &*s == "[hi]"));
-        assert!(matches!(interp(&[]), Value::Str(s) if s.is_empty()));
+        assert!(
+            matches!(interp(&nested, &mut crate::functions::NoProgram), Ok(Value::Str(s)) if &*s == "[hi]")
+        );
+        assert!(
+            matches!(interp(&[], &mut crate::functions::NoProgram), Ok(Value::Str(s)) if s.is_empty())
+        );
     }
 
     #[test]
     fn conversions_round_trip() {
-        assert!(matches!(to_str(&Value::int(7)), Value::Str(s) if &*s == "7"));
+        assert!(
+            matches!(to_str(&Value::int(7), &mut crate::functions::NoProgram), Ok(Value::Str(s)) if &*s == "7")
+        );
         assert!(values_equal(
             &to_int(&Value::Float(3.9), &Value::None).unwrap(),
             &Value::int(3)

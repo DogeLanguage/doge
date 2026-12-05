@@ -58,10 +58,13 @@ pub struct Symbol {
     /// method's object.
     pub owner: Option<usize>,
     pub import: Option<ImportOf>,
+    /// An import that binds an `aka` alias, which a rename may change.
+    alias: bool,
     /// The frame that binds it; `None` for a method, which no frame binds.
     frame: Option<usize>,
     params: Vec<usize>,
     parent: Option<usize>,
+    /// An object's own methods and constants.
     methods: Vec<usize>,
 }
 
@@ -73,6 +76,8 @@ pub enum Target {
     /// `Error` or a built-in error kind, by name.
     BuiltinClass(&'static str),
     StdlibMember(&'static Module, &'static str),
+    /// The module an aliased import names (`nerd` in `so nerd aka n`).
+    Module(ImportOf),
 }
 
 impl Target {
@@ -82,6 +87,10 @@ impl Target {
             (Target::Builtin(a), Target::Builtin(b)) => a.name == b.name,
             (Target::BuiltinClass(a), Target::BuiltinClass(b)) => a == b,
             (Target::StdlibMember(a, x), Target::StdlibMember(b, y)) => a.name == b.name && x == y,
+            (Target::Module(ImportOf::Stdlib(a)), Target::Module(ImportOf::Stdlib(b))) => {
+                a.name == b.name
+            }
+            (Target::Module(ImportOf::File(a)), Target::Module(ImportOf::File(b))) => a == b,
             _ => false,
         }
     }
@@ -185,9 +194,13 @@ impl Navigation {
                 "a method is found at run time on whatever value it is called on, so doge \
                  cannot find every call to rename",
             ),
-            SymbolKind::Module => Some(
+            SymbolKind::Module if !self.symbols[symbol].alias => Some(
                 "an import is named after its file or dependency; rename the file or the \
-                 dependency instead",
+                 dependency instead, or name it with aka",
+            ),
+            SymbolKind::Constant if self.symbols[symbol].owner.is_some() => Some(
+                "a class constant read through an object is found at run time, so doge \
+                 cannot find every read to rename",
             ),
             _ => None,
         }

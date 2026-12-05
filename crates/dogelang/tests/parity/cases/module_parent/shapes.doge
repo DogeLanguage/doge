@@ -1,0 +1,12 @@
+many Shape:
+    so SIDES = 0
+
+    such init much size:
+        self.size = size
+    wow
+
+    such name:
+        return "shape"
+    wow
+wow
+wow

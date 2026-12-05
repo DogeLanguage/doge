@@ -113,7 +113,7 @@ fn cursor_context(source: &str, line: u32, col: u32) -> Context {
 fn member_completions(path: &str, source: &str, base: &str) -> Vec<Completion> {
     let imports = imported_modules(path, source);
     let Some(module) = imports.get(base).and_then(|name| stdlib::module(name)) else {
-        return Vec::new();
+        return class_const_completions(path, source, base);
     };
     let mut out = Vec::new();
     for func in module.funcs {
@@ -129,6 +129,42 @@ fn member_completions(path: &str, source: &str, base: &str) -> Vec<Completion> {
             kind: CompletionKind::Member,
             deprecated: false,
         });
+    }
+    out
+}
+
+/// The constants of the class `base` names in the buffer, its parents' (in
+/// the buffer) included.
+fn class_const_completions(path: &str, source: &str, base: &str) -> Vec<Completion> {
+    let (script, _) = crate::parser::parse_recovering(path, source);
+    let class_named = |name: &str| {
+        script.stmts.iter().find_map(|stmt| match stmt {
+            Stmt::ObjDef {
+                name: own,
+                parent,
+                consts,
+                ..
+            } if own == name => Some((parent, consts)),
+            _ => None,
+        })
+    };
+    let mut out: Vec<Completion> = Vec::new();
+    let mut next = Some(base.to_string());
+    let mut seen = HashSet::new();
+    while let Some((parent, consts)) = next.take().and_then(|name| class_named(&name)) {
+        for name in crate::symbols::const_names(consts) {
+            if seen.insert(name.to_string()) {
+                out.push(Completion {
+                    label: name.to_string(),
+                    kind: CompletionKind::Member,
+                    deprecated: false,
+                });
+            }
+        }
+        next = parent
+            .as_ref()
+            .filter(|parent| parent.module.is_none() && seen.insert(format!("{parent}.")))
+            .map(|parent| parent.name.clone());
     }
     out
 }
@@ -518,6 +554,17 @@ mod tests {
         let got = labels("so nerd aka n\nbark n.(\n", 2, 8);
         assert!(got.contains(&"sqrt".to_string()));
         assert!(labels("so nerd aka n\nbark nerd.\n", 2, 11).is_empty());
+    }
+
+    #[test]
+    fn member_access_on_a_class_offers_its_constants_and_its_parents() {
+        let src =
+            "many A:\n    so ONE = 1\nwow\nmany B much A:\n    so TWO = 2\nwow\nbark B.\nwow\n";
+        let got = labels(src, 7, 8);
+        assert!(
+            got.contains(&"ONE".to_string()) && got.contains(&"TWO".to_string()),
+            "{got:?}"
+        );
     }
 
     #[test]

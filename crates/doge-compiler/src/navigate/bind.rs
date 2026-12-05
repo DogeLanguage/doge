@@ -208,6 +208,7 @@ impl<'p> Binder<'p> {
             owner: None,
             import: None,
             frame,
+            alias: false,
             params: Vec::new(),
             parent: None,
             methods: Vec::new(),
@@ -268,6 +269,11 @@ impl<'p> Binder<'p> {
             return self.method_of(class, name).map(Target::Symbol);
         }
         let id = *self.bindings.get(&binding)?;
+        if self.nav.symbols[id].kind == SymbolKind::Object {
+            let member = self.method_of(id, name)?;
+            let constant = self.nav.symbols[member].kind == SymbolKind::Constant;
+            return constant.then_some(Target::Symbol(member));
+        }
         match self.nav.symbols[id].import? {
             ImportOf::Stdlib(module) => {
                 let member = module

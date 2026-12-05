@@ -272,7 +272,8 @@ impl Codegen {
     ) -> String {
         let builtin = crate::builtins::builtin(name)
             .expect("compiler bug: builtin_call on a name that is not a builtin");
-        if !kwargs.is_empty() || builtin.shape == BuiltinShape::Engine {
+        if !kwargs.is_empty() || matches!(builtin.shape, BuiltinShape::Engine | BuiltinShape::Shows)
+        {
             return self.bound_builtin_call(builtin, (args, kwargs), span, emit);
         }
         if !builtin.accepts(args.len()) {
@@ -330,7 +331,9 @@ impl Codegen {
                     span,
                 )
             }
-            BuiltinShape::Engine => unreachable!("compiler bug: an engine builtin binds above"),
+            BuiltinShape::Engine | BuiltinShape::Shows => {
+                unreachable!("compiler bug: an engine builtin binds above")
+            }
         }
     }
 
@@ -371,6 +374,9 @@ impl Codegen {
                     "{runtime_fn}({}, &mut DISPATCH.engine(&mut *env))",
                     refs().join(", ")
                 )
+            }
+            BuiltinShape::Shows => {
+                format!("{runtime_fn}({}, {})", refs().join(", "), emit.engine())
             }
             BuiltinShape::Optional => match slots.first().copied().flatten() {
                 Some(i) => format!("{runtime_fn}(Some(&__a{i}))"),

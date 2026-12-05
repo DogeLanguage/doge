@@ -217,9 +217,9 @@ fn dispatch_table(ids: &[u32], emit: &Emit) -> String {
 
 /// Whether the builtin wired to `runtime_fn` takes the engine running it.
 fn needs_engine(runtime_fn: &str) -> bool {
-    crate::builtins::BUILTINS
-        .iter()
-        .any(|b| b.runtime_fn == runtime_fn && b.shape == BuiltinShape::Engine)
+    crate::builtins::BUILTINS.iter().any(|b| {
+        b.runtime_fn == runtime_fn && matches!(b.shape, BuiltinShape::Engine | BuiltinShape::Shows)
+    })
 }
 
 /// A `&[…]` literal with one item per line, or `&[]` when there are none.

@@ -3,6 +3,8 @@ use std::fmt::{self, Write as _};
 use std::ops::Range;
 use std::rc::Rc;
 
+use crate::error::{DogeError, DogeResult};
+use crate::functions::Engine;
 use crate::ordered_map::KeySet;
 use crate::value::{Int, Key, Shared, Value};
 
@@ -121,7 +123,7 @@ impl fmt::Display for Value {
             Value::Bytes(b) => write!(f, "{}", bytes_repr(b)),
             Value::Bool(b) => write!(f, "{b}"),
             Value::None => write!(f, "none"),
-            Value::List(_) | Value::Dict(_) => write_container(f, self),
+            Value::List(_) | Value::Dict(_) => write_container(f, self, &mut |_| None),
             Value::Set(elements) => write_set(f, &elements.borrow()),
             Value::Range(range) => write!(f, "{range}"),
             Value::Object(o) => {
@@ -166,13 +168,62 @@ fn write_set(f: &mut fmt::Formatter<'_>, elements: &KeySet) -> fmt::Result {
     f.write_char('}')
 }
 
+/// The text an object's `show` hook gives it inside a container, `None` for a
+/// value without one; a hook that fails stops the writing with `fmt::Error`.
+type ShowHook<'h> = dyn FnMut(&Value) -> Option<Result<String, fmt::Error>> + 'h;
+
+/// `v` as `bark` prints it, an object through its `show` hook, also inside a
+/// List or Dict. A hook that fails, or returns no Str, fails the display.
+pub fn display(v: &Value, engine: &mut dyn Engine) -> DogeResult<String> {
+    match v {
+        Value::Str(s) => return Ok(s.to_string()),
+        Value::Object(_) => {
+            if let Some(text) = crate::hooks::shown(v, engine) {
+                return text;
+            }
+            return Ok(v.to_string());
+        }
+        Value::List(_) | Value::Dict(_) => {}
+        other => return Ok(other.to_string()),
+    }
+    let mut failed = None;
+    let mut out = String::new();
+    let mut hook = |item: &Value| match crate::hooks::shown(item, engine)? {
+        Ok(text) => Some(Ok(text)),
+        Err(err) => {
+            failed = Some(err);
+            Some(Err(fmt::Error))
+        }
+    };
+    let written = write_container(&mut out, v, &mut hook);
+    match failed {
+        Some(err) => Err(err),
+        None => written
+            .map(|()| out)
+            .map_err(|_| DogeError::type_error("doge could not display this value")),
+    }
+}
+
+/// `v` as the REPL echoes it: as it shows inside a List (a Str quoted), an
+/// object through its `show` hook.
+pub fn echo(v: &Value, engine: &mut dyn Engine) -> DogeResult<String> {
+    match v {
+        Value::Object(_) => match crate::hooks::shown(v, engine) {
+            Some(text) => text,
+            None => Ok(v.repr().to_string()),
+        },
+        Value::List(_) | Value::Dict(_) => display(v, engine),
+        other => Ok(other.repr().to_string()),
+    }
+}
+
 /// Prints nested Lists and Dicts with a loop over an explicit stack rather than
 /// recursion, so any depth prints. A container met again while it is still
 /// open contains itself, and prints as `[...]` or `{...}` there.
-fn write_container(f: &mut fmt::Formatter<'_>, root: &Value) -> fmt::Result {
+fn write_container(f: &mut dyn fmt::Write, root: &Value, hook: &mut ShowHook) -> fmt::Result {
     let mut stack: Vec<(Open, *const ())> = Vec::new();
     let mut open: HashSet<*const ()> = HashSet::new();
-    write_item(f, root, &mut stack, &mut open)?;
+    write_item(f, root, (&mut stack, &mut open), hook)?;
     while let Some((frame, id)) = stack.last_mut() {
         let next = match frame {
             Open::List(items, at) => {
@@ -195,7 +246,7 @@ fn write_container(f: &mut fmt::Formatter<'_>, root: &Value) -> fmt::Result {
                     write!(f, "{key}")?;
                     f.write_str(": ")?;
                 }
-                write_item(f, &item, &mut stack, &mut open)?;
+                write_item(f, &item, (&mut stack, &mut open), hook)?;
             }
             None => {
                 f.write_str(if matches!(frame, Open::List(..)) {
@@ -211,13 +262,13 @@ fn write_container(f: &mut fmt::Formatter<'_>, root: &Value) -> fmt::Result {
     Ok(())
 }
 
-/// Writes one value as it shows inside a container (its [`Repr`]), or opens a
-/// nested List or Dict on the stack.
+/// Writes one value as it shows inside a container (its [`Repr`], or an
+/// object's `show`), or opens a nested List or Dict on the stack.
 fn write_item(
-    f: &mut fmt::Formatter<'_>,
+    f: &mut dyn fmt::Write,
     v: &Value,
-    stack: &mut Vec<(Open, *const ())>,
-    open: &mut HashSet<*const ()>,
+    (stack, open): (&mut Vec<(Open, *const ())>, &mut HashSet<*const ()>),
+    hook: &mut ShowHook,
 ) -> fmt::Result {
     match v {
         Value::List(items) => {
@@ -241,6 +292,10 @@ fn write_item(
             stack.push((Open::Dict(snapshot, 0), id));
             f.write_str("{")
         }
+        Value::Object(_) => match hook(v) {
+            Some(text) => f.write_str(&text?),
+            None => write!(f, "{}", v.repr()),
+        },
         other => write!(f, "{}", other.repr()),
     }
 }

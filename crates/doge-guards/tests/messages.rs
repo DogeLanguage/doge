@@ -252,14 +252,14 @@ fn operators(shard: &mut Shard) {
         ("^", bitxor),
         ("<<", shl),
         (">>", shr),
-        ("==", eq),
-        ("!=", ne),
+        ("==", |a, b| eq(a, b, &mut NoProgram)),
+        ("!=", |a, b| ne(a, b, &mut NoProgram)),
         ("<", lt),
         ("<=", le),
         (">", gt),
         (">=", ge),
-        ("in", in_),
-        ("not in", not_in),
+        ("in", |a, b| in_(a, b, &mut NoProgram)),
+        ("not in", |a, b| not_in(a, b, &mut NoProgram)),
     ];
     for args in combos(1, &wide()) {
         for (op, f) in unary {
@@ -309,6 +309,10 @@ impl Engine for NoProgram {
     }
 
     fn inherits(&self, _: u32, _: u32) -> bool {
+        false
+    }
+
+    fn has_method(&self, _: u32, _: &str) -> bool {
         false
     }
 }
@@ -437,10 +441,26 @@ fn receivers(type_name: &str) -> [Sample; 2] {
     }
 }
 
+/// An engine whose every function (a `sort` key) returns its first argument.
+struct FirstArg;
+
+impl Engine for FirstArg {
+    fn call(&mut self, _: Value, args: Vec<Value>) -> DogeResult<Value> {
+        Ok(args.into_iter().next().unwrap_or(Value::None))
+    }
+
+    fn inherits(&self, _: u32, _: u32) -> bool {
+        false
+    }
+
+    fn has_method(&self, _: u32, _: &str) -> bool {
+        false
+    }
+}
+
 /// A method's function argument (a `sort` key) returns its first argument.
 fn methods(shard: &mut Shard) {
-    let mut first_arg =
-        |_: Value, args: Vec<Value>| Ok(args.into_iter().next().unwrap_or(Value::None));
+    let mut first_arg = FirstArg;
     for (type_name, methods) in METHOD_TABLES {
         for recv in receivers(type_name) {
             for method in *methods {

@@ -37,6 +37,8 @@ mod error_object;
 mod format;
 mod functions;
 mod gather;
+mod hooks;
+pub use hooks::NoHooks;
 mod interrupt;
 mod methods;
 pub mod natives;
@@ -58,7 +60,7 @@ pub use builtins::{
     to_str, type_of,
 };
 pub use color::{use_color, CLICOLOR_FORCE, NO_COLOR};
-pub use display::Repr;
+pub use display::{display, echo, Repr};
 pub use entry::{on_big_stack, run_main, script_args};
 pub use error::{
     assert_error, enter_call, exit_call, os_problem, site, AtSite, DogeError, DogeResult,

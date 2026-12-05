@@ -98,8 +98,14 @@ impl Binder<'_> {
                     None if path.is_some() => self.tokens[file as usize].string_from(span.start),
                     None => self.tokens[file as usize].name_from(span.start, module),
                 };
-                if let Some(at) = at {
-                    self.declare_import(file, frame, module, at, *span);
+                let Some(at) = at else { return };
+                let id = self.declare_import(file, frame, module, at, *span);
+                self.nav.symbols[id].alias = alias.is_some();
+                if let (Some(alias), None) = (alias, path) {
+                    let named = self.tokens[file as usize].name_from(span.start, &alias.of);
+                    if let (Some(at), Some(import)) = (named, self.nav.symbols[id].import) {
+                        self.record(file, at, Target::Module(import), false, false, None);
+                    }
                 }
             }
             Stmt::FuncDef { .. } => {
@@ -111,8 +117,8 @@ impl Binder<'_> {
                 name,
                 parent,
                 methods,
+                consts,
                 span,
-                ..
             } => {
                 let Some(at) = self.tokens[file as usize].name_from(span.start, name) else {
                     return;
@@ -126,6 +132,11 @@ impl Binder<'_> {
                 for method in methods.iter().filter_map(FuncDefRef::of) {
                     if let Some(m) = self.declare_function(file, frame, method, Some(id)) {
                         self.nav.symbols[id].methods.push(m);
+                    }
+                }
+                for constant in consts {
+                    if let Some(c) = self.declare_class_const(file, constant, id) {
+                        self.nav.symbols[id].methods.push(c);
                     }
                 }
             }
@@ -142,7 +153,14 @@ impl Binder<'_> {
         }
     }
 
-    fn declare_import(&mut self, file: u32, frame: usize, module: &str, at: Span, span: Span) {
+    fn declare_import(
+        &mut self,
+        file: u32,
+        frame: usize,
+        module: &str,
+        at: Span,
+        span: Span,
+    ) -> usize {
         let id = self.bind_at(file, frame, Res::Module, module, at, SymbolKind::Module);
         let program_file = self.file(file);
         let import = program_file
@@ -160,6 +178,25 @@ impl Binder<'_> {
         let symbol = &mut self.nav.symbols[id];
         symbol.import = import;
         symbol.detail = source_text(&program_file.source, span);
+        id
+    }
+
+    /// Declare a `so NAME = e` constant of `class`, reached through the class or
+    /// an instance, never bound by a frame.
+    fn declare_class_const(&mut self, file: u32, constant: &Stmt, class: usize) -> Option<usize> {
+        let Stmt::ConstDecl {
+            name, expr, span, ..
+        } = constant
+        else {
+            return None;
+        };
+        let at = self.tokens[file as usize].name_from(span.start, name)?;
+        let id = self.bind(file, None, None, name, at, SymbolKind::Constant);
+        let value = source_text(&self.file(file).source, expr.span());
+        let symbol = &mut self.nav.symbols[id];
+        symbol.owner = Some(class);
+        symbol.detail = format!("so {name} = {value}");
+        Some(id)
     }
 
     /// Declare a function, or a method of `class`: its name where the resolver

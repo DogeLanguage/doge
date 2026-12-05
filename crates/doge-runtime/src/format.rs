@@ -2,6 +2,7 @@
 //! compiler checks a spec's shape; whether it suits the value is decided here.
 
 use crate::error::{DogeError, DogeResult};
+use crate::functions::Engine;
 use crate::ops::check_decimal_digits;
 use crate::value::Value;
 
@@ -35,12 +36,13 @@ struct NumberText {
 
 /// `value` as `spec` says, as a Str. A spec part the value cannot take (a type
 /// letter for another type, a sign on a Str) is a catchable `TypeError`.
-pub fn format_value(value: &Value, spec: &FormatSpec) -> DogeResult {
+pub fn format_value(value: &Value, spec: &FormatSpec, engine: &mut dyn Engine) -> DogeResult {
     let is_number = matches!(value, Value::Int(_) | Value::Float(_) | Value::Decimal(_));
     let number = match spec.kind {
         None if !is_number => {
             refuse_number_parts(value, spec)?;
-            return Ok(Value::str(pad(value.to_string(), spec, '<')));
+            let text = crate::display::display(value, engine)?;
+            return Ok(Value::str(pad(text, spec, '<')));
         }
         None => plain(value),
         Some(letter @ ('x' | 'X' | 'o' | 'b')) => based(value, letter)?,
@@ -448,7 +450,7 @@ mod tests {
     }
 
     fn shown(value: Value, text: &str) -> String {
-        match format_value(&value, &spec(text)) {
+        match format_value(&value, &spec(text), &mut crate::functions::NoProgram) {
             Ok(Value::Str(s)) => s.to_string(),
             Ok(other) => panic!("a formatted value is a Str, got {other}"),
             Err(err) => format!("error: {}", err.message),

@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::error::{DogeError, DogeResult, ErrorDetail, ErrorKind, Frame, Instance};
+use crate::functions::Engine;
 use crate::report::SourceMap;
 use crate::value::{ObjectData, Shared, Value};
 
@@ -48,10 +49,10 @@ pub fn error_object(class_id: u32, class_name: &str, kind: ErrorKind) -> Value {
 
 /// `Error.init(message)`: the message is `message`'s display form, or the class
 /// name when it is `none`.
-pub fn error_init(recv: &Value, message: &Value) -> DogeResult {
+pub fn error_init(recv: &Value, message: &Value, engine: &mut dyn Engine) -> DogeResult {
     let text: Option<Rc<str>> = match message {
         Value::None => None,
-        other => Some(Rc::from(other.to_string())),
+        other => Some(Rc::from(crate::display::display(other, engine)?)),
     };
     if let Value::Object(object) = recv {
         let mut data = object.borrow_mut();
@@ -69,20 +70,26 @@ pub fn error_init(recv: &Value, message: &Value) -> DogeResult {
 
 /// The error `bonk value` raises. An `Error` object raises itself, keeping the
 /// hint and stack of an earlier raise, to which the `bonk` adds its own site;
-/// any other value raises a `Bonk` whose message is what `bark` would print.
-pub fn bonk_error(value: &Value) -> DogeError {
+/// any other value raises a `Bonk` whose message is what `bark` would print. An
+/// object's `show` hook gives the message either way, and a hook that fails
+/// raises its own error instead.
+pub fn bonk_error(value: &Value, engine: &mut dyn Engine) -> DogeError {
+    let shown = match crate::hooks::shown(value, engine) {
+        Some(Ok(text)) => Some(text),
+        Some(Err(err)) => return err,
+        None => None,
+    };
     if let Value::Object(object) = value {
         if let Some(state) = &object.borrow().error {
-            return DogeError::new(state.kind, state.message.to_string()).with_detail(
-                ErrorDetail {
-                    hint: state.hint.clone(),
-                    trace: state.trace.clone(),
-                    instance: Some(Instance(object.clone())),
-                },
-            );
+            let message = shown.unwrap_or_else(|| state.message.to_string());
+            return DogeError::new(state.kind, message).with_detail(ErrorDetail {
+                hint: state.hint.clone(),
+                trace: state.trace.clone(),
+                instance: Some(Instance(object.clone())),
+            });
         }
     }
-    DogeError::new(ErrorKind::Bonk, value.to_string())
+    DogeError::new(ErrorKind::Bonk, shown.unwrap_or_else(|| value.to_string()))
 }
 
 /// The object `oh no err!` binds: the `Error` object that was raised, or a new
@@ -212,11 +219,24 @@ mod tests {
 
     #[test]
     fn bonk_of_a_plain_value_raises_a_bonk_with_its_barked_form() {
-        assert_eq!(bonk_error(&Value::int(5)).message, "5");
-        assert_eq!(bonk_error(&Value::str("much fail")).message, "much fail");
-        assert_eq!(bonk_error(&Value::int(5)).kind, ErrorKind::Bonk);
         assert_eq!(
-            bonk_error(&Value::object(20, "Plain")).kind,
+            bonk_error(&Value::int(5), &mut crate::functions::NoProgram).message,
+            "5"
+        );
+        assert_eq!(
+            bonk_error(&Value::str("much fail"), &mut crate::functions::NoProgram).message,
+            "much fail"
+        );
+        assert_eq!(
+            bonk_error(&Value::int(5), &mut crate::functions::NoProgram).kind,
+            ErrorKind::Bonk
+        );
+        assert_eq!(
+            bonk_error(
+                &Value::object(20, "Plain"),
+                &mut crate::functions::NoProgram
+            )
+            .kind,
             ErrorKind::Bonk
         );
     }
@@ -244,7 +264,7 @@ mod tests {
         let raised = raised_at(DogeError::key_error("no such key").with_hint("look"), 0, 7);
         let caught = error_value(&raised, SOURCES);
         assert_eq!(text(attribute(&caught, "hint")), "look");
-        let re_raised = bonk_error(&caught);
+        let re_raised = bonk_error(&caught, &mut crate::functions::NoProgram);
         assert_eq!(re_raised.kind, ErrorKind::KeyError);
         assert_eq!(re_raised.message, "no such key");
         assert_eq!(re_raised.hint(), Some("look"));
@@ -259,8 +279,13 @@ mod tests {
         assert!(matches!(attribute(&made, "file"), Value::None));
         assert!(matches!(attribute(&made, "line"), Value::None));
         assert_eq!(text(attribute(&made, "message")), "DogMissing");
-        error_init(&made, &Value::str("no dog named walter")).unwrap();
-        let raised = raised_at(bonk_error(&made), 1, 3);
+        error_init(
+            &made,
+            &Value::str("no dog named walter"),
+            &mut crate::functions::NoProgram,
+        )
+        .unwrap();
+        let raised = raised_at(bonk_error(&made, &mut crate::functions::NoProgram), 1, 3);
         assert_eq!(raised.kind, ErrorKind::KeyError);
         assert_eq!(raised.type_name(), "DogMissing");
         let caught = error_value(&raised, SOURCES);
@@ -268,7 +293,7 @@ mod tests {
         assert_eq!(text(attribute(&made, "type")), "DogMissing");
         assert_eq!(text(attribute(&made, "message")), "no dog named walter");
         assert_eq!(text(attribute(&made, "file")), "raise.doge");
-        let moved = raised_at(bonk_error(&caught), 0, 8);
+        let moved = raised_at(bonk_error(&caught, &mut crate::functions::NoProgram), 0, 8);
         error_value(&moved, SOURCES);
         assert_eq!(text(attribute(&made, "file")), "raise.doge");
     }
@@ -276,11 +301,16 @@ mod tests {
     #[test]
     fn init_without_a_message_keeps_the_class_name() {
         let made = error_object(20, "Timeout", ErrorKind::Error);
-        error_init(&made, &Value::None).unwrap();
+        error_init(&made, &Value::None, &mut crate::functions::NoProgram).unwrap();
         assert_eq!(text(attribute(&made, "message")), "Timeout");
-        error_init(&made, &Value::int(42)).unwrap();
+        error_init(&made, &Value::int(42), &mut crate::functions::NoProgram).unwrap();
         assert_eq!(text(attribute(&made, "message")), "42");
-        let err = error_init(&Value::object(20, "Plain"), &Value::None).unwrap_err();
+        let err = error_init(
+            &Value::object(20, "Plain"),
+            &Value::None,
+            &mut crate::functions::NoProgram,
+        )
+        .unwrap_err();
         assert_eq!(err.kind, ErrorKind::TypeError);
     }
 

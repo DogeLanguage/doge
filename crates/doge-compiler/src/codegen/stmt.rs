@@ -101,7 +101,11 @@ impl Codegen {
 
     fn bark(&self, expr: &Expr, whole: Span, level: usize, emit: &Emit, out: &mut String) {
         let pad = "    ".repeat(level);
-        let call = format!("bark({})", self.operand(expr, emit, false));
+        let call = format!(
+            "bark({}, {})",
+            self.operand(expr, emit, emit.hooks),
+            emit.engine()
+        );
         out.push_str(&format!("{pad}let _ = {};\n", self.fail(emit, call, whole)));
     }
 

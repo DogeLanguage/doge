@@ -249,7 +249,13 @@ impl Session {
             Ok(Some(Value::None)) | Ok(None) => {}
             Ok(Some(value)) => {
                 if echo {
-                    println!("{}", value.repr());
+                    match doge_runtime::echo(&value, &mut self.interp) {
+                        Ok(text) => println!("{text}"),
+                        Err(err) => {
+                            self.failed = true;
+                            crate::style::eprint_uncaught(&err, self.interp.sources());
+                        }
+                    }
                 }
             }
             Err(err) if interrupted => {

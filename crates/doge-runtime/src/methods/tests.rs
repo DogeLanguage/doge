@@ -16,9 +16,7 @@ fn dict(pairs: &[(&str, Value)]) -> Value {
 }
 
 fn call(recv: &Value, name: &str, args: Vec<Value>) -> DogeResult {
-    builtin_method(recv, name, args, &mut |_, _| {
-        unreachable!("no test method calls a function")
-    })
+    builtin_method(recv, name, args, &mut crate::functions::NoProgram)
 }
 
 #[test]
@@ -361,7 +359,9 @@ fn reverse_sort_keeps_ties_in_their_original_order() {
         &pairs,
         "sort",
         vec![first, Value::Bool(true)],
-        &mut |_, args| crate::index_get(&args[0], &Value::int(0)),
+        &mut crate::functions::Calls(|_, args: Vec<Value>| {
+            crate::index_get(&args[0], &Value::int(0))
+        }),
     )
     .unwrap();
     assert_eq!(pairs.to_string(), "[[2, \"b\"], [1, \"a\"], [1, \"c\"]]");

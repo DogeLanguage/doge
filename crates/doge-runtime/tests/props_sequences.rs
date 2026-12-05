@@ -168,7 +168,7 @@ proptest! {
                 .collect(),
         );
         let first = Value::function(0, "first", Vec::new());
-        builtin_method(&pairs, "sort", vec![first], &mut |_, args| index_get(&args[0], &int(0)))
+        builtin_method(&pairs, "sort", vec![first], &mut props::Calls(|_, args: Vec<Value>| index_get(&args[0], &int(0))))
             .expect("Int keys sort");
         let mut expected: Vec<(i64, usize)> = keys.iter().copied().zip(0..).collect();
         expected.sort_by_key(|(key, _)| *key);
@@ -184,7 +184,7 @@ proptest! {
         items in proptest::collection::vec(any::<i64>(), 0..12),
     ) {
         let list = list_of_ints(&items);
-        let mut no_key = |_: Value, _: Vec<Value>| -> DogeResult { Ok(Value::None) };
+        let mut no_key = props::no_calls();
         builtin_method(&list, "sort", Vec::new(), &mut no_key).expect("Ints sort");
         let once = show(&list);
         builtin_method(&list, "sort", Vec::new(), &mut no_key).expect("Ints sort");
@@ -205,7 +205,7 @@ proptest! {
         ], 0..10),
     ) {
         let list = Value::list(items);
-        builtin_method(&list, "sort", Vec::new(), &mut |_, _| Ok(Value::None))
+        builtin_method(&list, "sort", Vec::new(), &mut props::no_calls())
             .expect("Ints and Floats sort together");
         let sorted: Vec<Value> = doge_runtime::iter_value(list).expect("a List iterates").collect();
         for pair in sorted.windows(2) {

@@ -24,6 +24,10 @@ impl Engine for NoProgram {
     fn inherits(&self, _: u32, _: u32) -> bool {
         false
     }
+
+    fn has_method(&self, _: u32, _: &str) -> bool {
+        false
+    }
 }
 
 type Wrapper = Box<dyn Fn(&[Value]) -> DogeResult<Value>>;

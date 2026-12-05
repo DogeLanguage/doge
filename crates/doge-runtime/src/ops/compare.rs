@@ -7,6 +7,7 @@ use num_bigint::BigInt;
 use super::index::{collection, Collection};
 use super::is_numeric;
 use crate::error::{DogeError, DogeResult, ErrorKind};
+use crate::functions::Engine;
 use crate::ordered_map::{KeySet, OrderedMap};
 use crate::value::{Int, Key, Shared, Value};
 
@@ -90,19 +91,20 @@ fn numeric_equal(a: &Value, b: &Value) -> Option<bool> {
     }
 }
 
-/// Numbers compare across types and Lists/Dicts deeply; any other cross-type
-/// pair is unequal. Lists or Dicts nested more than 1000 deep (as one that
-/// contains itself is) are a catchable `RecursionLimit`. The walk keeps its own
-/// stack, so no depth can overflow the native one.
-pub fn try_values_equal(a: &Value, b: &Value) -> DogeResult<bool> {
+/// Numbers compare across types and Lists/Dicts deeply, an object with an
+/// `equals` hook through it; any other cross-type pair is unequal. Lists or
+/// Dicts nested more than 1000 deep (as one that contains itself is) are a
+/// catchable `RecursionLimit`. The walk keeps its own stack, so no depth can
+/// overflow the native one.
+pub fn try_values_equal(a: &Value, b: &Value, engine: &mut dyn Engine) -> DogeResult<bool> {
     let mut open = Vec::new();
-    if !descend(a, b, &mut open)? {
+    if !descend(a, b, &mut open, engine)? {
         return Ok(false);
     }
     while let Some(pair) = open.last_mut() {
         match pair.next_pair() {
             Next::Pair(p, q) => {
-                if !descend(&p, &q, &mut open)? {
+                if !descend(&p, &q, &mut open, engine)? {
                     return Ok(false);
                 }
             }
@@ -115,10 +117,14 @@ pub fn try_values_equal(a: &Value, b: &Value) -> DogeResult<bool> {
     Ok(true)
 }
 
-/// [`try_values_equal`] for tests, where the values nest shallowly.
+/// [`try_values_equal`] for tests, where the values nest shallowly and no class
+/// has a hook.
 #[cfg(test)]
 pub(crate) fn values_equal(a: &Value, b: &Value) -> bool {
-    matches!(try_values_equal(a, b), Ok(true))
+    matches!(
+        try_values_equal(a, b, &mut crate::functions::NoProgram),
+        Ok(true)
+    )
 }
 
 /// Two Lists or Dicts of one size being compared, and how far along.
@@ -164,9 +170,19 @@ impl OpenPair {
 /// Compares `a` and `b` as far as one level goes: `Ok(false)` when they already
 /// differ; for two Lists or Dicts of one size, opens them on `open` to compare
 /// their contents next.
-fn descend(a: &Value, b: &Value, open: &mut Vec<OpenPair>) -> DogeResult<bool> {
+fn descend(
+    a: &Value,
+    b: &Value,
+    open: &mut Vec<OpenPair>,
+    engine: &mut dyn Engine,
+) -> DogeResult<bool> {
     if let Some(numeric) = numeric_equal(a, b) {
         return Ok(numeric);
+    }
+    if matches!(a, Value::Object(_)) || matches!(b, Value::Object(_)) {
+        if let Some(equal) = crate::hooks::hooked_equal(a, b, engine) {
+            return equal;
+        }
     }
     let pair = match (a, b) {
         (Value::List(x), Value::List(y)) if x.borrow().len() == y.borrow().len() => {
@@ -249,18 +265,23 @@ fn same_instance(a: &Value, b: &Value) -> bool {
     }
 }
 
-pub fn eq(a: &Value, b: &Value) -> DogeResult {
-    try_values_equal(a, b).map(Value::Bool)
+pub fn eq(a: &Value, b: &Value, engine: &mut dyn Engine) -> DogeResult {
+    try_values_equal(a, b, engine).map(Value::Bool)
 }
 
-pub fn ne(a: &Value, b: &Value) -> DogeResult {
-    try_values_equal(a, b).map(|equal| Value::Bool(!equal))
+pub fn ne(a: &Value, b: &Value, engine: &mut dyn Engine) -> DogeResult {
+    try_values_equal(a, b, engine).map(|equal| Value::Bool(!equal))
 }
 
 /// The position of the first element equal to `target`. Shared by `in`,
 /// `List.contains`, `List.index_of`, and `List.remove` so their rule is identical.
-pub(crate) fn position_of(items: &[Value], target: &Value) -> DogeResult<Option<usize>> {
-    position_from(items, target, 0)
+/// `items` is a snapshot: an `equals` hook may change the List it came from.
+pub(crate) fn position_of(
+    items: &[Value],
+    target: &Value,
+    engine: &mut dyn Engine,
+) -> DogeResult<Option<usize>> {
+    position_from(items, target, 0, engine)
 }
 
 /// [`position_of`], looking only at `start` and after.
@@ -268,9 +289,10 @@ pub(crate) fn position_from(
     items: &[Value],
     target: &Value,
     start: usize,
+    engine: &mut dyn Engine,
 ) -> DogeResult<Option<usize>> {
     for (at, element) in items.iter().enumerate().skip(start) {
-        if try_values_equal(element, target)? {
+        if try_values_equal(element, target, engine)? {
             return Ok(Some(at));
         }
     }
@@ -280,17 +302,20 @@ pub(crate) fn position_from(
 /// A List tests elements, a Dict keys, a Set elements, a Str substrings, Bytes a
 /// byte or a sub-slice. Any other container is a catchable `TypeError`, and so is
 /// a needle that cannot be a Dict key or Set element.
-pub fn in_(needle: &Value, container: &Value) -> DogeResult {
-    contains(needle, container).map(Value::Bool)
+pub fn in_(needle: &Value, container: &Value, engine: &mut dyn Engine) -> DogeResult {
+    contains(needle, container, engine).map(Value::Bool)
 }
 
-pub fn not_in(needle: &Value, container: &Value) -> DogeResult {
-    contains(needle, container).map(|found| Value::Bool(!found))
+pub fn not_in(needle: &Value, container: &Value, engine: &mut dyn Engine) -> DogeResult {
+    contains(needle, container, engine).map(|found| Value::Bool(!found))
 }
 
-fn contains(needle: &Value, container: &Value) -> DogeResult<bool> {
+fn contains(needle: &Value, container: &Value, engine: &mut dyn Engine) -> DogeResult<bool> {
     let found = match collection(container) {
-        Some(Collection::List(items)) => position_of(&items.borrow(), needle)?.is_some(),
+        Some(Collection::List(items)) => {
+            let snapshot = items.borrow().clone();
+            position_of(&snapshot, needle, engine)?.is_some()
+        }
         Some(Collection::Dict(entries)) => entries.borrow().contains_key(&Key::of(needle)?),
         Some(Collection::Set(elements)) => elements.borrow().contains_key(&Key::of(needle)?),
         Some(Collection::Range(range)) => whole_number(needle).is_some_and(|n| range.contains(n)),
@@ -385,6 +410,19 @@ pub fn ge(a: &Value, b: &Value) -> DogeResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The comparisons with no program running: no class has a hook.
+    fn eq(a: &Value, b: &Value) -> DogeResult {
+        super::eq(a, b, &mut crate::functions::NoProgram)
+    }
+
+    fn ne(a: &Value, b: &Value) -> DogeResult {
+        super::ne(a, b, &mut crate::functions::NoProgram)
+    }
+
+    fn in_(needle: &Value, container: &Value) -> DogeResult {
+        super::in_(needle, container, &mut crate::functions::NoProgram)
+    }
 
     #[test]
     fn bytes_membership_subslice_and_ordering() {
@@ -562,5 +600,90 @@ mod tests {
             &Value::bound_method(d, "keys"),
             &Value::bound_method(other, "keys"),
         ));
+    }
+
+    fn not_in(needle: &Value, container: &Value) -> DogeResult {
+        super::not_in(needle, container, &mut crate::functions::NoProgram)
+    }
+
+    fn int(n: i64) -> Value {
+        Value::int(n)
+    }
+
+    fn float(f: f64) -> Value {
+        Value::Float(f)
+    }
+
+    #[test]
+    fn membership_in_a_list_uses_structural_equality() {
+        let xs = Value::list(vec![int(1), int(2), int(3)]);
+        assert!(matches!(
+            in_(&int(2), &xs.clone()).unwrap(),
+            Value::Bool(true)
+        ));
+        assert!(matches!(
+            in_(&int(9), &xs.clone()).unwrap(),
+            Value::Bool(false)
+        ));
+        assert!(matches!(
+            in_(&int(1), &Value::list(vec![float(1.0)])).unwrap(),
+            Value::Bool(true)
+        ));
+    }
+
+    #[test]
+    fn membership_in_a_dict_tests_keys() {
+        let mut map = crate::ordered_map::OrderedMap::new();
+        map.insert("name".to_string(), Value::str("kabosu"));
+        let d = Value::dict(map);
+        assert!(matches!(
+            in_(&Value::str("name"), &d.clone()).unwrap(),
+            Value::Bool(true)
+        ));
+        assert!(matches!(
+            in_(&Value::str("age"), &d.clone()).unwrap(),
+            Value::Bool(false)
+        ));
+        assert!(matches!(in_(&int(1), &d).unwrap(), Value::Bool(false)));
+    }
+
+    #[test]
+    fn membership_in_a_string_is_substring() {
+        let s = Value::str("kabosu");
+        assert!(matches!(
+            in_(&Value::str("bos"), &s.clone()).unwrap(),
+            Value::Bool(true)
+        ));
+        assert!(matches!(
+            in_(&Value::str("xyz"), &s.clone()).unwrap(),
+            Value::Bool(false)
+        ));
+        assert_eq!(in_(&int(1), &s).unwrap_err().kind, ErrorKind::TypeError);
+    }
+
+    #[test]
+    fn membership_against_a_non_container_is_a_type_error() {
+        assert_eq!(
+            in_(&int(5), &int(5)).unwrap_err().kind,
+            ErrorKind::TypeError
+        );
+        assert_eq!(
+            in_(&int(1), &Value::None).unwrap_err().kind,
+            ErrorKind::TypeError
+        );
+    }
+
+    #[test]
+    fn not_in_negates_membership() {
+        let xs = Value::list(vec![int(1), int(2)]);
+        assert!(matches!(
+            not_in(&int(2), &xs.clone()).unwrap(),
+            Value::Bool(false)
+        ));
+        assert!(matches!(not_in(&int(9), &xs).unwrap(), Value::Bool(true)));
+        assert_eq!(
+            not_in(&int(5), &int(5)).unwrap_err().kind,
+            ErrorKind::TypeError
+        );
     }
 }

@@ -107,7 +107,8 @@ impl Interp {
     #[inline(never)]
     fn exec_bark(&mut self, expr: &dc::Expr, whole: &dc::Stmt, cx: Ctx) -> DogeResult<Flow> {
         let value = self.eval(expr, cx)?;
-        self.at_stmt(doge_runtime::bark(&value), cx, whole)?;
+        let barked = doge_runtime::bark(&value, self);
+        self.at_stmt(barked, cx, whole)?;
         Ok(Flow::Normal)
     }
 
@@ -192,7 +193,8 @@ impl Interp {
     #[inline(never)]
     fn exec_bonk(&mut self, expr: &dc::Expr, whole: &dc::Stmt, cx: Ctx) -> DogeResult<Flow> {
         let value = self.eval(expr, cx)?;
-        Err(self.locate(bonk_error(&value), cx, whole.error_span()))
+        let error = bonk_error(&value, self);
+        Err(self.locate(error, cx, whole.error_span()))
     }
 
     #[inline(never)]
@@ -211,7 +213,8 @@ impl Interp {
             Some(message) => Some(self.eval(message, cx)?),
             None => None,
         };
-        Err(self.locate(assert_error(message.as_ref()), cx, whole.error_span()))
+        let error = assert_error(message.as_ref(), self);
+        Err(self.locate(error, cx, whole.error_span()))
     }
 
     /// `head` is the `for … in …` line an unpacking failure underlines.
@@ -326,7 +329,8 @@ impl Interp {
             let appended = self.append_to(cx, *res, current, &rhs);
             return self.at_stmt(appended, cx, whole);
         }
-        let updated = self.at_stmt(self.binop(op, &current, &rhs), cx, whole)?;
+        let updated = self.binop(op, &current, &rhs);
+        let updated = self.at_stmt(updated, cx, whole)?;
         self.store_place(&place, updated, cx)
     }
 

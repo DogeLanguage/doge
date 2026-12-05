@@ -219,9 +219,9 @@ natives! {
         min(items; key);
         max(items; key);
         isa(x, class);
+        to_str(x);
     }
     custom {
-        to_str;
         type_of;
         range;
         gib;
@@ -235,11 +235,6 @@ natives! {
         nerd_inf;
         nerd_nan;
     }
-}
-
-pub fn to_str(args: &[Value]) -> DogeResult<Value> {
-    let [x] = spread("to_str", args, 1);
-    Ok(crate::to_str(x))
 }
 
 pub fn type_of(args: &[Value]) -> DogeResult<Value> {

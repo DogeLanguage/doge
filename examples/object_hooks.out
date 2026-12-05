@@ -1,0 +1,21 @@
+Point(1, 2)
+[Point(1, 2), {"at": Point(1, 2)}]
+found Point(1, 2) and [ Point(1, 2)]
+Point(3, 4)
+true
+true
+true
+false
+false
+true
+2
+1
+[Point(1, 1), Point(0, 0)]
+true
+<Plain>
+[true, false]
+Lost(bone)
+[Lost(bone)]
+lost bone
+TypeError: Odd.show must return a Str, got an Int
+TypeError: Odd.equals must return a Bool, got a Str
