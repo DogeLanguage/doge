@@ -21,9 +21,11 @@ grammar see [GRAMMAR.md](GRAMMAR.md); for builtins and modules see
 | `such` | name + `=` | variable declaration (`let`) | `such age = 7` |
 | `such` | name + `:` block | function definition (there is no `def`) | `such greet much name, mood:` |
 | `much` | after a function name | parameter list introducer | `such greet much name, mood:` |
+| `much` | where a value goes | lambda: a function value whose body is one expression (§6) | `much x: x * 2` |
 | `many` | name + `:` block | object/struct definition | `many Shibe:` |
 | `many` | after an object name | parent-class introducer for inheritance | `many Corgi much Shibe:` |
 | `many` | last target/param | trailing collector (variadic param, or destructuring rest) | `such head, many rest = xs` |
+| `many` | call argument | spread a List into separate arguments (§6) | `add3(many nums)` |
 | `super` | inside a method | call a parent's method, skipping the override | `super.init(name)` |
 | `so` | top-level, bare name | import | `so nerd` |
 | `so` | with `=` | constant (immutable binding) | `so PI = 3.14` |
@@ -35,7 +37,8 @@ is a constant, bare `so name` is an import). This is handled naturally by a
 hand-written recursive-descent parser (same technique as `async` in other languages).
 `much` introduces what follows a name: a function's parameters in a function
 header (`such greet much name:`), or the parent class in an object header
-(`many Corgi much Shibe:`).
+(`many Corgi much Shibe:`). With no name before it, where a value goes, it begins a
+lambda (`much x: x * 2`).
 
 `oh no` is a compound keyword: the lexer fuses adjacent `oh` + `no` tokens.
 
@@ -472,6 +475,44 @@ for name in ["kabosu", "cheems"]:
 bark shouts[0]()    # kabosu!
 ```
 
+### 5.1 Comprehensions
+
+A comprehension builds a List, Dict, or Set from `for` clauses and `if` filters,
+in place of a loop that appends:
+
+```doge
+such xs = [3, -1, 4, -1, 5]
+bark [x * 2 for x in xs if x > 0]                    # [6, 8, 10]
+
+such ages = {"kabosu": 18, "cheems": 3}
+bark {name: age + 1 for name, age in ages.items()}   # {"kabosu": 19, "cheems": 4}
+bark {len(w) for w in ["much", "wow", "such"]}       # {4, 3}
+
+such grid = [[1, 2], [3]]
+bark [cell for row in grid for cell in row]          # [1, 2, 3]
+```
+
+- The brackets decide what it builds: `[item for …]` a List, `{key: value for …}`
+  a Dict, `{item for …}` a Set. A `for` must directly follow the first item.
+- A `for` clause walks its iterable like a `for` loop (§5: a snapshot, the same
+  destructuring targets, a catchable error for a value it cannot walk). Clauses
+  nest left to right, outermost first, and each `if` filter after a clause keeps
+  only the items for which it is truthy. An iterable or a filter is an `or`-level
+  expression, so a ternary there needs parentheses; the item may be any expression,
+  `a if c else b` included. A filter written before the first `for` is a compile
+  error.
+- Its variables exist only inside it: they never leak, never touch a name of the
+  same spelling outside, and are bound afresh for each item, so a `much` function
+  made in the item keeps that item's values (`[much: i for i in range(3)]` gives
+  functions returning 0, 1, 2). A variable is usable in the item and in the clauses
+  after the one that binds it. The first clause's iterable is evaluated outside the
+  comprehension, before any of its variables exist.
+- It is eager: the whole List, Dict, or Set is built when it runs. A Dict
+  comprehension that repeats a key keeps the key's first position and its last
+  value; a Set keeps the first of equal elements. A Dict key or Set element follows
+  §3's key rule, a catchable `TypeError` otherwise.
+- An unused comprehension variable is a warning; name it `_x` to say so.
+
 ## 6. Functions
 
 ```doge
@@ -526,6 +567,19 @@ Parameters, defaults, keyword arguments, and variadics:
   `greet takes 1 or 2 arguments, got 0` when one is optional, `pick takes 1 to 3
   arguments, got 4` for a wider range, or `party takes at least 1 argument, got 0`
   for a variadic function.
+- A positional argument written `many xs` **spreads** a List into separate
+  arguments, the mirror of a `many rest` parameter: `add3(many [1, 2, 3])`,
+  `party("kabosu", many friends)`. A call may hold any number of spreads anywhere
+  among its positional arguments, and it works for every call form: functions,
+  `much` functions, constructors, methods, builtins, module functions, and
+  `super.init(many args)`. The value must be a List (`many` always collects into
+  one); anything else is a catchable `TypeError` (`many needs a List to spread into
+  the arguments, got a Dict`). Such a call binds its arguments when it runs, so its
+  count is checked then, with the usual arity message; at compile time only the
+  arguments written without a spread are counted, and a call already over the
+  most the function takes is an error (`add3 takes 3 arguments, got at least 4`).
+  It takes no keyword arguments. `many` spreads only into a call: in a List, Set,
+  or Dict literal it is a compile error; join Lists with `+` (`[0] + xs`).
 
 Scope and calling rules:
 
@@ -559,6 +613,44 @@ Scope and calling rules:
   captures, or a collection or object that contains itself. Such a cycle lives
   until the program ends, which matters only when a long-running loop creates
   one on every pass.
+
+### Lambdas: `much` functions as values
+
+`much params: expression` is a function value whose body is one expression, its
+result. It is a function definition without the `such name` part, so its header
+follows the same rules: literal-only defaults and a trailing `many rest`. With no
+parameters, write `much: expression`.
+
+```doge
+such double = much x: x * 2
+bark double(21)                          # 42
+
+such pets = [["kabosu", 18], ["cheems", 3]]
+pets.sort(much pet: pet[1])              # by age
+
+such make_adder much n:
+    return much x: x + n                 # captures n
+wow
+bark make_adder(5)(1)                    # 6
+
+such count_all = much many items: len(items)
+bark (much x, by = 10: x * by)(4)        # 40
+```
+
+- The body is greedy: it runs to the end of its expression, so
+  `much x: a if x else b` returns the whole ternary. Wrap a lambda in parentheses to
+  call it in place or to end it early: `(much x: x * 2)(3)`. Inside a string's
+  `{…}` hole, parenthesise it too.
+- The body is an expression, never a statement: `much x: bark x` and
+  `much x: total = x` are compile errors. A function that needs statements is a
+  nested `such name much …:` with a body and `wow`.
+- A lambda behaves as a nested function: it captures what it uses by sharing,
+  sees the names declared where it is written, counts toward the recursion limit,
+  and has its argument count checked when called (always through a value). What it
+  reads from its scope must be set where it is made. Inside a method it may use
+  `self`; `super` is a compile error inside it.
+- It prints as `<function much (line 4)>`, after the line it is written on, and an
+  arity error names it the same way: `much (line 4) takes 1 argument, got 2`.
 
 Functions are values:
 

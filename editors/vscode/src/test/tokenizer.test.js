@@ -213,3 +213,18 @@ test('a parent class reuses the parent definition colour', () => {
     assert.equal(colour, shibeDef);
   }
 });
+
+test('a lambda binds its parameters, a variadic one included, in the much group', () => {
+  const c = coloursByText('such f = much x, many rest: x + len(rest)\nwow');
+  const muchColour = c.get('much')[0];
+  assert.equal(c.get('x')[0], muchColour);
+  assert.equal(c.get('rest')[0], muchColour);
+  assert.equal(c.get('x')[1], muchColour, 'a use repaints with the parameter colour');
+});
+
+test('a spread is its own group and leaves the spread List its own colour', () => {
+  const c = coloursByText('such xs = [1]\nf(1, many xs)\nwow');
+  const xsColour = c.get('xs')[0];
+  assert.equal(c.get('xs')[1], xsColour, 'the spread List keeps its declaration colour');
+  assert.notEqual(c.get('many')[0], xsColour);
+});

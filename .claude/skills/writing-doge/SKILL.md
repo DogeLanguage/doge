@@ -45,8 +45,8 @@ These are the ones Python instinct gets wrong. Internalize them before writing:
 | `such f:` … `wow` | function, no params (`much` omitted) | `amaze cond` | assert (opt. `, msg`) |
 | `many Name:` … `wow` | define object/class | `pls` … `oh no err!` … | try / catch |
 | `many Child much Parent:` | inherit | `bork` | break |
-| `much` | intro params, or parent class | `continue` | continue |
-| `many rest` (last param/target) | trailing collector | `return e` | return (`none` if omitted) |
+| `much` | intro params, parent class, lambda | `continue` | continue |
+| `many rest` (last param/target) | trailing collector; `f(many xs)` spreads | `return e` | return (`none` if omitted) |
 | `so name` | import module | `super.m(a)` | call parent method |
 | `so NAME = v` | constant (no reassign) | `very x = v` | reassign (flavored `x = v`) |
 
@@ -103,17 +103,14 @@ bark s.speak()
 
 ## Semantics worth knowing
 
-- **Numbers.** `Int` is arbitrary precision (never wraps; past 32 MiB per Int/Decimal, e.g.
-  `(2 ** 62) ** 4000000000`, it is a catchable `Overflow`). `/` → Float, `//` → integer, `**` → power
-  (right-assoc). Int literals also come as `0xff`, `0o755`, `0b1010`; a single `_` may separate digits
-  (`1_000_000`); `9lives`, `1if`, and `010` are errors. A Float
-  literal may take an exponent (`2.5e-3`, `1E5`, `1e300`; always a Float), and
-  a Float prints as the shortest text that reads back, scientific below 0.0001 or from 1e16 (`1e-5`,
-  `1e16`), plain otherwise (`0.0001`, `3.0`). Floats are IEEE 754 doubles: `10.0 ** 400` is `inf`,
-  `(-1.0) ** 0.5` is `NaN`, and NaN equals nothing and has no order (`nan < 1` is `false`; sorting
-  puts NaN last). An Int never becomes `inf`: Int `/` Int rounds the exact quotient once, and an Int
-  past the largest Float (~1.8e308) mixed with a Float is a catchable `Overflow`. `Decimal` (exact,
-  via `dec("19.99")`, no literal) is for money; it mixes with Int but **mixing Decimal with Float is a
+- **Numbers.** `Int` is arbitrary precision (never wraps; past 32 MiB per Int/Decimal it is a
+  catchable `Overflow`). `/` → Float, `//` → integer, `**` → power (right-assoc). Int literals
+  also come as `0xff`, `0o755`, `0b1010`, `1_000_000`; `9lives`, `1if`, and `010` are errors. A
+  Float literal may take an exponent (`2.5e-3`); a Float prints as the shortest text that reads
+  back, scientific below 0.0001 or from 1e16. Floats are IEEE 754 (`inf`, NaN; NaN equals nothing
+  and sorts last). An Int never becomes `inf`: Int `/` Int rounds the exact quotient once, and an
+  Int past the largest Float mixed with a Float is a catchable `Overflow`. `Decimal` (exact, via
+  `dec("19.99")`, no literal) is for money; it mixes with Int but **mixing Decimal with Float is a
   catchable `TypeError`**; convert one side.
 - **Strings** are character-indexed (`"héllo"[1]` is `"é"`); `len` counts characters. `Bytes` (via
   `bytes(x)`) is the byte-indexed counterpart. Negative indices and slices work: `xs[-1]`, `xs[1:3]`,
@@ -132,6 +129,9 @@ bark s.speak()
 - **Augmented assignment** covers every arithmetic and bitwise operator
   (`+= -= *= /= //= %= **= &= |= ^= <<= >>=`) on any assignable target: `count += 1`, `xs[i] *= 2`.
 - **Functions are values** (`such g = greet`); so are classes and bound methods (`xs.append`).
+- **Lambda** `much x: x * 2` (`much: 42`): one expression, greedy: `(much x: x)(3)`.
+  **Comprehensions** `[x for x in xs if x]`, `{k: v for k, v in d.items()}`, `{w for w in ws}`;
+  `for` clauses nest outermost first. **Spread** `f(1, many xs)`, in calls only.
 - **Keyword arguments** (`greet("k", mood = "sleepy")`) work **only** when Doge knows the function at
   compile time: a top-level function, a constructor, an imported module function, or a builtin's
   optional parameters (`sorted(xs, reverse = true)`). On a **method, a stored function value, or a

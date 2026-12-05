@@ -10,9 +10,8 @@ use crate::{cell, Callable, Ctx, Flow, Interp, Locals, ModuleRef, NativeTarget, 
 
 type EvaluatedArgs = (Vec<Value>, Vec<(String, Value)>);
 
-/// A call reached through its callee and arguments: the outer error is a
-/// failure evaluating them, already located where it happened; the inner result
-/// is the call's own outcome, which [`Interp::eval_call`] locates at the call.
+/// A call: the outer error is a failure evaluating its callee or arguments,
+/// located where it happened; the inner result is the call's own outcome.
 type Called = DogeResult<DogeResult<Value>>;
 
 impl Interp {
@@ -52,11 +51,10 @@ impl Interp {
         cx: Ctx,
     ) -> Called {
         if res.is_variable() {
-            let value = match self.read_name(cx, name, res) {
-                Ok(value) => value,
-                Err(err) => return Ok(Err(err)),
+            return match self.read_name(cx, name, res) {
+                Ok(value) => self.call_with(value, (args, kwargs), cx),
+                Err(err) => Ok(Err(err)),
             };
-            return self.call_with(value, (args, kwargs), cx);
         }
         match self.slot_value(cx, res) {
             Some(value) => self.call_with(value, (args, kwargs), cx),
@@ -87,9 +85,8 @@ impl Interp {
             let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
             Ok(self.construct(class_id, args, kwargs, name))
         } else {
-            Ok(Err(DogeError::type_error(format!(
-                "cannot call {name}: it is not a function"
-            ))))
+            let message = format!("cannot call {name}: it is not a function");
+            Ok(Err(DogeError::type_error(message)))
         }
     }
 
@@ -167,15 +164,8 @@ impl Interp {
     ) -> DogeResult<Vec<Value>> {
         positional_only(kwargs)?;
         let mut out = Vec::with_capacity(args.len());
-        for arg in args {
-            match arg {
-                dc::Expr::Spread { expr, span } => {
-                    let value = self.eval(expr, cx)?;
-                    self.at(doge_runtime::spread_into(&mut out, value), cx, *span)?;
-                }
-                _ => out.push(self.eval(arg, cx)?),
-            }
-        }
+        args.iter()
+            .try_for_each(|arg| self.push_arg(arg, &mut out, cx))?;
         Ok(out)
     }
 

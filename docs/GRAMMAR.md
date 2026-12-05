@@ -36,7 +36,8 @@ params      = param , { "," , param } , [ "," , "many" , IDENT ]
 param       = IDENT , [ "=" , literal ] ;     (* required params precede defaulted *)
 call        = postfix , "(" , [ call_args ] , ")" ;
 call_args   = arg , { "," , arg } ;
-arg         = expr | IDENT , "=" , expr ;     (* keyword args follow positional *)
+arg         = expr | "many" , expr | IDENT , "=" , expr ;
+                                         (* keyword args follow positional ones and spreads *)
 ```
 
 A `literal` here is a number, string, bool, `none`, a unary minus on a number, or a
@@ -54,10 +55,17 @@ bitor     → bitxor → bitand → shift → add → mul
 unary     = ( "-" | "~" ) , unary | power ;
 power     = postfix , [ "**" , unary ] ;               (* right-associative *)
 postfix   = primary , { call | subscript | attr } ;
-primary   = literal | IDENT | super_call | "(" , expr , ")" | list | dict | set ;
+primary   = literal | IDENT | super_call | "(" , expr , ")" | lambda
+          | list | dict | set | list_comp | dict_comp | set_comp ;
+lambda    = "much" , [ params ] , ":" , expr ;         (* the body is greedy *)
 list      = "[" , [ expr , { "," , expr } , [ "," ] ] , "]" ;
 dict      = "{" , [ expr , ":" , expr , { "," , expr , ":" , expr } , [ "," ] ] , "}" ;
 set       = "{" , expr , { "," , expr } , [ "," ] , "}" ;
+list_comp = "[" , expr , comp_for , { comp_for | comp_if } , "]" ;
+dict_comp = "{" , expr , ":" , expr , comp_for , { comp_for | comp_if } , "}" ;
+set_comp  = "{" , expr , comp_for , { comp_for | comp_if } , "}" ;
+comp_for  = "for" , names , "in" , or ;
+comp_if   = "if" , or ;
 subscript = "[" , ( expr | [ expr ] , ":" , [ expr ] , [ ":" , [ expr ] ] ) , "]" ;
 ```
 
@@ -84,8 +92,13 @@ when the other operand is an Int; both operand orders use the same grammar.
   sibling file is an ambiguity error); `so "sub/dir/NAME.doge"` names a user module
   by a `/`-separated path relative to the importing file and binds its stem `NAME`
   (see [SYNTAX.md](SYNTAX.md) §9 and [PACKAGING.md](PACKAGING.md))
-- `much` never starts a statement; it introduces a function's parameters after
-  `such NAME`, or a parent class after an object's `many NAME`
+- `much` introduces a function's parameters after `such NAME`, or a parent class
+  after an object's `many NAME`; where an expression starts, it begins a lambda,
+  whose parameters end at the `:`
+- inside `[ … ]` or `{ … }`, a `for` right after the first item (or the first
+  `key: value`) makes a comprehension; its iterables and filters are `or`-level, so
+  the next `if` is a filter and a `for` ends the item (a filter before the first
+  `for` is E0217)
 - `super` only appears as `super.method(…)` inside a method body — never as a bare
   value or a field access
 - `many` at statement level begins an object definition; inside a `much` parameter
@@ -95,8 +108,9 @@ when the other operand is an Int; both operand orders use the same grammar.
 - a `such`/`for` header with a comma-separated target list is always a
   destructuring binding (a function or object header has a single name), so `=`
   and values must follow
-- inside a call's parentheses, `IDENT =` begins a keyword argument; every keyword
-  argument must follow all positional ones
+- inside a call's parentheses, `IDENT =` begins a keyword argument and `many`
+  a spread; every keyword argument must follow all positional ones and spreads.
+  `many` where an expression starts outside a call's arguments is E0218
 - inside `[ … ]`, a `:` switches a subscript from a plain index to a slice; each
   of the slice's three parts is optional (`xs[:2]`, `xs[::-1]`)
 - brackets, blocks, and chains like `- - x` nest at most 200 levels (`E0212`)

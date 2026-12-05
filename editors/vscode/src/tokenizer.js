@@ -187,6 +187,7 @@ function tokenize(text) {
   const isName = (tok) => tok && tok.kind === 'word' && !RESERVED.has(tok.text);
   const isComma = (tok) => tok && tok.kind === 'other' && tok.text === ',';
   const isMany = (tok) => tok && tok.kind === 'word' && tok.text === 'many';
+  const opensArgument = (tok) => tok && tok.kind === 'other' && (tok.text === '(' || tok.text === ',');
 
   // Bind a comma-separated destructuring target list starting at index `i` —
   // `a, b` or `a, many rest` — painting each name (and the `many` collector) into
@@ -237,6 +238,15 @@ function tokenize(text) {
       continue;
     }
 
+    if (word === 'many' && opensArgument(flat[i - 1])) {
+      // `f(many xs)` — a spread is its own group; the List it spreads is a use,
+      // left for the use pass to paint with its own colour.
+      emit(i);
+      color++;
+      i++;
+      continue;
+    }
+
     if (KEYWORD_WITH_NAME.has(word)) {
       emit(i);
       i++;
@@ -264,18 +274,10 @@ function tokenize(text) {
     }
 
     if (word === 'much') {
-      // `much a, b, c` — the parameter list is one group with the `much` keyword.
+      // `much a, b, many rest` — a function's or lambda's parameter list is one
+      // group with the `much` keyword.
       emit(i);
-      i++;
-      while (isName(flat[i])) {
-        bind(i);
-        i++;
-        if (flat[i] && flat[i].kind === 'other' && flat[i].text === ',') {
-          i++;
-          continue;
-        }
-        break;
-      }
+      i = bindTargetList(i + 1);
       color++;
       continue;
     }

@@ -1,6 +1,6 @@
-//! Lambdas and comprehensions: a function value made where it is written, and
-//! a List, Set, or Dict built in a frame of its own, as the compiled program
-//! makes and builds them.
+//! Lambdas, comprehensions, and spreads: a function value made where it is
+//! written, a List, Set, or Dict built in a frame of its own, and a List spread
+//! into a call's arguments, as the compiled program makes and builds them.
 
 use std::cell::RefCell;
 
@@ -18,6 +18,26 @@ enum Gathering<'e> {
 }
 
 impl Interp {
+    /// Evaluate one positional argument onto `args`: a `many` spread's List
+    /// items, which fails at the spread for anything but a List, or the value.
+    pub(crate) fn push_arg(
+        &mut self,
+        arg: &dc::Expr,
+        args: &mut Vec<Value>,
+        cx: Ctx,
+    ) -> DogeResult<()> {
+        match arg {
+            dc::Expr::Spread { expr, span } => {
+                let value = self.eval(expr, cx)?;
+                self.at(doge_runtime::spread_into(args, value), cx, *span)
+            }
+            _ => {
+                args.push(self.eval(arg, cx)?);
+                Ok(())
+            }
+        }
+    }
+
     /// The function value of the lambda at `span`, with the cells it captures.
     #[inline(never)]
     pub(crate) fn eval_lambda(&mut self, span: dc::Span, cx: Ctx) -> DogeResult<Value> {
