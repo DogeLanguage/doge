@@ -132,6 +132,14 @@ pub fn usage_line(command: &Command) -> String {
 }
 
 pub fn parse(args: &[OsString]) -> Result<Invocation, UsageError> {
+    let invocation = parse_top(args);
+    if invocation.is_err() && asks_for_help(args, &[GLOBAL_FLAGS, TOP_FLAGS], true) {
+        return Ok(Invocation::Help(None));
+    }
+    invocation
+}
+
+fn parse_top(args: &[OsString]) -> Result<Invocation, UsageError> {
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         if arg == OPTIONS_END {
@@ -173,6 +181,21 @@ pub fn lookup_command(name: &OsStr) -> Result<&'static Command, UsageError> {
 }
 
 fn parse_command(command: &'static Command, args: &[OsString]) -> Result<Invocation, UsageError> {
+    let forwards = command
+        .operands
+        .iter()
+        .any(|operand| operand.arity == Arity::Forwarded);
+    let invocation = parse_command_args(command, args);
+    if asks_for_help(args, &[command.flags, GLOBAL_FLAGS], forwards) {
+        return Ok(Invocation::Help(Some(command)));
+    }
+    invocation
+}
+
+fn parse_command_args(
+    command: &'static Command,
+    args: &[OsString],
+) -> Result<Invocation, UsageError> {
     let mut parsed = Parsed {
         command,
         values: Vec::new(),
@@ -272,6 +295,42 @@ fn check_operands(parsed: &Parsed) -> Result<(), UsageError> {
         }
     }
     Ok(())
+}
+
+/// `-h`/`--help` among a command's own arguments wins over any mistake in them,
+/// as the help text promises: up to `--`, and with `stop_at_operand`, up to the
+/// first operand (a forwarding command's script, or `doge`'s command name).
+fn asks_for_help(args: &[OsString], flags: &[&'static [Flag]], stop_at_operand: bool) -> bool {
+    let takes_value = |text: &str| {
+        let separate = |flag: &&Flag| {
+            flag.value.is_some()
+                && (text.strip_prefix("--") == Some(&flag.long[2..])
+                    || (text.len() == 2 && text[1..].chars().next() == flag.short))
+        };
+        flags
+            .iter()
+            .flat_map(|group| group.iter())
+            .any(|flag| separate(&flag))
+    };
+    let mut value_next = false;
+    for arg in args {
+        if arg == OPTIONS_END {
+            return false;
+        }
+        let text = arg.to_string_lossy();
+        if text == "-h" || text == HELP.long {
+            return true;
+        }
+        if std::mem::take(&mut value_next) {
+            continue;
+        }
+        match option_text(arg) {
+            Some(text) => value_next = takes_value(&text),
+            None if stop_at_operand => return false,
+            None => {}
+        }
+    }
+    false
 }
 
 /// `arg` as option text when it is one: starts with `-` and is more than `-`
@@ -470,6 +529,24 @@ mod tests {
         ));
         let parsed = run(&["bark", "s.doge", "--help"]);
         assert_eq!(parsed.forwarded, args(&["--help"]));
+        for list in [
+            &["check", "--bogus", "--help"][..],
+            &["check", "--format", "xml", "--help"],
+            &["fmt", "--check", "--check", "-h"],
+            &["bark", "--bogus", "--help"],
+            &["test", "--filter", "--help"],
+            &["--bogus", "--help"],
+        ] {
+            assert!(
+                matches!(parse(&args(list)), Ok(Invocation::Help(_))),
+                "{list:?}"
+            );
+        }
+        assert!(
+            parse(&args(&["check", "--", "--help"])).is_ok_and(|i| matches!(i, Invocation::Run(_)))
+        );
+        let parsed = run(&["bark", "--color", "never", "s.doge", "-h"]);
+        assert_eq!(parsed.forwarded, args(&["-h"]));
     }
 
     #[test]

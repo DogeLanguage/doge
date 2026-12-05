@@ -24,7 +24,8 @@ The `doge` binary and its build cache. Internals of the compile pipeline it driv
 ## Arguments and options
 
 - **Help and version.** `-h`/`--help` on `doge` or after any command prints its help to stdout
-  and exits 0, whatever else is on the line, so `doge new --help` creates nothing. `-V`/`--version`
+  and exits 0, whatever else is on the line (up to `--`, or `bark`'s script, whose arguments are
+  its own), so `doge new --help` creates nothing and `doge check --bogus --help` is no usage error. `-V`/`--version`
   prints `doge <version>`.
 - **Option syntax.** A long option takes its value after a space or an `=` (`--format json`,
   `--format=json`), a short one after a space or attached (`-o out`, `-oout`). Options may come
