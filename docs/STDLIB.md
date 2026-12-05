@@ -359,7 +359,9 @@ that keep exactness honest:
 significant digits, otherwise rounded to 100 significant digits (all of the whole part
 when that is longer), half to even, so `dec("1") / dec("3")` is `0.333…3` with 100
 threes. `//` and `%` are exact at any size and follow the same floor/modulo rules as
-Ints (the remainder takes the divisor's sign), and `Decimal ** <non-negative Int>` stays an exact Decimal. Printing keeps the value's
+Ints (the remainder takes the divisor's sign), and `Decimal ** <non-negative Int>` stays an exact Decimal.
+A product's scale is the sum of its operands' and `d ** n` has n times `d`'s, so
+`dec("2.50") * 1` is `2.50` and `dec("1.00") ** 2` is `1.0000`. Printing keeps the value's
 own scale (`dec("0.10")` shows `0.10`, a zero `dec("0.00")` shows `0.00`), switching to
 scientific notation only far from 1 ([SYNTAX.md](SYNTAX.md#3-literals-and-types): `1e-7`,
 `1.5e30`), while equality is by value (`dec("0.10") ==

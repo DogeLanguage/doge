@@ -30,13 +30,17 @@ pub(super) fn decimal_sum(
     Ok(op(x, y))
 }
 
+/// Exact at the sum of the operands' scales, which bigdecimal's own `*` drops
+/// when either side is one.
 pub(super) fn decimal_product(
     what: &str,
     x: &BigDecimal,
     y: &BigDecimal,
 ) -> DogeResult<BigDecimal> {
     check_decimal_digits(decimal_product_digits(x, y), what, SMALLER_HINT)?;
-    Ok(x * y)
+    let (a, a_scale) = x.as_bigint_and_scale();
+    let (b, b_scale) = y.as_bigint_and_scale();
+    Ok(BigDecimal::new(&*a * &*b, a_scale.saturating_add(b_scale)))
 }
 
 /// `x / y`: exact when the quotient ends within [`DIVISION_DIGITS`] significant
@@ -129,9 +133,6 @@ pub(super) fn decimal_divmod(
 /// Raises the unscaled integer and multiplies the scale, the same value repeated
 /// multiplication gives but in logarithmic time.
 pub(super) fn decimal_pow(base: &BigDecimal, exp: &Int) -> DogeResult<BigDecimal> {
-    if base.is_one_quickcheck() == Some(true) {
-        return Ok(BigDecimal::from(1));
-    }
     check_decimal_digits(
         decimal_power_digits(base, exp),
         "the result of **",
@@ -152,6 +153,7 @@ pub(super) fn decimal_pow(base: &BigDecimal, exp: &Int) -> DogeResult<BigDecimal
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::ErrorKind;
 
     fn dec(text: &str) -> BigDecimal {
         text.parse().unwrap()
@@ -220,6 +222,43 @@ mod tests {
                 .unwrap()
                 .to_string(),
             "1.2100"
+        );
+    }
+
+    #[test]
+    fn a_product_has_the_sum_of_the_scales_even_with_a_one() {
+        let product =
+            |x: &BigDecimal, y: &BigDecimal| decimal_product("p", x, y).unwrap().to_string();
+        let int_one = Int::from(1).to_decimal();
+        assert_eq!(product(&dec("1"), &dec("2.50")), "2.50");
+        assert_eq!(product(&dec("2.50"), &dec("1")), "2.50");
+        assert_eq!(product(&int_one, &dec("2.50")), "2.50");
+        assert_eq!(product(&dec("2.50"), &int_one), "2.50");
+        assert_eq!(product(&dec("1.00"), &dec("2.50")), "2.5000");
+        assert_eq!(product(&dec("1.00"), &dec("1.00")), "1.0000");
+        assert_eq!(product(&dec("-1.00"), &dec("1")), "-1.00");
+        let zero = decimal_product("p", &dec("5.00"), &dec("0")).unwrap();
+        assert_eq!(zero.as_bigint_and_scale().1, 2);
+    }
+
+    #[test]
+    fn a_scaled_one_to_a_huge_power_overflows_where_plus_or_minus_one_does_not() {
+        let huge = Int::from(1_000_000_000_000i64);
+        for base in ["1.00", "1.0", "-1.00"] {
+            let err = decimal_pow(&dec(base), &huge).unwrap_err();
+            assert_eq!(err.kind, ErrorKind::Overflow, "{base}");
+        }
+        for (base, want) in [("1", "1"), ("-1", "1"), ("1e0", "1")] {
+            let got = decimal_pow(&dec(base), &huge).unwrap();
+            assert_eq!(got.as_bigint_and_scale(), dec(want).as_bigint_and_scale());
+        }
+        let odd = Int::from(1_000_000_000_001i64);
+        assert_eq!(decimal_pow(&dec("-1"), &odd).unwrap().to_string(), "-1");
+        assert_eq!(
+            decimal_pow(&dec("1.00"), &Int::from(1))
+                .unwrap()
+                .to_string(),
+            "1.00"
         );
     }
 }

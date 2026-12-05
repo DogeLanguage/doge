@@ -402,6 +402,8 @@ bytes; `Bytes` is the byte-based counterpart, where indexing and `len()` count b
 must be exact: `dec("0.1") + dec("0.2")` is exactly `dec("0.3")`, where the binary
 `Float` `0.1 + 0.2` is not. A Decimal is built with the `dec(...)` builtin (no
 literal), prints at its own scale (`dec("0.10")` shows `0.10`, `dec("0.00")` shows `0.00`),
+where a product's scale is the sum of its operands' and `x ** n` has n times `x`'s
+(`dec("2.50") * 1` shows `2.50`, `dec("1.00") ** 2` shows `1.0000`),
 and compares by value (`dec("0.10") == dec("0.1")`). Far from 1 it prints in scientific
 notation, every digit kept, in a Float's style: when its first digit lies more than 6
 places after the point (`dec("0.0000001")` shows `1e-7`, `dec("1.50e-7")` `1.50e-7`), or

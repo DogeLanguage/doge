@@ -645,7 +645,7 @@ fn powers_of_zero_and_one_take_any_exponent() {
         &pow(&int(-1), &huge_odd.clone()).unwrap(),
         &int(-1)
     ));
-    assert!(values_equal(&pow(&dec("1.00"), &huge).unwrap(), &int(1)));
+    assert!(values_equal(&pow(&dec("1"), &huge).unwrap(), &int(1)));
     assert!(values_equal(&pow(&dec("-1"), &huge_odd).unwrap(), &int(-1)));
 }
 
