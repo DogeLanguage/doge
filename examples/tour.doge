@@ -17,7 +17,7 @@ age = age + 1
 # A hole takes any expression, and an optional format spec after `:`.
 bark "{name} is {age} and weighs {14.27:.1f} kg"
 
-# Ints never overflow, `/` gives a Float, and `//` stays whole.
+# An Int never wraps around, `/` gives a Float, and `//` stays whole.
 bark 2 ** 100
 bark 7 / 2
 bark 7 // 2
