@@ -17,7 +17,7 @@ Runs every check CI runs, in order, and stops at the first failure:
           (Rust code duplication with the pinned jscpd; skipped without npm)
   doc     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
           --document-private-items
-  test    cargo test --workspace --locked
+  test    cargo test --workspace --locked --no-fail-fast
   optimized scripts/test-release.sh (the engine suites against a --release build of
           doge made like `cargo install`: debug assertions and overflow checks off)
   fuzz    scripts/fuzz.sh 30 (every fuzz target for 30 s on the nightly
@@ -26,7 +26,7 @@ Runs every check CI runs, in order, and stops at the first failure:
           skipped without cargo-deny)
   release scripts/package-dry-run.sh (crates.io publish rehearsal, nothing uploaded)
           + actionlint and zizmor on .github (via docker or podman; skipped without one)
-  msrv    rustc -V and cargo test --workspace --locked on Rust <rust-version>
+  msrv    rustc -V and cargo test --workspace --locked --no-fail-fast on Rust <rust-version>
           (rust-version from Cargo.toml, selected with RUSTUP_TOOLCHAIN so the script
           builds the tests run use it too; CARGO_TARGET_DIR=target/msrv)
   vscode  in editors/vscode: npm ci --ignore-scripts, node --test, vsce package (and
@@ -113,7 +113,7 @@ msrv_check() {
   grep -q "^$msrv[-. ]" <<<"$toolchains" ||
     die "msrv: Rust $msrv is not installed; install it with \`rustup toolchain install $msrv\` or pass --skip msrv"
   run msrv env RUSTUP_TOOLCHAIN="$msrv" rustc -V
-  run msrv env RUSTUP_TOOLCHAIN="$msrv" CARGO_TARGET_DIR=target/msrv cargo test --workspace --locked
+  run msrv env RUSTUP_TOOLCHAIN="$msrv" CARGO_TARGET_DIR=target/msrv cargo test --workspace --locked --no-fail-fast
 }
 
 release_checks() {
@@ -198,7 +198,7 @@ wanted clippy && run clippy cargo clippy --workspace --all-targets --locked -- -
 wanted guards && run guards cargo test -p doge-guards --locked
 wanted dup && duplication_check
 wanted doc && run doc env RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked --document-private-items
-wanted test && run test cargo test --workspace --locked
+wanted test && run test cargo test --workspace --locked --no-fail-fast
 wanted optimized && run optimized scripts/test-release.sh
 wanted fuzz && fuzz_check
 wanted deps && dependency_check

@@ -40,7 +40,14 @@ fn rendered(name: &str) -> String {
                 !diags.is_empty(),
                 "{rel} should report, but it loaded and checked clean"
             );
-            diags.render()
+            let diags: Vec<_> = diags
+                .into_iter()
+                .map(|mut diag| {
+                    diag.path = diag.path.replace('\\', "/");
+                    diag
+                })
+                .collect();
+            doge_compiler::Diagnostics::from(diags).render()
         })
         .expect("spawn a fixture thread")
         .join()
