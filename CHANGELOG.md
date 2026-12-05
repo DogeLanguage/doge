@@ -381,6 +381,10 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   fetches name the cause in plain words with a fix, never raw OS error text.
 - A missing project entry is reported at the `entry` line of `doge.toml`, with a fix there.
 - Language server: renaming to a built-in class name (`Error`) is refused, as a builtin's name is.
+- Language server completion offers the user modules and dependencies a file can import (after
+  `so `) and their members (after `helper.` and `helper.Point.`), and no longer offers a loop
+  variable or a caught error's name outside its block. Hover, go to definition, and references
+  work through `module.Class.CONST`.
 - `doge init <dir>` says to `cd <dir>` first; `doge cache` with no action lists `clean` and `dir`;
   `doge update` outside a project says to cd into one.
 - JUnit: a test file that does not compile reports `time="0.000"`, not `-0.000`.
