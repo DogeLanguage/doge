@@ -57,7 +57,7 @@ module	hunt	regular expressions	Pattern matching over a Str: the dog hunts a pat
 member	hunt.test	`Bool`	whether `pat` matches anywhere in `text`
 member	hunt.find	`Str` or `none`	the first substring that matches, or `none` when there is no match
 member	hunt.find_all	`List` of `Str`	every non-overlapping match, in order (an empty List when none)
-member	hunt.groups	`List` or `none`	the capture groups of the first match — group 0 (the whole match) first; a group that did not participate is `none`. `none` overall when `pat` does not match
+member	hunt.groups	`List` or `none`	the capture groups of the first match, group 0 (the whole match) first; a group that did not participate is `none`. `none` overall when `pat` does not match
 member	hunt.replace	`Str`	every match replaced by `repl`, which may reference groups as `$1`, `$name`, `${1}` or `${name}` (`$$` is a literal `$`)
 module	fetch	file I/O	Paths and text are Str, binary data `Bytes`; another type is a `TypeError`, a NUL in a path a `ValueError`. Every OS failure is a catchable `IOError` in the operating system's own words (`cannot read notes.txt: No such file or directory`); `read` of bytes that are not text names the first bad one (use `read_bytes`).
 member	fetch.read	`Str`	the whole file as text (missing file or non-text bytes are an `IOError`)
@@ -104,12 +104,12 @@ member	pack.zoom	`Pup`	run `f` on a new pup, called with the List `args`; return
 member	pack.fetch	the result	block until the pup finishes and return what `f` returned, or re-raise the error it hit
 member	pack.bowl	`Bowl`	open a fresh, empty channel
 member	pack.drop	`none`	send `value` into a bowl
-member	pack.sniff	the value	block until a value arrives in the bowl (at most `seconds` when given; `0` only looks), then return it
+member	pack.sniff	the value	block until a value arrives in the bowl (at most `secs` seconds when given; `0` only looks), then return it
 member	pack.close	`none`	mark the bowl done: no more drops, and `sniff` raises once it is empty
 module	json	JSON parse and emit	Structured-data serialization. `json.parse(text[, opts])` turns a JSON document into a Doge value; `json.emit(value)` turns a Doge value back into compact JSON text.
 member	json.parse	the value	the Doge value of the JSON document `text`; `opts` picks how numbers with a fraction read (below)
 member	json.emit	`Str`	`value` as compact JSON text
-module	dson	DSON parse and emit	DSON — Doge Serialized Object Notation — is JSON's shape in doge-speak, and the `dson` module mirrors `json` member-for-member (`parse`, `emit`) and maps to the exact same Doge values. Only the surface syntax differs:
+module	dson	DSON parse and emit	DSON, Doge Serialized Object Notation, is JSON's shape in doge-speak, and the `dson` module mirrors `json` member-for-member (`parse`, `emit`) and maps to the exact same Doge values. Only the surface syntax differs:
 member	dson.parse	the value	the Doge value of the DSON document `text`
 member	dson.emit	`Str`	`value` as DSON text
 module	nap	time and clocks	Reading the clock, sleeping, and turning timestamps into dates. Time is measured in seconds throughout, as a `Float` (so it mixes freely with the rest of Doge's numbers and keeps sub-second precision).

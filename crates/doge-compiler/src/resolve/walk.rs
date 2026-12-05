@@ -430,6 +430,7 @@ impl Walk<'_> {
             }
             Expr::SuperCall {
                 args,
+                kwargs,
                 span,
                 receiver,
                 class,
@@ -440,6 +441,9 @@ impl Walk<'_> {
                     class.clone_from(&self.class);
                 }
                 self.exprs(args);
+                for (_, value) in kwargs {
+                    self.expr(value);
+                }
             }
             Expr::StrInterp { parts, .. } => {
                 for part in parts {

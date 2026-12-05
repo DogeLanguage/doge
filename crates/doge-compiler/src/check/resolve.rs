@@ -324,8 +324,19 @@ impl Resolver<'_> {
             }
             Expr::Attr { obj, name, span } => self.attr(obj, name, *span, scope),
             Expr::SuperCall {
-                method, args, span, ..
-            } => self.super_call(method, args, *span, scope),
+                method,
+                args,
+                kwargs,
+                span,
+                ..
+            } => {
+                let site = CallSite {
+                    args,
+                    kwargs,
+                    span: *span,
+                };
+                self.super_call(method, site, scope)
+            }
             Expr::StrInterp { parts, .. } => {
                 for part in parts {
                     if let InterpPart::Expr(hole, _) = part {

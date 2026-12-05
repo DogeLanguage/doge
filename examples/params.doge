@@ -9,7 +9,7 @@ bark greet("kabosu")
 bark greet("cheems", "excite")
 bark greet("walter", mood = "sleepy")
 
-# Keyword arguments may reorder — evaluation stays left to right.
+# Keyword arguments may reorder; evaluation stays left to right.
 such describe much subject, verb, object:
     return "{subject} {verb} {object}"
 wow

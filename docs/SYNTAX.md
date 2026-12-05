@@ -88,9 +88,9 @@ Dynamic value types (all runtime-checked):
 |---|---|
 | Int | `42`, `-7`, `0xff`, `0o755`, `0b1010`, `1_000_000` (arbitrary precision: an Int never wraps, it just grows, up to 32 MiB per number) |
 | Float | `3.14`, `2.5e-3`, `1e300` (an IEEE 754 double; see §3, numeric semantics) |
-| Decimal | exact base-10 from `dec("19.99")` — no literal; for money and any exact fractional maths (see §3 and [STDLIB.md](STDLIB.md)) |
+| Decimal | exact base-10 from `dec("19.99")`, no literal; for money and any exact fractional maths (see §3 and [STDLIB.md](STDLIB.md)) |
 | Str | `"much wow"` (double quotes, escapes below, `{expr}` interpolation, raw `r"…"`, multiline `"""…"""`); text operations are methods, `s.split(",")`, `s.upper()`, `s.index_of("wow")` (see [STDLIB.md](STDLIB.md#str-methods)) |
-| Bytes | raw binary data from `bytes(...)` or a binary `fetch` read — no literal; byte-based, so `b[i]` is an Int 0–255 and `len` counts bytes; sub-sequence search with `b.index_of` / `b.split` / `b.contains`; renders to text with `b.hex()` / `b.b64()` and back with `s.from_hex()` / `s.from_b64()` (see [STDLIB.md](STDLIB.md)) |
+| Bytes | raw binary data from `bytes(...)` or a binary `fetch` read, no literal; byte-based, so `b[i]` is an Int 0–255 and `len` counts bytes; sub-sequence search with `b.index_of` / `b.split` / `b.contains`; renders to text with `b.hex()` / `b.b64()` and back with `s.from_hex()` / `s.from_b64()` (see [STDLIB.md](STDLIB.md)) |
 | Bool | `true`, `false` |
 | None | `none` |
 | List | `["kabosu", "cheems"]` |
@@ -99,9 +99,9 @@ Dynamic value types (all runtime-checked):
 | Range | `range(10)`, `range(0, 10, 3)`: Ints made as they are walked, never stored; works with `for`, `len`, `in`, indexing and slicing; `list(r)` makes a List (see [STDLIB.md](STDLIB.md#ranges)) |
 | Function | `such name much params:` definitions |
 | Object | instances of `many Name:` definitions, errors included: `oh no err!` binds an instance of `Error` or a class inheriting it (see §7) |
-| Class | a `many Name:` definition used as a value — a callable that builds an instance (see §8) |
+| Class | a `many Name:` definition used as a value: a callable that builds an instance (see §8) |
 | Method | a method read off its receiver as a value, `such speak = kabosu.speak` or `such push = xs.append`; calling it runs the method on that receiver (see §8) |
-| Socket | a network handle from the `howl` module — a TCP listener or connection; opaque, closes when dropped (see [STDLIB.md](STDLIB.md)) |
+| Socket | a network handle from the `howl` module: a TCP listener or connection; opaque, closes when dropped (see [STDLIB.md](STDLIB.md)) |
 | Pup | a function running on its own thread, from `pack.zoom`; opaque, waited on with `pack.fetch` (see [STDLIB.md](STDLIB.md)) |
 | Bowl | a channel from `pack.bowl` that pups pass values over; opaque, shared across threads (see [STDLIB.md](STDLIB.md)) |
 
@@ -136,7 +136,7 @@ raises a catchable `Overflow` instead of panicking.
 
 `**` is exponentiation: `2 ** 10` is `1024`. It is right-associative
 (`2 ** 3 ** 2` is `2 ** 9`) and binds tighter than a unary minus on its left, so
-`-2 ** 2` is `-(2 ** 2)` — but its exponent may be a unary expression, so
+`-2 ** 2` is `-(2 ** 2)`, but its exponent may be a unary expression, so
 `2 ** -1` is `0.5`. `Int ** <non-negative Int>` stays an Int (arbitrary precision,
 so it never wraps); a negative exponent or any Float operand yields a Float, and
 `0 ** <negative>` is a catchable division by zero. An Int to a negative Int power is
@@ -148,7 +148,7 @@ a catchable type error), except that `|`, `&`, `^`, and `-` on two Sets are unio
 intersection, symmetric difference, and difference ([STDLIB.md](STDLIB.md#set-methods)). Their precedence follows Python: loosest to
 tightest `|`, `^`, `&`, then the shifts `<< >>`, all sitting between the
 comparisons and `+`/`-`. `>>` is an arithmetic (sign-preserving) shift. Because an
-Int is arbitrary precision, `<<` never drops significant bits — `1 << 70` is a real
+Int is arbitrary precision, `<<` never drops significant bits: `1 << 70` is a real
 number, not a wraparound. A negative shift count is a catchable `ValueError`, and a
 left shift whose result would pass the size limit for one number (`1 << 2 ** 62`) is a
 catchable `Overflow`.
@@ -169,7 +169,7 @@ and a chain nests to the right (`a if p else b if q else c` is
 `a if p else (b if q else c)`).
 
 **Augmented assignment.** `target op= value` reads the target, applies a binary
-operator, and stores the result back — available for every arithmetic and
+operator, and stores the result back: available for every arithmetic and
 bitwise operator (`+= -= *= /= //= %= **= &= |= ^= <<= >>=`) and on any
 assignable target (a name, an item like `xs[0]`, or a field like `dog.age`). The
 target's base and index are evaluated once, so `xs[next()] += 1` calls `next()`
@@ -177,7 +177,7 @@ a single time. It obeys the same rules as a plain assignment: the name must be
 declared, and a `so` constant cannot be reassigned. `very` may precede it
 (`very count += 1`).
 
-Lists and dicts carry methods called on the value — `xs.append(1)`, `d.keys()` —
+Lists and dicts carry methods called on the value (`xs.append(1)`, `d.keys()`)
 with no import (see [STDLIB.md](STDLIB.md)). Dicts are insertion-ordered: iterating
 their keys/values and printing a dict follow the order keys were first inserted.
 A `for` loop over a dict (`for k in d`) walks its keys in that same order.
@@ -191,7 +191,7 @@ such age = 7
 bark "much hello {name}, age {age + 11}"     # much hello kabosu, age 18
 ```
 
-A hole holds any single expression — arithmetic, a call, an index, a field, even
+A hole holds any single expression: arithmetic, a call, an index, a field, even
 a nested string (`"{"wow".upper()}"`). Each hole's value is rendered with its
 display form, the same text `bark` prints and `str(x)` returns, so numbers,
 `none`, lists, and objects interpolate without an explicit `str(…)`. Braces are
@@ -307,7 +307,7 @@ right-hand type: a List tests element membership (using `==`, so `1 in [1.0]` is
 its elements (`x` must then be a key type: `1.5 in d` is a catchable `TypeError`),
 and a Str tests whether `x` is a substring. `in` does not chain, so write `a in b and b in c`, not
 `a in b in c`. `not` binds looser than membership, so `not x in xs` means
-`not (x in xs)` — the same as `x not in xs`. Any other right-hand type, and a
+`not (x in xs)`, the same as `x not in xs`. Any other right-hand type, and a
 non-Str left-hand side of a Str test, is a catchable type error (`pls`/`oh no`).
 
 A List or Dict may contain itself (`xs.append(xs)`). Printing marks the spot where
@@ -321,19 +321,19 @@ such pets = ["kabosu", "cheems"]
 bark "cheems" in pets                 # true
 bark "doge" not in pets               # true
 such ages = {"kabosu": 18}
-bark "kabosu" in ages                 # true — dict membership tests keys
-bark "bos" in "kabosu"                # true — substring
+bark "kabosu" in ages                 # true, dict membership tests keys
+bark "bos" in "kabosu"                # true, substring
 ```
 
 Numeric semantics: `/` always
 returns a Float, `//` is integer division, Int and Float mix freely with automatic
 promotion. Comparing an Int with a Float (`==`, `<`, …) is exact, never rounded:
 `2 ** 53 + 1 > 2.0 ** 53` is `true`, though no Float holds that Int. An **Int is
-arbitrary precision** — arithmetic never overflows, it just keeps more digits
+arbitrary precision**: arithmetic never overflows, it just keeps more digits
 (`2 ** 200`, a 60-digit factorial, and a literal larger than a machine word are all
 exact). The one place a whole number must still fit a machine
-int is where the runtime unavoidably needs one — a list/string index or
-a `range` bound — and a value too large there is a **catchable** error (`IndexOutOfBounds`
+int is where the runtime unavoidably needs one: a list/string index or
+a `range` bound, and a value too large there is a **catchable** error (`IndexOutOfBounds`
 or `ValueError`), never a crash. Likewise `float()` of an Int or Decimal past the
 largest Float (about 1.8e308), or such an Int or Decimal passed to a library member that needs a Float
 (such as `nerd.sqrt` or `nap.rest`), is a catchable `Overflow`, never infinity.
@@ -393,14 +393,14 @@ anything, so `(2 ** 62) ** 4000000000` fails at once instead of exhausting memor
 running for hours. Reading a number that large with `int()`, `dec()`, `json.parse`, or
 `dson.parse` is a catchable `Overflow` too. Everyday numbers never come close:
 `2 ** 100000`, with 30103 digits, is under a thousandth of the limit. String indexing and `len()` count characters, not
-bytes — `Bytes` is the byte-based counterpart, where indexing and `len()` count bytes.
+bytes; `Bytes` is the byte-based counterpart, where indexing and `len()` count bytes.
 
 **Decimal** is the exact base-10 companion to `Float`, for money and any maths that
 must be exact: `dec("0.1") + dec("0.2")` is exactly `dec("0.3")`, where the binary
 `Float` `0.1 + 0.2` is not. A Decimal is built with the `dec(...)` builtin (no
 literal), prints at its own scale (`dec("0.10")` shows `0.10`), and compares by value
-(`dec("0.10") == dec("0.1")`). It mixes with `Int` — both are exact, so `1 + dec("0.5")`
-is `dec("1.5")` — but **not** with `Float`: mixing an exact Decimal with an inexact
+(`dec("0.10") == dec("0.1")`). It mixes with `Int` (both are exact, so `1 + dec("0.5")`
+is `dec("1.5")`), but **not** with `Float`: mixing an exact Decimal with an inexact
 Float in arithmetic is a catchable `TypeError` (convert one with `dec()`/`float()`).
 `Decimal / Decimal` stays a Decimal, exact when the division terminates within 100
 significant digits and rounded there otherwise ([STDLIB.md](STDLIB.md#decimal)).
@@ -478,7 +478,7 @@ unpacking one right-hand value across them:
 
 ```doge fragment
 such a, b = [1, 2]      # a is 1, b is 2
-a, b = b, a             # swap — the right side is read in full first
+a, b = b, a             # swap: the right side is read in full first
 such head, many rest = [1, 2, 3, 4]   # head is 1, rest is [2, 3, 4]
 p, q[0], dog.age = values             # any assignable target: name, item, field
 ```
@@ -530,7 +530,7 @@ the body does not change what the loop visits. `while` re-evaluates its conditio
 before every pass.
 
 A `for` header may name several loop variables (`for k, v in …:`), or a trailing
-`many rest` collector, to destructure each element as it is visited — the same
+`many rest` collector, to destructure each element as it is visited, the same
 unpacking rule as multiple assignment (§4.1). An element that does not match the
 variable count is a catchable runtime error.
 
@@ -618,26 +618,34 @@ direct call, at run time through a value).
 Parameters, defaults, keyword arguments, and variadics:
 
 - A parameter may carry a **default**: `much name, mood = "happy"`. A default must
-  be a literal — a number, string, bool, `none`, a unary minus on a number, or a
-  list/dict/set of literals (`much tags = {"a"}`; `set()` is a call, so not a default) — so it names nothing and has no side effects. It is
+  be a literal: a number, string, bool, `none`, a unary minus on a number, or a
+  list/dict/set of literals (`much tags = {"a"}`; `set()` is a call, so not a default), so it names nothing and has no side effects. It is
   evaluated **fresh at every call**, so a `[]` default never leaks between calls.
   Required (no-default) parameters must come before defaulted ones.
 - A call may pass **keyword arguments** after its positional ones:
   `greet("kabosu", mood = "excite")`. Positional arguments must come first, each
   keyword name must match a parameter and may appear once, and arguments evaluate
-  left to right as written even when keywords reorder them. Keyword arguments work
-  where doge knows the function at compile time — a top-level function, a
-  constructor (`Shibe(name = "doge")`), an imported module function
-  (`utils.pad(s, width = 4)`), or a builtin's optional parameters
-  (`sorted(xs, reverse = true)`, `enumerate(xs, start = 1)`; a builtin's required
-  parameters are positional). On a method call, a call through a stored function
-  value, or a nested function, pass arguments positionally: a keyword there is a
-  compile error, reported by `doge check`, the editor, and the REPL as well as by a
-  build.
+  left to right as written even when keywords reorder them. Every call takes them:
+  a function, a constructor (`Shibe(name = "doge")`), a method
+  (`shibe.greet(times = 2)`), `super.init(name, mood = "sleepy")`, a `much` function,
+  a function value passed around, a module function (`utils.pad(s, width = 4)`,
+  `nerd.round(x, digits = 2)`), a builtin (`sorted(xs, reverse = true)`), and a
+  collection method (`xs.sort(reverse = true)`, `s.pad_start(8, fill = "0")`). Any
+  parameter of a function you define may be named; a builtin's, a stdlib
+  function's, and a collection method's **required** parameters are positional
+  only, and their optional ones take a position or a name (`range` takes positions
+  only). Where doge knows the callee at compile time (a top-level or nested
+  function by name, a constructor, a module function, a builtin, `super`), a
+  keyword that names no parameter, fills one twice, or names a positional-only one
+  is a compile error, reported by `doge check`, the editor, and the REPL as well as
+  by a build. A call through a value (a method, a stored function, a `much`
+  function) binds its keywords when it runs, by the same rules and with the same
+  words: `greet has no parameter mood` is a catchable `TypeError` whose `err.hint`
+  shows the call shape, `greet(name, mood = …)`.
 - A trailing `many rest` parameter is **variadic**: it gathers every surplus
   positional argument into a List (empty when there are none). It comes last, takes
   no default, and cannot be filled by keyword. Defaults and variadics apply to every
-  call form — direct, method, or through a function value.
+  call form: direct, method, or through a function value.
 - A call that supplies too few or too many arguments is an arity error that names
   what the function accepts: `add2 takes 2 arguments, got 1` when exact,
   `greet takes 1 or 2 arguments, got 0` when one is optional, `pick takes 1 to 3
@@ -654,7 +662,10 @@ Parameters, defaults, keyword arguments, and variadics:
   count is checked then, with the usual arity message; at compile time only the
   arguments written without a spread are counted, and a call already over the
   most the function takes is an error (`add3 takes 3 arguments, got at least 4`).
-  It takes no keyword arguments. `many` spreads only into a call: in a List, Set,
+  Keyword arguments follow the spreads and fill parameters by name once the
+  spread Lists have filled theirs by position: `add3(many [1, 2], c = 3)`; a
+  keyword that names no parameter, or one the arguments before the first spread
+  already fill, is still a compile error. `many` spreads only into a call: in a List, Set,
   or Dict literal it is a compile error; join Lists with `+` (`[0] + xs`).
 
 Scope and calling rules:
@@ -664,7 +675,7 @@ Scope and calling rules:
 - A function name is unique within its scope. It may not repeat or shadow another
   name in the same scope (a parameter, variable, or sibling function). It may
   take a builtin's name, with a warning (§3). A function name is a fixed
-  binding — reassigning it is an error.
+  binding; reassigning it is an error.
 - Functions may read and reassign every top-level name of their file, wherever
   the top level declares it. A `such`, `for` variable, or caught error introduced
   inside a function is local to that function; its parameters are locals too.
@@ -735,14 +746,14 @@ Functions are values:
   Builtins (`such f = len`) and module functions (`such s = nerd.sqrt`) become
   values the same way. A class name is also a value: `such c = Shibe` produces a
   callable that builds an instance when called (see §8), so classes can be stored,
-  passed, and put in collections — `such factories = [Shibe, Corgi]`. A method
+  passed, and put in collections: `such factories = [Shibe, Corgi]`. A method
   read off a value is also first-class: `such say = kabosu.speak` produces a bound
-  method — the method captured together with its receiver — that dispatches as
+  method (the method captured together with its receiver) that dispatches as
   `kabosu.speak(...)` when called (see §8). This works for object methods and for
   collection methods alike, so `such push = xs.append` binds `append` to `xs` and
   `push(3)` mutates `xs`.
 - Calling by name is checked at compile time: the argument count must match the
-  definition. Calling through a variable or expression is checked at run time — a
+  definition. Calling through a variable or expression is checked at run time: a
   wrong count, or calling something that is not a function, is a catchable error
   (`pls`/`oh no`).
 - `bark`ing a function prints `<function name>`. Two function values are equal only
@@ -841,7 +852,7 @@ oh no err!
   a class that does not inherit `Error` warns that it raises a plain `Bonk`.
 - `amaze <cond>` asserts that `<cond>` is truthy. When it holds, `amaze` does
   nothing; when it is falsy it raises a catchable `AssertError`. An optional message
-  follows a comma — `amaze <cond>, <message>` — and its display form becomes
+  follows a comma (`amaze <cond>, <message>`) and its display form becomes
   `err.message`; without one the message is a default doge line (`such amaze. much
   false.`). The message is evaluated only on failure, so `amaze ok, expensive()`
   never calls `expensive()` while `ok` holds. `amaze x > 0, "x much wrong: {x}"` is
@@ -901,7 +912,7 @@ Fields + methods, `self`, `init` constructor, and single inheritance. The rules:
   modules each define a class of one name. `type(Shibe)` is `"Class"`.
 - A method read as a value (`such f = kabosu.speak`) is a **bound method**: the
   method captured together with the receiver it was read off, so `f(...)` dispatches
-  exactly as `kabosu.speak(...)` — checked at run time against the method's
+  exactly as `kabosu.speak(...)`, checked at run time against the method's
   parameters, a catchable error like any indirect call. This holds for object
   methods and for List/Dict methods (`such push = xs.append`). A field always wins
   over a method of the same name, since fields are read first: after `box.speak =
@@ -1027,7 +1038,7 @@ The rules:
   function, or comprehension written in one (a closure keeps the method's `self`,
   so it still works after the method returns), unless that function binds a `self`
   of its own. Some ancestor must define the method, otherwise it is a compile
-  error. `super` passes its arguments positionally.
+  error. `super` takes keyword arguments like any call.
 - The parent is a class defined in the same file (or a built-in error class), or
   a class of an imported user module, written `module.Class`:
   `many Square much shapes.Shape:`. A parent that names no such class is a compile
@@ -1062,11 +1073,11 @@ Collection operations are methods on the value (`xs.append(1)`), not a module
 
 `so <name>` first checks the built-in modules; if none matches, it loads the
 user module `<name>.doge` from the same directory as the importing file. The
-same member syntax applies — `utils.square(6)`, `utils.ANSWER` — and a module
+same member syntax applies (`utils.square(6)`, `utils.ANSWER`) and a module
 function can be taken as a first-class value (`such f = utils.square`).
 
 ```doge fragment
-# utils.doge — a module defines things only
+# utils.doge: a module defines things only
 so ANSWER = 42
 
 such square much x:
@@ -1082,7 +1093,7 @@ bark utils.ANSWER      # 42
 wow
 ```
 
-A module file may contain **only** definitions — functions, constants (`so X =`),
+A module file may contain **only** definitions: functions, constants (`so X =`),
 and its own imports. A loose top-level statement (a `bark`, a loop, a bare
 expression) is a compile error: importing a module never runs its code, it only
 makes its definitions available. A module's constants are evaluated once, at
@@ -1092,7 +1103,7 @@ A constant may hold a `much` function (`so TRIPLE = much x: x * 3`), and
 literal, a comprehension, or an operator's result is a compile error.
 
 A module may import other user modules (and the built-in modules). A circular
-import — two files that import each other — is a compile error naming the cycle.
+import (two files that import each other) is a compile error naming the cycle.
 A bare `so nerd` always means the built-in module, even beside a file
 `nerd.doge`. A built-in module's name binds only that module: an alias may not be
 one (`so utils aka nerd` is a compile error), and a path import whose stem is one
@@ -1114,8 +1125,8 @@ wow
 The path is a plain string (not interpolated), relative to the importing file's
 directory, written with `/` separators, and ending in `.doge`; `..` segments may
 climb to a parent directory. It binds the file's **stem** as the module name
-(`shibe_math` above), and everything else — member access, first-class functions,
-constants, classes, the definitions-only rule — works exactly as for a bare
+(`shibe_math` above), and everything else (member access, first-class functions,
+constants, classes, the definitions-only rule) works exactly as for a bare
 import. The stem must be a plain name (so it can bind) unless the import names
 the module with `aka`: `so "lib/shibe-math.doge" aka shibe_math`.
 
@@ -1123,11 +1134,11 @@ Imports are keyed by the file they resolve to, so two different files that
 happen to share a stem are distinct modules (one file cannot bind the same name
 twice), while importing one file twice, by two paths or under two names, is the
 import-twice error. The
-main script is not a module — an import that resolves back to it is a compile
+main script is not a module; an import that resolves back to it is a compile
 error.
 
 A module may also define objects (`many`). A module class is constructed by
-member, exactly like a function call — `utils.Shibe("doge")` — and its methods
+member, exactly like a function call (`utils.Shibe("doge")`) and its methods
 and fields work the same as a class defined in the main script. The class itself
 can also be taken as a value (`such c = utils.Shibe`); it is the same callable a
 bare class name yields, equal to the module's own `Shibe`.
@@ -1153,21 +1164,21 @@ access, first-class functions, constants, and classes all work exactly as for a
 local module. A bare `so <name>` resolves in order: a built-in stdlib module, then
 a declared dependency of the importing file's package, then a sibling `<name>.doge`.
 A name that is both a declared dependency and an on-disk sibling is an ambiguity
-error — rename one. Dependencies come from a local path or a git repository and are
+error: rename one. Dependencies come from a local path or a git repository and are
 pinned in `doge.lock`; the manifest format, sources, and lockfile are covered in
 [PACKAGING.md](PACKAGING.md).
 
 ## 9a. Concurrency
 
-Doge has no concurrency keywords or shared mutable state — parallelism is the
-[`pack`](STDLIB.md#pack--threads-and-channels) stdlib module. `pack.zoom(f, args)`
+Doge has no concurrency keywords or shared mutable state; parallelism is the
+[`pack`](STDLIB.md#pack-threads-and-channels) stdlib module. `pack.zoom(f, args)`
 runs `f` on its own thread (a **Pup**) and hands back a handle; `pack.fetch(pup)`
 waits for its result or re-raises the error it hit; a **Bowl** (`pack.bowl`/`drop`/
 `sniff`/`close`) is a channel pups pass values over. Each pup is its own single-threaded
 world: its arguments, captures, and a snapshot of the top-level variables its code
 can reach are deep-copied in and its result copied back, so pups never race over shared memory. A
 socket sent explicitly to a pup transfers to it; a bowl is shared. Full semantics
-are in [STDLIB.md](STDLIB.md#pack--threads-and-channels).
+are in [STDLIB.md](STDLIB.md#pack-threads-and-channels).
 
 ## 10. Complete example
 

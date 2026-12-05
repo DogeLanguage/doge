@@ -9,7 +9,7 @@ bark gib()
 bark env.args()
 bark env.get("DOGE_SURELY_UNSET_KABOSU")
 
-# A file I/O round-trip on a relative path — every step is catchable.
+# A file I/O round-trip on a relative path; every step is catchable.
 such path = "io_scratch.txt"
 fetch.write(path, "much ")
 fetch.append(path, "wow")

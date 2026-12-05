@@ -3,7 +3,7 @@
 # Binary floats cannot represent 0.1 + 0.2 exactly; an exact Decimal can.
 bark dec("0.1") + dec("0.2")
 
-# Money maths stays exact — a price times a whole quantity, to the cent.
+# Money maths stays exact: a price times a whole quantity, to the cent.
 such price = dec("19.99")
 such qty = 3
 bark price * qty

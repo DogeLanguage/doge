@@ -1,0 +1,12 @@
+many Shibe:
+    such greet much greeting = "wow":
+        return "{greeting} {self.name}"
+    wow
+wow
+
+such kabosu = Shibe()
+kabosu.name = "kabosu"
+bark kabosu.greet(greeting = "much")
+such hello = kabosu.greet
+bark hello(greting = "such")
+wow

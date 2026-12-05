@@ -1,10 +1,11 @@
 //! Wrappers are keyed by the runtime-function name the compiler's
-//! `BUILTINS`/`MODULES` tables give. [`call_native`] checks the count against the
-//! compiler table's range; each wrapper then pads an omitted optional trailing
-//! argument with `none`.
+//! `BUILTINS`/`MODULES` tables give. [`call_native`] binds the arguments to the
+//! compiler table's parameters; each wrapper then pads an omitted optional
+//! trailing argument with `none`.
 
+use crate::bind::{CallArgs, Signature};
 use crate::error::DogeResult;
-use crate::functions::{function_arity_error, Engine};
+use crate::functions::Engine;
 use crate::pack::PupEntry;
 use crate::value::Value;
 use crate::zoom::ZoomTable;
@@ -15,20 +16,25 @@ pub type EngineFn = fn(&[Value], &mut dyn Engine) -> DogeResult<Value>;
 
 const NONE: &Value = &Value::None;
 
-/// `name` is as the user wrote it, e.g. `nerd.round`. A `max` of `usize::MAX`
-/// takes any number of arguments.
+/// `name` is as the user wrote it, e.g. `nerd.round`; `signature` is the
+/// compiler table's entry. Keyword arguments bind to the optional parameters,
+/// and `f` gets the arguments in parameter order.
 pub fn call_native(
     name: &str,
-    min: usize,
-    max: usize,
-    args: &[Value],
+    signature: &Signature,
+    args: CallArgs,
     f: impl FnOnce(&[Value]) -> DogeResult<Value>,
 ) -> DogeResult<Value> {
-    if args.len() < min || args.len() > max {
-        let max = (max != usize::MAX).then_some(max);
-        return Err(function_arity_error(name, min, max, args.len()));
-    }
-    f(args)
+    let args = if args.keywords.is_empty() {
+        let got = args.positional.len();
+        if got < signature.required || signature.max().is_some_and(|max| got > max) {
+            return Err(signature.arity_error(name, got));
+        }
+        args.positional
+    } else {
+        signature.bind(name, args)?.into_positional()
+    };
+    f(&args)
 }
 
 /// The last `N - required` slots read as `none` when omitted.
@@ -300,12 +306,33 @@ mod tests {
 
     #[test]
     fn call_native_checks_the_range_before_calling() {
-        let err = call_native("nerd.round", 1, 1, &[], nerd_round).unwrap_err();
+        let round = Signature::native(&["x"], 1);
+        let err = call_native("nerd.round", &round, CallArgs::default(), nerd_round).unwrap_err();
         assert_eq!(err.message, "nerd.round takes 1 argument, got 0");
-        let err = call_native("range", 1, 3, &vec![Value::int(1); 4], range).unwrap_err();
+        let range_sig = Signature::native(&["start", "stop", "step"], 1);
+        let args = vec![Value::int(1); 4].into();
+        let err = call_native("range", &range_sig, args, range).unwrap_err();
         assert_eq!(err.message, "range takes 1 to 3 arguments, got 4");
-        let ok = call_native("range", 1, 3, &[Value::int(2)], range).unwrap();
+        let ok = call_native("range", &range_sig, vec![Value::int(2)].into(), range).unwrap();
         assert_eq!(ok.to_string(), "range(0, 2)");
+    }
+
+    #[test]
+    fn call_native_binds_keywords_to_optional_parameters() {
+        let sig = Signature::native(&["thing", "base"], 1);
+        let args = CallArgs::keyed(vec![Value::str("ff")], vec![("base", Value::int(16))]);
+        let ok = call_native("int", &sig, args, to_int).unwrap();
+        assert_eq!(ok.to_string(), "255");
+        let args = CallArgs::keyed(Vec::new(), vec![("thing", Value::str("1"))]);
+        let err = call_native("int", &sig, args, to_int).unwrap_err();
+        assert_eq!(err.message, "int takes thing by position, not by keyword");
+        let zip_sig = Signature::named(&[], 0, Some("items"));
+        let args = CallArgs::keyed(Vec::new(), vec![("items", Value::None)]);
+        let err = call_native("zip", &zip_sig, args, zip).unwrap_err();
+        assert_eq!(
+            err.message,
+            "items is the many parameter and cannot be given by keyword"
+        );
     }
 
     #[test]

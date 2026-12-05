@@ -57,7 +57,10 @@ pub(crate) fn child_exprs(expr: &Expr) -> Vec<&Expr> {
             ..
         } => vec![cond, then, otherwise],
         Expr::Attr { obj, .. } => vec![obj],
-        Expr::SuperCall { args, .. } => args.iter().collect(),
+        Expr::SuperCall { args, kwargs, .. } => args
+            .iter()
+            .chain(kwargs.iter().map(|(_, value)| value))
+            .collect(),
         Expr::StrInterp { parts, .. } => parts
             .iter()
             .filter_map(|part| match part {

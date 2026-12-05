@@ -62,10 +62,11 @@ impl Interp {
             dc::Expr::SuperCall {
                 method,
                 args,
+                kwargs,
                 span,
                 receiver,
                 ..
-            } => self.eval_super_call((method, *receiver), args, *span, cx),
+            } => self.eval_super_call((method, *receiver), (args, kwargs), *span, cx),
             dc::Expr::StrInterp { parts, .. } => self.eval_str_interp(parts, cx),
             dc::Expr::Lambda { span, .. } => self.eval_lambda(*span, cx),
             dc::Expr::Comprehension {

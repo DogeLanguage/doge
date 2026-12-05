@@ -1,7 +1,0 @@
-very keyword. much dynamic. (error E0408)
-
-  tests/fixtures/kwargs_local_value.doge:3:12
-  3 |     return f(thing = 1)
-    |            ^^^^^^^^^^^^ keyword arguments only work when doge knows the function at compile time
-
-such fix: call this by a known function name to use keyword arguments

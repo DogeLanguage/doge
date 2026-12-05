@@ -1,5 +1,5 @@
 use super::sort::sort_list;
-use super::{found_at, join};
+use super::{found_at, join, BuiltinMethod};
 use crate::args::{index_arg, needs, search_start, str_arg, take, take_opt, take_opts};
 use crate::error::{DogeError, DogeResult};
 use crate::functions::Engine;
@@ -7,9 +7,20 @@ use crate::ops::{iter_arg, position_from, position_of, try_values_equal};
 use crate::value::{Shared, Value};
 
 /// Kept in step with the `match` below by a unit test.
-pub(super) const LIST_METHODS: &[&str] = &[
-    "append", "pop", "insert", "remove", "index_of", "contains", "sort", "reverse", "clear",
-    "extend", "copy", "count", "join",
+pub(super) const LIST_METHODS: &[BuiltinMethod] = methods![
+    append(item),
+    pop(; index),
+    insert(index, item),
+    remove(item),
+    index_of(item; start),
+    contains(item),
+    sort(; key, reverse),
+    reverse(),
+    clear(),
+    extend(items),
+    copy(),
+    count(item),
+    join(; sep),
 ];
 
 pub(super) fn list_method(

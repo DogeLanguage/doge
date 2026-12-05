@@ -34,10 +34,10 @@ very args. much wrong. (error E0401)
 
 such fix: g(a, b)
 
-very keyword. much dynamic. (error E0408)
+very keyword. much unknown. (error E0407)
 
   check_error_scoped_forms.doge:10:6
-  10 | bark g(many xs, b = 2)
-     |      ^^^^^^^^^^^^^^^^^ a call with a many spread binds its arguments when it runs, so it takes no keyword arguments
+  10 | bark g(many xs, c = 2)
+     |      ^^^^^^^^^^^^^^^^^ g has no parameter c
 
-such fix: pass these arguments by position too
+such fix: g(a, b)

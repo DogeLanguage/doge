@@ -7,5 +7,5 @@ such g much a, b:
     return a + b
 wow
 bark g(1, 2, 3, many xs)
-bark g(many xs, b = 2)
+bark g(many xs, c = 2)
 wow

@@ -3,7 +3,7 @@ name = "doge-runtime"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-description = "Runtime for the Doge programming language — Value model, operators, builtins, and catchable errors."
+description = "Runtime for the Doge programming language: Value model, operators, builtins, and catchable errors."
 license.workspace = true
 repository.workspace = true
 readme.workspace = true
@@ -39,16 +39,16 @@ ureq = { version = "2", default-features = false, features = ["tls"], optional =
 # type (money/crypto). Both are pure-Rust and correctness-sensitive; hand-rolling a
 # correct bignum/decimal would be far more code and risk. Same rationale as `regex`.
 num-bigint = "0.4"
-bigdecimal = "0.4" # Decimal — exact base-10 arithmetic
+bigdecimal = "0.4" # Decimal: exact base-10 arithmetic
 # Security primitives for the `crypto` module. These must be correct and
-# side-channel-resistant — hand-rolling SHA-256, HMAC, an OS CSPRNG, or a
+# side-channel-resistant; hand-rolling SHA-256, HMAC, an OS CSPRNG, or a
 # constant-time compare is exactly where subtle, dangerous bugs live, so unlike the
 # non-cryptographic `roll` PRNG these are not vendored. All are audited, pure-Rust,
 # and the industry standard. `getrandom` in particular cannot be vendored: a secure
 # random source requires OS syscalls that differ across Linux and Windows.
 sha2 = "0.10"     # crypto.sha256 / sha512 / hmac_sha256: the SHA-2 digests
-hmac = "0.12"     # crypto.hmac_sha256 — RFC 2104 HMAC over SHA-256
-subtle = "2"      # crypto.same — constant-time byte equality
+hmac = "0.12"     # crypto.hmac_sha256: RFC 2104 HMAC over SHA-256
+subtle = "2"      # crypto.same: constant-time byte equality
 getrandom = "0.2" # crypto.token, password salts, roll seeding: the OS secure RNG
 # crypto.hash_password / verify_password. A fast digest like SHA-256 lets an
 # attacker test billions of guesses a second against a leaked hash; Argon2id

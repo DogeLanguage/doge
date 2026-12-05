@@ -1,0 +1,108 @@
+# Keyword arguments work on every call. A call through a value (a method, a
+# lambda, a function passed around) binds them by name when it runs.
+
+so nerd
+
+many Shibe:
+    such init much name, mood = "happy":
+        self.name = name
+        self.mood = mood
+    wow
+
+    such greet much greeting = "wow", times = 1:
+        return "{greeting} {self.name}! " * times
+    wow
+wow
+
+many Puppy much Shibe:
+    such init much name:
+        super.init(name, mood = "sleepy")
+    wow
+wow
+
+such kabosu = Shibe("kabosu")
+bark kabosu.greet(times = 2)
+bark kabosu.greet(times = 1, greeting = "such")
+such hello = kabosu.greet
+bark hello(greeting = "much")
+bark Puppy("cheems").mood
+
+such scale = much x, by = 2: x * by
+bark scale(5, by = 10)
+
+such apply much f, x:
+    return f(x, by = 3)
+wow
+bark apply(scale, 7)
+
+such outer:
+    such pad much text, width = 8, fill = ".":
+        return text.pad_start(width, fill = fill)
+    wow
+    return pad("doge", fill = "*")
+wow
+bark outer()
+
+# Collection methods take their optional parameters by name too.
+such xs = [3, 1, 2]
+xs.sort(reverse = true)
+bark xs
+bark ["much", "wow", "a"].join(sep = " ")
+bark "a,b,c".split(sep = ",")
+bark "7".pad_start(3, fill = "0")
+bark [1, 2, 1].index_of(1, start = 1)
+bark {"a": 1}.get("b", default = 0)
+bark xs.pop(index = 0)
+
+# So do builtins and stdlib functions, called directly or through a value.
+such by_len = sorted
+bark by_len(["ccc", "a", "bb"], key = len, reverse = true)
+bark nerd.round(3.14159, digits = 2)
+such round = nerd.round
+bark round(2.5, digits = 0)
+
+# Spread arguments fill positions, then keywords fill the rest by name.
+such add3 much a, b = 0, c = 0:
+    return a + b + c
+wow
+such nums = [1, 2]
+bark add3(many nums, c = 30)
+such add = add3
+bark add(many [1], c = 3)
+
+pls
+    kabosu.greet(loud = true)
+oh no err!
+    bark "{err.type}: {err.message}"
+    bark err.hint
+
+pls
+    add(many nums, b = 5)
+oh no err!
+    bark "{err.type}: {err.message}"
+
+pls
+    xs.index_of(item = 1)
+oh no err!
+    bark "{err.type}: {err.message}"
+    bark err.hint
+
+pls
+    by_len(xs, rev = true)
+oh no err!
+    bark "{err.type}: {err.message}"
+
+such party much host, many guests:
+    return len(guests)
+wow
+such invite = party
+pls
+    invite("kabosu", guests = [])
+oh no err!
+    bark "{err.type}: {err.message}"
+
+pls
+    scale(by = 2)
+oh no err!
+    bark "{err.type}: {err.message}"
+wow

@@ -309,10 +309,18 @@ fn dump_expr(expr: &Expr, level: usize, out: &mut String) {
             line(level, &format!("Attr {name}"), out);
             dump_expr(obj, level + 1, out);
         }
-        Expr::SuperCall { method, args, .. } => {
+        Expr::SuperCall {
+            method,
+            args,
+            kwargs,
+            ..
+        } => {
             line(level, &format!("SuperCall {method}"), out);
             for arg in args {
                 dump_block_expr("arg", arg, level + 1, out);
+            }
+            for (name, value) in kwargs {
+                dump_block_expr(&format!("kwarg {name}"), value, level + 1, out);
             }
         }
         Expr::StrInterp { parts, .. } => {

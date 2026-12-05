@@ -12,14 +12,14 @@ impl Interp {
             let id = self.push_native(
                 builtin.name.to_string(),
                 builtin.runtime_fn,
-                builtin.arity_range(),
+                builtin.signature(),
             );
             self.builtin_ids.push(id);
         }
         for module in dc::MODULES {
             for func in module.funcs {
                 let name = format!("{}.{}", module.name, func.name);
-                let id = self.push_native(name, func.runtime_fn, func.arity_range());
+                let id = self.push_native(name, func.runtime_fn, func.signature());
                 self.module_fn_ids
                     .insert((module.name.to_string(), func.name.to_string()), id);
             }
@@ -30,7 +30,7 @@ impl Interp {
         &mut self,
         name: String,
         runtime_fn: &'static str,
-        arity: (usize, usize),
+        signature: dc::NativeSignature,
     ) -> usize {
         let target = match (
             rt_natives::native(runtime_fn),
@@ -45,7 +45,7 @@ impl Interp {
         };
         self.callables.push(Rc::new(Callable::Native(Native {
             name,
-            arity,
+            signature,
             target,
         })));
         self.callables.len() - 1

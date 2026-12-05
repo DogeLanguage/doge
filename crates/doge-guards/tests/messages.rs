@@ -8,14 +8,14 @@ use std::panic::{self, AssertUnwindSafe};
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use doge_compiler::{BUILTINS, MODULES};
+use doge_compiler::{NativeSignature, BUILTINS, MODULES};
 use doge_guards::repo::{path, read};
 use doge_runtime::natives::{engine_native, native};
 use doge_runtime::{
     add, attr_get, attr_set, bitand, bitnot, bitor, bitxor, builtin_method, call_native,
     callee_function, div, eq, floordiv, ge, gt, in_, index_get, index_set, iter_value, le, lt, mul,
     ne, neg, not_, not_in, pack_bowl, pow, rem, shl, shr, slice_get, sub, to_decimal, unpack_value,
-    DogeError, DogeResult, Engine, OrderedMap, Value, METHOD_TABLES,
+    CallArgs, DogeError, DogeResult, Engine, OrderedMap, Signature, Value, METHOD_TABLES,
 };
 
 const SNAPSHOT_DIR: &str = "crates/doge-guards/snapshots/messages";
@@ -33,6 +33,8 @@ struct Sample {
 }
 
 const NONE: Sample = sample("none", || Value::None);
+/// A keyword argument naming no parameter, shown as the call writes it.
+const UNKNOWN_KEYWORD: Sample = sample("nope = none", || Value::None);
 
 const fn sample(name: &'static str, make: fn() -> Value) -> Sample {
     Sample { name, make }
@@ -319,28 +321,39 @@ impl Engine for NoProgram {
 
 type Wrapper = Box<dyn Fn(&[Value]) -> DogeResult<Value>>;
 
-/// Calls a native the way a function value does, so the arity check runs first.
-/// A builtin taking any number of arguments is tried with up to two past its
+/// Calls a native the way a function value does, so binding runs first. A
+/// builtin taking any number of arguments is tried with up to two past its
 /// minimum.
-fn natives(shard: &mut Shard, name: &str, runtime_fn: &str, (min, max): (usize, usize)) {
+fn natives(shard: &mut Shard, name: &str, runtime_fn: &str, table: NativeSignature) {
     let call: Wrapper = match (native(runtime_fn), engine_native(runtime_fn)) {
         (Some(wrapper), _) => Box::new(wrapper),
         (None, Some(wrapper)) => Box::new(move |args| wrapper(args, &mut NoProgram)),
         (None, None) => return,
     };
+    let signature = Signature {
+        names: table.names,
+        required: table.required,
+        positional_only: table.positional_only,
+        rest: table.rest,
+    };
+    let (min, max) = (table.required, table.max().unwrap_or(usize::MAX));
     let miscounts = [min.checked_sub(1), max.checked_add(1)];
     for argc in miscounts.into_iter().flatten() {
         let args = vec![NONE; argc];
-        let vals = values(&args);
-        shard.call(name, &args, || call_native(name, min, max, &vals, &call));
+        let vals = values(&args).into();
+        shard.call(name, &args, || call_native(name, &signature, vals, &call));
     }
+    let keyword = CallArgs::keyed(Vec::new(), vec![(UNKNOWN_METHOD, Value::None)]);
+    shard.call(name, &[UNKNOWN_KEYWORD], || {
+        call_native(name, &signature, keyword, &call)
+    });
     for argc in min..=max.min(min + 2) {
         for args in combos(argc, &pool(argc)) {
             if !harmless(runtime_fn, &args) {
                 continue;
             }
-            let vals = values(&args);
-            shard.call(name, &args, || call_native(name, min, max, &vals, &call));
+            let vals = values(&args).into();
+            shard.call(name, &args, || call_native(name, &signature, vals, &call));
         }
     }
 }
@@ -394,12 +407,7 @@ fn url_like(sample: &Sample) -> bool {
 
 fn builtins(shard: &mut Shard) {
     for builtin in BUILTINS {
-        natives(
-            shard,
-            builtin.name,
-            builtin.runtime_fn,
-            builtin.arity_range(),
-        );
+        natives(shard, builtin.name, builtin.runtime_fn, builtin.signature());
     }
 }
 
@@ -407,7 +415,7 @@ fn stdlib(shard: &mut Shard) {
     for module in MODULES {
         for func in module.funcs {
             let name = format!("{}.{}", module.name, func.name);
-            natives(shard, &name, func.runtime_fn, func.arity_range());
+            natives(shard, &name, func.runtime_fn, func.signature());
         }
     }
 }
@@ -463,23 +471,32 @@ fn methods(shard: &mut Shard) {
     let mut first_arg = FirstArg;
     for (type_name, methods) in METHOD_TABLES {
         for recv in receivers(type_name) {
-            for method in *methods {
+            for method in methods.iter().map(|method| method.name) {
                 let callable = format!("{}.{method}", recv.name);
                 for argc in 0..=3 {
                     for args in combos(argc, &pool(argc)) {
-                        let vals = values(&args);
+                        let vals = values(&args).into();
                         shard.call(&callable, &args, || {
                             builtin_method(&(recv.make)(), method, vals, &mut first_arg)
                         });
                     }
                 }
+                let keyword = CallArgs::keyed(Vec::new(), vec![(UNKNOWN_METHOD, Value::None)]);
+                shard.call(&callable, &[UNKNOWN_KEYWORD], || {
+                    builtin_method(&(recv.make)(), method, keyword, &mut first_arg)
+                });
             }
         }
     }
     for recv in wide() {
         let callable = format!("{}.{UNKNOWN_METHOD}", recv.name);
         shard.call(&callable, &[], || {
-            builtin_method(&(recv.make)(), UNKNOWN_METHOD, Vec::new(), &mut first_arg)
+            builtin_method(
+                &(recv.make)(),
+                UNKNOWN_METHOD,
+                Vec::new().into(),
+                &mut first_arg,
+            )
         });
     }
 }

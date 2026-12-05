@@ -2,7 +2,7 @@
 resolver = "3"
 members = ["crates/*"]
 
-# Shared metadata so every crate moves in lockstep on one version — the build
+# Shared metadata so every crate moves in lockstep on one version; the build
 # cache is salted with this version, so a bump reliably invalidates stale builds.
 [workspace.package]
 version = "0.3.6"
@@ -14,7 +14,7 @@ readme = "README.md"
 
 # Internal crates as dependencies: the version is required for `cargo publish`
 # (crates.io drops the path and keeps the version). It must equal
-# `workspace.package.version` above — bump both together.
+# `workspace.package.version` above; bump both together.
 [workspace.dependencies]
 doge-runtime = { path = "crates/doge-runtime", version = "0.3.6" }
 doge-compiler = { path = "crates/doge-compiler", version = "0.3.6" }

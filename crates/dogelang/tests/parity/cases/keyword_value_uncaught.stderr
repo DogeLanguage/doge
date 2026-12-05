@@ -1,0 +1,7 @@
+very error. much broken. (TypeError)
+
+  keyword_value_uncaught.doge:11:6
+  11 | bark hello(greting = "such")
+     |      ^^^^^^^^^^^^^^^^^^^^^^^ Shibe.greet has no parameter greting
+
+such fix: Shibe.greet(greeting = …)

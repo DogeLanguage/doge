@@ -36,8 +36,10 @@ Every builtin that takes `items` walks it the way a `for` loop does: a List's
 elements, a Str's characters, a Dict's keys, a Set's or Range's elements, a
 Bytes' Ints. Anything else is a catchable `TypeError`. A builtin's optional
 parameters (`key`, `reverse`, `start`, `base`, `prompt`, `items` of `set` and
-`list`) may be passed by name, checked when the program compiles; its required
-ones are passed by position.
+`list`) may be passed by name (`sorted(xs, reverse = true)`); its required ones,
+and every argument of `range` and `zip`, are passed by position. A call by name
+is checked when the program compiles, and a call through a value (`such s =
+sorted`) when it runs.
 
 #### Error classes
 
@@ -95,7 +97,11 @@ wrong argument count. A List, Dict, or Set method read without a call
 (`such push = xs.append`) is a bound method: a first-class value that runs the
 method on that same collection ([SYNTAX.md](SYNTAX.md#8-objects)). Bytes and Str
 methods are only ever called directly. A parameter shown as `name = value` is
-optional, with that default; pass optional ones by position.
+optional, with that default; pass optional ones by position or by name
+(`xs.sort(reverse = true)`, `s.pad_start(3, fill = "0")`). Required ones go by
+position only: `xs.index_of(item = 1)` is a catchable `TypeError`
+(`List.index_of takes item by position, not by keyword`), as is a keyword that
+names no parameter.
 
 ```doge
 such xs = [3, 1, 2]
@@ -109,7 +115,7 @@ bark xs.pop()         # 4
 | Method | Returns | Meaning |
 |---|---|---|
 | `append(item)` | `none` | add `item` to the end |
-| `pop(i = -1)` | the element | remove and return the element at index `i`, the last by default; a negative `i` counts from the end. An index past either end, or any `pop` on an empty List, is a catchable `IndexOutOfBounds` |
+| `pop(index = -1)` | the element | remove and return the element at `index`, the last by default; a negative `index` counts from the end. An index past either end, or any `pop` on an empty List, is a catchable `IndexOutOfBounds` |
 | `insert(i, item)` | `none` | insert before index `i`; `i` may be negative (from the end) and `i == len()` appends |
 | `remove(item)` | `none` | remove the first element equal to `item` (not found is a catchable error) |
 | `index_of(item)` / `index_of(item, start)` | `Int` or `none` | index of the first element equal to `item` at or after `start` (default 0), or `none` when absent; see [Searching](#searching) |
@@ -117,7 +123,7 @@ bark xs.pop()         # 4
 | `sort(key = none, reverse = false)` | `none` | sort in place, stably; see [Sorting](#sorting) |
 | `reverse()` | `none` | reverse in place |
 | `clear()` | `none` | remove every element |
-| `join()` / `join(sep)` | `Str` | the items, each a Str, joined with `sep` between them (default `""`); any other item is a catchable `TypeError` |
+| `join(sep = "")` | `Str` | the items, each a Str, joined with `sep` between them (default `""`); any other item is a catchable `TypeError` |
 | `extend(items)` | `none` | append every element of anything a `for` loop walks; `xs.extend(xs)` doubles `xs` |
 | `copy()` | `List` | a shallow copy: a new List holding the same elements |
 | `count(item)` | `Int` | how many elements equal `item` |
@@ -149,20 +155,20 @@ if at != none:
 value `key` (a `such` function, a nested function, a module function, a builtin,
 or a bound method) once per element and orders the elements by what it returns.
 The sort is stable: elements with equal keys keep their original order. For
-descending order pass `true` as `reverse` (`xs.sort(none, true)`, or
-`xs.sort(key, true)`): the order flips but elements with equal keys still keep
+descending order pass `reverse = true` (`xs.sort(reverse = true)`, or
+`xs.sort(key, reverse = true)`): the order flips but elements with equal keys still keep
 their original order, unlike sorting and then calling `xs.reverse()`. `reverse`
 must be a Bool.
 
 Keys (or the elements, without a key) must be all numbers, all Strs, all Bytes,
 or all Lists. Numbers sort by value across Int, Float, and Decimal, except that a
-Decimal and a Float never sort together — convert one with `dec()` or `float()`,
+Decimal and a Float never sort together; convert one with `dec()` or `float()`,
 as in arithmetic. A NaN has no order, so every NaN sorts after all the other
 numbers. Strs and Bytes sort lexicographically. Lists compare item by
-item — first items, then second items, and so on; a List that is a prefix of a
+item: first items, then second items, and so on; a List that is a prefix of a
 longer one sorts first, and nested Lists compare the same way. Items at the same
-position follow the same rules. Anything else — a Str beside an Int, a Dict, a
-Bool, `none` — is a catchable `TypeError` naming what was found and
+position follow the same rules. Anything else (a Str beside an Int, a Dict, a
+Bool, `none`) is a catchable `TypeError` naming what was found and
 where; an error raised inside `key` propagates unchanged. The list is sorted from
 a snapshot taken before the first `key` call, so if `key` changes the list, those
 changes are replaced by the sorted elements.
@@ -176,7 +182,7 @@ reject (`[1] < ["a"]`) is the same catchable `TypeError`.
 such by_date_then_amount much p:
     return [p["date"], p["amount"]]
 wow
-payments.sort(by_date_then_amount, true)   # newest first, ties kept in order
+payments.sort(by_date_then_amount, reverse = true)   # newest first, ties kept
 
 such pairs = [[2, "b"], [1, "z"], [1]]
 pairs.sort()                         # [[1], [1, "z"], [2, "b"]]
@@ -237,7 +243,7 @@ assignment. `json.emit` and `dson.emit` refuse a Set (neither format has sets).
 
 ### Bytes methods
 
-`Bytes` is raw binary data — the byte-based counterpart of the char-based `Str`,
+`Bytes` is raw binary data, the byte-based counterpart of the char-based `Str`,
 for data that is not text (file contents, hashes, binary formats). Build one with
 `bytes(x)`; there is no literal. It is immutable, like `Str`.
 
@@ -245,13 +251,13 @@ Where `Str` operations count characters, `Bytes` operations count bytes: `len(b)
 is the byte count and `b[i]` is an `Int` 0–255. Iterating a `Bytes` yields those
 Ints, `int in b` tests byte membership (and `bytes in b` a contiguous sub-slice),
 `b + b` concatenates, slicing yields a `Bytes`, and `==`/ordering compare
-byte-wise. Printing (and `str(b)`) shows the `b"..."` form — printable ASCII
+byte-wise. Printing (and `str(b)`) shows the `b"..."` form: printable ASCII
 literally, other bytes as `\xNN`.
 
 | Method | Returns | Meaning |
 |---|---|---|
 | `hex()` | `Str` | the bytes as lowercase hexadecimal (`bytes("hi").hex()` is `"6869"`) |
-| `b64()` | `Str` | the bytes as standard base64 (RFC 4648, with padding — `bytes("hi").b64()` is `"aGk="`) |
+| `b64()` | `Str` | the bytes as standard base64 (RFC 4648, with padding; `bytes("hi").b64()` is `"aGk="`) |
 | `b64url()` | `Str` | the bytes as URL-safe base64 (RFC 4648 §5: `-` and `_` for `+` and `/`, no padding), the form tokens in URLs and JWTs use (`bytes([251, 255]).b64url()` is `"-_8"`) |
 | `decode()` | `Str` | the bytes decoded as UTF-8 text; invalid UTF-8 is a catchable `ValueError` |
 | `index_of(needle)` / `index_of(needle, start)` | `Int` or `none` | byte offset of the first `needle` (a `Bytes`) at or after `start` (default 0), or `none` when absent, for locating a boundary in a raw byte stream without decoding it; see [Searching](#searching) |
@@ -323,7 +329,7 @@ bark "2024".is_digit()              # true
 
 ### Decimal
 
-`Decimal` is exact base-10 arithmetic — the companion to `Float` for money and any
+`Decimal` is exact base-10 arithmetic, the companion to `Float` for money and any
 calculation that must be exact rather than the nearest binary approximation. Build
 one with `dec(x)`; there is no literal. It has no methods (operators do the work).
 
@@ -336,7 +342,7 @@ that keep exactness honest:
 
 - **Int and Decimal mix** (both are exact), promoting to `Decimal`: `1 + dec("0.5")`
   is `dec("1.5")`.
-- **Float and Decimal do not mix** in arithmetic — silently folding an inexact
+- **Float and Decimal do not mix** in arithmetic: silently folding an inexact
   `Float` into an exact `Decimal` would corrupt it, so it is a catchable `TypeError`.
   Convert one side first (`dec(x)` or `float(x)`). Comparison still works across all
   three numeric types.
@@ -360,7 +366,7 @@ bark dec("0.10") == dec("0.1") # true
 `dec` and `json`/`dson`: `json.emit` writes a Decimal as a bare JSON number (JSON has
 no decimal type, so a plain `json.parse` reads it back as a Float, and
 `json.parse(text, {"numbers": "decimal"})` reads it back exactly). `dson` numbers
-are octal and so have no faithful Decimal form — `dson.emit` of a Decimal is a
+are octal and so have no faithful Decimal form; `dson.emit` of a Decimal is a
 catchable `TypeError`, like any other unserializable value.
 
 ## Modules
@@ -369,21 +375,23 @@ catchable `TypeError`, like any other unserializable value.
 |---|---|
 | `nerd` | `abs`, `sqrt`, `floor`, `ceil`, `round`, `min` and `max` (deprecated), `pow`, `log`, `exp`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `isnan`, `isinf`; constants `pi`, `e`, `inf`, `nan` |
 | `strings` | `beeg`, `smoll`, `trim`, `split`, `join`, `contains`, `index`, `replace`: deprecated, replaced by [Str methods](#str-methods) |
-| `hunt` | `test`, `find`, `find_all`, `groups`, `replace` — regular-expression matching |
-| `fetch` | `read`, `write`, `append`, `read_bytes`, `write_bytes`, `exists`, `delete`, `list`, `make_dir`, `remove_dir`, `rename`, `copy`, `stat`, `join`, `basename`, `ext` — files, directories, metadata, and path helpers |
-| `env` | `args`, `get`, `exit`, `whine`, `slurp` — command-line arguments, environment variables, the exit code, stderr, and all of stdin |
-| `howl` | `listen`, `connect`, `accept`, `port`, `peer`, `send`, `send_bytes`, `recv`, `recv_bytes`, `recv_line`, `set_timeout`, `close`, `get`, `post`, `request` — TCP sockets and an HTTP(S) client |
-| `json` | `parse`, `emit` — JSON to and from Doge values |
-| `dson` | `parse`, `emit` — DSON (Doge Serialized Object Notation) to and from Doge values |
-| `nap` | `now`, `mono`, `rest`, `stamp`, `offset`, `parse` — clocks, sleep, UTC timestamps, and local time in IANA zones |
+| `hunt` | `test`, `find`, `find_all`, `groups`, `replace`: regular-expression matching |
+| `fetch` | `read`, `write`, `append`, `read_bytes`, `write_bytes`, `exists`, `delete`, `list`, `make_dir`, `remove_dir`, `rename`, `copy`, `stat`, `join`, `basename`, `ext`: files, directories, metadata, and path helpers |
+| `env` | `args`, `get`, `exit`, `whine`, `slurp`: command-line arguments, environment variables, the exit code, stderr, and all of stdin |
+| `howl` | `listen`, `connect`, `accept`, `port`, `peer`, `send`, `send_bytes`, `recv`, `recv_bytes`, `recv_line`, `set_timeout`, `close`, `get`, `post`, `request`: TCP sockets and an HTTP(S) client |
+| `json` | `parse`, `emit`: JSON to and from Doge values |
+| `dson` | `parse`, `emit`: DSON (Doge Serialized Object Notation) to and from Doge values |
+| `nap` | `now`, `mono`, `rest`, `stamp`, `offset`, `parse`: clocks, sleep, UTC timestamps, and local time in IANA zones |
 | `pack` | `zoom`, `fetch`, `bowl`, `drop`, `sniff`, `close`: threads (pups) and channels (bowls) |
-| `chase` | `run` — run an external program and capture its output |
-| `roll` | `seed`, `int`, `float`, `choice`, `shuffle`, `sample` — random numbers and sampling |
+| `chase` | `run`: run an external program and capture its output |
+| `roll` | `seed`, `int`, `float`, `choice`, `shuffle`, `sample`: random numbers and sampling |
 | `crypto` | `sha256`, `sha512`, `hmac_sha256`, `token`, `same`, `hash_password`, `verify_password`: hashing, HMAC, secure random bytes, constant-time compare, and password storage |
 
 A member is either a function, like `nerd.sqrt(16)` or `hunt.test("o", "wow")`, or a
 constant (`nerd.pi`). Arity and unknown-member errors are caught at compile time
-from a module table in the compiler that mirrors the runtime.
+from a module table in the compiler that mirrors the runtime. A function's required
+parameters are passed by position and its optional one by position or by name, the
+name its table row shows: `nerd.round(x, digits = 2)`, `json.parse(text, opts = …)`.
 
 ### `nerd`: math
 
@@ -443,7 +451,7 @@ editor can apply. Once no call is left, delete `so strings`.
 | `index(s, sub)` | `Int` | the character offset of the first `sub`, or `-1` when absent. Deprecated: write `s.index_of(sub)`, which gives `none` rather than `-1`, and check any comparison with `-1` by hand |
 | `replace(s, old, new)` | `Str` | every `old` replaced by `new`. Deprecated: write `s.replace(old, new)` |
 
-### `hunt` — regular expressions
+### `hunt`: regular expressions
 
 Pattern matching over a Str: the dog hunts a pattern through the text. Every member
 takes the pattern as its first argument and the text to search as its second; both
@@ -461,7 +469,7 @@ pattern used in a loop is compiled once.
 | `test(pat, text)` | `Bool` | whether `pat` matches anywhere in `text` |
 | `find(pat, text)` | `Str` or `none` | the first substring that matches, or `none` when there is no match |
 | `find_all(pat, text)` | `List` of `Str` | every non-overlapping match, in order (an empty List when none) |
-| `groups(pat, text)` | `List` or `none` | the capture groups of the first match — group 0 (the whole match) first; a group that did not participate is `none`. `none` overall when `pat` does not match |
+| `groups(pat, text)` | `List` or `none` | the capture groups of the first match, group 0 (the whole match) first; a group that did not participate is `none`. `none` overall when `pat` does not match |
 | `replace(pat, text, repl)` | `Str` | every match replaced by `repl`, which may reference groups as `$1`, `$name`, `${1}` or `${name}` (`$$` is a literal `$`) |
 
 The pattern syntax is the standard one (character classes `[0-9]`, anchors `^`/`$`,
@@ -469,7 +477,7 @@ quantifiers `*`/`+`/`?`, groups `(...)`, alternation `|`); the engine matches in
 linear time, so no pattern can hang the program. A backslash escape like `\d` or
 `\w` must be written `\\d` / `\\w` in a Doge string literal, since a bare backslash
 is a string escape (only `\n`, `\t`, `\r`, `\0`, `\"`, `\\`, `\{`, `\}`, `\xNN`,
-`\u{…}` are known) — the character classes `[0-9]`, `[a-z]` and the like need no
+`\u{…}` are known); the character classes `[0-9]`, `[a-z]` and the like need no
 backslash and read fine.
 
 In a `replace` replacement, `$` takes the longest run of letters, digits, and `_`
@@ -496,7 +504,7 @@ oh no err!
 wow
 ```
 
-### `fetch` — file I/O
+### `fetch`: file I/O
 
 Paths and text are Str, binary data `Bytes`; another type is a `TypeError`, a NUL
 in a path a `ValueError`. Every OS failure is a catchable `IOError` in the
@@ -532,7 +540,7 @@ Str could name it to open it.
 
 `stat` returns a Dict with three keys: `size` (an `Int` byte count), `modified`
 (a `Float` of Unix seconds, negative before the epoch), and `is_dir` (a `Bool`).
-`join`, `basename`, and `ext` never touch the filesystem — they are pure string
+`join`, `basename`, and `ext` never touch the filesystem: they are pure string
 operations on the path, so they only ever raise a `TypeError`, never an `IOError`.
 
 ```doge
@@ -547,7 +555,7 @@ bark fetch.join("logs", "run.txt")
 fetch.remove_dir("logs")
 ```
 
-### `env` — arguments and environment
+### `env`: arguments and environment
 
 | Member | Returns | Meaning |
 |---|---|---|
@@ -588,7 +596,7 @@ bark "read {len(lines)} lines"
 wow
 ```
 
-### `howl` — TCP sockets and HTTP
+### `howl`: TCP sockets and HTTP
 
 Raw TCP for servers and clients, plus an HTTP(S) client. Every network failure (a
 refused connection, an unknown host, a broken pipe, a TLS error, a timeout, any use
@@ -674,7 +682,7 @@ the general form:
 so howl
 so json
 
-# A tiny echo server and its client in one script — on loopback, connect() lands
+# A tiny echo server and its client in one script: on loopback, connect() lands
 # in the backlog immediately, so one script can drive both ends.
 such server = howl.listen("127.0.0.1", 0)
 such client = howl.connect("127.0.0.1", howl.port(server))
@@ -699,7 +707,7 @@ bark resp["status"]                       # Int
 bark resp["headers"]["content-type"]      # response headers, keys lowercased
 ```
 
-### `pack` — threads and channels
+### `pack`: threads and channels
 
 `pack.zoom` runs a function on its own OS thread, a **pup**, so work uses several
 cores; `pack.fetch` waits for its result; a **bowl** is a channel pups pass values
@@ -711,7 +719,7 @@ over. Every misuse is a catchable error, never a crash.
 | `fetch(pup)` | the result | block until the pup finishes and return what `f` returned, or re-raise the error it hit |
 | `bowl()` | `Bowl` | open a fresh, empty channel |
 | `drop(bowl, value)` | `none` | send `value` into a bowl |
-| `sniff(bowl[, seconds])` | the value | block until a value arrives in the bowl (at most `seconds` when given; `0` only looks), then return it |
+| `sniff(bowl[, secs])` | the value | block until a value arrives in the bowl (at most `secs` seconds when given; `0` only looks), then return it |
 | `close(bowl)` | `none` | mark the bowl done: no more drops, and `sniff` raises once it is empty |
 
 **Each pup is its own world.** Values are reference-counted and single-threaded,
@@ -722,7 +730,7 @@ that copy, so there are no races and no locks. Two things are shared instead:
 
 - A **bowl**: every side holds the *same* channel, first-in first-out; any pup may
   drop or sniff.
-- A **socket** ([`howl`](#howl--tcp-sockets-and-http)) sent as a `zoom` argument or
+- A **socket** ([`howl`](#howl-tcp-sockets-and-http)) sent as a `zoom` argument or
   `drop` payload is *transferred*: the pup takes the live connection and the
   sender's handle closes. One merely caught in the snapshot or a closure arrives
   closed, so a pup never steals a listener you still use.
@@ -749,7 +757,7 @@ once the bowl is empty and only sniffers hold it, `sniff` raises a catchable
 `IOError` (`this bowl is empty and every writer is gone`). A pup that runs on
 without dropping still holds it, so say "no more" with `close`: later drops are an
 `IOError`, values already in the bowl can still be sniffed, then `sniff` raises.
-`close` is idempotent. `sniff(bowl, seconds)` gives up after `seconds` (`0` takes
+`close` is idempotent. `sniff(bowl, secs)` gives up after `secs` seconds (`0` takes
 a value only if one is there) with an `IOError`.
 
 ```doge
@@ -759,7 +767,7 @@ such square much n:
     return n * n
 wow
 
-# Spawn three pups, then fetch in order — fetch blocks, so output is deterministic.
+# Spawn three pups, then fetch in order: fetch blocks, so output is deterministic.
 such pups = []
 for n in [2, 3, 4]:
     pups.append(pack.zoom(square, [n]))
@@ -772,7 +780,7 @@ pack.drop(bowl, "treat")
 bark pack.sniff(bowl)              # treat
 ```
 
-### `json` — JSON parse and emit
+### `json`: JSON parse and emit
 
 Structured-data serialization. `json.parse(text[, opts])` turns a JSON document
 into a Doge value; `json.emit(value)` turns a Doge value back into compact JSON
@@ -794,7 +802,7 @@ The mapping between the two is direct:
 | `true` / `false` | `Bool` |
 | `null` | `none` |
 
-`json.emit` produces the compact form — no spaces, keys in the dict's insertion
+`json.emit` produces the compact form: no spaces, keys in the dict's insertion
 order (`{"name":"kabosu","tags":["doge","shibe"]}`). A `Float` is written as `bark`
 prints it, so it re-parses as the same `Float`: a whole number keeps its point (`3.0`,
 not `3`), and a very large or small one is in exponent form (`1e300`, `2.5e-7`). Only
@@ -806,8 +814,8 @@ a Dict with a key that is not a Str (JSON keys are text; convert the keys with
 
 `opts` is optional. When given, it is a Dict whose only key is `"numbers"`:
 `"float"` (the default) or `"decimal"`. With `{"numbers": "decimal"}`, every number
-written with a fraction or exponent parses straight to an exact `Decimal` — its
-digits never pass through a `Float` — while a whole number stays an `Int`. That
+written with a fraction or exponent parses straight to an exact `Decimal` (its
+digits never pass through a `Float`), while a whole number stays an `Int`. That
 keeps money and rates from an external API exact end to end. Any other key or
 mode is a catchable `ValueError`; a non-Dict `opts` or a non-Str mode is a
 catchable `TypeError`. A number past the 32 MiB size limit for one Int or Decimal is a
@@ -840,9 +848,9 @@ oh no err!
     bark err.type                    # ValueError
 ```
 
-### `dson` — DSON parse and emit
+### `dson`: DSON parse and emit
 
-DSON — [Doge Serialized Object Notation](https://dogeon.xyz/) — is JSON's shape in
+DSON, [Doge Serialized Object Notation](https://dogeon.xyz/), is JSON's shape in
 doge-speak, and the `dson` module mirrors `json` member-for-member (`parse`,
 `emit`) and maps to the exact same Doge values. Only the surface syntax differs:
 
@@ -860,7 +868,7 @@ doge-speak, and the `dson` module mirrors `json` member-for-member (`parse`,
 - A `\u` string escape takes **six octal digits** (not four hex).
 
 The value mapping, the catchable-error contract, and the 128-level depth cap are
-identical to [`json`](#json--json-parse-and-emit) (`dson.parse` takes no options —
+identical to [`json`](#json-json-parse-and-emit) (`dson.parse` takes no options;
 the `"numbers"` option is `json`-only); the two codecs are interchangeable but for
 how the text reads.
 
@@ -881,7 +889,7 @@ bark back["age"]                     # 7
 bark dson.parse("so yes and no and empty many")   # [true, false, none]
 ```
 
-### `nap` — time and clocks
+### `nap`: time and clocks
 
 Reading the clock, sleeping, and turning timestamps into dates. Time is measured
 in seconds throughout, as a `Float` (so it mixes freely with the rest of Doge's
@@ -947,14 +955,14 @@ oh no err!
     bark err.type                    # ValueError
 ```
 
-### `roll` — random numbers and sampling
+### `roll`: random numbers and sampling
 
 Rolling dice, picking, shuffling, and drawing samples. The generator is seeded
 from the operating system's random source on first use (the clock if there is
 none), so every run differs; call `seed` to fix the sequence and make a run
 reproducible. It is a fast statistical generator (`xoshiro256**`), and its output
 can be predicted from earlier draws: it is **not for secrets**. Use
-[`crypto.token`](#crypto--hashing-hmac-and-secure-randomness) for keys, tokens,
+[`crypto.token`](#crypto-hashing-hmac-and-secure-randomness) for keys, tokens,
 and passwords.
 
 | Member | Returns | Meaning |
@@ -966,14 +974,14 @@ and passwords.
 | `shuffle(list)` | `List` | a new List with the same elements in random order |
 | `sample(list, k)` | `List` | a new List of `k` elements drawn from distinct positions |
 
-`shuffle` and `sample` return a **new** List and leave their argument untouched —
+`shuffle` and `sample` return a **new** List and leave their argument untouched;
 like every module function, they do not mutate in place (that is what list methods
 such as `xs.append` are for). `sample` draws by position, so if the List holds
 duplicate values the sample may too, but no position is drawn twice.
 
 `int` with `low` above `high` is a catchable `ValueError` (there is no empty
 range), `choice` of an empty List is a `ValueError`, and `sample` needs
-`0 <= k <= len(list)` or it is a `ValueError` too — never a crash.
+`0 <= k <= len(list)` or it is a `ValueError` too, never a crash.
 
 Seeding is per **pup**: `seed` fixes only the calling thread's generator, and a pup
 spawned by `pack.zoom` starts from its own freshly seeded stream. A single-threaded
@@ -985,7 +993,7 @@ so roll
 roll.seed(42)                        # reproducible from here
 
 bark roll.int(1, 6)                  # a d6 roll, 1..6
-bark roll.float() < 1.0              # true — always in [0, 1)
+bark roll.float() < 1.0              # true, always in [0, 1)
 bark roll.choice(["heads", "tails"]) # heads or tails
 bark roll.shuffle([1, 2, 3])         # e.g. [3, 1, 2]
 bark roll.sample([1, 2, 3, 4, 5], 2) # two distinct picks
@@ -996,7 +1004,7 @@ oh no err!
     bark err.type                    # ValueError
 ```
 
-### `chase` — subprocess
+### `chase`: subprocess
 
 `chase.run` runs another program directly (never through a shell, so arguments
 need no quoting), waits for it, and gives back a Dict of what happened. Both output
@@ -1052,7 +1060,7 @@ oh no err!
     bark err.type                    # IOError
 ```
 
-### `crypto` — hashing, HMAC, and secure randomness
+### `crypto`: hashing, HMAC, and secure randomness
 
 What an app needs to authenticate users: store a password, sign a cookie, mint an
 unguessable token, and compare secrets without leaking timing. Digests and keys

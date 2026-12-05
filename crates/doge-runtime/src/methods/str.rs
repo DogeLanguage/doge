@@ -1,36 +1,36 @@
-use super::found_at;
+use super::{found_at, BuiltinMethod};
 use crate::args::{index_arg, needs, search_start, str_arg, take, take_opt};
 use crate::codec;
 use crate::error::{DogeError, DogeResult};
 use crate::value::{Str, Value};
 
 /// Kept in step with the `match` below by a unit test.
-pub(super) const STR_METHODS: &[&str] = &[
-    "split",
-    "lines",
-    "trim",
-    "trim_start",
-    "trim_end",
-    "starts_with",
-    "ends_with",
-    "index_of",
-    "count",
-    "replace",
-    "upper",
-    "lower",
-    "pad_start",
-    "pad_end",
-    "center",
-    "code",
-    "is_digit",
-    "is_alpha",
-    "is_alnum",
-    "is_space",
-    "is_upper",
-    "is_lower",
-    "from_b64",
-    "from_b64url",
-    "from_hex",
+pub(super) const STR_METHODS: &[BuiltinMethod] = methods![
+    split(; sep),
+    lines(),
+    trim(),
+    trim_start(),
+    trim_end(),
+    starts_with(prefix),
+    ends_with(suffix),
+    index_of(sub; start),
+    count(sub),
+    replace(old, new),
+    upper(),
+    lower(),
+    pad_start(width; fill),
+    pad_end(width; fill),
+    center(width; fill),
+    code(),
+    is_digit(),
+    is_alpha(),
+    is_alnum(),
+    is_space(),
+    is_upper(),
+    is_lower(),
+    from_b64(),
+    from_b64url(),
+    from_hex(),
 ];
 
 /// Offsets and widths count characters, like indexing. Invalid base64 or hex

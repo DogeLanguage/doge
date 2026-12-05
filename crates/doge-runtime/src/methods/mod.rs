@@ -1,10 +1,41 @@
 //! A method call on a non-`Object` receiver (`xs.append(1)`, `d.keys()`) routes
 //! here; [`crate::Dispatch`] runs `Object` receivers' methods itself.
 
+use crate::bind::{CallArgs, Signature};
 use crate::error::DogeResult;
 use crate::functions::Engine;
 use crate::report::Deprecation;
 use crate::value::Value;
+
+/// One collection method: its parameters, the first `required` of them taken by
+/// position only and the rest optional, by position or by name.
+pub struct BuiltinMethod {
+    pub name: &'static str,
+    pub params: &'static [&'static str],
+    pub required: usize,
+}
+
+impl BuiltinMethod {
+    pub const fn signature(&self) -> Signature<'static> {
+        Signature::native(self.params, self.required)
+    }
+}
+
+const fn count(names: &[&str]) -> usize {
+    names.len()
+}
+
+/// `methods![pop(; index), insert(index, item)]`: a parameter after `;` is
+/// optional.
+macro_rules! methods {
+    ($($name:ident($($param:ident),* $(; $($opt:ident),*)?)),* $(,)?) => {
+        &[$(BuiltinMethod {
+            name: stringify!($name),
+            params: &[$(stringify!($param),)* $($(stringify!($opt),)*)?],
+            required: super::count(&[$(stringify!($param)),*]),
+        }),*]
+    };
+}
 
 mod bytes;
 mod dict;
@@ -35,9 +66,16 @@ fn found_at(position: Option<usize>) -> Value {
 pub fn builtin_method(
     recv: &Value,
     name: &str,
-    args: Vec<Value>,
+    args: CallArgs,
     engine: &mut dyn Engine,
 ) -> DogeResult {
+    let args = match method(recv, name) {
+        Some(method) if !args.keywords.is_empty() => method
+            .signature()
+            .bind(&format!("{}.{name}", recv.type_name()), args)?
+            .into_positional(),
+        _ => args.positional,
+    };
     match recv {
         Value::List(items) => list_method(items, name, args, engine),
         Value::Dict(entries) => dict_method(entries, name, args),
@@ -67,9 +105,9 @@ pub fn builtin_method(
 /// Every runtime deprecation, so a guard can check each code is registered.
 pub const DEPRECATIONS: &[&Deprecation] = &[&dict::DICT_REMOVE];
 
-/// Keyed by the user-facing type name. Each name set lives beside its type's
+/// Keyed by the user-facing type name. Each table lives beside its type's
 /// dispatch, so binding, dispatch, and the docs guard all read the same names.
-pub const METHOD_TABLES: &[(&str, &[&str])] = &[
+pub const METHOD_TABLES: &[(&str, &[BuiltinMethod])] = &[
     ("List", list::LIST_METHODS),
     ("Dict", dict::DICT_METHODS),
     ("Set", set::SET_METHODS),
@@ -78,7 +116,12 @@ pub const METHOD_TABLES: &[(&str, &[&str])] = &[
 ];
 
 pub fn has_builtin_method(recv: &Value, name: &str) -> bool {
-    METHOD_TABLES
+    method(recv, name).is_some()
+}
+
+fn method(recv: &Value, name: &str) -> Option<&'static BuiltinMethod> {
+    let (_, methods) = METHOD_TABLES
         .iter()
-        .any(|(type_name, methods)| *type_name == recv.type_name() && methods.contains(&name))
+        .find(|(type_name, _)| *type_name == recv.type_name())?;
+    methods.iter().find(|method| method.name == name)
 }

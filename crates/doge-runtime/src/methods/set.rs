@@ -1,10 +1,12 @@
+use super::BuiltinMethod;
 use crate::args::{needs, take};
 use crate::error::{DogeError, DogeResult};
 use crate::ordered_map::KeySet;
 use crate::value::{Key, Shared, Value};
 
 /// Kept in step with the `match` below by a unit test.
-pub(super) const SET_METHODS: &[&str] = &["add", "remove", "clear", "copy", "is_subset"];
+pub(super) const SET_METHODS: &[BuiltinMethod] =
+    methods![add(item), remove(item), clear(), copy(), is_subset(other),];
 
 pub(super) fn set_method(elements: &Shared<KeySet>, name: &str, args: Vec<Value>) -> DogeResult {
     match name {

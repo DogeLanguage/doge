@@ -193,10 +193,16 @@ impl Codegen {
             Expr::SuperCall {
                 method,
                 args,
+                kwargs,
                 receiver,
                 class,
                 ..
-            } => self.super_call((method, class.as_deref(), *receiver), args, span, emit),
+            } => self.super_call(
+                (method, class.as_deref(), *receiver),
+                (args, kwargs),
+                span,
+                emit,
+            ),
             Expr::StrInterp { parts, .. } => {
                 let held = parts
                     .iter()

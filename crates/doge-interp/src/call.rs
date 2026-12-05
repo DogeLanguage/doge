@@ -1,6 +1,9 @@
+use std::borrow::Cow;
+
 use doge_compiler as dc;
 use doge_runtime::{
-    callee_function, enter_call, exit_call, DogeError, DogeResult, ErrorKind, Value,
+    callee_function, enter_call, exit_call, CallArgs, DogeError, DogeResult, ErrorKind, Signature,
+    Value,
 };
 
 use crate::{cell, Callable, Ctx, Flow, Interp, Locals, ModuleRef, NativeTarget, Template};
@@ -79,9 +82,9 @@ impl Interp {
             dc::Res::Class => self.class_named(cx.fid, name),
             _ => None,
         };
-        if let (Some(id), dc::Res::Builtin(at)) = (builtin, res) {
-            let args = self.eval_builtin_args(at, (args, kwargs), cx)?;
-            Ok(self.call_id(id, &[], args, Vec::new(), name))
+        if let Some(id) = builtin {
+            let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
+            Ok(self.call_id(id, &[], args, kwargs, name))
         } else if let Some(class_id) = class {
             let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
             Ok(self.construct(class_id, args, kwargs, name))
@@ -99,8 +102,8 @@ impl Interp {
         cx: Ctx,
     ) -> Called {
         let recv = self.eval(obj, cx)?;
-        let args = self.eval_positional(args, kwargs, cx)?;
-        Ok(self.call_method(recv, name, args))
+        let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
+        Ok(self.call_method(recv, name, args, kwargs))
     }
 
     /// Calls `value` with the arguments evaluated in order.
@@ -124,59 +127,20 @@ impl Interp {
         self.call_value(value, Vec::new(), Vec::new())
     }
 
-    /// A builtin's arguments in parameter order, evaluated in written order:
-    /// an omitted parameter before a given one reads as `none`, and omitted
-    /// trailing ones are left off, as the compiled call passes them.
-    fn eval_builtin_args(
-        &mut self,
-        at: u32,
-        (args, kwargs): (&[dc::Expr], &[(String, dc::Expr)]),
-        cx: Ctx,
-    ) -> DogeResult<Vec<Value>> {
-        if kwargs.is_empty() {
-            return self.eval_positional(args, kwargs, cx);
-        }
-        let builtin = dc::BUILTINS
-            .get(at as usize)
-            .expect("compiler bug: a resolved builtin is in the compiler's table");
-        let names: Vec<&str> = kwargs.iter().map(|(name, _)| name.as_str()).collect();
-        let slots = builtin.bind(args.len(), &names).map_err(|err| {
-            DogeError::type_error(err.describe(builtin.name, || builtin.arity_phrase()))
-        })?;
-        let mut written = Vec::with_capacity(args.len() + kwargs.len());
-        for arg in args.iter().chain(kwargs.iter().map(|(_, value)| value)) {
-            written.push(self.eval(arg, cx)?);
-        }
-        let given = slots
-            .iter()
-            .rposition(Option::is_some)
-            .map_or(0, |last| last + 1);
-        Ok(slots[..given]
-            .iter()
-            .map(|slot| slot.map_or(Value::None, |i| written[i].clone()))
-            .collect())
-    }
-
-    pub(crate) fn eval_positional(
-        &mut self,
-        args: &[dc::Expr],
-        kwargs: &[(String, dc::Expr)],
-        cx: Ctx,
-    ) -> DogeResult<Vec<Value>> {
-        positional_only(kwargs)?;
+    fn eval_positional(&mut self, args: &[dc::Expr], cx: Ctx) -> DogeResult<Vec<Value>> {
         let mut out = Vec::with_capacity(args.len());
         args.iter()
             .try_for_each(|arg| self.push_arg(arg, &mut out, cx))?;
         Ok(out)
     }
 
-    fn eval_args(
+    pub(crate) fn eval_args(
         &mut self,
         args: &[dc::Expr],
         kwargs: &[(String, dc::Expr)],
         cx: Ctx,
     ) -> DogeResult<EvaluatedArgs> {
-        let positional = self.eval_positional(args, &[], cx)?;
+        let positional = self.eval_positional(args, cx)?;
         let mut keyword = Vec::with_capacity(kwargs.len());
         for (name, value) in kwargs {
             keyword.push((name.clone(), self.eval(value, cx)?));
@@ -193,10 +157,9 @@ impl Interp {
         kwargs: Vec<(String, Value)>,
     ) -> DogeResult<Value> {
         if let Value::BoundMethod(m) = &value {
-            positional_only(&kwargs)?;
             let recv = m.receiver.clone();
             let method = m.method.clone();
-            return self.call_method(recv, &method, args);
+            return self.call_method(recv, &method, args, kwargs);
         }
         let func = callee_function(&value)?;
         self.call_id(
@@ -219,18 +182,19 @@ impl Interp {
         let callable = self.callables[id].clone();
         match callable.as_ref() {
             Callable::Native(native) => {
-                let (min, max) = native.arity;
+                let signature = runtime_signature(&native.signature);
+                let args = call_args(args, kwargs);
                 match native.target {
                     NativeTarget::Runtime(wrapper) => {
-                        doge_runtime::call_native(&native.name, min, max, &args, wrapper)
+                        doge_runtime::call_native(&native.name, &signature, args, wrapper)
                     }
                     NativeTarget::Engine(wrapper) => {
-                        doge_runtime::call_native(&native.name, min, max, &args, |args| {
+                        doge_runtime::call_native(&native.name, &signature, args, |args| {
                             wrapper(args, self)
                         })
                     }
                     NativeTarget::PackZoom => {
-                        doge_runtime::call_native(&native.name, min, max, &args, |args| {
+                        doge_runtime::call_native(&native.name, &signature, args, |args| {
                             self.interp_zoom(args)
                         })
                     }
@@ -327,8 +291,8 @@ impl Interp {
         }
     }
 
-    /// Binds as [`dc::Params::bind_plan`] plans it, one value per binding slot. A
-    /// default is evaluated only for a slot no argument reached.
+    /// Binds by the runtime's [`Signature::bind_filled`], one value per binding
+    /// slot. A default is evaluated only for a slot no argument reached.
     pub(crate) fn bind_args(
         &mut self,
         params: &dc::Params,
@@ -336,22 +300,18 @@ impl Interp {
         kwargs: Vec<(String, Value)>,
         label: &str,
     ) -> DogeResult<Vec<Value>> {
-        let names: Vec<&str> = kwargs.iter().map(|(name, _)| name.as_str()).collect();
-        let plan = params
-            .bind_plan(args.len(), &names)
-            .map_err(|err| DogeError::type_error(err.message(label, params)))?;
-        let mut bound = Vec::with_capacity(plan.slots.len() + 1);
-        for slot in plan.slots {
-            bound.push(match slot {
-                dc::Slot::Arg(i) => args[i].clone(),
-                dc::Slot::Kw(j) => kwargs[j].1.clone(),
-                dc::Slot::Default(default) => self.eval_default(default)?,
-            });
-        }
-        if let Some(rest) = plan.rest {
-            bound.push(Value::list(args[rest].to_vec()));
-        }
-        Ok(bound)
+        let names: Vec<&str> = params.params.iter().map(|p| p.name.as_str()).collect();
+        let signature = Signature::named(&names, params.required(), params.vararg.as_deref());
+        signature.bind_filled(label, call_args(args, kwargs), |at| {
+            match params
+                .params
+                .get(at)
+                .and_then(|param| param.default.as_ref())
+            {
+                Some(default) => self.eval_default(default),
+                None => Ok(Value::None),
+            }
+        })
     }
 
     /// A default is a literal: it reads no names, and a failure is located at the
@@ -377,12 +337,12 @@ impl Interp {
         let no_member = || DogeError::attr_error(format!("{base} has no member {member}"));
         let called = match module {
             ModuleRef::Stdlib(m) => {
-                let args = self.eval_positional(args, kwargs, cx)?;
+                let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
                 match self
                     .module_fn_ids
                     .get(&(m.name.to_string(), member.to_string()))
                 {
-                    Some(id) => self.call_id(*id, &[], args, Vec::new(), member),
+                    Some(id) => self.call_id(*id, &[], args, kwargs, member),
                     None => Err(no_member()),
                 }
             }
@@ -403,13 +363,25 @@ impl Interp {
     }
 }
 
-/// The checker reports the same message, so this fires only for an unchecked
-/// program.
-fn positional_only<T>(kwargs: &[T]) -> DogeResult<()> {
-    if kwargs.is_empty() {
-        return Ok(());
+/// Arguments as the runtime takes them.
+pub(crate) fn call_args(args: Vec<Value>, kwargs: Vec<(String, Value)>) -> CallArgs {
+    CallArgs {
+        positional: args,
+        keywords: kwargs
+            .into_iter()
+            .map(|(name, value)| (Cow::Owned(name), value))
+            .collect(),
     }
-    Err(DogeError::type_error(dc::KEYWORD_DYNAMIC_MESSAGE))
+}
+
+/// The runtime's view of a native's compiler table entry.
+fn runtime_signature(signature: &dc::NativeSignature) -> Signature<'static> {
+    Signature {
+        names: signature.names,
+        required: signature.required,
+        positional_only: signature.positional_only,
+        rest: signature.rest,
+    }
 }
 
 /// What a call runs with besides its arguments: the cells a closure captured,

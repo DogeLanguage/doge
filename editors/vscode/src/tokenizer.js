@@ -15,7 +15,7 @@
 //
 // The doge keyword set mirrors crates/doge-compiler/src/keywords.rs (`lookup`).
 // Universal keywords (if/for/in/return/...) and literals (true/false/none) are
-// themselves NOT rainbow-coloured — the TextMate grammar themes those, so the
+// themselves NOT rainbow-coloured; the TextMate grammar themes those, so the
 // rainbow stays exclusively doge-speak. The one identifier a universal keyword
 // binds is the exception: a `for` loop variable joins the rainbow so it and its
 // uses in the body read as one colour. The `editor_keywords_match` guard
@@ -223,8 +223,8 @@ function tokenize(text) {
   const isMany = (tok) => tok && tok.kind === 'word' && tok.text === 'many';
   const opensArgument = (tok) => tok && tok.kind === 'other' && (tok.text === '(' || tok.text === ',');
 
-  // Bind a comma-separated destructuring target list starting at index `i` —
-  // `a, b` or `a, many rest` — painting each name (and the `many` collector) into
+  // Bind a comma-separated destructuring target list starting at index `i`
+  // (`a, b` or `a, many rest`), painting each name (and the `many` collector) into
   // the current group. Returns the index just past the list. Shared by
   // `such`/`very` declarations and `for` headers.
   const bindTargetList = (i) => {
@@ -273,7 +273,7 @@ function tokenize(text) {
     }
 
     if (word === 'many' && opensArgument(flat[i - 1])) {
-      // `f(many xs)` — a spread is its own group; the List it spreads is a use,
+      // `f(many xs)`: a spread is its own group; the List it spreads is a use,
       // left for the use pass to paint with its own colour.
       emit(i);
       color++;
@@ -303,7 +303,7 @@ function tokenize(text) {
       } else if (isName(flat[i])) {
         bind(i);
         i++;
-        // `many Child much Parent:` — `much` here introduces the parent class, not
+        // `many Child much Parent:`: `much` here introduces the parent class, not
         // a parameter list. The parent is a *use* of an existing class name, so it
         // joins the object group's `much` keyword but is left for the use pass to
         // paint with that class's own colour (and never bound as a new name).
@@ -320,7 +320,7 @@ function tokenize(text) {
     }
 
     if (word === 'much') {
-      // `much a, b, many rest` — a function's or lambda's parameter list is one
+      // `much a, b, many rest`: a function's or lambda's parameter list is one
       // group with the `much` keyword.
       emit(i);
       i = bindTargetList(i + 1);
@@ -336,7 +336,7 @@ function tokenize(text) {
     }
 
     if (word === 'for') {
-      // `for x in …:` / `for k, v in …:` — `for` and `in` stay theme keywords
+      // `for x in …:` / `for k, v in …:`: `for` and `in` stay theme keywords
       // (never emitted), but the loop variables join the rainbow. A fresh name
       // starts its own group so its uses in the body match; a name already bound
       // is left for the use pass, which repaints it with the colour it has.

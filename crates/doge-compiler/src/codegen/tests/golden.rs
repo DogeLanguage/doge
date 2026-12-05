@@ -246,26 +246,26 @@ static DISPATCH: Dispatch<Env> = Dispatch {
     functions: &[],
 };
 
-fn call_method(recv: Value, name: &str, args: Vec<Value>, env: &mut Env) -> DogeResult<Value> {
-    DISPATCH.call_method(recv, name, args, env)
+fn call_method(recv: Value, name: &str, args: impl Into<CallArgs>, env: &mut Env) -> DogeResult<Value> {
+    DISPATCH.call_method(recv, name, args.into(), env)
 }
 
 fn class_has_method(class_id: u32, name: &str) -> bool {
     DISPATCH.has_method(class_id, name)
 }
 
-fn ma_0_init(recv: Value, args: Vec<Value>, env: &mut Env) -> DogeResult<Value> {
-    let [b0] = bind_positional("Error.init", args, 0usize, &[|| Ok(Value::None)], false)?;
+fn ma_0_init(recv: Value, args: CallArgs, env: &mut Env) -> DogeResult<Value> {
+    let [b0] = bind_args("Error.init", args, &["message"], &[|| Ok(Value::None)], None)?;
     mf_0_init(recv, b0, env)
 }
 
-fn ma_13_init(recv: Value, args: Vec<Value>, env: &mut Env) -> DogeResult<Value> {
-    let [b0, b1] = bind_positional("Shibe.init", args, 2usize, &[], false)?;
+fn ma_13_init(recv: Value, args: CallArgs, env: &mut Env) -> DogeResult<Value> {
+    let [b0, b1] = bind_args("Shibe.init", args, &["name", "age"], &[], None)?;
     mf_13_init(recv, b0, b1, env)
 }
 
-fn ma_13_speak(recv: Value, args: Vec<Value>, env: &mut Env) -> DogeResult<Value> {
-    let [] = bind_positional("Shibe.speak", args, 0usize, &[], false)?;
+fn ma_13_speak(recv: Value, args: CallArgs, env: &mut Env) -> DogeResult<Value> {
+    let [] = bind_args("Shibe.speak", args, &[], &[], None)?;
     mf_13_speak(recv, env)
 }
 "#,

@@ -1,4 +1,5 @@
 use super::*;
+use crate::builtins::NativeSignature;
 
 impl Codegen {
     /// The program's call tables: a `static DISPATCH` the runtime's `Dispatch`
@@ -28,15 +29,15 @@ impl Codegen {
         let mut out = dispatch_table(&ids, emit);
         if uses_method_call {
             out.push_str(
-                "\nfn call_method(recv: Value, name: &str, args: Vec<Value>, env: &mut Env) -> DogeResult<Value> {\n",
+                "\nfn call_method(recv: Value, name: &str, args: impl Into<CallArgs>, env: &mut Env) -> DogeResult<Value> {\n",
             );
-            out.push_str("    DISPATCH.call_method(recv, name, args, env)\n}\n");
+            out.push_str("    DISPATCH.call_method(recv, name, args.into(), env)\n}\n");
         }
         if uses_call_value {
             out.push_str(
-                "\nfn call_value(callee: Value, args: Vec<Value>, env: &mut Env) -> DogeResult<Value> {\n",
+                "\nfn call_value(callee: Value, args: impl Into<CallArgs>, env: &mut Env) -> DogeResult<Value> {\n",
             );
-            out.push_str("    DISPATCH.call_value(callee, args, env)\n}\n");
+            out.push_str("    DISPATCH.call_value(callee, args.into(), env)\n}\n");
         }
         if uses_attr_read {
             out.push_str("\nfn class_has_method(class_id: u32, name: &str) -> bool {\n");
@@ -55,11 +56,11 @@ impl Codegen {
         for class in &emit.index.classes {
             for (method, params) in &class.methods {
                 out.push_str(&format!(
-                    "\nfn {}(recv: Value, args: Vec<Value>, env: &mut Env) -> DogeResult<Value> {{\n",
+                    "\nfn {}(recv: Value, args: CallArgs, env: &mut Env) -> DogeResult<Value> {{\n",
                     method_arm(class.id, method)
                 ));
                 let label = format!("{}.{method}", class.name);
-                let (bind, bound) = self.bind_positional(&label, params, emit);
+                let (bind, bound) = self.bind_args(&label, params, emit);
                 out.push_str(&bind);
                 let mut call_args = vec!["recv".to_string()];
                 call_args.extend(bound);
@@ -79,7 +80,7 @@ impl Codegen {
     /// constructor; a builtin or module function goes through `call_native`.
     fn function_arm(&self, id: u32, arm: &ArmSpec, emit: &Emit) -> String {
         let mut out = format!(
-            "\nfn {FUNCTION_ARM_PREFIX}{id}(f: &FunctionData, args: Vec<Value>, env: &mut Env) -> DogeResult<Value> {{\n"
+            "\nfn {FUNCTION_ARM_PREFIX}{id}(f: &FunctionData, args: CallArgs, env: &mut Env) -> DogeResult<Value> {{\n"
         );
         let (target, captures, label, params) = match arm {
             ArmSpec::TopFunc {
@@ -114,7 +115,7 @@ impl Codegen {
             ArmSpec::Native {
                 name,
                 runtime_fn,
-                arity: (min, max),
+                signature,
             } => {
                 let target = if *runtime_fn == crate::stdlib::PACK_ZOOM_RUNTIME_FN {
                     emit.uses_pup_entry.set(true);
@@ -125,13 +126,14 @@ impl Codegen {
                     format!("natives::{runtime_fn}")
                 };
                 out.push_str(&format!(
-                    "    call_native(\"{}\", {min}, {max}, &args, {target})\n}}\n",
-                    escape_str(name)
+                    "    call_native(\"{}\", &{}, args, {target})\n}}\n",
+                    escape_str(name),
+                    signature_literal(signature)
                 ));
                 return out;
             }
         };
-        let (bind, bound) = self.bind_positional(label, params, emit);
+        let (bind, bound) = self.bind_args(label, params, emit);
         out.push_str(&bind);
         let mut call_args: Vec<String> = (0..captures)
             .map(|i| format!("f.captures[{i}].clone()"))
@@ -142,11 +144,11 @@ impl Codegen {
         out
     }
 
-    /// The statement that opens an arm: one `bind_positional` call that checks
-    /// the count, fills each unfilled optional parameter from its default, and
-    /// packs the variadic, then destructures one value per binding slot. Returns
-    /// it with the bound names.
-    fn bind_positional(&self, label: &str, params: &Params, emit: &Emit) -> (String, Vec<String>) {
+    /// The statement that opens an arm: one `bind_args` call that binds the
+    /// positional and keyword arguments, fills each unfilled optional parameter
+    /// from its default, and packs the variadic, then destructures one value per
+    /// binding slot. Returns it with the bound names.
+    fn bind_args(&self, label: &str, params: &Params, emit: &Emit) -> (String, Vec<String>) {
         let bound: Vec<String> = (0..params.binding_names().len())
             .map(|i| format!("b{i}"))
             .collect();
@@ -156,13 +158,18 @@ impl Codegen {
             .filter_map(|param| param.default.as_ref())
             .map(|default| format!("|| Ok({})", self.expr(default, emit)))
             .collect();
+        let names: Vec<String> = params
+            .params
+            .iter()
+            .map(|param| format!("\"{}\"", param.name))
+            .collect();
         let bind = format!(
-            "    let [{}] = bind_positional(\"{}\", args, {}usize, &[{}], {})?;\n",
+            "    let [{}] = bind_args(\"{}\", args, &[{}], &[{}], {})?;\n",
             bound.join(", "),
             escape_str(label),
-            params.required(),
+            names.join(", "),
             defaults.join(", "),
-            params.has_vararg(),
+            optional_str(params.vararg.as_deref()),
         );
         (bind, bound)
     }
@@ -220,6 +227,27 @@ fn needs_engine(runtime_fn: &str) -> bool {
     crate::builtins::BUILTINS.iter().any(|b| {
         b.runtime_fn == runtime_fn && matches!(b.shape, BuiltinShape::Engine | BuiltinShape::Shows)
     })
+}
+
+/// The runtime `Signature` a native's arm binds its arguments to.
+fn signature_literal(signature: &NativeSignature) -> String {
+    let names: Vec<String> = signature
+        .names
+        .iter()
+        .map(|name| format!("\"{name}\""))
+        .collect();
+    format!(
+        "Signature {{ names: &[{}], required: {}, positional_only: {}, rest: {} }}",
+        names.join(", "),
+        signature.required,
+        signature.positional_only,
+        optional_str(signature.rest),
+    )
+}
+
+/// `Some("name")` or `None`, as Rust.
+fn optional_str(name: Option<&str>) -> String {
+    name.map_or("None".to_string(), |name| format!("Some(\"{name}\")"))
 }
 
 /// A `&[…]` literal with one item per line, or `&[]` when there are none.

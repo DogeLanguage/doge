@@ -13,6 +13,9 @@ const CLAUDE_SKILLS: &str = ".claude/skills";
 const CLAUDE_ONLY_SKILLS: &[&str] = &["skill-creator"];
 const CLAUDE_MD: &str = ".claude/CLAUDE.md";
 const CLAUDE_IMPORT: &str = "@../AGENTS.md";
+/// Claude Code reads no `AGENTS.md` itself; this file in a crate pulls the crate's one in.
+const CRATE_CLAUDE_MD: &str = "CLAUDE.md";
+const CRATE_CLAUDE_IMPORT: &str = "@AGENTS.md";
 const GEMINI_SETTINGS: &str = ".gemini/settings.json";
 const ROOT_AGENTS: &str = "AGENTS.md";
 const MAX_PROSE_LINE_CHARS: usize = 240;
@@ -27,17 +30,17 @@ const SCANNED_EXTENSIONS: &[&str] = &["md", "rs", "toml", "json", "yml", "yaml",
 /// the language.
 const TEXT_BYTES: &[(&str, usize)] = &[
     (".agents/skills/function-index/SKILL.md", 3534),
-    (".agents/skills/maintaining-agents/SKILL.md", 4768),
+    (".agents/skills/maintaining-agents/SKILL.md", 4767),
     (".agents/skills/writing-doge/SKILL.md", 10034),
     (".agents/skills/writing-doge/references/stdlib.md", 8411),
     (".claude/CLAUDE.md", 719),
-    (".codex/PLAN.template.md", 1519),
-    (".codex/README.md", 3236),
+    (".codex/PLAN.template.md", 1507),
+    (".codex/README.md", 3217),
     ("AGENTS.md", 9697),
     ("crates/doge-compiler/AGENTS.md", 2739),
     ("crates/doge-guards/AGENTS.md", 2419),
     ("crates/doge-interp/AGENTS.md", 1033),
-    ("crates/doge-lsp/AGENTS.md", 724),
+    ("crates/doge-lsp/AGENTS.md", 689),
     ("crates/doge-runtime/AGENTS.md", 3870),
     ("crates/dogelang/AGENTS.md", 2284),
 ];
@@ -136,6 +139,16 @@ fn tool_adapters_read_agents_md() {
         problems.push(format!(
             "{GEMINI_SETTINGS} must list \"AGENTS.md\" in context.fileName"
         ));
+    }
+    for dir in crate_dirs().expect("list crates/*") {
+        let adapter = format!("{}/{CRATE_CLAUDE_MD}", rel(&dir));
+        let text = read_rel(&adapter).unwrap_or_default();
+        if text.trim() != CRATE_CLAUDE_IMPORT {
+            problems.push(format!(
+                "{adapter} must hold exactly one `{CRATE_CLAUDE_IMPORT}` line, so Claude Code \
+                 loads the crate's rules when it opens a file there"
+            ));
+        }
     }
     fail_unless(
         problems,

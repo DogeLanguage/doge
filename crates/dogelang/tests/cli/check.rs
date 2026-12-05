@@ -75,10 +75,7 @@ fn check_reports_the_call_errors_a_build_would() {
             "arity_user_module.doge",
             "utils.square takes 1 argument, got 3",
         ),
-        (
-            "kwargs_method.doge",
-            "keyword arguments only work when doge knows the function at compile time",
-        ),
+        ("kwargs_super.doge", "Shibe.init has no parameter nam"),
     ] {
         let output = doge()
             .arg("check")

@@ -265,6 +265,7 @@ pub enum Expr {
     SuperCall {
         method: String,
         args: Vec<Expr>,
+        kwargs: Vec<(String, Expr)>,
         span: Span,
         /// Where the method's `self` is reached here, which a closure captures.
         receiver: Res,

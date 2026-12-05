@@ -27,7 +27,6 @@ mod tests;
 mod unknown;
 
 use calls::CallSite;
-pub use calls::KEYWORD_DYNAMIC_MESSAGE;
 use resolve::Resolver;
 
 /// Check every file in a program. Each file is first checked in its own scope (a
