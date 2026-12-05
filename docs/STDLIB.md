@@ -351,7 +351,9 @@ significant digits, otherwise rounded to 100 significant digits (all of the whol
 when that is longer), half to even, so `dec("1") / dec("3")` is `0.333…3` with 100
 threes. `//` and `%` are exact at any size and follow the same floor/modulo rules as
 Ints (the remainder takes the divisor's sign), and `Decimal ** <non-negative Int>` stays an exact Decimal. Printing keeps the value's
-own scale (`dec("0.10")` shows `0.10`), while equality is by value (`dec("0.10") ==
+own scale (`dec("0.10")` shows `0.10`, a zero `dec("0.00")` shows `0.00`), switching to
+scientific notation only far from 1 ([SYNTAX.md](SYNTAX.md#3-literals-and-types): `1e-7`,
+`1.5e30`), while equality is by value (`dec("0.10") ==
 dec("0.1")`). `int(d)` truncates toward zero; `float(d)` rounds to the nearest Float.
 
 ```doge
@@ -362,8 +364,8 @@ bark dec("1") / dec("4")       # 0.25
 bark dec("0.10") == dec("0.1") # true
 ```
 
-`dec` and `json`/`dson`: `json.emit` writes a Decimal as a bare JSON number (JSON has
-no decimal type, so a plain `json.parse` reads it back as a Float, and
+`dec` and `json`/`dson`: `json.emit` writes a Decimal as a bare JSON number, the digits it
+prints (JSON has no decimal type, so a plain `json.parse` reads it back as a Float, and
 `json.parse(text, {"numbers": "decimal"})` reads it back exactly). `dson` numbers
 are octal and so have no faithful Decimal form; `dson.emit` of a Decimal is a
 catchable `TypeError`, like any other unserializable value.

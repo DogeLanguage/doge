@@ -17,6 +17,10 @@ bark dec("1") / dec("4")
 # Trailing zeros are preserved on display but do not affect equality.
 bark dec("2.50")
 bark dec("2.50") == dec("2.5")
+bark [dec("0.00"), dec("5.00") * 0]
+
+# Far from 1, a Decimal prints in scientific notation, every digit kept.
+bark [dec("0.0000001"), dec("1.50e-7"), dec("1.5e30"), dec("1e30") + 0]
 
 # dec() from a Float uses the float's shortest form, not binary noise.
 bark dec(0.1)

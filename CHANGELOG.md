@@ -359,6 +359,10 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Fixed
 
+- A Decimal prints in Doge's own notation, never the library's: a zero keeps its scale
+  (`dec("0.00")` shows `0.00`, was `0`), and scientific notation, used only far from 1, has
+  a Float's style (`dec("0.0000001")` shows `1e-7`, was `1E-7`; `dec("1.5e30")` shows
+  `1.5e30`, was `15e+29`). `json.emit` writes the same digits.
 - The `%`, `f`, and `e` formats of a zero no longer grow zeros before the point: `"{0.0:%}"`
   is `0%` (was `000%`) and `"{dec("0e3"):f}"` is `0` (was `0000`).
 - In the REPL, a line typed right after the `wow` that closes a function or class is an entry

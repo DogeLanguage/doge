@@ -395,8 +395,12 @@ bytes; `Bytes` is the byte-based counterpart, where indexing and `len()` count b
 **Decimal** is the exact base-10 companion to `Float`, for money and any maths that
 must be exact: `dec("0.1") + dec("0.2")` is exactly `dec("0.3")`, where the binary
 `Float` `0.1 + 0.2` is not. A Decimal is built with the `dec(...)` builtin (no
-literal), prints at its own scale (`dec("0.10")` shows `0.10`), and compares by value
-(`dec("0.10") == dec("0.1")`). It mixes with `Int` (both are exact, so `1 + dec("0.5")`
+literal), prints at its own scale (`dec("0.10")` shows `0.10`, `dec("0.00")` shows `0.00`),
+and compares by value (`dec("0.10") == dec("0.1")`). Far from 1 it prints in scientific
+notation, every digit kept, in a Float's style: when its first digit lies more than 6
+places after the point (`dec("0.0000001")` shows `1e-7`, `dec("1.50e-7")` `1.50e-7`), or
+when it is held to a power of ten of 16 or more (`dec("1.5e30")` shows `1.5e30`, while
+`dec("1e30") + 0`, a whole number, shows all 31 digits). It mixes with `Int` (both are exact, so `1 + dec("0.5")`
 is `dec("1.5")`), but **not** with `Float`: mixing an exact Decimal with an inexact
 Float in arithmetic is a catchable `TypeError` (convert one with `dec()`/`float()`).
 `Decimal / Decimal` stays a Decimal, exact when the division terminates within 100

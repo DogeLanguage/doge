@@ -51,6 +51,52 @@ fn write_float(f: &mut fmt::Formatter<'_>, x: f64) -> fmt::Result {
     }
 }
 
+/// The lowest exponent of its first digit at which a Decimal with fraction
+/// digits prints plain; below it, leading zeros would swamp the digits.
+const PLAIN_DECIMAL_FLOOR: i64 = -6;
+
+/// A Decimal held to a power of ten (`dec("1e30")`) prints plain while its
+/// first digit's exponent is below this, the bound a Float prints plain to.
+const PLAIN_DECIMAL_CEILING: i64 = 16;
+
+/// A Decimal in plain digits at its own scale, every fraction digit kept
+/// (`0.10`, `0.00`). Far from 1 (see the bounds above) it is scientific notation
+/// in a Float's style, every digit kept: `1e-7`, `1.50e-7`, `1.5e30`.
+pub(crate) fn write_decimal(out: &mut impl fmt::Write, d: &bigdecimal::BigDecimal) -> fmt::Result {
+    let (unscaled, scale) = d.as_bigint_and_exponent();
+    let digits = unscaled.magnitude().to_string();
+    let sign = if unscaled.sign() == num_bigint::Sign::Minus {
+        "-"
+    } else {
+        ""
+    };
+    let count = i64::try_from(digits.len()).unwrap_or(i64::MAX);
+    let exponent = count.saturating_sub(1).saturating_sub(scale);
+    let plain = if scale >= 0 {
+        exponent >= PLAIN_DECIMAL_FLOOR
+    } else {
+        exponent < PLAIN_DECIMAL_CEILING
+    };
+    if !plain {
+        let (first, rest) = digits.split_at_checked(1).unwrap_or((&digits, ""));
+        let point = if rest.is_empty() { "" } else { "." };
+        return write!(out, "{sign}{first}{point}{rest}e{exponent}");
+    }
+    let fraction = usize::try_from(scale).unwrap_or(0);
+    if unscaled.sign() == num_bigint::Sign::NoSign && scale <= 0 {
+        return out.write_char('0');
+    }
+    if fraction == 0 {
+        let zeros = usize::try_from(scale.saturating_neg()).unwrap_or(0);
+        return write!(out, "{sign}{digits}{}", "0".repeat(zeros));
+    }
+    let padded = format!("{digits:0>width$}", width = fraction.saturating_add(1));
+    let (whole, after) = padded
+        .split_at_checked(padded.len().saturating_sub(fraction))
+        .unwrap_or((&padded, ""));
+    write!(out, "{sign}{whole}.{after}")
+}
+
 /// A value in the form that reads back as a Doge literal where one exists: a Str
 /// quoted and escaped, an `Error` as `<Class: message>`, anything else as it
 /// prints. The REPL echoes this form, and
@@ -118,7 +164,7 @@ impl fmt::Display for Value {
         match self {
             Value::Int(n) => write!(f, "{n}"),
             Value::Float(x) => write_float(f, *x),
-            Value::Decimal(d) => write!(f, "{d}"),
+            Value::Decimal(d) => write_decimal(f, d),
             Value::Str(s) => write!(f, "{s}"),
             Value::Bytes(b) => write!(f, "{}", bytes_repr(b)),
             Value::Bool(b) => write!(f, "{b}"),
@@ -456,6 +502,40 @@ mod tests {
         let d = Value::decimal(bigdecimal::BigDecimal::from_str("0.10").unwrap());
         assert_eq!(d.to_string(), "0.10");
         assert_eq!(Value::list(vec![d]).to_string(), "[0.10]");
+    }
+
+    #[test]
+    fn decimals_print_plain_and_switch_to_doge_scientific_far_out() {
+        let shown = |text: &str| Value::decimal(text.parse().unwrap()).to_string();
+        let cases = [
+            ("0.00", "0.00"),
+            ("-0.0", "0.0"),
+            ("0e3", "0"),
+            ("0.0000000", "0e-7"),
+            ("12.345", "12.345"),
+            ("-1.50", "-1.50"),
+            ("0.000001", "0.000001"),
+            ("0.0000001", "1e-7"),
+            ("-1.50e-7", "-1.50e-7"),
+            ("1.5e3", "1500"),
+            ("123e5", "12300000"),
+            ("1e15", "1000000000000000"),
+            ("1e16", "1e16"),
+            ("1e30", "1e30"),
+            ("1.5e30", "1.5e30"),
+            ("12e20", "1.2e21"),
+            ("-1e30", "-1e30"),
+            ("100000000000000000000", "100000000000000000000"),
+        ];
+        for (text, want) in cases {
+            assert_eq!(shown(text), want, "dec(\"{text}\")");
+            let back: bigdecimal::BigDecimal = want.parse().unwrap();
+            assert_eq!(
+                back,
+                text.parse::<bigdecimal::BigDecimal>().unwrap(),
+                "{want} reads back"
+            );
+        }
     }
 
     #[test]
