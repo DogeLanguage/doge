@@ -271,15 +271,29 @@ impl Interp {
     }
 
     /// Locates a failure of the operation at `span` in its error's stack, as
-    /// the compiled program's site table does.
+    /// the compiled program's site table does, and points a warning the
+    /// operation raised at it.
     fn at<T>(&self, result: DogeResult<T>, cx: Ctx, span: dc::Span) -> DogeResult<T> {
+        if doge_runtime::warning_waits() {
+            self.warn_at(cx, span);
+        }
         result.map_err(|err| self.locate(err, cx, span))
     }
 
     /// [`Self::at`] for a failure of the statement itself, at its
     /// `error_span`, worked out only when it fails.
     fn at_stmt<T>(&self, result: DogeResult<T>, cx: Ctx, stmt: &dc::Stmt) -> DogeResult<T> {
+        if doge_runtime::warning_waits() {
+            self.warn_at(cx, stmt.error_span());
+        }
         result.map_err(|err| self.locate(err, cx, stmt.error_span()))
+    }
+
+    #[cold]
+    fn warn_at(&self, cx: Ctx, span: dc::Span) {
+        if !self.unsited {
+            doge_runtime::warn_at(&self.frame(cx, span), &self.sources);
+        }
     }
 
     #[cold]
@@ -287,15 +301,19 @@ impl Interp {
         if self.unsited {
             return err;
         }
+        err.at(self.frame(cx, span))
+    }
+
+    fn frame(&self, cx: Ctx, span: dc::Span) -> Frame {
         let func = cx.func.map_or("", |func| &func.label);
-        err.at(Frame {
+        Frame {
             file: cx.fid,
             line: span.line,
             col: span.col,
             end_line: span.end_line,
             end_col: span.end_col,
             func: func.to_string().into(),
-        })
+        }
     }
 
     fn integrate_program(&mut self, program: &dc::Program) {

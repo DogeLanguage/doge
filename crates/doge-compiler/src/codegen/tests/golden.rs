@@ -32,7 +32,7 @@ static FILES: &[(&str, &[&str])] = &[
 }
 
 fn main() -> std::process::ExitCode {
-    run_main(|| {
+    run_main(FILES, || {
         let mut env = Env {
             depth: 0,
             v_age: None,
@@ -84,7 +84,7 @@ static FILES: &[(&str, &[&str])] = &[
 }
 
 fn main() -> std::process::ExitCode {
-    run_main(|| {
+    run_main(FILES, || {
         let mut env = Env {
             depth: 0,
         };
@@ -168,7 +168,7 @@ static FILES: &[(&str, &[&str])] = &[
 }
 
 fn main() -> std::process::ExitCode {
-    run_main(|| {
+    run_main(FILES, || {
         let mut env = Env {
             depth: 0,
             v_kabosu: None,

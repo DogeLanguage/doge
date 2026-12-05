@@ -470,6 +470,8 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   not be found`, as HTTP requests do, instead of `the operating system refused`; an I/O failure the
   operating system did not report no longer claims it refused.
 - `fetch.copy` of a directory says `<path> is a directory, not a file`.
+- The runtime deprecation warning (`W0801`, `Dict.remove`) points at the call under a caret, with
+  its file, line, and column, also when the method is called through a bound method value.
 
 ### Security
 

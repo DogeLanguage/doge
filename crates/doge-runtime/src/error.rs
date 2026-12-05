@@ -261,6 +261,9 @@ pub trait AtSite {
 impl<T> AtSite for DogeResult<T> {
     #[inline(always)]
     fn at(self, site: &Frame) -> Self {
+        if crate::report::warning_waits() {
+            crate::report::warn_at_compiled(site);
+        }
         match self {
             Ok(value) => Ok(value),
             Err(err) => Err(err.at(site.clone())),

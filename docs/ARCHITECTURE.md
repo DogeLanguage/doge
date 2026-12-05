@@ -212,10 +212,11 @@ dependency needs a stated reason (root rule 10) next to it in `Cargo.toml`.
 
 Top-level state lives in a generated `Env` struct (the recursion depth and one field per top-level
 bound name), threaded by `&mut` through `run` and every function, so a function
-can read and reassign top-level names. `main` hands a closure to the runtime's `run_main`, which
-installs the panic hook (a panic is a doge bug, reported as one, never a raw Rust panic), reads the
-arguments, and runs the closure on a big-stack thread like the interpreter's; the closure builds the
-`Env`, calls `run`, and turns an uncaught error into a doge-flavored message. The program forbids `unsafe` code. Generated from
+can read and reassign top-level names. `main` hands the sources and a closure to the runtime's
+`run_main`, which keeps the sources for runtime warnings to point into, installs the panic hook
+(a panic is a doge bug, reported as one, never a raw Rust panic), reads the arguments, and runs
+the closure on a big-stack thread like the interpreter's; the closure builds the `Env`, calls `run`,
+and turns an uncaught error into a doge-flavored message. The program forbids `unsafe` code. Generated from
 `such age = 7` / `bark "age is " + str(age)`:
 
 ```rust
@@ -254,7 +255,7 @@ struct Env {
 }
 
 fn main() -> std::process::ExitCode {
-    run_main(|| {
+    run_main(FILES, || {
         let mut env = Env {
             depth: 0,
             v_age: None,

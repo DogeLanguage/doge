@@ -290,7 +290,7 @@ impl Codegen {
     }
 
     /// The `Env` struct and `main`, which runs the program through the runtime's
-    /// `run_main` (panic hook, arguments, big stack) and hands its result to
+    /// `run_main` (sources, panic hook, arguments, big stack) and hands its result to
     /// `finish_run` with the program's sources.
     fn emit_env_and_main(&self, env_fields: &[program::EnvField], out: &mut String) {
         out.push_str("struct Env {\n");
@@ -302,7 +302,7 @@ impl Codegen {
         out.push_str("}\n\n");
 
         out.push_str("fn main() -> std::process::ExitCode {\n");
-        out.push_str("    run_main(|| {\n");
+        out.push_str("    run_main(FILES, || {\n");
         out.push_str("        let mut env = Env {\n");
         out.push_str("            depth: 0,\n");
         for field in env_fields {

@@ -62,8 +62,9 @@ Every deprecation reads `very old. much deprecated.` and marks a call that still
 away in a future release. A deprecated module member (`W0602`) is caught at compile time, as above.
 A deprecated collection method (a `W08xx` code, such as `Dict.remove`) shares its name with a method
 another type keeps (`List.remove`), so only the running program knows which one a call reaches: the
-program prints the warning to stderr the first time the call runs, with the code, what changed, and
-a `such fix:` line naming the replacement, after anything it already printed.
+program prints the warning to stderr the first time the call runs, with the code, the call under a
+caret with what changed, and a `such fix:` line naming the replacement, after anything it already
+printed.
 
 An uncaught runtime error reads like a compile error, identical from a built binary and the
 interpreter (`doge test` and the REPL). The headline names its kind, the one

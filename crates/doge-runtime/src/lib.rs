@@ -100,8 +100,8 @@ pub use pack::{
     PackedError, PackedKey, PupEntry,
 };
 pub use report::{
-    early_exit_report, finish_run, finish_run_with_color, uncaught_report, Deprecation, SourceMap,
-    SourceTable, DEPRECATED_HEADLINE,
+    early_exit_report, finish_run, finish_run_with_color, uncaught_report, warn_at, warning_waits,
+    Deprecation, SourceMap, SourceTable, DEPRECATED_HEADLINE,
 };
 pub use sequences::{enumerate, max, min, sorted, sum, to_list, zip};
 pub use stdin::{input_left, read_left_line, set_line_reader, LineReader};
