@@ -217,7 +217,7 @@ impl Codegen {
             }
             Expr::Ident { name, res, .. } => {
                 let cur =
-                    self.variable_operand(emit, (name, *res, target.span()), contains_call(expr));
+                    self.variable_operand(emit, (name, *res, target.span()), emit.takes_env(expr));
                 let rhs = self.operand(expr, emit, false);
                 let call = format!("{}({cur}, {rhs})", binop_call(op));
                 let value = self.fail(emit, call, whole);

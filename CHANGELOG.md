@@ -354,6 +354,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Fixed
 
+- A top-level variable used as an operator's left operand inside a function, when the right
+  operand interpolated or compared values in a program with a `show` or `equals` hook, made the
+  build fail with a compiler bug; it runs now.
 - REPL: a line at the left edge after a finished `if`/`for`/`while`/`pls` block runs the block
   and is an entry of its own (it used to join the block until a blank line, losing its echo), a
   multi-line bracket or `"""` string runs as soon as it closes, and piped input reads in linear

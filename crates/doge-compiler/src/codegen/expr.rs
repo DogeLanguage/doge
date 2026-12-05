@@ -89,7 +89,7 @@ impl Codegen {
             Expr::Index { obj, index, .. } => {
                 let call = format!(
                     "index_get({}, {})",
-                    self.operand(obj, emit, contains_call(index)),
+                    self.operand(obj, emit, emit.takes_env(index)),
                     self.operand(index, emit, false)
                 );
                 self.fail(emit, call, span)
@@ -103,7 +103,7 @@ impl Codegen {
             } => {
                 let parts = [start, end, step].map(Option::as_deref);
                 let later_call =
-                    |from: usize| parts[from..].iter().flatten().any(|e| contains_call(e));
+                    |from: usize| parts[from..].iter().flatten().any(|e| emit.takes_env(e));
                 let mut refs = vec![self.operand(obj, emit, later_call(0))];
                 for (at, part) in parts.iter().enumerate() {
                     refs.push(match part {
@@ -316,7 +316,7 @@ impl Codegen {
             let call = format!("{}({l}, {r}, {})", binop_call(op), emit.engine());
             return self.fail(emit, call, span);
         }
-        let l = self.operand(lhs, emit, contains_call(rhs));
+        let l = self.operand(lhs, emit, emit.takes_env(rhs));
         let r = self.operand(rhs, emit, false);
         self.fail(emit, format!("{}({l}, {r})", binop_call(op)), span)
     }
