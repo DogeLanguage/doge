@@ -455,6 +455,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - E0215's hint writes the function out with the `much` function's own parameters and a neutral
   name (`such action much x: … wow`, `such action: … wow`), not always `such show much x:`, which
   is the display hook's name.
+- `bonk kind` where `kind` holds a class (`such kind = KeyError`) is a catchable `TypeError`
+  ("bonk raises an error value, and KeyError is the class itself") instead of a `Bonk` whose
+  message is `<class KeyError>`.
 
 ### Security
 

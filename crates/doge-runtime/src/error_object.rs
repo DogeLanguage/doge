@@ -70,10 +70,18 @@ pub fn error_init(recv: &Value, message: &Value, engine: &mut dyn Engine) -> Dog
 
 /// The error `bonk value` raises. An `Error` object raises itself, keeping the
 /// hint and stack of an earlier raise, to which the `bonk` adds its own site;
+/// a class value is a catchable `TypeError`, as `bonk Class` is a compile error;
 /// any other value raises a `Bonk` whose message is what `bark` would print. An
 /// object's `show` hook gives the message either way, and a hook that fails
 /// raises its own error instead.
 pub fn bonk_error(value: &Value, engine: &mut dyn Engine) -> DogeError {
+    if let Value::Class(class) = value {
+        let name = &class.name;
+        return DogeError::type_error(format!(
+            "bonk raises an error value, and {name} is the class itself"
+        ))
+        .with_hint(format!("build one: bonk {name}(…)"));
+    }
     let shown = match crate::hooks::shown(value, engine) {
         Some(Ok(text)) => Some(text),
         Some(Err(err)) => return err,

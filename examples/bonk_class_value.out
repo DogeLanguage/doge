@@ -1,0 +1,2 @@
+["TypeError", "bonk raises an error value, and KeyError is the class itself", "build one: bonk KeyError(…)"]
+["KeyError", "missing key"]

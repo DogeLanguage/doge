@@ -918,7 +918,9 @@ oh no err!
   rest: `if isa(err, KeyError): … else: bonk err`. Any other value raises a
   `Bonk` whose message is `<expr>`'s display form, the text `bark` would print, so
   `bonk "much fail"` caught by `oh no err!` gives `err.message == "much fail"`.
-  `bonk DogMissing` (the class itself) is a compile error, and `bonk Shibe(…)` of
+  `bonk DogMissing` (the class itself) is a compile error, and raising a class
+  held in a variable (`such kind = KeyError`, then `bonk kind`) is a catchable
+  `TypeError` with the same words; `bonk Shibe(…)` of
   a class that does not inherit `Error` warns that it raises a plain `Bonk`.
 - `amaze <cond>` asserts that `<cond>` is truthy. When it holds, `amaze` does
   nothing; when it is falsy it raises a catchable `AssertError`. An optional message
