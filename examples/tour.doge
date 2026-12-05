@@ -1,15 +1,204 @@
-so GREETING = "much hello"
+# A tour of Doge in one file: run it with `doge bark examples/tour.doge`.
+# docs/TUTORIAL.md walks the same ground step by step, and docs/SYNTAX.md
+# is the reference for every form used here.
 
-such greet much name:
-    bark GREETING + " " + name
-wow
+so json
+so nerd aka math
+
+so MAX_TREATS = 3
+
+# ---- Values -------------------------------------------------------------
+
+# `such` declares a name; plain `=` changes one that already exists.
+such name = "kabosu"
+such age = 18
+age = age + 1
+
+# A hole takes any expression, and an optional format spec after `:`.
+bark "{name} is {age} and weighs {14.27:.1f} kg"
+
+# Ints never overflow, `/` gives a Float, and `//` stays whole.
+bark 2 ** 100
+bark 7 / 2
+bark 7 // 2
+# A Decimal is exact, which is what money wants.
+bark dec("0.10") + dec("0.20")
+
+bark "much {name.upper()}, from {name[0]} to {name[-1]}"
+bark r"a raw string keeps \d+ as written"
+bark """
+    a multiline string drops the
+    indentation of its closing quotes
+    """
+
+# ---- Collections ---------------------------------------------------------
 
 such shibes = ["kabosu", "cheems", "walter"]
+shibes.append("doge")
+bark shibes[1:3]
 
-for shibe in shibes:
+# A Dict keeps insertion order. `{1, 2}` is a Set and `{}` an empty Dict.
+such ages = {"kabosu": 18, "cheems": 13}
+ages["walter"] = 9
+such seen = {"kabosu", "cheems", "kabosu"}
+bark ages
+bark seen
+bark "balto" not in seen
+
+such first, many rest = shibes
+bark "{first} leads {rest}"
+
+# ---- Control flow --------------------------------------------------------
+
+for shibe, years in ages.items():
+    if years > 15:
+        bark "{shibe}: very senior"
+    elif years > 10:
+        bark "{shibe}: much wise"
+    else:
+        bark "{shibe}: such pup"
+
+# `range` is lazy: it makes each number only when the loop asks for it.
+such total = 0
+for n in range(1, 1_000_000):
+    if n % 2 == 0:
+        continue
+    if n > 9:
+        bork
+    total += n
+bark "the odd numbers below ten add up to {total}"
+
+such countdown = 3
+while countdown > 0:
+    bark "{countdown}..."
+    countdown -= 1
+bark "wow" if countdown == 0 else "such wait"
+
+# ---- Functions -----------------------------------------------------------
+
+# A default is a literal. Any argument may be passed by its name.
+such treat much who, snack = "bone", count = 1:
+    return "{who} gets {count} {snack}"
+wow
+
+bark treat("kabosu")
+bark treat("cheems", count = 2, snack = "carrots")
+
+# `many` on the last parameter collects the rest; in a call it spreads a List.
+such best much first, many others:
+    return "{first} wins, then {others}"
+wow
+
+such places = ["cheems", "walter"]
+bark best("kabosu", many places)
+
+# A nested function keeps the variables around it alive (a closure).
+such counter:
+    such count = 0
+    such step:
+        count += 1
+        return count
+    wow
+    return step
+wow
+
+such tick = counter()
+tick()
+bark tick()
+
+# ---- Lambdas and comprehensions ------------------------------------------
+
+such double = much x: x * 2
+bark double(21)
+
+bark [n * n for n in range(1, 6) if n % 2 == 1]
+bark {shibe: len(shibe) for shibe in shibes}
+bark {shibe[0] for shibe in shibes}
+
+# A lambda as the sort key says what to compare.
+bark sorted(shibes, key = much s: len(s))
+bark sorted(ages.items(), key = much pair: pair[1], reverse = true)
+
+# ---- Objects -------------------------------------------------------------
+
+many Dog:
+    so SOUND = "bork"
+
+    # Calling the class runs `init`, with `self` as the new object.
+    such init much name, age:
+        self.name = name
+        self.age = age
+    wow
+
+    such speak:
+        return "{self.name} says {self.SOUND}"
+    wow
+
+    # `show` decides how an object prints, `equals` what `==` means.
+    such show:
+        return "Dog({self.name}, {self.age})"
+    wow
+
+    such equals much other:
+        return isa(other, Dog) and self.name == other.name
+    wow
+wow
+
+many Shibe much Dog:
+    so SOUND = "much wow"
+
+    such speak:
+        return super.speak() + "!"
+    wow
+wow
+
+such pack = [Dog("balto", 7), Shibe("kabosu", 19)]
+for dog in pack:
+    bark dog.speak()
+bark pack
+bark Dog("kabosu", 1) == pack[1]
+bark "{type(pack[1])} is a Dog: {isa(pack[1], Dog)}"
+
+# ---- Errors --------------------------------------------------------------
+
+# An error class inherits `Error`, and `super.init` sets its message.
+many TooManyTreats much Error:
+    such init much asked:
+        super.init("{asked} treats is too many, the limit is {MAX_TREATS}")
+        self.asked = asked
+    wow
+wow
+
+such give much count:
+    if count > MAX_TREATS:
+        bonk TooManyTreats(count)
+    return "gave {count}"
+wow
+
+for count in [2, 5]:
     pls
-        greet(shibe)
+        bark give(count)
     oh no err!
-        bark "very error: " + err
+        bark "{err.type}: {err}"
+    anyway
+        bark "bowl washed"
+
+# The built-in errors are classes too, and a caught one carries its fix.
+pls
+    bark int("0xff")
+oh no err!
+    bark isa(err, ValueError) and isa(err, Error)
+    bark err.message
+    bark err.hint
+
+amaze total == 25, "the sum is wrong"
+
+# ---- Modules -------------------------------------------------------------
+
+# `so json` imports a module; `aka` gives one another name.
+bark math.sqrt(16)
+such text = json.emit({"name": name, "tricks": ["sit", "stay"]})
+bark text
+bark json.parse(text)["tricks"][1]
 
 wow
