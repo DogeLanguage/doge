@@ -579,6 +579,40 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   comma), `bark 1, 2` and `return 1, 2` (one value: wrap them in a List), `bark "a" "b"` (join
   with +), `bark x.`, `such = 3`, `x is none` and `x is not none` (`==`, `!=`), `lambda q: q`
   (`much q: q`), `f(*xs)` (`f(many xs)`), `f(**kw)`, and `x ? 1 : 2` (`1 if x else 2`).
+- Indexing or slicing a Str that holds any non-ASCII character takes constant time instead of
+  walking the text, so an index loop over 400k characters with one `é` in it runs in 0.09 s, not 30 s.
+- Output to a file or pipe is written out before every wait (`nap.rest`, `chase.run`, sockets, HTTP,
+  `fetch`) and at a line end once a tenth of a second has passed, so a program stopped by Ctrl-C or
+  a signal keeps what it printed instead of losing up to 64 KiB of finished lines.
+- `howl.connect` and `howl.listen` with a host name that does not resolve say `the host name could
+  not be found`, as HTTP requests do, instead of `the operating system refused`; an I/O failure the
+  operating system did not report no longer claims it refused.
+- `fetch.copy` of a directory says `<path> is a directory, not a file`.
+- The runtime deprecation warning (`W0801`, `Dict.remove`) points at the call under a caret, with
+  its file, line, and column, also when the method is called through a bound method value.
+- HTTP redirects follow the Fetch standard: up to 20, a 307 or 308 repeats the method and body, a
+  303 (or a 301 or 302 answering a POST) becomes a GET, and a redirect to another origin drops
+  `Authorization`, `Cookie`, and `Proxy-Authorization`. An error after a redirect names the URL
+  that failed and the one asked for, the timeout covers the whole chain, and requests send
+  `User-Agent: doge/<version>` instead of the HTTP library's name.
+- `dson.emit(-0.0)` keeps the sign (`-0.0`), as `json.emit` does. STDLIB now says that `json.emit`
+  writes a Decimal and `dson.emit` refuses one.
+- `bytes([256])` says `from 0 to 255` instead of a Rust range.
+- `List.pop` and `List.insert` with an index past every machine Int raise `IndexOutOfBounds`, as
+  indexing does, instead of a `ValueError`; such an `index_of` start finds nothing (or, negative,
+  searches from the start).
+- Conversion and HTTP messages quote text as a Doge Str literal (`"a\x01"`), not in Rust's debug
+  form (`"a\u{1}"`).
+- `int("0xff", 16)` and `roll.int(6, 1)` state only what went wrong; the fix (`drop the 0x prefix:
+  int("ff", 16)`, `swap the bounds: roll.int(1, 6)`) moved to `err.hint`.
+- Zero padding in a format spec no longer applies to NaN or infinity: `"{x:08.2f}"` of NaN is
+  `     NaN`.
+- `gib` on a line that is not UTF-8 text names the first bad byte, as `env.slurp` does.
+- An HTTP response header with bytes outside ASCII keeps its text (UTF-8 when valid, else
+  Latin-1) instead of reading as `""`; a reply that is not valid HTTP (a control character in
+  a header, an unknown HTTP version) is an `IOError` instead of being half-read. howl now runs
+  on ureq 3 (still pure-Rust rustls with ring): request header names go out in lower case,
+  and an `http://` request through a proxy uses a `CONNECT` tunnel, as `https://` always did.
 
 ### Security
 

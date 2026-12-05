@@ -1,7 +1,10 @@
 //! The `Str` payload: shared text that knows its character count, so `len` is
-//! constant time and an all-ASCII string indexes and slices by byte offset.
+//! constant time. An all-ASCII string indexes and slices by byte offset; other
+//! text keeps a table of every 64th character's byte offset, built
+//! on first use, so finding a character never walks more than that many.
 
 use std::borrow::{Borrow, Cow};
+use std::cell::OnceCell;
 use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::ops::Deref;
@@ -13,7 +16,12 @@ pub struct Str(Rc<StrData>);
 struct StrData {
     text: String,
     chars: usize,
+    marks: OnceCell<Box<[usize]>>,
 }
+
+/// Characters between two marks: a lookup walks at most this many, and the
+/// table costs one offset per this many characters.
+const MARK_EVERY: usize = 64;
 
 thread_local! {
     /// Every one-character ASCII string, so indexing or looping over ASCII text
@@ -21,10 +29,20 @@ thread_local! {
     static ASCII: Vec<Str> = (0..=127u8).map(|b| Str::owned(char::from(b).to_string())).collect();
 }
 
+impl StrData {
+    fn new(text: String, chars: usize) -> StrData {
+        StrData {
+            text,
+            chars,
+            marks: OnceCell::new(),
+        }
+    }
+}
+
 impl Str {
     fn owned(text: String) -> Str {
         let chars = count_chars(&text);
-        Str(Rc::new(StrData { text, chars }))
+        Str(Rc::new(StrData::new(text, chars)))
     }
 
     pub fn as_str(&self) -> &str {
@@ -52,29 +70,54 @@ impl Str {
             Some(data) => {
                 data.text.push_str(tail);
                 data.chars = data.chars.saturating_add(count_chars(tail));
+                data.marks.take();
             }
             None => {
                 let text = [self.0.text.as_str(), tail].concat();
                 let chars = self.0.chars.saturating_add(count_chars(tail));
-                *self = Str(Rc::new(StrData { text, chars }));
+                *self = Str(Rc::new(StrData::new(text, chars)));
             }
         }
     }
 
-    /// The character at index `i`, or `None` from [`Str::char_len`] on: a byte
-    /// lookup for ASCII text, otherwise a walk from the nearer end.
-    pub fn char_at(&self, i: usize) -> Option<Str> {
-        let text = &self.0.text;
-        let c = if self.is_ascii() {
-            text.as_bytes().get(i).map(|&b| char::from(b))
-        } else if i < self.0.chars / 2 {
-            text.chars().nth(i)
+    /// The byte offset where character `i` starts, the text's byte length for
+    /// `i` equal to [`Str::char_len`], and `None` past that.
+    pub fn byte_offset(&self, i: usize) -> Option<usize> {
+        let data = &*self.0;
+        if i >= data.chars {
+            return (i == data.chars).then_some(data.text.len());
+        }
+        if self.is_ascii() {
+            return Some(i);
+        }
+        let (base, skip) = if data.chars <= MARK_EVERY {
+            (0, i)
         } else {
-            text.chars()
-                .rev()
-                .nth(self.0.chars.checked_sub(i)?.checked_sub(1)?)
+            let marks = data.marks.get_or_init(|| {
+                data.text
+                    .char_indices()
+                    .step_by(MARK_EVERY)
+                    .map(|(at, _)| at)
+                    .collect()
+            });
+            (*marks.get(i / MARK_EVERY)?, i % MARK_EVERY)
         };
-        c.map(Str::from)
+        let (at, _) = data.text.get(base..)?.char_indices().nth(skip)?;
+        base.checked_add(at)
+    }
+
+    /// The character at index `i`, or `None` from [`Str::char_len`] on.
+    pub fn char_at(&self, i: usize) -> Option<Str> {
+        if self.is_ascii() {
+            return self
+                .0
+                .text
+                .as_bytes()
+                .get(i)
+                .map(|&b| Str::from(char::from(b)));
+        }
+        let at = self.byte_offset(i)?;
+        self.0.text.get(at..)?.chars().next().map(Str::from)
     }
 }
 
@@ -253,5 +296,21 @@ mod tests {
     fn ascii_characters_are_shared() {
         assert!(Str::from('a').ptr_eq(&Str::from('a')));
         assert!(!Str::from('é').ptr_eq(&Str::from('é')));
+    }
+
+    #[test]
+    fn byte_offsets_of_long_text_match_a_walk_and_follow_appends() {
+        let mut text = Str::from("é".to_string() + &"aé🐕".repeat(100));
+        for _ in 0..2 {
+            let walk: Vec<usize> = text.char_indices().map(|(at, _)| at).collect();
+            for (i, at) in walk.iter().enumerate() {
+                assert_eq!(text.byte_offset(i), Some(*at));
+            }
+            assert_eq!(text.byte_offset(walk.len()), Some(text.len()));
+            assert_eq!(text.byte_offset(walk.len() + 1), None);
+            let last = text.chars().last().unwrap().to_string();
+            assert_eq!(text.char_at(walk.len() - 1).unwrap().as_str(), last);
+            text.push_str("ü!");
+        }
     }
 }

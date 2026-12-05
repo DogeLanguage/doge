@@ -7,7 +7,7 @@ use bigdecimal::ToPrimitive;
 use crate::args::needs;
 use crate::display::brief_int;
 use crate::error::{DogeError, DogeResult};
-use crate::stdlib::{not_utf8, os_str_arg};
+use crate::stdlib::os_str_arg;
 use crate::value::Value;
 
 /// Excludes the program name. Unset reads back as no arguments.
@@ -129,12 +129,7 @@ pub fn env_slurp() -> DogeResult {
             crate::error::os_problem(&err)
         ))
     })?;
-    String::from_utf8(bytes).map(Value::str).map_err(|err| {
-        DogeError::io_error(format!(
-            "could not read input: it is {}",
-            not_utf8(err.as_bytes())
-        ))
-    })
+    crate::stdin::input_text(bytes).map(Value::str)
 }
 
 #[cfg(test)]

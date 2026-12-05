@@ -374,3 +374,62 @@ fn a_reader_that_closes_early_ends_the_program_quietly() {
         );
     }
 }
+
+/// Output to a pipe is block-buffered, but everything printed before a wait is
+/// written out first, so a script stopped by a signal while waiting keeps it.
+#[cfg(target_os = "linux")]
+#[test]
+fn lines_printed_before_a_wait_survive_a_signal() {
+    use std::io::Read;
+    use std::process::Stdio;
+
+    let dir = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("flushed");
+    std::fs::create_dir_all(&dir).expect("create the scratch dir");
+    let script = dir.join("rests.doge");
+    std::fs::write(
+        &script,
+        "so nap\nfor i in range(5):\n    bark \"line {i}\"\nnap.rest(30)\nwow\n",
+    )
+    .expect("write the script");
+    let expected = "line 0\nline 1\nline 2\nline 3\nline 4\n";
+    for interpreted in [false, true] {
+        let mut cmd = doge_cached();
+        cmd.arg("bark")
+            .arg(&script)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        if interpreted {
+            cmd.env("DOGE_INTERP", "1");
+        }
+        let mut doge = cmd.spawn().expect("the doge binary should start");
+        let mut stdout = doge.stdout.take().expect("piped stdout");
+        let (sender, lines) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut seen = vec![0u8; expected.len()];
+            let _ = sender.send(stdout.read_exact(&mut seen).map(|()| seen));
+        });
+        let seen = lines.recv_timeout(std::time::Duration::from_secs(600));
+        assert!(
+            doge.try_wait().is_ok_and(|status| status.is_none()),
+            "the lines should arrive while the script waits (interpreted: {interpreted})"
+        );
+        let target = if interpreted {
+            doge.id()
+        } else {
+            child_of(doge.id())
+        };
+        let killed = std::process::Command::new("kill")
+            .arg("-TERM")
+            .arg(target.to_string())
+            .status()
+            .expect("kill should run");
+        assert!(killed.success());
+        let _ = doge.wait();
+        let seen = seen.expect("the lines should arrive");
+        assert_eq!(
+            String::from_utf8_lossy(&seen.expect("stdout should stay open")),
+            expected,
+            "interpreted: {interpreted}"
+        );
+    }
+}

@@ -14,3 +14,6 @@ Overflow: json.parse: the number 1e999 at offset 1 is past the largest Float (ab
 caught ValueError
 json.parse: much invalid. a number cannot start with 0 unless it is 0 (JSON has no leading zeros) at offset 9
 007
+-0.0 -0.0 -0.0
+[1.50,-0.001]
+TypeError: dson.emit cannot serialize a Decimal

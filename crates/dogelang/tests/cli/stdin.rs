@@ -65,3 +65,43 @@ fn check_dash_checks_stdin() {
     assert_eq!(output.status.code(), Some(0));
     assert!(output.stdout.is_empty());
 }
+
+/// A `gib` line that is not UTF-8 text is a catchable `IOError` naming the
+/// byte, as `env.slurp` does, and the next line still reads.
+#[test]
+fn gib_names_the_byte_of_a_line_that_is_not_text_on_both_engines() {
+    let dir = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("gib_not_text");
+    std::fs::create_dir_all(&dir).expect("create the scratch dir");
+    let script = dir.join("lines.doge");
+    std::fs::write(
+        &script,
+        "bark gib()\npls\n    bark gib()\noh no err!\n    bark err.type + \": \" + err.message\nbark gib()\nwow\n",
+    )
+    .expect("write the script");
+    for interpreted in [false, true] {
+        let mut command = doge_cached();
+        command.arg("bark").arg(&script);
+        if interpreted {
+            command.env("DOGE_INTERP", "1");
+        }
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("the doge binary should start");
+        child
+            .stdin
+            .take()
+            .expect("piped stdin")
+            .write_all(b"fine\na\xffb\nafter\n")
+            .expect("write the input");
+        let output = child.wait_with_output().expect("doge should finish");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "fine\nIOError: could not read input: it is not valid UTF-8 text (byte 1 is not part of a character)\nafter\n",
+            "interpreted: {interpreted}, stderr: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}

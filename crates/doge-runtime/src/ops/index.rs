@@ -316,27 +316,39 @@ pub fn slice_get(container: &Value, start: &Value, end: &Value, step: &Value) ->
     }
 }
 
-/// ASCII text slices by byte; other text walks its characters once, from the
-/// nearer end of the slice, without collecting them.
+/// Only the characters between the first and last pick are walked: their byte
+/// bounds come from [`Str::byte_offset`], so a slice costs its own span.
 fn slice_str(s: &Str, picks: &Picks) -> String {
     if picks.count == 0 {
         return String::new();
     }
-    let contiguous = picks.step.get() == 1;
-    let (begin, finish) = match (s.is_ascii(), contiguous) {
-        (true, true) => (picks.first, picks.first.saturating_add(picks.count)),
-        (true, false) => return picks.pick(s.bytes().map(char::from), s.len()),
-        (false, true) => {
-            let mut offsets = s.char_indices().map(|(at, _)| at).skip(picks.first);
-            let begin = offsets.next().unwrap_or(s.len());
-            let finish = offsets
-                .nth(picks.count.saturating_sub(1))
-                .unwrap_or(s.len());
-            (begin, finish)
-        }
-        (false, false) => return picks.pick(s.chars(), s.char_len()),
+    let stride = usize::try_from(picks.step.unsigned_abs().get()).unwrap_or(usize::MAX);
+    let reach = picks.count.saturating_sub(1).saturating_mul(stride);
+    let (low, high) = if picks.step.is_negative() {
+        (
+            picks.first.saturating_sub(reach),
+            picks.first.saturating_add(1),
+        )
+    } else {
+        (
+            picks.first,
+            picks.first.saturating_add(reach).saturating_add(1),
+        )
     };
-    s.get(begin..finish).unwrap_or_default().to_owned()
+    let window = s
+        .byte_offset(low)
+        .zip(s.byte_offset(high))
+        .and_then(|(begin, finish)| s.get(begin..finish))
+        .unwrap_or_default();
+    if picks.step.get() == 1 {
+        return window.to_owned();
+    }
+    let local = Picks {
+        first: picks.first.saturating_sub(low),
+        step: picks.step,
+        count: picks.count,
+    };
+    local.pick(window.chars(), high.saturating_sub(low))
 }
 
 /// What a `for` loop walks: a snapshot of a collection's items, taken when the

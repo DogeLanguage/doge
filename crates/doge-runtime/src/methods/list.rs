@@ -1,6 +1,6 @@
 use super::sort::sort_list;
 use super::{found_at, join, BuiltinMethod};
-use crate::args::{index_arg, needs, search_start, str_arg, take, take_opt, take_opts};
+use crate::args::{needs, position_arg, search_start, str_arg, take, take_opt, take_opts};
 use crate::error::{DogeError, DogeResult};
 use crate::functions::Engine;
 use crate::ops::{iter_arg, position_from, position_of, try_values_equal};
@@ -41,16 +41,9 @@ pub(super) fn list_method(
         }
         "insert" => {
             let [index, item] = take("List", name, args)?;
-            let i = index_arg("List.insert", "an Int index", &index)?;
             let mut list = items.borrow_mut();
-            let len = list.len() as i64;
-            let idx = if i < 0 { i.saturating_add(len) } else { i };
-            if idx < 0 || idx > len {
-                return Err(DogeError::index_out_of_bounds(format!(
-                    "index {i} is out of bounds for length {len}"
-                )));
-            }
-            list.insert(idx as usize, item);
+            let at = position_arg("List.insert", &index, list.len(), true)?;
+            list.insert(at, item);
             Ok(Value::None)
         }
         "remove" => {
@@ -146,16 +139,9 @@ fn pop(items: &Shared<Vec<Value>>, index: Option<Value>) -> DogeResult {
             "cannot pop from an empty List",
         ));
     }
-    let len = list.len() as i64;
-    let i = match &index {
-        Some(index) => index_arg("List.pop", "an Int index", index)?,
-        None => -1,
+    let at = match &index {
+        Some(index) => position_arg("List.pop", index, list.len(), false)?,
+        None => list.len().saturating_sub(1),
     };
-    let at = if i < 0 { i.saturating_add(len) } else { i };
-    if at < 0 || at >= len {
-        return Err(DogeError::index_out_of_bounds(format!(
-            "index {i} is out of bounds for length {len}"
-        )));
-    }
-    Ok(list.remove(at as usize))
+    Ok(list.remove(at))
 }

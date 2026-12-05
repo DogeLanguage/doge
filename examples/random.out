@@ -10,4 +10,5 @@ two distinct picks:
 2
 true
 ValueError
-ValueError
+ValueError: roll.int needs low <= high, but 6 > 1
+swap the bounds: roll.int(1, 6)

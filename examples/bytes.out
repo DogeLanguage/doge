@@ -20,4 +20,5 @@ preamble
 true
 hi!
 ValueError
+ValueError: bytes needs each Int from 0 to 255, got 256
 ValueError

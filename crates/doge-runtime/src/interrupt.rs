@@ -1,7 +1,8 @@
 //! Ctrl-C in the REPL. The session asks every piece of Doge code in the
 //! process to stop; the interpreter looks at loop back-edges and calls, and
 //! the runtime's blocking waits look every [`INTERRUPT_POLL`]. A compiled
-//! program never asks: Ctrl-C ends it through the signal.
+//! program never asks: Ctrl-C ends it through the signal, so every wait first
+//! writes out what the program printed.
 
 use std::cell::Cell;
 use std::io;
@@ -89,6 +90,7 @@ pub(crate) fn deadline_after(wait: Duration) -> Option<Instant> {
 /// passed, and the interrupt once one is pending.
 pub(crate) fn next_wait(deadline: Option<Instant>) -> DogeResult<Option<Duration>> {
     check_interrupt()?;
+    crate::stdout::flush_stdout()?;
     let Some(deadline) = deadline else {
         return Ok(Some(INTERRUPT_POLL));
     };
@@ -110,6 +112,7 @@ pub(crate) fn rest(wait: Duration) -> DogeResult<()> {
 pub(crate) fn receive<T>(result: &Receiver<T>) -> DogeResult<Option<T>> {
     loop {
         check_interrupt()?;
+        crate::stdout::flush_stdout()?;
         match result.recv_timeout(INTERRUPT_POLL) {
             Ok(value) => return Ok(Some(value)),
             Err(RecvTimeoutError::Timeout) => {}

@@ -2,6 +2,7 @@ use std::io::{Read, Write};
 use std::thread;
 
 use super::*;
+use crate::stdlib::howl::redirect::MAX_REDIRECTS;
 
 #[test]
 fn http_get_returns_status_and_body() {
@@ -50,40 +51,62 @@ fn http_get_on_a_dead_port_is_a_catchable_io_error() {
 /// Captures the whole request, including any `Content-Length` body, and replies
 /// `200 OK` with a JSON content type.
 fn capture_server() -> (u16, thread::JoinHandle<String>) {
+    let (port, handle) = serving(vec![reply(
+        "200 OK",
+        "Content-Type: application/json\r\n",
+        "wow ok",
+    )]);
+    let handle = thread::spawn(move || handle.join().unwrap().remove(0));
+    (port, handle)
+}
+
+/// A whole response that closes its connection.
+fn reply(status: &str, headers: &str, body: &str) -> String {
+    format!(
+        "HTTP/1.1 {status}\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+}
+
+/// Answers one request per connection with each response in turn, and gives
+/// back every request it read, body included.
+fn serving(responses: Vec<String>) -> (u16, thread::JoinHandle<Vec<String>>) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let handle = thread::spawn(move || {
-        let (mut stream, _) = listener.accept().unwrap();
-        let mut request = Vec::new();
-        let mut buf = [0u8; 1024];
-        loop {
-            let n = stream.read(&mut buf).unwrap();
-            if n == 0 {
-                break;
-            }
-            request.extend_from_slice(&buf[..n]);
-            if let Some(head_end) = find_subslice(&request, b"\r\n\r\n") {
-                let head = String::from_utf8_lossy(&request[..head_end]).to_lowercase();
-                let content_length = head
-                    .split("\r\n")
-                    .find_map(|line| line.strip_prefix("content-length:"))
-                    .and_then(|v| v.trim().parse::<usize>().ok())
-                    .unwrap_or(0);
-                if request.len() >= head_end + 4 + content_length {
-                    break;
-                }
-            }
+        let mut requests = Vec::new();
+        for response in responses {
+            let (mut stream, _) = listener.accept().unwrap();
+            requests.push(read_request(&mut stream));
+            let _ = stream.write_all(response.as_bytes());
         }
-        let body = "wow ok";
-        let response = format!(
-            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-            body.len(),
-            body
-        );
-        let _ = stream.write_all(response.as_bytes());
-        String::from_utf8_lossy(&request).into_owned()
+        requests
     });
     (port, handle)
+}
+
+fn read_request(stream: &mut std::net::TcpStream) -> String {
+    let mut request = Vec::new();
+    let mut buf = [0u8; 1024];
+    loop {
+        let n = stream.read(&mut buf).unwrap();
+        if n == 0 {
+            break;
+        }
+        request.extend_from_slice(&buf[..n]);
+        if let Some(head_end) = find_subslice(&request, b"\r\n\r\n") {
+            let head = String::from_utf8_lossy(&request[..head_end]).to_lowercase();
+            let content_length = head
+                .split("\r\n")
+                .find_map(|line| line.strip_prefix("content-length:"))
+                .and_then(|v| v.trim().parse::<usize>().ok())
+                .unwrap_or(0);
+            if request.len() >= head_end + 4 + content_length {
+                break;
+            }
+        }
+    }
+    String::from_utf8_lossy(&request).into_owned()
 }
 
 fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
@@ -116,8 +139,11 @@ fn http_request_sends_method_headers_and_body() {
     let request = handle.join().unwrap();
 
     assert!(request.starts_with("POST /invoices HTTP/1.1\r\n"));
-    assert!(request.contains("Authorization: Bearer secret\r\n"));
-    assert!(request.contains("Content-Type: application/json\r\n"));
+    assert_eq!(header_of(&request, "authorization"), Some("Bearer secret"));
+    assert_eq!(
+        header_of(&request, "content-type"),
+        Some("application/json")
+    );
     assert!(request.ends_with("{\"much\":\"json\"}"));
 
     match result {
@@ -425,4 +451,183 @@ fn a_bad_header_is_a_value_error_before_anything_is_sent() {
             .kind,
         ErrorKind::ValueError
     );
+}
+
+fn header_of<'a>(request: &'a str, name: &str) -> Option<&'a str> {
+    request.split("\r\n").find_map(|line| {
+        let (key, value) = line.split_once(':')?;
+        key.eq_ignore_ascii_case(name).then(|| value.trim())
+    })
+}
+
+fn status_and_body(result: &Value) -> (String, String) {
+    let Value::Dict(entries) = result else {
+        panic!("expected a Dict")
+    };
+    let entries = entries.borrow();
+    let field = |key: &str| {
+        entries
+            .get_str(key)
+            .map(Value::to_string)
+            .unwrap_or_default()
+    };
+    (field("status"), field("body"))
+}
+
+#[test]
+fn a_redirect_to_another_origin_turns_a_post_into_a_get_without_credentials() {
+    let (there, landed) = serving(vec![reply("200 OK", "", "landed")]);
+    let moved = format!("Location: http://127.0.0.1:{there}/there\r\n");
+    let (here, asked) = serving(vec![reply("302 Found", &moved, "")]);
+    let opts = dict_of(&[
+        (
+            "headers",
+            dict_of(&[
+                ("Authorization", Value::str("Bearer much-secret")),
+                ("Cookie", Value::str("treat=1")),
+                ("X-Kept", Value::str("wow")),
+            ]),
+        ),
+        ("body", Value::str("much data")),
+    ]);
+    let url = Value::str(format!("http://127.0.0.1:{here}/"));
+    let result = howl_request(&Value::str("POST"), &url, &opts).unwrap();
+    assert_eq!(status_and_body(&result), ("200".into(), "landed".into()));
+    let first = asked.join().unwrap().remove(0);
+    assert!(first.starts_with("POST / HTTP/1.1\r\n"), "{first}");
+    assert_eq!(
+        header_of(&first, "authorization"),
+        Some("Bearer much-secret")
+    );
+    let version = env!("CARGO_PKG_VERSION");
+    assert_eq!(
+        header_of(&first, "user-agent"),
+        Some(format!("doge/{version}").as_str())
+    );
+    let second = landed.join().unwrap().remove(0);
+    assert!(second.starts_with("GET /there HTTP/1.1\r\n"), "{second}");
+    assert_eq!(header_of(&second, "authorization"), None);
+    assert_eq!(header_of(&second, "cookie"), None);
+    assert_eq!(header_of(&second, "content-type"), None);
+    assert_eq!(header_of(&second, "x-kept"), Some("wow"));
+    assert!(second.ends_with("\r\n\r\n"), "{second}");
+}
+
+#[test]
+fn a_307_on_the_same_origin_repeats_the_method_body_and_credentials() {
+    let (port, asked) = serving(vec![
+        reply("307 Temporary Redirect", "Location: /again\r\n", ""),
+        reply("201 Created", "", "made"),
+    ]);
+    let opts = dict_of(&[
+        (
+            "headers",
+            dict_of(&[
+                ("Authorization", Value::str("Bearer much-secret")),
+                ("User-Agent", Value::str("shibe/1")),
+            ]),
+        ),
+        ("body", Value::str("much data")),
+    ]);
+    let url = Value::str(format!("http://127.0.0.1:{port}/"));
+    let result = howl_request(&Value::str("PUT"), &url, &opts).unwrap();
+    assert_eq!(status_and_body(&result), ("201".into(), "made".into()));
+    let again = asked.join().unwrap().remove(1);
+    assert!(again.starts_with("PUT /again HTTP/1.1\r\n"), "{again}");
+    assert!(again.ends_with("\r\n\r\nmuch data"), "{again}");
+    assert_eq!(
+        header_of(&again, "authorization"),
+        Some("Bearer much-secret")
+    );
+    assert_eq!(header_of(&again, "user-agent"), Some("shibe/1"));
+}
+
+#[test]
+fn a_redirect_without_a_location_or_with_another_status_comes_back_as_is() {
+    let (port, asked) = serving(vec![
+        reply("302 Found", "", "no map"),
+        reply("304 Not Modified", "Location: /elsewhere\r\n", ""),
+    ]);
+    let url = Value::str(format!("http://127.0.0.1:{port}/"));
+    let result = howl_get(&url).unwrap();
+    assert_eq!(status_and_body(&result), ("302".into(), "no map".into()));
+    let result = howl_get(&url).unwrap();
+    assert_eq!(status_and_body(&result).0, "304");
+    assert_eq!(asked.join().unwrap().len(), 2);
+}
+
+#[test]
+fn a_failure_after_a_redirect_names_the_url_that_failed() {
+    let moved = format!("Location: http://127.0.0.1:{DEAD_PORT}/gone\r\n");
+    let (port, _) = serving(vec![reply("301 Moved Permanently", &moved, "")]);
+    let err = howl_get(&Value::str(format!("http://127.0.0.1:{port}/"))).unwrap_err();
+    assert_eq!(err.kind, ErrorKind::IOError);
+    let expected = format!(
+        "cannot fetch http://127.0.0.1:{DEAD_PORT}/gone (redirected from http://127.0.0.1:{port}/): could not connect: "
+    );
+    assert!(err.message.starts_with(&expected), "{}", err.message);
+}
+
+#[test]
+fn redirects_stop_past_the_limit_and_at_a_scheme_howl_does_not_speak() {
+    let loops = vec![reply("302 Found", "Location: /round\r\n", ""); MAX_REDIRECTS + 1];
+    let (port, asked) = serving(loops);
+    let url = format!("http://127.0.0.1:{port}/");
+    let err = howl_get(&Value::str(url.as_str())).unwrap_err();
+    assert_eq!(
+        err.message,
+        format!("cannot fetch {url}: the server redirected more than 20 times")
+    );
+    assert_eq!(asked.join().unwrap().len(), MAX_REDIRECTS + 1);
+
+    let (port, _) = serving(vec![reply(
+        "302 Found",
+        "Location: ftp://127.0.0.1/\r\n",
+        "",
+    )]);
+    let url = format!("http://127.0.0.1:{port}/");
+    let err = howl_get(&Value::str(url.as_str())).unwrap_err();
+    assert_eq!(
+        (err.kind, err.message),
+        (
+            ErrorKind::IOError,
+            format!("cannot fetch {url}: the server redirected to ftp://127.0.0.1/, and howl speaks only http:// and https://")
+        )
+    );
+}
+
+#[test]
+fn a_non_ascii_header_value_reads_as_utf_8_or_else_latin_1() {
+    let response = b"HTTP/1.1 200 OK\r\nX-Utf8: caf\xc3\xa9 \xe2\x9c\x93\r\nX-Latin1: caf\xe9\r\nX-Plain: wow\r\nContent-Length: 0\r\n\r\n";
+    let (port, handle) = scripted_server(vec![response.to_vec()]);
+    let result = howl_get(&Value::str(format!("http://127.0.0.1:{port}/"))).unwrap();
+    handle.join().unwrap();
+    let (_, header) = response_parts(result);
+    assert_eq!(header("x-utf8"), "café ✓");
+    assert_eq!(header("x-latin1"), "café");
+    assert_eq!(header("x-plain"), "wow");
+}
+
+#[test]
+fn a_reply_that_is_not_valid_http_is_an_io_error_not_a_crash() {
+    for response in [
+        &b"HTTP/1.1 200 OK\r\nX-Bad: a\x01b\r\nContent-Length: 0\r\n\r\n"[..],
+        &b"HTTP/1.2 200 OK\r\nContent-Length: 0\r\n\r\n"[..],
+        &b"HTTP/1.1 2000 OK\r\nContent-Length: 0\r\n\r\n"[..],
+        &b"HTTP/1.1 200 OK\r\nX\xffBad: a\r\nContent-Length: 0\r\n\r\n"[..],
+    ] {
+        let (port, handle) = scripted_server(vec![response.to_vec()]);
+        let url = format!("http://127.0.0.1:{port}/");
+        let err = howl_get(&Value::str(url.as_str())).unwrap_err();
+        handle.join().unwrap();
+        assert_eq!(
+            (err.kind, err.message),
+            (
+                ErrorKind::IOError,
+                format!("cannot fetch {url}: the server's reply is not valid HTTP")
+            ),
+            "{}",
+            String::from_utf8_lossy(response)
+        );
+    }
 }

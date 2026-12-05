@@ -162,7 +162,7 @@ dependency needs a stated reason (root rule 10) next to it in `Cargo.toml`.
 | Crate | Internal dependencies | Third-party dependencies | Why |
 | --- | --- | --- | --- |
 | `doge-compiler` | none | `num-bigint`, `unicode-width` | integer literals of any size are carried at full width; a caret lines up under emoji and CJK text |
-| `doge-runtime` | none | `regex`, `regex-syntax`, `ureq`, `num-bigint`, `bigdecimal`, `sha2`, `hmac`, `subtle`, `getrandom`, `argon2`, `unicode-width`, `jiff` | linear-time regex for `hunt` (and its parser, to describe a bad pattern), HTTP(S) for `howl` (the `http` feature, on only for a script importing `howl`), the Int and Decimal types, the `crypto` primitives and password hashing, an uncaught error's caret under emoji and CJK text, IANA time zones for `nap` |
+| `doge-runtime` | none | `regex`, `regex-syntax`, `ureq`, `rustls`, `url`, `num-bigint`, `bigdecimal`, `sha2`, `hmac`, `subtle`, `getrandom`, `argon2`, `unicode-width`, `jiff` | linear-time regex for `hunt` (and its parser, to describe a bad pattern), HTTP(S) for `howl` with pure-Rust TLS and URL parsing (the `http` feature, on only for a script importing `howl`), the Int and Decimal types, the `crypto` primitives and password hashing, an uncaught error's caret under emoji and CJK text, IANA time zones for `nap` |
 | `doge-interp` | `doge-compiler`, `doge-runtime` | none | |
 | `doge-lsp` | `doge-compiler` | `lsp-server`, `lsp-types`, `serde_json` | the LSP JSON-RPC transport and its types, synchronous and small |
 | `dogelang` | `doge-compiler`, `doge-interp`, `doge-lsp`, `doge-runtime` | `ctrlc`, `fd-lock`, `rustyline` | `ctrlc`: Ctrl-C stops a REPL snippet (a signal handler needs `unsafe`); `fd-lock`: the build and fetch locks, an OS lock dies with its holder (std's needs Rust 1.89); `rustyline`: the REPL line editor (editing, history, completion, paste) |
@@ -212,10 +212,11 @@ dependency needs a stated reason (root rule 10) next to it in `Cargo.toml`.
 
 Top-level state lives in a generated `Env` struct (the recursion depth and one field per top-level
 bound name), threaded by `&mut` through `run` and every function, so a function
-can read and reassign top-level names. `main` hands a closure to the runtime's `run_main`, which
-installs the panic hook (a panic is a doge bug, reported as one, never a raw Rust panic), reads the
-arguments, and runs the closure on a big-stack thread like the interpreter's; the closure builds the
-`Env`, calls `run`, and turns an uncaught error into a doge-flavored message. The program forbids `unsafe` code. Generated from
+can read and reassign top-level names. `main` hands the sources and a closure to the runtime's
+`run_main`, which keeps the sources for runtime warnings to point into, installs the panic hook
+(a panic is a doge bug, reported as one, never a raw Rust panic), reads the arguments, and runs
+the closure on a big-stack thread like the interpreter's; the closure builds the `Env`, calls `run`,
+and turns an uncaught error into a doge-flavored message. The program forbids `unsafe` code. Generated from
 `such age = 7` / `bark "age is " + str(age)`:
 
 ```rust
@@ -254,7 +255,7 @@ struct Env {
 }
 
 fn main() -> std::process::ExitCode {
-    run_main(|| {
+    run_main(FILES, || {
         let mut env = Env {
             depth: 0,
             v_age: None,
