@@ -1,0 +1,17 @@
+many DogMissing much Error:
+    such init much name, tried:
+        super.init("no dog named {name}")
+        self.name = name
+        self.tried = tried
+    wow
+wow
+
+pls
+    bonk DogMissing
+oh no!
+    bark "caught"
+pls
+    bonk ValueError
+oh no!
+    bark "caught"
+wow

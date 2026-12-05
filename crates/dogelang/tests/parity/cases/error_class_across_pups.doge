@@ -1,0 +1,30 @@
+so pack
+
+many DogMissing much KeyError:
+    such init much name:
+        super.init("no dog named {name}")
+        self.name = name
+    wow
+wow
+
+such fetch_dog much name:
+    bonk DogMissing(name)
+wow
+
+such fails:
+    return {}["bone"]
+wow
+
+pls
+    pack.fetch(pack.zoom(fetch_dog, ["walter"]))
+oh no err!
+    bark [err.type, err.name, isa(err, DogMissing), isa(err, KeyError), err.line]
+
+pls
+    pack.fetch(pack.zoom(fails, []))
+oh no err!
+    bark [err.type, isa(err, KeyError), err.line]
+    bark err
+
+pack.fetch(pack.zoom(fetch_dog, ["cheems"]))
+wow

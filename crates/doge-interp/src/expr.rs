@@ -191,7 +191,7 @@ impl Interp {
                 .builtin_ids
                 .get(at as usize)
                 .map(|id| Value::function(*id as u32, name, Vec::new())),
-            dc::Res::Class => self.class_id_in(cx.fid, name).map(|cid| {
+            dc::Res::Class => self.class_named(cx.fid, name).map(|cid| {
                 let ctor = self.classes[cid as usize].ctor_fn_id;
                 Value::class(ctor as u32, name)
             }),
@@ -279,7 +279,7 @@ impl Interp {
         }
         let recv = self.eval(obj, cx)?;
         // A bare `obj.name` read binds a method when there is no such field.
-        let read = attr_get_or_bind(&recv, name, &|cid, n| self.resolve_method(cid, n).is_some());
+        let read = attr_get_or_bind(&recv, name, &|cid, n| self.method_of(cid, n).is_some());
         self.at(read, cx, span)
     }
 

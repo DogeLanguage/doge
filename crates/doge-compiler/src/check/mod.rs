@@ -8,10 +8,11 @@ pub(super) use crate::token::Span;
 use crate::diagnostics::Severity;
 use crate::resolve::{resolve_in_session, FileNames, Unknown};
 use crate::session::{self, SessionScope};
-use crate::symbols::{walk_ancestry, ProgramIndex};
+pub(super) use crate::symbols::{walk_ancestry, ProgramIndex, BUILTIN_CLASSES};
 
 mod bind;
 mod calls;
+mod errors;
 mod flow;
 mod lint;
 mod resolve;
@@ -199,6 +200,13 @@ fn check_scopes(
             .collect(),
         diags: Vec::new(),
     };
+    for (id, name) in BUILTIN_CLASSES.into_iter().enumerate() {
+        let parent = (id > 0).then(|| BUILTIN_CLASSES[0].to_string());
+        let span = Span::default();
+        checker
+            .classes
+            .insert(name.to_string(), ClassSig { parent, span });
+    }
     for stmt in &script.stmts {
         if let Stmt::ObjDef {
             name, parent, span, ..

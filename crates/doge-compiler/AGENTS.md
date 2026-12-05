@@ -18,7 +18,7 @@ value *means* belongs in `doge-runtime`, not here.
 - `symbols.rs`: `ProgramIndex` (per-file `FileTable`, classes, methods, effective `init`) and
   `walk_ancestry`.
 - `check/`: `mod` + `stmt` + `scopes` + `unknown` (names), `check/flow/` (`mod` + `scope` + `names`:
-  definite assignment), `resolve` + `calls` + `bind` (against the `ProgramIndex`), `lint` (warnings).
+  definite assignment), `resolve` + `calls` + `bind` + `errors` (against the `ProgramIndex`), `lint`.
   Every user diagnostic is here.
 - `session.rs`: `SessionScope`, the REPL top level snippets check against.
 - `modules/`: `mod` + `loader` + `diag`. The import loader: stdlib, dependency, sibling, and path

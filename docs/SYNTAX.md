@@ -94,10 +94,9 @@ Dynamic value types (all runtime-checked):
 | Set | `{"kabosu", "cheems"}`, distinct elements of those same key types; `set()` is an empty Set, `set(items)` builds one (see [STDLIB.md](STDLIB.md#set-methods)) |
 | Range | `range(10)`, `range(0, 10, 3)`: Ints made as they are walked, never stored; works with `for`, `len`, `in`, indexing and slicing; `list(r)` makes a List (see [STDLIB.md](STDLIB.md#ranges)) |
 | Function | `such name much params:` definitions |
-| Object | instances of `many Name:` definitions |
+| Object | instances of `many Name:` definitions, errors included: `oh no err!` binds an instance of `Error` or a class inheriting it (see §7) |
 | Class | a `many Name:` definition used as a value — a callable that builds an instance (see §8) |
 | Method | a method read off its receiver as a value, `such speak = kabosu.speak` or `such push = xs.append`; calling it runs the method on that receiver (see §8) |
-| Error | the value `oh no err!` binds; `err.type` / `err.message` / `err.file` / `err.line` (see §7) |
 | Socket | a network handle from the `howl` module — a TCP listener or connection; opaque, closes when dropped (see [STDLIB.md](STDLIB.md)) |
 | Pup | a function running on its own thread, from `pack.zoom`; opaque, waited on with `pack.fetch` (see [STDLIB.md](STDLIB.md)) |
 | Bowl | a channel from `pack.bowl` that pups pass values over; opaque, shared across threads (see [STDLIB.md](STDLIB.md)) |
@@ -618,30 +617,60 @@ oh no err!
   would throw the pending outcome away; a loop entirely inside the block may
   use `bork` and `continue` freely. `env.exit` and a Ctrl-C stop end the
   program without running `anyway` (or any `oh no`).
-- Errors are structured values. `oh no err!` binds `err` to an `Error` carrying
-  four fields:
+- Errors are objects. `Error` is a built-in class, and every runtime error kind
+  is a built-in class that inherits it. `oh no err!` binds `err` to an instance,
+  whose five attributes doge keeps (assigning one is an `AttrError`, and a compile
+  error as `self.type = …` in an error class's method):
 
-  | Field | Type | Meaning |
+  | Attribute | Type | Meaning |
   | --- | --- | --- |
-  | `err.type` | `Str` | the category, one of `TypeError`, `DivisionByZero`, `Overflow`, `IndexOutOfBounds`, `KeyError`, `ValueError`, `IOError`, `AttrError`, `Bonk`, `AssertError`, `RecursionLimit`, `NameError` |
+  | `err.type` | `Str` | its class name: a user error class's own, or a built-in kind, one of `Error`, `TypeError`, `DivisionByZero`, `Overflow`, `IndexOutOfBounds`, `KeyError`, `ValueError`, `IOError`, `AttrError`, `Bonk`, `AssertError`, `RecursionLimit`, `NameError` |
   | `err.message` | `Str` | the plain-English message: what went wrong, without the fix hint the uncaught report adds |
-  | `err.file` | `Str` | the script the error was raised in: its path inside the project (a dependency's under `<name>-<version>/`), or as given outside any project |
-  | `err.line` | `Int` | the line it was raised at |
+  | `err.file` | `Str` or `none` | the script it was first raised in: its path inside the project (a dependency's under `<name>-<version>/`), or as given outside any project; `none` until it is raised |
+  | `err.line` | `Int` or `none` | the line it was first raised at; `none` until it is raised |
+  | `err.hint` | `Str` or `none` | the concrete fix the uncaught report shows as `such fix:`, or `none` when there is none |
 
-  An `Error` displays (and interpolates, and `str()`s) as its `message`, and
-  concatenates with a `Str` as that message, so `bark "caught: " + err` and
-  `"caught: {err}"` both read the message. Any field other than the four above is
-  a catchable `AttrError`. Two `Error`s are equal when their type, message, and
-  raise site all match. An `Error` is always truthy; indexing, looping, or
-  ordering one is a catchable `TypeError`. An `Error` has no methods, so calling
-  one is a catchable `AttrError` (`an Error has no methods`) — the same message
-  every method-less type gives.
-- `bonk <expr>` raises an error of your own. For an ordinary value the type is
-  `Bonk` and the message is `<expr>`'s display form — the text `bark` would print
-  — so `bonk "much fail"` caught by `oh no err!` gives `err.message == "much fail"`.
-  Re-raising a caught error with `bonk err` preserves its original type, message,
-  and raise location, so you can handle some errors and re-raise the rest:
-  `if err.type == "KeyError": … else: bonk err`.
+  `type(err) == err.type` always holds. Catch by kind with `err.type ==
+  "KeyError"` (exactly that class) or `isa(err, KeyError)` (that class or one
+  inheriting it), so one handler can catch a whole family. An error displays (and
+  interpolates, and `str()`s) as its `message`, and concatenates with a `Str` as
+  that message, so `bark "caught: " + err` and `"caught: {err}"` both read the
+  message; inside a List or Dict it shows as `<KeyError: no such key: "x">`. Two
+  errors are equal only when they are the same object. Any other field is the
+  object's own, set by its class; reading a missing one is a catchable
+  `AttrError`.
+- A user error is a class that inherits `Error`, or a built-in kind:
+
+  ```doge
+  many DogMissing much Error:
+      such init much name, tried:
+          super.init("no dog named {name}")
+          self.name = name
+          self.tried = tried
+      wow
+  wow
+
+  pls
+      bonk DogMissing("walter", ["park", "couch"])
+  oh no err!
+      if isa(err, DogMissing):
+          bark "{err.type}: {err.name}, tried {len(err.tried)} spots"
+  ```
+
+  `Error(message)` and every class inheriting it start with the class name as
+  their message, and `Error.init(message)` (reached as `super.init(message)`)
+  sets it to `message`'s display form; a missing or `none` message keeps the
+  class name. The built-in kinds construct the same way: `bonk
+  ValueError("bad input")`.
+- `bonk <expr>` raises an error. An `Error` instance raises itself: `oh no err!`
+  binds that same object, its fields intact, and the first `bonk` sets its `file`
+  and `line`. Re-raising a caught error with `bonk err` keeps its class, message,
+  hint, and first raise location, so you can handle some errors and re-raise the
+  rest: `if isa(err, KeyError): … else: bonk err`. Any other value raises a
+  `Bonk` whose message is `<expr>`'s display form, the text `bark` would print, so
+  `bonk "much fail"` caught by `oh no err!` gives `err.message == "much fail"`.
+  `bonk DogMissing` (the class itself) is a compile error, and `bonk Shibe(…)` of
+  a class that does not inherit `Error` warns that it raises a plain `Bonk`.
 - `amaze <cond>` asserts that `<cond>` is truthy. When it holds, `amaze` does
   nothing; when it is falsy it raises a catchable `AssertError`. An optional message
   follows a comma — `amaze <cond>, <message>` — and its display form becomes

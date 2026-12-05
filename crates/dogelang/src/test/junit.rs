@@ -147,7 +147,7 @@ mod tests {
             line: 3,
             seconds: 0.25,
             failure: failure.map(|(kind, message)| Failure {
-                kind,
+                kind: kind.to_string(),
                 message: message.to_string(),
                 report: format!("very error. much broken. ({kind})\n\n  t.doge:3:5\n"),
                 report_styled: String::new(),

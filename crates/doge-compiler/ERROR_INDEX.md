@@ -996,6 +996,66 @@ wow
 
 Fix: move the object definition to the top level.
 
+### E0509: bonk of a class
+
+Headline: `very bonk. much class.`
+
+`bonk` names a class instead of an error value: `DogMissing` is the class, `DogMissing(…)` builds
+one to raise.
+
+```doge
+many Timeout much Error:
+    such describe:
+        return "slow"
+    wow
+wow
+bonk Timeout
+wow
+```
+
+Fix: build an instance: `bonk Timeout()`.
+
+### E0510: Error attribute assigned
+
+Headline: `very error. much readonly.`
+
+A method of an `Error` class assigns `self.type`, `self.message`, `self.file`, `self.line`, or
+`self.hint`. Doge keeps those on every `Error`: the message comes from `super.init(message)`, the
+rest from where the error is raised.
+
+```doge
+many Timeout much Error:
+    such init:
+        self.type = "slow"
+    wow
+wow
+bark Timeout().type
+wow
+```
+
+Fix: pick another field name, such as `self.kind`; set the message with `super.init(message)`.
+
+### W0501: bonk of a plain object
+
+Headline: `very bonk. much plain.`
+
+`bonk` raises an instance of a class that does not inherit `Error`. It still raises, but as a plain
+`Bonk` whose message is the object's display form (`<Shibe>`), so the handler cannot read its
+fields or catch it by class.
+
+```doge
+many Shibe:
+    such init much name:
+        self.name = name
+    wow
+wow
+bonk Shibe("kabosu")
+wow
+```
+
+Fix: make the class an error, `many Shibe much Error:`; the fix edits the root of the family when
+this file defines it.
+
 ### E0601: unknown module
 
 Headline: `very import. much unknown.`
@@ -1281,9 +1341,22 @@ Fix: report it at https://github.com/DogeLanguage/doge/issues with the script.
 ## Runtime error kinds
 
 A runtime error stops the program unless a `pls` block catches it, where `oh no err!` binds it and
-`err.type` names its kind. Uncaught, it prints the `very error. much broken.` report: its kind, the
+`err.type` names its kind. Each kind is a built-in class that inherits `Error`, so `isa(err,
+KeyError)` tests for one and `many Missing much KeyError:` extends one. Uncaught, it prints the `very error. much broken.` report: its kind, the
 failing expression's `path:line:column` under a caret with the message, and the calls that led
 there ([ERRORS.md](../../docs/ERRORS.md)); the program exits with status 1.
+
+### Error
+
+The root class of every error. An `Error` raised as is, or an instance of a class that inherits it
+directly (`many DogMissing much Error:`), whose `err.type` is its own class name.
+
+```doge
+bonk Error("much fail")
+wow
+```
+
+Fix: catch it where it can be handled, with `pls`/`oh no`; test for a family with `isa(err, Error)`.
 
 ### TypeError
 
@@ -1375,7 +1448,7 @@ Fix: check the name against the type's methods in docs/STDLIB.md, or set the fie
 
 ### Bonk
 
-A value raised with `bonk`. The message is the value's display form.
+A value that is not an `Error` raised with `bonk`. The message is the value's display form.
 
 ```doge
 bonk "much fail"

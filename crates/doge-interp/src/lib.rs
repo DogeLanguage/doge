@@ -23,6 +23,7 @@ mod literals;
 mod names;
 use names::{Globals, Slot};
 mod natives;
+mod objects;
 mod pack;
 mod session;
 #[cfg(test)]
@@ -234,6 +235,7 @@ impl Interp {
         };
         interp.reserve_file(0, REPL_PATH, 0);
         interp.register_natives();
+        interp.add_builtin_classes();
         interp
     }
 
@@ -275,8 +277,35 @@ impl Interp {
         self.globals(fid).get(name)
     }
 
+    /// The class file `fid` defines as `name`: a module member.
     fn class_id_in(&self, fid: u32, name: &str) -> Option<u32> {
         self.scope_of(fid).class_ids.get(name).copied()
+    }
+
+    /// The class `name` means in file `fid`: one it defines, else a built-in
+    /// class, whose id is its position in the table.
+    fn class_named(&self, fid: u32, name: &str) -> Option<u32> {
+        self.class_id_in(fid, name).or_else(|| {
+            dc::BUILTIN_CLASSES
+                .iter()
+                .position(|builtin| *builtin == name)
+                .map(|at| at as u32)
+        })
+    }
+
+    /// `Error` and the built-in error kinds, at class ids 0 to 12 as in every
+    /// compiled program: each kind inherits `Error`.
+    fn add_builtin_classes(&mut self) {
+        for (id, name) in dc::BUILTIN_CLASSES.into_iter().enumerate() {
+            let ctor_fn_id = self.callables.len();
+            self.callables.push(Rc::new(Callable::Ctor(id as u32)));
+            self.classes.push(Rc::new(ClassData {
+                name: name.to_string(),
+                parent: (id > 0).then_some(0),
+                methods: HashMap::new(),
+                ctor_fn_id,
+            }));
+        }
     }
 
     /// Locates a failure of the operation at `span` in its error's stack, as

@@ -8,7 +8,7 @@ pub(super) use crate::ast::{
 pub(super) use crate::builtins::BuiltinShape;
 pub(super) use crate::modules::Program;
 pub(super) use crate::stdlib::Module;
-pub(super) use crate::symbols::{Class, FileTable, ProgramIndex};
+pub(super) use crate::symbols::{Class, FileTable, ProgramIndex, ERROR_CLASS};
 pub(super) use crate::token::Span;
 
 mod analysis;
@@ -113,6 +113,11 @@ struct Emit<'a> {
     /// Set once any bare `obj.name` value read is compiled, so `class_has_method`
     /// (the bound-method gate) is emitted.
     uses_attr_read: Cell<bool>,
+    /// Set once the program constructs a built-in error class or defines a class
+    /// inheriting one, so their constructors and `Error.init` are emitted.
+    uses_builtin_classes: Cell<bool>,
+    /// The built-in classes whose constructor a call names directly.
+    builtin_ctors: RefCell<HashSet<u32>>,
     /// Set once a `pack.zoom` call is compiled, so the pup trampoline
     /// (`snapshot_env` + `pup_entry`) is emitted.
     uses_pup_entry: Cell<bool>,
@@ -189,10 +194,10 @@ impl Emit<'_> {
         self.index.file(self.file_id)
     }
 
-    /// The class named `name` defined in the file currently being emitted, if any.
-    /// Resolution is per-file: two files may each define a `Shibe`.
+    /// The class `name` means in the file currently being emitted: one it
+    /// defines, else a built-in class. Two files may each define a `Shibe`.
     fn class(&self, name: &str) -> Option<&Class> {
-        self.index.class_in(self.file_id, name)
+        self.index.class_named(self.file_id, name)
     }
 
     /// The module `expr` names, when it is a name the resolver bound to one.

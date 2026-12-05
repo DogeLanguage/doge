@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use crate::ast::{child_funcdefs, FrameLayout, FuncDefRef, Params, Stmt};
 use crate::builtins::BUILTINS;
 use crate::modules::{Program, ProgramFile};
+use crate::symbols::{BUILTIN_CLASSES, BUILTIN_FILE};
 use crate::token::Span;
 
 /// The kind of function a [`FnInfo`] describes, which decides how it is emitted
@@ -244,6 +245,15 @@ pub(super) fn analyze_program(program: &Program) -> Analysis {
                 ctor_ids.insert((file.file_id, name.clone()), id);
             }
         }
+    }
+    for name in BUILTIN_CLASSES {
+        let id = analyzer.next_id;
+        analyzer.next_id += 1;
+        analyzer.registry.push(ArmSpec::Ctor {
+            file_id: BUILTIN_FILE,
+            name: name.to_string(),
+        });
+        ctor_ids.insert((BUILTIN_FILE, name.to_string()), id);
     }
 
     Analysis {

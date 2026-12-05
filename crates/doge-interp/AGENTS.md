@@ -9,7 +9,7 @@
 - `names.rs`: a file's globals; reading and writing a name's slot.
 - `exec.rs`: statements and `Flow`.
 - `expr.rs`: operators via a binop map; `literals.rs`: the Str and big Int constant pool.
-- `call.rs`: functions, methods, constructors, `super`, `bind_args` (`Params::bind_plan`).
+- `call.rs`: functions, `bind_args`. `objects.rs`: methods, constructors, `super`.
 - `natives.rs`: registers the compiler's `BUILTINS`/`MODULES` in the runtime's `natives`.
 - `session.rs`: REPL snippets (own files, file 0's scope), modules, the checker's scope.
 - `pack.rs`: `pack.zoom`: the reachable globals; replaying the units on the pup's thread.

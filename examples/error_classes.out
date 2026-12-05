@@ -1,0 +1,23 @@
+DogMissing: walter, tried 2 spots
+no dog named walter
+true
+true
+true
+35
+none
+NetError from kennel.doge
+park.doge did not answer, retry in 5
+true
+true
+false
+["KeyError", "no such key: \"bone\""]
+[<KeyError: no such key: "bone">]
+true
+NoTreat: no bacon in the bowl
+such fix: int("ff", 16)
+ValueError: made by hand
+Error
+none
+true
+97
+AttrError: message is set by doge on every Error and cannot be assigned

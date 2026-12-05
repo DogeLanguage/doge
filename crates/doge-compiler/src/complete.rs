@@ -169,6 +169,9 @@ fn general_completions(path: &str, source: &str, line: u32, col: u32) -> Vec<Com
     for builtin in BUILTINS {
         push(&mut out, builtin.name.to_string(), CompletionKind::Builtin);
     }
+    for class in crate::symbols::BUILTIN_CLASSES {
+        push(&mut out, class.to_string(), CompletionKind::Builtin);
+    }
     for module in imported_modules(path, source) {
         push(&mut out, module, CompletionKind::Module);
     }

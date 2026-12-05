@@ -1,0 +1,15 @@
+very twice. much name. (error E0302)
+
+  tests/fixtures/builtin_class_name.doge:1:1
+  1 | many KeyError:
+    | ^^^^^^^^^^^^^ KeyError is already a built-in class
+
+such fix: pick a different name
+
+very twice. much name. (error E0302)
+
+  tests/fixtures/builtin_class_name.doge:6:6
+  6 | such Error = 3
+    |      ^^^^^ Error is already a built-in class
+
+such fix: pick a different name

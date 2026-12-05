@@ -1,0 +1,17 @@
+many Animal:
+    such speak:
+        return "woof"
+    wow
+wow
+
+many Shibe much Animal:
+    such init much name:
+        self.name = name
+    wow
+wow
+
+pls
+    bonk Shibe("kabosu")
+oh no err!
+    bark err.type
+wow

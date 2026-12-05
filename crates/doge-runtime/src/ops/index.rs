@@ -59,7 +59,6 @@ pub(super) fn collection(v: &Value) -> Option<Collection<'_>> {
         | Value::Function(_)
         | Value::Class(_)
         | Value::BoundMethod(_)
-        | Value::Error(_)
         | Value::Socket(_)
         | Value::Pup(_)
         | Value::Bowl(_) => None,

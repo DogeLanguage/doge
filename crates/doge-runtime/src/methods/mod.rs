@@ -56,7 +56,6 @@ pub fn builtin_method(
         | Value::Function(_)
         | Value::Class(_)
         | Value::BoundMethod(_)
-        | Value::Error(_)
         | Value::Socket(_)
         | Value::Pup(_)
         | Value::Bowl(_) => Err(crate::objects::no_methods_error(recv)),

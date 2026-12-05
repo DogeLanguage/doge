@@ -70,6 +70,8 @@ pub struct Symbol {
 pub enum Target {
     Symbol(usize),
     Builtin(&'static BuiltinFn),
+    /// `Error` or a built-in error kind, by name.
+    BuiltinClass(&'static str),
     StdlibMember(&'static Module, &'static str),
 }
 
@@ -78,6 +80,7 @@ impl Target {
         match (self, other) {
             (Target::Symbol(a), Target::Symbol(b)) => a == b,
             (Target::Builtin(a), Target::Builtin(b)) => a.name == b.name,
+            (Target::BuiltinClass(a), Target::BuiltinClass(b)) => a == b,
             (Target::StdlibMember(a, x), Target::StdlibMember(b, y)) => a.name == b.name && x == y,
             _ => false,
         }

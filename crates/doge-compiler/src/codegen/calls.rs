@@ -126,6 +126,10 @@ impl Codegen {
         span: Span,
         emit: &Emit,
     ) -> String {
+        if class.is_builtin() {
+            emit.uses_builtin_classes.set(true);
+            emit.builtin_ctors.borrow_mut().insert(class.id);
+        }
         let init_params = emit.index.init_params(class);
         let (prelude, parts) = self.resolve_args(init_params, arguments, span, emit);
         let target = format!("{CTOR_PREFIX}{}", class.id);

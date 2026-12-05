@@ -19,8 +19,8 @@ implemented in Rust inside `doge-runtime`.
 | `gib()` / `gib("prompt")` | read one line from standard input as a Str, or `none` at end of input |
 | `set()` / `set(items)` | a new Set: empty, or the distinct elements of anything a `for` loop walks (a List, Str, Dict's keys, Set, Range, or Bytes), in first-seen order. An element that is not a [key type](#set-methods) is a catchable `TypeError` |
 | `list()` / `list(items)` | a new List: empty, or every element of anything a `for` loop walks, in order: `list(range(3))` is `[0, 1, 2]` |
-| `type(x)` | the type name as a Str, the one error messages use: `"Int"`, `"Float"`, `"Decimal"`, `"Str"`, `"Bytes"`, `"Bool"`, `"None"`, `"List"`, `"Dict"`, `"Set"`, `"Range"`, `"Function"`, `"Class"`, `"Method"`, `"Error"`, `"Socket"`, `"Pup"`, `"Bowl"`; for an object, its class name (`"Shibe"`, also for a class from a module) |
-| `isa(x, Class)` | `true` when `x` is an object of `Class` or of a class inheriting from it at any depth, `false` for every other value. A second argument that is not a class is a catchable `TypeError` (a compile error when it is a literal or a function's name); built-in types are tested by name: `type(x) == "Int"` |
+| `type(x)` | the type name as a Str, the one error messages use: `"Int"`, `"Float"`, `"Decimal"`, `"Str"`, `"Bytes"`, `"Bool"`, `"None"`, `"List"`, `"Dict"`, `"Set"`, `"Range"`, `"Function"`, `"Class"`, `"Method"`, `"Socket"`, `"Pup"`, `"Bowl"`; for an object, its class name (`"Shibe"`, also for a class from a module), so a caught error's is its class: `"KeyError"`, `"DogMissing"` |
+| `isa(x, Class)` | `true` when `x` is an object of `Class` or of a class inheriting from it at any depth, `false` for every other value. A caught error is an object too: `isa(err, KeyError)`, `isa(err, Error)` for every error. A second argument that is not a class is a catchable `TypeError` (a compile error when it is a literal or a function's name); built-in types are tested by name: `type(x) == "Int"` |
 | `sorted(items)` / `sorted(items, key = f, reverse = true)` | a new List of the elements in [`xs.sort`](#list-methods) order: by `f(element)` when `key` is given, descending (keeping equal elements in their order) when `reverse` is `true` |
 | `sum(items)` | the numbers added in order, starting from `0`, so `sum([])` is `0` and the result has the type `+` gives. A Str element is a catchable `TypeError` whose hint is `parts.join("")` |
 | `min(items)` / `min(items, key = f)` | the first smallest element in [`xs.sort`](#list-methods) order (by `f(element)` with a `key`), so a NaN is the smallest only when every element is one. An empty argument is a catchable `ValueError` |
@@ -38,6 +38,19 @@ Bytes' Ints. Anything else is a catchable `TypeError`. A builtin's optional
 parameters (`key`, `reverse`, `start`, `base`, `prompt`, `items` of `set` and
 `list`) may be passed by name, checked when the program compiles; its required
 ones are passed by position.
+
+#### Error classes
+
+`Error` and the built-in error kinds are classes in scope everywhere, like
+builtins: `Error`, `TypeError`, `DivisionByZero`, `Overflow`, `IndexOutOfBounds`,
+`KeyError`, `ValueError`, `IOError`, `AttrError`, `Bonk`, `AssertError`,
+`RecursionLimit`, `NameError`. Each kind inherits `Error`. `Error(message)`
+builds one whose message is `message`'s display form, or the class name when
+`message` is left out or `none`; every kind constructs the same way
+(`ValueError("bad input")`), and `many Name much Error:` makes a user error class
+whose `init` calls `super.init(message)`. An error object's attributes are in
+[SYNTAX.md](SYNTAX.md) §7; no file defines a function, class, or top-level variable
+with one of these names.
 
 #### Ranges
 

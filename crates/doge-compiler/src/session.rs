@@ -99,7 +99,8 @@ pub(crate) fn snippet_index(script: &Script, session: &SessionScope) -> ProgramI
             .iter()
             .map(|m| (m.name.clone(), m.params.clone()))
             .collect();
-        classes.add(0, class.name.clone(), class.parent.clone(), methods);
+        let named = (class.name.clone(), crate::token::Span::default());
+        classes.add(0, named, class.parent.clone(), methods);
     }
     classes.add_script(0, &script.stmts);
 

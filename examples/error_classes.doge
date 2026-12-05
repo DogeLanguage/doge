@@ -1,0 +1,109 @@
+# Errors are objects: user error classes, the built-in kinds as classes, isa, and err.hint
+
+many DogMissing much Error:
+    such init much name, tried:
+        super.init("no dog named {name}")
+        self.name = name
+        self.tried = tried
+    wow
+
+    such spots:
+        return len(self.tried)
+    wow
+wow
+
+many NetError much Error:
+    such init much host:
+        super.init("{host} did not answer")
+        self.host = host
+    wow
+wow
+
+many Refused much NetError:
+    such retry_in:
+        return 5
+    wow
+wow
+
+many NoTreat much KeyError:
+    such init much treat:
+        super.init("no {treat} in the bowl")
+    wow
+wow
+
+such find_dog much name:
+    bonk DogMissing(name, ["park", "couch"])
+wow
+
+pls
+    find_dog("walter")
+oh no err!
+    bark "{err.type}: {err.name}, tried {err.spots()} spots"
+    bark err
+    bark isa(err, DogMissing)
+    bark isa(err, Error)
+    bark type(err) == err.type
+    bark err.line
+    bark err.hint
+
+# one handler catches a whole family
+for host in ["kennel.doge", "park.doge"]:
+    pls
+        if host == "park.doge":
+            bonk Refused(host)
+        bonk NetError(host)
+    oh no err!
+        if isa(err, Refused):
+            bark "{err.message}, retry in {err.retry_in()}"
+        elif isa(err, NetError):
+            bark "{err.type} from {err.host}"
+
+# the built-in kinds are classes too
+pls
+    such bowl = {"kibble": 1}
+    bark bowl["bone"]
+oh no err!
+    bark isa(err, KeyError)
+    bark isa(err, Error)
+    bark isa(err, ValueError)
+    bark [err.type, err.message]
+    bark [err]
+
+pls
+    bonk NoTreat("bacon")
+oh no err!
+    bark isa(err, KeyError)
+    bark "{err.type}: {err}"
+
+pls
+    bark int("0xff", 16)
+oh no err!
+    bark "such fix: {err.hint}"
+
+pls
+    bonk ValueError("made by hand")
+oh no err!
+    bark "{err.type}: {err.message}"
+
+# a message left out is the class name; file and line wait for the first bonk
+such quiet = Error()
+bark quiet.message
+bark quiet.line
+
+# a re-raise keeps the same object and where it was first raised
+such first = DogMissing("cheems", [])
+pls
+    pls
+        bonk first
+    oh no err!
+        bonk err
+oh no again!
+    bark again == first
+    bark again.line
+
+# doge keeps type, message, file, line, and hint itself
+pls
+    first.message = "renamed"
+oh no err!
+    bark "{err.type}: {err.message}"
+wow

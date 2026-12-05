@@ -83,6 +83,7 @@ impl Checker<'_> {
             .iter()
             .map(String::as_str)
             .chain(crate::builtins::BUILTINS.iter().map(|b| b.name))
+            .chain(BUILTIN_CLASSES)
             .chain(keywords);
         match best_match(name, in_scope) {
             Some(close) => {

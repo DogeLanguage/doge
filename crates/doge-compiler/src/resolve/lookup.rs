@@ -6,6 +6,7 @@ use super::walk::Walk;
 use super::{Block, Declaration, Unknown};
 use crate::ast::{stmt_bindings, Expr, Res, Stmt};
 use crate::builtins::{is_builtin, BUILTINS};
+use crate::symbols::BUILTIN_CLASSES;
 use crate::token::Span;
 
 impl Walk<'_> {
@@ -48,7 +49,7 @@ impl Walk<'_> {
                 other => other,
             };
         }
-        if self.index.class_in(self.file_id, name).is_some() {
+        if self.index.class_named(self.file_id, name).is_some() {
             return Res::Class;
         }
         if table.stdlib_imports.contains_key(name) || table.user_imports.contains_key(name) {
@@ -110,7 +111,8 @@ impl Walk<'_> {
     /// is writable. A function sees every global of its file, except where a
     /// name of its own frame, such as a loop variable outside its loop, hides it.
     fn in_scope(&self, name: &str, write: bool) -> bool {
-        if self.flow.declared.contains(name) || (!write && is_builtin(name)) {
+        let builtin = is_builtin(name) || BUILTIN_CLASSES.contains(&name);
+        if self.flow.declared.contains(name) || (!write && builtin) {
             return true;
         }
         let framed = self

@@ -5,6 +5,7 @@ use super::bind::{function_detail, slot, source_text, Binder, Binding};
 use super::{ImportOf, SymbolKind, Target};
 use crate::ast::{for_each_child_block, FuncDefRef, Res, Stmt};
 use crate::modules::ProgramFile;
+use crate::symbols::BUILTIN_CLASSES;
 use crate::token::Span;
 
 impl Binder<'_> {
@@ -220,7 +221,7 @@ impl Binder<'_> {
     }
 
     /// Resolve each object's `much Parent` to the object of that name in the
-    /// same file, the only place a parent may live.
+    /// same file, the only place a parent may live, or else a built-in class.
     pub(super) fn link_parents(&mut self, file: &ProgramFile) {
         for stmt in &file.script.stmts {
             let Stmt::ObjDef {
@@ -238,15 +239,21 @@ impl Binder<'_> {
                 file: file.file_id,
                 name: parent.clone(),
             };
+            let after = self.nav.symbols[child].span.end;
+            let at = self.tokens[file.file_id as usize].name_from(after, parent);
             let Some(&parent_id) = self.bindings.get(&named) else {
+                let builtin = BUILTIN_CLASSES.into_iter().find(|class| class == parent);
+                if let (Some(class), Some(at)) = (builtin, at) {
+                    let target = Target::BuiltinClass(class);
+                    self.record(file.file_id, at, target, false, false, None);
+                }
                 continue;
             };
             if self.nav.symbols[parent_id].kind != SymbolKind::Object {
                 continue;
             }
             self.nav.symbols[child].parent = Some(parent_id);
-            let after = self.nav.symbols[child].span.end;
-            if let Some(at) = self.tokens[file.file_id as usize].name_from(after, parent) {
+            if let Some(at) = at {
                 let parent = Target::Symbol(parent_id);
                 self.record(file.file_id, at, parent, false, false, None);
             }

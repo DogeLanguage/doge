@@ -145,7 +145,7 @@ fn finish_run_to<S: SourceMap + ?Sized>(
 ///     |      --------------
 /// ```
 pub fn uncaught_report<S: SourceMap + ?Sized>(err: &DogeError, sources: &S, color: bool) -> String {
-    let headline = format!("{UNCAUGHT_HEADLINE} ({})", err.kind.as_str());
+    let headline = format!("{UNCAUGHT_HEADLINE} ({})", err.type_name());
     report(&headline, err, sources, color)
 }
 

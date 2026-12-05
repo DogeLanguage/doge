@@ -208,6 +208,25 @@ fn hover_shows_signatures_docs_and_stdlib_text() {
     assert!(shown("mood", 1).contains("a parameter of `greet`"));
 }
 
+#[test]
+fn hover_on_a_builtin_error_class_shows_its_header_and_kind() {
+    let source =
+        "pls\n    bark 1\noh no err!\n    bark isa(err, KeyError)\n    bark isa(err, Error)\nwow\n";
+    let (program, nav) = nav(source);
+    let shown = |needle: &str, nth: usize| {
+        let occurrence = nav
+            .at(0, offset(source, needle, nth))
+            .expect("an occurrence");
+        hover(&program, &nav, occurrence).expect("a hover")
+    };
+    let key = shown("KeyError", 0);
+    assert!(
+        key.starts_with("```doge\nmany KeyError much Error:\n```\n\nA Dict has no entry"),
+        "{key}"
+    );
+    assert!(shown("Error)", 1).starts_with("```doge\nmany Error:\n```\n\nThe root class"));
+}
+
 /// A project directory with `files` written into it, removed on drop.
 struct Project(PathBuf);
 
@@ -339,6 +358,7 @@ fn every_name_in_the_examples_resolves() {
                 Target::Symbol(id) if nav.symbols[id].kind == SymbolKind::Module => continue,
                 Target::Symbol(id) => nav.symbols[id].name.as_str(),
                 Target::Builtin(builtin) => builtin.name,
+                Target::BuiltinClass(name) => name,
                 Target::StdlibMember(_, member) => member,
             };
             assert_eq!(text, expected, "{}:{}", file.path, occurrence.span.line);

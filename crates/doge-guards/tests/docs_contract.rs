@@ -309,6 +309,7 @@ fn editor_keywords_match() {
     let mut keyword_words = BTreeSet::new();
     let mut module_words = BTreeSet::new();
     let mut builtin_words = BTreeSet::new();
+    let mut class_words = BTreeSet::new();
     for (pattern, scope) in grammar_patterns(&grammar) {
         let words = alternation_words(&pattern);
         let keyword_scopes = ["keyword.other", "keyword.control", "constant.language"];
@@ -321,6 +322,8 @@ fn editor_keywords_match() {
             module_words.extend(words);
         } else if scope.starts_with("support.function.builtin") {
             builtin_words.extend(words);
+        } else if scope.starts_with("support.class.builtin") {
+            class_words.extend(words);
         }
     }
     let mut problems = Vec::new();
@@ -338,6 +341,11 @@ fn editor_keywords_match() {
         &format!("{TM_GRAMMAR} builtin pattern"),
         &builtin_words,
         &builtin_names(),
+    ));
+    problems.extend(set_diff(
+        &format!("{TM_GRAMMAR} built-in class pattern"),
+        &class_words,
+        &names(doge_compiler::BUILTIN_CLASSES),
     ));
     let tokenizer = read(TOKENIZER);
     let reserved = js_set(&tokenizer, "RESERVED");
@@ -361,8 +369,8 @@ fn editor_keywords_match() {
     fail_unless(
         problems,
         "The VS Code grammar and tokenizer highlight exactly the language's keywords, modules, \
-         and builtins: update the editor file to match crates/doge-compiler (keywords.rs, \
-         stdlib.rs, builtins.rs), never the other way round.",
+         builtins, and built-in classes: update the editor file to match crates/doge-compiler \
+         (keywords.rs, stdlib.rs, builtins.rs, symbols.rs), never the other way round.",
     );
 }
 

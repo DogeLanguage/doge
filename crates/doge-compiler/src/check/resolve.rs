@@ -25,6 +25,9 @@ pub(super) struct Resolver<'a> {
 pub(super) struct Scope<'s> {
     pub(super) nested: HashMap<&'s str, &'s Params>,
     pub(super) class: Option<u32>,
+    /// Whether `self` here is an `Error`: in a method of an error class, or a
+    /// function nested in one that does not bind `self` itself.
+    pub(super) error_self: bool,
 }
 
 /// What a module name refers to.
@@ -41,15 +44,15 @@ impl Resolver<'_> {
         let mut out = Vec::new();
         for stmt in &script.stmts {
             match stmt {
-                Stmt::FuncDef { body, .. } => self.function(body, None, &mut out),
+                Stmt::FuncDef { body, .. } => self.function(body, (None, false), &mut out),
                 Stmt::ObjDef { name, methods, .. } => {
                     let class = self
                         .class(name)
-                        .expect("compiler bug: every top-level object is indexed")
-                        .id;
+                        .expect("compiler bug: every top-level object is indexed");
+                    let error_self = self.index.error_kind(class).is_some();
                     for method in methods {
                         if let Stmt::FuncDef { body, .. } = method {
-                            self.function(body, Some(class), &mut out);
+                            self.function(body, (Some(class.id), error_self), &mut out);
                         }
                     }
                 }
@@ -62,13 +65,19 @@ impl Resolver<'_> {
     }
 
     /// Check a function body, knowing the functions it nests directly.
-    fn function(&self, body: &[Stmt], class: Option<u32>, out: &mut Vec<Diagnostic>) {
+    fn function(
+        &self,
+        body: &[Stmt],
+        (class, error_self): (Option<u32>, bool),
+        out: &mut Vec<Diagnostic>,
+    ) {
         let scope = Scope {
             nested: child_funcdefs(body)
                 .into_iter()
                 .map(|def| (def.name, def.params))
                 .collect(),
             class,
+            error_self,
         };
         self.stmts(body, &scope, out);
     }
@@ -86,8 +95,12 @@ impl Resolver<'_> {
             Stmt::ConstDecl { expr, .. }
             | Stmt::Decl { expr, .. }
             | Stmt::Bark { expr, .. }
-            | Stmt::Bonk { expr, .. }
             | Stmt::ExprStmt { expr } => keep(out, self.expr(expr, scope)),
+            Stmt::Bonk { expr, .. } => keep(
+                out,
+                self.expr(expr, scope)
+                    .and_then(|()| self.bonk_operand(expr)),
+            ),
             Stmt::Assign {
                 targets,
                 rest,
@@ -142,7 +155,10 @@ impl Resolver<'_> {
                 }),
             ),
             Stmt::Bork { .. } | Stmt::Continue { .. } => {}
-            Stmt::FuncDef { body, .. } => self.function(body, None, out),
+            Stmt::FuncDef { body, params, .. } => {
+                let rebinds_self = params.binding_names().iter().any(|name| name == "self");
+                self.function(body, (None, scope.error_self && !rebinds_self), out)
+            }
             Stmt::Import { module, span, .. } => keep(
                 out,
                 Err(self
@@ -181,6 +197,7 @@ impl Resolver<'_> {
                 self.expr(index, scope)
             }
             Expr::Attr { obj, span, .. } => {
+                self.error_attribute_target(target, scope)?;
                 if self.import(obj).is_some() {
                     return Err(self
                         .diag(codes::MODULE_REASSIGN, *span, "cannot assign into a module")
@@ -347,7 +364,7 @@ impl Resolver<'_> {
     }
 
     pub(super) fn class(&self, name: &str) -> Option<&Class> {
-        self.index.class_in(self.file_id, name)
+        self.index.class_named(self.file_id, name)
     }
 
     /// The module `expr` names, when it is a name the resolver bound to one.

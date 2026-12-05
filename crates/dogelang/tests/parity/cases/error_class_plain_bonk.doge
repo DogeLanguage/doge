@@ -1,0 +1,11 @@
+many Shibe:
+    such init much name:
+        self.name = name
+    wow
+wow
+
+pls
+    bonk Shibe("kabosu")
+oh no err!
+    bark [err.type, err.message, isa(err, Error)]
+wow

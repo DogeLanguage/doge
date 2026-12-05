@@ -93,6 +93,9 @@ codes! {
     SUPER_AS_VALUE = "E0506", "very super. much confuse.";
     OBJECT_BODY = "E0507", "very object. much confuse.";
     NESTED_OBJECT = "E0508", "very nested. much object.";
+    BONK_CLASS = "E0509", "very bonk. much class.";
+    ERROR_READONLY = "E0510", "very error. much readonly.";
+    BONK_PLAIN = "W0501", "very bonk. much plain.";
 
     IMPORT_UNKNOWN = "E0601", "very import. much unknown.";
     IMPORT_ENTRY = "E0602", "very import. much self.";

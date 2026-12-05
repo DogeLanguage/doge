@@ -168,11 +168,20 @@ impl Codegen {
             "\npub(crate) fn {CTOR_PREFIX}{}({ctor_params}) -> DogeResult<Value> {{\n",
             class.id
         ));
-        out.push_str(&format!(
-            "    let obj = Value::object({}u32, \"{}\");\n",
-            class.id,
-            escape_str(&class.name)
-        ));
+        let object = match index.error_kind(class) {
+            Some(kind) => format!(
+                "error_object({}u32, \"{}\", ErrorKind::{})",
+                class.id,
+                escape_str(&class.name),
+                kind.name
+            ),
+            None => format!(
+                "Value::object({}u32, \"{}\")",
+                class.id,
+                escape_str(&class.name)
+            ),
+        };
+        out.push_str(&format!("    let obj = {object};\n"));
         // `init` runs against the defining class's wrapper: an inherited `init`
         // dispatches to the ancestor's `mf_`, with the new object as the receiver.
         if let Some((def, _)) = init {

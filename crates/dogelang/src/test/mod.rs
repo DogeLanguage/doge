@@ -34,7 +34,7 @@ struct Options {
 
 /// Why a test (or a file's top-level code) failed.
 struct Failure {
-    kind: &'static str,
+    kind: String,
     message: String,
     /// The uncaught-error report (caret at the failing expression, the calls
     /// that led there), plain and coloured for the console.
@@ -212,14 +212,14 @@ fn failure(err: &DogeError, interp: &Interp) -> Failure {
     let styled = style::color(style::Stream::Stdout);
     if let Some(code) = doge_runtime::take_exit() {
         return Failure {
-            kind: EXIT_KIND,
+            kind: EXIT_KIND.to_string(),
             message: format!("env.exit({code}) ended the test early"),
             report: doge_runtime::early_exit_report(err, interp.sources(), false),
             report_styled: doge_runtime::early_exit_report(err, interp.sources(), styled),
         };
     }
     Failure {
-        kind: err.kind.as_str(),
+        kind: err.type_name(),
         message: err.message.clone(),
         report: doge_runtime::uncaught_report(err, interp.sources(), false),
         report_styled: doge_runtime::uncaught_report(err, interp.sources(), styled),

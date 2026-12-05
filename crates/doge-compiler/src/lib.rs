@@ -57,6 +57,7 @@ pub use resolve::{resolve_snippet, FileNames, GlobalSlot};
 pub use session::{ClassInfo, FuncInfo, ModuleInfo, SessionScope};
 pub use stdlib::{module as stdlib_module, Module, ModuleFn, MODULES, PACK_ZOOM_RUNTIME_FN};
 pub use symbols::walk_ancestry;
+pub use symbols::{error_init_params, BUILTIN_CLASSES, ERROR_ATTRIBUTES};
 pub use token::Span;
 
 /// Lex and parse `source` (named `path` for diagnostics) into a [`Script`], or

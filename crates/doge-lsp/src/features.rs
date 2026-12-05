@@ -301,6 +301,9 @@ fn rename_target(nav: &Navigation, occurrence: &Occurrence) -> Answer<usize> {
             "doge cannot rename {}: it is a builtin",
             builtin.name
         ))),
+        Target::BuiltinClass(name) => Err(Refused(format!(
+            "doge cannot rename {name}: it is a built-in class"
+        ))),
         Target::StdlibMember(module, member) => Err(Refused(format!(
             "doge cannot rename {}.{member}: it is part of the standard library",
             module.name

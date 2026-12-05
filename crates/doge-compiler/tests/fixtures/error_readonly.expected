@@ -1,0 +1,15 @@
+very error. much readonly. (error E0510)
+
+  tests/fixtures/error_readonly.doge:4:9
+  4 |         self.type = "slow"
+    |         ^^^^^^^^^ type is set by doge on every Error and cannot be assigned
+
+such fix: pick another field name, such as self.kind
+
+very error. much readonly. (error E0510)
+
+  tests/fixtures/error_readonly.doge:9:13
+  9 |             self.message = "again"
+    |             ^^^^^^^^^^^^ message is set by doge on every Error and cannot be assigned
+
+such fix: pick another field name, such as self.kind

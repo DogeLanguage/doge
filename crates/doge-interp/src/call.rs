@@ -1,9 +1,6 @@
-use std::rc::Rc;
-
 use doge_compiler as dc;
 use doge_runtime::{
-    builtin_method, callee_function, enter_call, exit_call, object_class_id, DogeError, DogeResult,
-    ErrorKind, Value,
+    callee_function, enter_call, exit_call, DogeError, DogeResult, ErrorKind, Value,
 };
 
 use crate::{cell, Callable, Ctx, Flow, Interp, Locals, ModuleRef, NativeTarget, Template};
@@ -67,7 +64,7 @@ impl Interp {
             _ => None,
         };
         let class = match res {
-            dc::Res::Class => self.class_id_in(cx.fid, name),
+            dc::Res::Class => self.class_named(cx.fid, name),
             _ => None,
         };
         if let (Some(id), dc::Res::Builtin(at)) = (builtin, res) {
@@ -149,7 +146,7 @@ impl Interp {
             .collect())
     }
 
-    fn eval_positional(
+    pub(crate) fn eval_positional(
         &mut self,
         args: &[dc::Expr],
         kwargs: &[(String, dc::Expr)],
@@ -239,7 +236,7 @@ impl Interp {
     /// Binding comes before the recursion guard because the compiled program binds
     /// at the call site or in the dispatcher, before the callee counts against the
     /// limit.
-    fn call_user(
+    pub(crate) fn call_user(
         &mut self,
         template: &Template,
         callee: Callee,
@@ -354,90 +351,6 @@ impl Interp {
         let value = self.eval(default, Ctx::top(&Locals::default(), 0));
         self.unsited = sited;
         value
-    }
-
-    fn call_method(&mut self, recv: Value, name: &str, args: Vec<Value>) -> DogeResult<Value> {
-        if !matches!(recv, Value::Object(_)) {
-            return builtin_method(&recv, name, args, &mut |f, a| {
-                self.call_value(f, a, Vec::new())
-            });
-        }
-        let class_id = object_class_id(&recv)?;
-        match self.resolve_method(class_id, name) {
-            Some((template, _)) => {
-                let label = template.label.clone();
-                self.call_user(&template, (&[], None), args, Vec::new(), Some(recv), &label)
-            }
-            None => Err(doge_runtime::no_such_method(&recv, name)),
-        }
-    }
-
-    #[inline(never)]
-    pub(crate) fn eval_super_call(
-        &mut self,
-        method: &str,
-        args: &[dc::Expr],
-        span: dc::Span,
-        cx: Ctx,
-    ) -> DogeResult<Value> {
-        let (template, self_value) = self.super_target(method, cx).expect(
-            "compiler bug: the checker allows super only in a method whose parent class defines it",
-        );
-        let args = self.eval_positional(args, &[], cx)?;
-        let label = template.label.clone();
-        let called = self.call_user(
-            &template,
-            (&[], None),
-            args,
-            Vec::new(),
-            Some(self_value),
-            &label,
-        );
-        self.at(called, cx, span)
-    }
-
-    /// The method and the receiver.
-    fn super_target(&self, method: &str, cx: Ctx) -> Option<(Rc<Template>, Value)> {
-        let func = cx.func?;
-        let (template, _) = self.resolve_method(func.super_class?, method)?;
-        let self_value = self.slot_value(cx, *func.frame.params.first()?)?;
-        Some((template, self_value))
-    }
-
-    /// The nearest definition up the ancestry, with the class that defines it.
-    pub(crate) fn resolve_method(&self, class_id: u32, name: &str) -> Option<(Rc<Template>, u32)> {
-        let parent_of = |cid: u32| self.classes[cid as usize].parent;
-        dc::walk_ancestry(class_id, parent_of, self.classes.len())
-            .find_map(|cid| Some((self.classes[cid as usize].methods.get(name)?.clone(), cid)))
-    }
-
-    #[inline(never)]
-    fn construct(
-        &mut self,
-        class_id: u32,
-        args: Vec<Value>,
-        kwargs: Vec<(String, Value)>,
-        label: &str,
-    ) -> DogeResult<Value> {
-        let class = self.classes[class_id as usize].clone();
-        let object = Value::object(class_id, &class.name);
-        match self.resolve_method(class_id, "init") {
-            Some((init, _)) => {
-                self.call_user(
-                    &init,
-                    (&[], None),
-                    args,
-                    kwargs,
-                    Some(object.clone()),
-                    label,
-                )?;
-            }
-            None => {
-                // No `init` anywhere in the chain: construction takes no arguments.
-                self.bind_args(&dc::Params::default(), args, kwargs, label)?;
-            }
-        }
-        Ok(object)
     }
 
     /// `base.member(args)` on a module, located at the call's `span` once its

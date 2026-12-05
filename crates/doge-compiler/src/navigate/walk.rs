@@ -4,6 +4,7 @@
 use super::bind::{At, Binder};
 use super::Target;
 use crate::ast::{for_each_child_block, Expr, FuncDefRef, InterpPart, Res, Stmt};
+use crate::symbols::BUILTIN_CLASSES;
 use crate::token::Span;
 
 impl<'p> Binder<'p> {
@@ -110,7 +111,15 @@ impl<'p> Binder<'p> {
             Res::Builtin(index) => crate::builtins::BUILTINS
                 .get(index as usize)
                 .map(Target::Builtin),
-            _ => self.symbol(at.file, name, res).map(Target::Symbol),
+            _ => self
+                .symbol(at.file, name, res)
+                .map(Target::Symbol)
+                .or_else(|| {
+                    let builtin = BUILTIN_CLASSES.into_iter().find(|class| *class == name);
+                    builtin
+                        .filter(|_| res == Res::Class)
+                        .map(Target::BuiltinClass)
+                }),
         };
         if let Some(target) = target {
             self.record(at.file, span, target, false, write, Some(at.frame));

@@ -45,9 +45,6 @@ pub struct Params {
     pub vararg: Option<String>,
 }
 
-/// Variants mirror the docs/GRAMMAR.md grammar.
-// `ExprStmt` is the conventional name for a bare-expression statement.
-#[allow(clippy::enum_variant_names)]
 /// The `oh no [err]!` clause of a `pls`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Catch {
@@ -59,6 +56,9 @@ pub struct Catch {
     pub body: Vec<Stmt>,
 }
 
+/// Variants mirror the docs/GRAMMAR.md grammar.
+// `ExprStmt` is the conventional name for a bare-expression statement.
+#[allow(clippy::enum_variant_names)]
 #[derive(Debug, Clone, PartialEq)]
 pub enum Stmt {
     /// `such x = e`, or a destructuring `such a, b = e` / `such a, many rest = e`.
