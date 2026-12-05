@@ -184,16 +184,12 @@ fn parse_for(path: &str, source: &str, running: &str) -> Result<Manifest, Diagno
                         })?;
                         version = Some(string);
                     }
-                    "entry" => {
-                        check_entry(&string).map_err(|why| {
-                            err(
-                                line_no,
-                                &why,
-                                "write a path relative to the project root with /, e.g. entry = \"src/main.doge\"",
-                            )
-                        })?;
-                        entry = Some((string, line_no));
+                    "entry" if !inside_project(&string) => {
+                        let why = format!("the entry {string:?} is not a path inside the project");
+                        let fix = "write a path relative to the project root with /, e.g. entry = \"src/main.doge\"";
+                        return Err(err(line_no, &why, fix));
                     }
+                    "entry" => entry = Some((string, line_no)),
                     "doge" => {
                         check_doge(&string, running)
                             .map_err(|(code, why, hint)| diag(code, line_no, &why, &hint))?;
@@ -272,23 +268,14 @@ pub fn check_package_name(name: &str) -> Result<(), String> {
     ))
 }
 
-/// The entry is a path inside the project, so a package never builds a file
-/// outside its own directory (or its git checkout).
-fn check_entry(entry: &str) -> Result<(), String> {
-    let inside = !entry.is_empty()
+/// Whether `entry` is a path inside the project, so a package never builds a
+/// file outside its own directory (or its git checkout).
+fn inside_project(entry: &str) -> bool {
+    use std::path::Component::{CurDir, Normal};
+    let mut parts = std::path::Path::new(entry).components();
+    !entry.is_empty()
         && !entry.contains('\\')
-        && std::path::Path::new(entry).components().all(|part| {
-            matches!(
-                part,
-                std::path::Component::Normal(_) | std::path::Component::CurDir
-            )
-        });
-    if inside {
-        return Ok(());
-    }
-    Err(format!(
-        "the entry {entry:?} is not a relative path inside the project"
-    ))
+        && parts.all(|part| matches!(part, Normal(_) | CurDir))
 }
 
 /// An alias is the name `so <alias>` binds, so it must lex as one identifier
@@ -727,6 +714,7 @@ mod tests {
         let err = parse("doge.toml", "[package]\nname = \"a\"\nauthor = \"me\"\n").unwrap_err();
         assert!(err.message.contains("author"));
     }
+
     #[test]
     fn the_entry_stays_inside_the_project() {
         let entry = |value: &str| format!("[package]\nname = \"a\"\nentry = \"{value}\"\n");
@@ -742,7 +730,10 @@ mod tests {
         ] {
             let err = parse_err(&entry(outside));
             assert_eq!(err.code, codes::MANIFEST_INVALID, "{outside}");
-            assert!(err.message.contains("not a relative path"), "{outside}");
+            assert!(
+                err.message.contains("not a path inside the project"),
+                "{outside}"
+            );
         }
     }
 
