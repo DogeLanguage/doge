@@ -1,0 +1,7 @@
+very alias. much shadow. (error E0613)
+
+  tests/fixtures/alias_reserved.doge:1:13
+  1 | so hunt aka nerd
+    |             ^^^^ nerd is a built-in module's name, so it cannot name an alias
+
+such fix: pick another name: aka my_nerd

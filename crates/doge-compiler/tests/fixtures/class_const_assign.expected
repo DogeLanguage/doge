@@ -1,0 +1,15 @@
+very constant. much class. (error E0513)
+
+  tests/fixtures/class_const_assign.doge:5:9
+  5 |         self.ORIGIN = "elsewhere"
+    |         ^^^^^^^^^^^ ORIGIN is a constant of Point and cannot be assigned
+
+such fix: use a field with another name
+
+very constant. much class. (error E0513)
+
+  tests/fixtures/class_const_assign.doge:8:1
+  8 | Point.ORIGIN = "moved"
+    | ^^^^^^^^^^^^ ORIGIN is a constant of Point and cannot be assigned
+
+such fix: use a field with another name

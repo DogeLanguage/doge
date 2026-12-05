@@ -137,7 +137,9 @@ A *caught* error (`pls`/`oh no`) is not just this text: `oh no err!` binds an
 `Error` object carrying the same class, message, hint, and raise location the
 report above shows, as `err.type`, `err.message`, `err.hint`, `err.file`, and
 `err.line`. A user error class (`many DogMissing much Error:`) is reported under
-its own name, `very error. much broken. (DogMissing)`. The attributes and the
+its own name, `very error. much broken. (DogMissing)`, and when its class defines
+the display hook `show`, the report's message line is what `show` returns (while
+`err.message` stays the text given to `super.init`). The attributes and the
 `bonk err` re-raise semantics live in [SYNTAX.md](SYNTAX.md) §7.
 
 Rules:

@@ -87,8 +87,26 @@ impl Binder<'_> {
                     );
                 }
             }
-            Stmt::Import { module, path, span } => {
-                self.declare_import(file, frame, module, path.is_some(), *span)
+            Stmt::Import {
+                module,
+                path,
+                alias,
+                span,
+            } => {
+                let at = match alias {
+                    Some(alias) => Some(alias.span),
+                    None if path.is_some() => self.tokens[file as usize].string_from(span.start),
+                    None => self.tokens[file as usize].name_from(span.start, module),
+                };
+                let Some(at) = at else { return };
+                let id = self.declare_import(file, frame, module, at, *span);
+                self.nav.symbols[id].alias = alias.is_some();
+                if let (Some(alias), None) = (alias, path) {
+                    let named = self.tokens[file as usize].name_from(span.start, &alias.of);
+                    if let (Some(at), Some(import)) = (named, self.nav.symbols[id].import) {
+                        self.record(file, at, Target::Module(import), false, false, None);
+                    }
+                }
             }
             Stmt::FuncDef { .. } => {
                 if let Some(def) = FuncDefRef::of(stmt) {
@@ -99,6 +117,7 @@ impl Binder<'_> {
                 name,
                 parent,
                 methods,
+                consts,
                 span,
             } => {
                 let Some(at) = self.tokens[file as usize].name_from(span.start, name) else {
@@ -115,6 +134,11 @@ impl Binder<'_> {
                         self.nav.symbols[id].methods.push(m);
                     }
                 }
+                for constant in consts {
+                    if let Some(c) = self.declare_class_const(file, constant, id) {
+                        self.nav.symbols[id].methods.push(c);
+                    }
+                }
             }
             Stmt::Assign { .. }
             | Stmt::Bark { .. }
@@ -129,16 +153,14 @@ impl Binder<'_> {
         }
     }
 
-    fn declare_import(&mut self, file: u32, frame: usize, module: &str, by_path: bool, span: Span) {
-        let tokens = &self.tokens[file as usize];
-        let at = if by_path {
-            tokens.string_from(span.start)
-        } else {
-            tokens.name_from(span.start, module)
-        };
-        let Some(at) = at else {
-            return;
-        };
+    fn declare_import(
+        &mut self,
+        file: u32,
+        frame: usize,
+        module: &str,
+        at: Span,
+        span: Span,
+    ) -> usize {
         let id = self.bind_at(file, frame, Res::Module, module, at, SymbolKind::Module);
         let program_file = self.file(file);
         let import = program_file
@@ -156,6 +178,25 @@ impl Binder<'_> {
         let symbol = &mut self.nav.symbols[id];
         symbol.import = import;
         symbol.detail = source_text(&program_file.source, span);
+        id
+    }
+
+    /// Declare a `so NAME = e` constant of `class`, reached through the class or
+    /// an instance, never bound by a frame.
+    fn declare_class_const(&mut self, file: u32, constant: &Stmt, class: usize) -> Option<usize> {
+        let Stmt::ConstDecl {
+            name, expr, span, ..
+        } = constant
+        else {
+            return None;
+        };
+        let at = self.tokens[file as usize].name_from(span.start, name)?;
+        let id = self.bind(file, None, None, name, at, SymbolKind::Constant);
+        let value = source_text(&self.file(file).source, expr.span());
+        let symbol = &mut self.nav.symbols[id];
+        symbol.owner = Some(class);
+        symbol.detail = format!("so {name} = {value}");
+        Some(id)
     }
 
     /// Declare a function, or a method of `class`: its name where the resolver
@@ -245,14 +286,33 @@ impl Binder<'_> {
             let Some(&child) = self.defined.get(&(file.file_id, span.start)) else {
                 continue;
             };
-            let named = Binding::Named {
-                file: file.file_id,
-                name: parent.clone(),
+            let at = Some(parent.name_span());
+            let home = match (&parent.module, parent.module_span()) {
+                (Some(module), Some(module_at)) => {
+                    let import = Binding::Named {
+                        file: file.file_id,
+                        name: module.clone(),
+                    };
+                    if let Some(&import) = self.bindings.get(&import) {
+                        let target = Target::Symbol(import);
+                        self.record(file.file_id, module_at, target, false, false, None);
+                    }
+                    let found = file.user_imports.iter().find(|(name, _)| name == module);
+                    let Some(&(_, target)) = found else {
+                        continue;
+                    };
+                    target
+                }
+                _ => file.file_id,
             };
-            let after = self.nav.symbols[child].span.end;
-            let at = self.tokens[file.file_id as usize].name_from(after, parent);
+            let named = Binding::Named {
+                file: home,
+                name: parent.name.clone(),
+            };
             let Some(&parent_id) = self.bindings.get(&named) else {
-                let builtin = BUILTIN_CLASSES.into_iter().find(|class| class == parent);
+                let builtin = BUILTIN_CLASSES
+                    .into_iter()
+                    .find(|class| parent.module.is_none() && *class == parent.name);
                 if let (Some(class), Some(at)) = (builtin, at) {
                     let target = Target::BuiltinClass(class);
                     self.record(file.file_id, at, target, false, false, None);

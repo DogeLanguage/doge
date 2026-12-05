@@ -1,0 +1,87 @@
+# show decides how an object prints, equals decides ==
+
+many Point:
+    such init much x, y:
+        self.x = x
+        self.y = y
+    wow
+
+    such show:
+        return "Point({self.x}, {self.y})"
+    wow
+
+    such equals much other:
+        return isa(other, Point) and self.x == other.x and self.y == other.y
+    wow
+wow
+
+# a subclass inherits both hooks
+many Pixel much Point:
+wow
+
+such p = Point(1, 2)
+bark p
+bark [p, {"at": p}]
+bark "found {p} and [{p:>12}]"
+bark str(Pixel(3, 4))
+
+bark p == Point(1, 2)
+bark p != Point(2, 1)
+bark Pixel(1, 2) == p
+bark 5 == p
+bark p == 5
+
+such ps = [Point(0, 0), Point(1, 1), Point(0, 0)]
+bark Point(1, 1) in ps
+bark ps.count(Point(0, 0))
+bark ps.index_of(Point(1, 1))
+ps.remove(Point(0, 0))
+bark ps
+bark [Point(1, 1), Point(0, 0)] == ps
+
+# an object without hooks keeps identity and <Name>
+many Plain:
+wow
+such a = Plain()
+bark a
+bark [a == a, a == Plain()]
+
+# an error class's show is its message wherever it prints
+many Lost much Error:
+    such init much what:
+        super.init("lost {what}")
+        self.what = what
+    wow
+
+    such show:
+        return "Lost({self.what})"
+    wow
+wow
+
+pls
+    bonk Lost("bone")
+oh no err!
+    bark err
+    bark [err]
+    bark err.message
+
+# a hook that returns the wrong type is a TypeError
+many Odd:
+    such show:
+        return 7
+    wow
+
+    such equals much other:
+        return "maybe"
+    wow
+wow
+
+pls
+    bark Odd()
+oh no err!
+    bark "{err.type}: {err.message}"
+pls
+    bark Odd() == 1
+oh no err!
+    bark "{err.type}: {err.message}"
+wow

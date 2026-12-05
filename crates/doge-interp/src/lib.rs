@@ -17,6 +17,7 @@ use doge_runtime::{DogeError, DogeResult, Frame, SourceTable, Value};
 
 mod analyze;
 mod call;
+mod classes;
 mod exec;
 mod expr;
 mod literals;
@@ -146,6 +147,10 @@ struct ClassData {
     name: String,
     parent: Option<u32>,
     methods: HashMap<String, Rc<Template>>,
+    /// The file whose globals hold its constants, each as `Class.NAME`.
+    fid: u32,
+    /// Its own constants' names.
+    consts: Vec<String>,
     ctor_fn_id: usize,
 }
 
@@ -286,6 +291,18 @@ impl Interp {
         self.scope_of(fid).class_ids.get(name).copied()
     }
 
+    /// The class a `much` parent names in file `fid`: `module.Class` a class of
+    /// that imported module, a plain name [`Interp::class_named`].
+    fn parent_class(&self, fid: u32, parent: &dc::Parent) -> Option<u32> {
+        match &parent.module {
+            Some(module) => match self.import_ref(fid, module)? {
+                ModuleRef::User(target) => self.class_id_in(target, &parent.name),
+                ModuleRef::Stdlib(_) => None,
+            },
+            None => self.class_named(fid, &parent.name),
+        }
+    }
+
     /// The class `name` means in file `fid`: one it defines, else a built-in
     /// class, whose id is its position in the table.
     fn class_named(&self, fid: u32, name: &str) -> Option<u32> {
@@ -307,6 +324,8 @@ impl Interp {
                 name: name.to_string(),
                 parent: (id > 0).then_some(0),
                 methods: HashMap::new(),
+                fid: 0,
+                consts: Vec::new(),
                 ctor_fn_id,
             }));
         }
@@ -344,7 +363,10 @@ impl Interp {
         for file in &program.files {
             self.reserve_file(file.file_id, &file.shown_path, file.file_id);
         }
-        for file in &program.files {
+        // Dependency order, the entry last: a class's parent in another module is
+        // already there.
+        let order = program.init_order.iter().chain([&0]);
+        for file in order.filter_map(|&fid| program.files.get(fid as usize)) {
             let imports = resolved_imports(file, |target| target);
             self.integrate(Unit {
                 fid: file.file_id,
@@ -397,8 +419,12 @@ impl Interp {
     fn init_module(&mut self, stmts: &[dc::Stmt], fid: u32) -> DogeResult<()> {
         let top = Locals::default();
         for stmt in stmts {
-            if matches!(stmt, dc::Stmt::ConstDecl { .. }) {
-                self.exec_stmt(stmt, Ctx::top(&top, fid))?;
+            match stmt {
+                dc::Stmt::ConstDecl { .. } => {
+                    self.exec_stmt(stmt, Ctx::top(&top, fid))?;
+                }
+                dc::Stmt::ObjDef { .. } => self.exec_class_consts(stmt, Ctx::top(&top, fid))?,
+                _ => {}
             }
         }
         Ok(())
@@ -411,11 +437,13 @@ impl Interp {
         let entry = &program.files[0];
         let top = Locals::default();
         for stmt in &entry.script.stmts {
-            if matches!(
-                stmt,
-                dc::Stmt::FuncDef { .. } | dc::Stmt::ObjDef { .. } | dc::Stmt::Import { .. }
-            ) {
-                continue;
+            match stmt {
+                dc::Stmt::FuncDef { .. } | dc::Stmt::Import { .. } => continue,
+                dc::Stmt::ObjDef { .. } => {
+                    self.exec_class_consts(stmt, Ctx::top(&top, 0))?;
+                    continue;
+                }
+                _ => {}
             }
             match self.exec_stmt(stmt, Ctx::top(&top, 0))? {
                 Flow::Normal => {}

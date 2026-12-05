@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::ast::{Expr, FuncDefRef, Param, Params, Stmt};
+use crate::ast::{Expr, FuncDefRef, Param, Params, Parent, Stmt};
 use crate::modules::{Program, ProgramFile};
 use crate::stdlib::Module;
 use crate::token::Span;
@@ -79,6 +79,8 @@ pub(crate) struct Class {
     pub(crate) parent: Option<u32>,
     /// Each method as `(name, params)`; `params` excludes the implicit `self`.
     pub(crate) methods: Vec<(String, Params)>,
+    /// The names of its own `so NAME = e` constants, in source order.
+    pub(crate) consts: Vec<String>,
     /// Its `many Name` header, or the default span where no source has one: a
     /// built-in class, or one an earlier REPL snippet defined.
     pub(crate) header: Span,
@@ -111,9 +113,10 @@ impl ProgramIndex {
         for file in &program.files {
             classes.add_script(file.file_id, &file.script.stmts);
         }
+        let files: Vec<FileTable> = program.files.iter().map(file_table).collect();
         ProgramIndex {
-            files: program.files.iter().map(file_table).collect(),
-            classes: classes.link(),
+            classes: classes.link(&files),
+            files,
         }
     }
 
@@ -167,6 +170,27 @@ impl ProgramIndex {
                 .find(|(name, _)| name == method)
                 .map(|(_, params)| (c, params))
         })
+    }
+
+    /// The class whose constant `name` an instance of `class` reads: the nearest
+    /// in its ancestry that defines one.
+    pub(crate) fn resolve_const<'a>(&'a self, class: &'a Class, name: &str) -> Option<&'a Class> {
+        self.ancestry(class)
+            .find(|c| c.consts.iter().any(|own| own == name))
+    }
+
+    /// Every constant an instance of `class` reads, with the class that defines it
+    /// (the nearest redefinition wins).
+    pub(crate) fn effective_consts<'a>(&'a self, class: &'a Class) -> Vec<(&'a str, &'a Class)> {
+        let mut out: Vec<(&str, &Class)> = Vec::new();
+        for c in self.ancestry(class) {
+            for name in &c.consts {
+                if !out.iter().any(|(seen, _)| *seen == name.as_str()) {
+                    out.push((name.as_str(), c));
+                }
+            }
+        }
+        out
     }
 
     /// The nearest `init` in `class`'s ancestry: its defining class and that
@@ -266,6 +290,14 @@ pub(crate) fn file_table_of(
     }
 }
 
+/// The names of a class's constants, each a [`Stmt::ConstDecl`].
+pub fn const_names(consts: &[Stmt]) -> impl Iterator<Item = &str> {
+    consts.iter().filter_map(|stmt| match stmt {
+        Stmt::ConstDecl { name, .. } => Some(name.as_str()),
+        _ => None,
+    })
+}
+
 /// Whether `expr` evaluates to something no call can take: no operator, literal,
 /// or comprehension yields a function.
 fn never_callable(expr: &Expr) -> bool {
@@ -291,7 +323,7 @@ fn never_callable(expr: &Expr) -> bool {
 /// It starts with the [`BUILTIN_CLASSES`].
 pub(crate) struct ClassTable {
     classes: Vec<Class>,
-    parent_names: Vec<Option<String>>,
+    parent_names: Vec<Option<Parent>>,
 }
 
 impl Default for ClassTable {
@@ -303,13 +335,13 @@ impl Default for ClassTable {
         for (id, name) in BUILTIN_CLASSES.into_iter().enumerate() {
             let (parent, methods) = match id {
                 0 => (None, vec![("init".to_string(), error_init_params())]),
-                _ => (Some(BUILTIN_CLASSES[0].to_string()), Vec::new()),
+                _ => (Some(Parent::named(BUILTIN_CLASSES[0])), Vec::new()),
             };
             table.add(
                 BUILTIN_FILE,
                 (name.to_string(), Span::default()),
                 parent,
-                methods,
+                (methods, Vec::new()),
             );
         }
         table
@@ -318,12 +350,14 @@ impl Default for ClassTable {
 
 impl ClassTable {
     /// Add one class to file `file_id`; its id is its position in the table.
+    /// Add one class to file `file_id`; its id is its position in the table.
+    /// `members` are its methods and its constants' names.
     pub(crate) fn add(
         &mut self,
         file_id: u32,
         (name, header): (String, Span),
-        parent: Option<String>,
-        methods: Vec<(String, Params)>,
+        parent: Option<Parent>,
+        (methods, consts): (Vec<(String, Params)>, Vec<String>),
     ) {
         self.classes.push(Class {
             file_id,
@@ -331,6 +365,7 @@ impl ClassTable {
             id: self.classes.len() as u32,
             parent: None,
             methods,
+            consts,
             header,
         });
         self.parent_names.push(parent);
@@ -343,6 +378,7 @@ impl ClassTable {
                 name,
                 parent,
                 methods,
+                consts,
                 span,
             } = stmt
             {
@@ -351,28 +387,37 @@ impl ClassTable {
                     .filter_map(FuncDefRef::of)
                     .map(|def| (def.name.to_string(), def.params.clone()))
                     .collect();
-                self.add(file_id, (name.clone(), *span), parent.clone(), methods);
+                let consts = const_names(consts).map(str::to_string).collect();
+                let members = (methods, consts);
+                self.add(file_id, (name.clone(), *span), parent.clone(), members);
             }
         }
     }
 
-    /// Resolve every parent name to a class of the same file, else a built-in
-    /// class. An unresolved name only survives in an unchecked program, and simply
-    /// leaves `parent` as `None`.
-    pub(crate) fn link(self) -> Vec<Class> {
+    /// Resolve every parent to a class of the same file (else a built-in class),
+    /// or, for `module.Class`, to a class of the user module the file imports by
+    /// that name. An unresolved parent only survives in an unchecked program, and
+    /// simply leaves `parent` as `None`.
+    pub(crate) fn link(self, files: &[FileTable]) -> Vec<Class> {
         let mut classes = self.classes;
         for (id, parent) in self.parent_names.iter().enumerate() {
-            if let Some(parent) = parent {
-                let file_id = classes[id].file_id;
-                let named = |file: u32| {
-                    classes
-                        .iter()
-                        .find(|c| c.file_id == file && &c.name == parent)
-                        .map(|c| c.id)
-                };
-                let found = named(file_id).or_else(|| named(BUILTIN_FILE));
-                classes[id].parent = found;
-            }
+            let Some(parent) = parent else {
+                continue;
+            };
+            let file_id = classes[id].file_id;
+            let named = |file: u32| {
+                classes
+                    .iter()
+                    .find(|c| c.file_id == file && c.name == parent.name)
+                    .map(|c| c.id)
+            };
+            classes[id].parent = match &parent.module {
+                Some(module) => files
+                    .get(file_id as usize)
+                    .and_then(|table| table.user_imports.get(module))
+                    .and_then(|&target| named(target)),
+                None => named(file_id).or_else(|| named(BUILTIN_FILE)),
+            };
         }
         classes
     }

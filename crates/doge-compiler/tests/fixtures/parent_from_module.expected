@@ -1,0 +1,23 @@
+very parent. much unknown. (error E0501)
+
+  tests/fixtures/parent_from_module.doge:4:18
+  4 | many Square much shapes.Shap:
+    |                  ^^^^^^^^^^^ shapes has no class Shap
+
+such fix: did you mean shapes.Shape?
+
+very parent. much unknown. (error E0501)
+
+  tests/fixtures/parent_from_module.doge:6:18
+  6 | many Circle much nerd.Round:
+    |                  ^^^^^^^^^^ nerd is a built-in module, which defines no classes
+
+such fix: inherit from a class of a .doge file: many Circle much utils.Base:
+
+very parent. much unknown. (error E0501)
+
+  tests/fixtures/parent_from_module.doge:8:16
+  8 | many Line much geometry.Line:
+    |                ^^^^^^^^^^^^^ Line inherits from geometry.Line, but this file imports no module geometry
+
+such fix: import it first: so geometry

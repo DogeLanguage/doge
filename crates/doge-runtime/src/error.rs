@@ -278,9 +278,15 @@ impl std::error::Error for DogeError {}
 
 const ASSERT_DEFAULT_MESSAGE: &str = "such amaze. much false.";
 
-pub fn assert_error(message: Option<&Value>) -> DogeError {
-    let text = match message {
-        Some(value) => value.to_string(),
+/// An object message shows through its `show` hook; a hook that fails raises
+/// its own error instead.
+pub fn assert_error(
+    message: Option<&Value>,
+    engine: &mut dyn crate::functions::Engine,
+) -> DogeError {
+    let text = match message.map(|value| crate::display::display(value, engine)) {
+        Some(Ok(text)) => text,
+        Some(Err(err)) => return err,
         None => ASSERT_DEFAULT_MESSAGE.to_string(),
     };
     DogeError::new(ErrorKind::AssertError, text)
@@ -347,11 +353,14 @@ mod tests {
 
     #[test]
     fn assert_error_uses_message_or_default() {
-        let with_message = assert_error(Some(&Value::str("age much wrong")));
+        let with_message = assert_error(
+            Some(&Value::str("age much wrong")),
+            &mut crate::functions::NoProgram,
+        );
         assert_eq!(with_message.kind, ErrorKind::AssertError);
         assert_eq!(with_message.message, "age much wrong");
 
-        let without = assert_error(None);
+        let without = assert_error(None, &mut crate::functions::NoProgram);
         assert_eq!(without.kind, ErrorKind::AssertError);
         assert_eq!(without.message, ASSERT_DEFAULT_MESSAGE);
     }

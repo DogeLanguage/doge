@@ -207,9 +207,7 @@ impl Checker<'_> {
                 Stmt::Import { module, span, .. } => (module.as_str(), *span),
                 _ => continue,
             };
-            if BUILTIN_CLASSES.contains(&name) {
-                found.push(self.builtin_class_clash(name, span));
-            } else if seen.contains_key(name) || hoisted.contains(name) {
+            if seen.contains_key(name) || hoisted.contains(name) {
                 let message = format!("{name} is already defined");
                 let first = seen
                     .get(name)
@@ -247,27 +245,7 @@ impl Checker<'_> {
                 }
             }
         }
-        let mut taken: Vec<&str> = BUILTIN_CLASSES
-            .into_iter()
-            .filter(|name| hoisted.contains(name))
-            .collect();
-        taken.sort_unstable();
-        for name in taken {
-            if let Some(span) = unknown::first_variable(self.names, name) {
-                found.push(self.builtin_class_clash(name, span));
-            }
-        }
         self.diags.extend(found);
-    }
-
-    /// A top-level definition or variable takes the name of a built-in class.
-    fn builtin_class_clash(&self, name: &str, span: Span) -> Diagnostic {
-        self.diag(
-            codes::DUPLICATE_NAME,
-            span,
-            format!("{name} is already a built-in class"),
-        )
-        .with_hint("pick a different name")
     }
 
     /// Check a function or method body: its header, its nested functions' names,

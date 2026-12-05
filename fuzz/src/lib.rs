@@ -2,7 +2,7 @@
 //! libFuzzer reports as a crash with the input that caused it.
 
 use doge_compiler::{Diagnostic, Diagnostics};
-use doge_runtime::{try_values_equal, Value};
+use doge_runtime::{try_values_equal, NoHooks, Value};
 
 pub const PATH: &str = "fuzz.doge";
 
@@ -49,9 +49,10 @@ pub fn sane_diagnostic(diag: &Diagnostic, source: &str) {
     assert!(rendered.contains(&diag.message), "render drops the message");
 }
 
-/// `==` on parsed values, which nest far less than the equality walk's limit.
+/// `==` on parsed values, which nest far less than the equality walk's limit and
+/// hold no objects, so no hook runs.
 pub fn equal(a: &Value, b: &Value) -> bool {
-    try_values_equal(a, b).expect("parsed values compare")
+    try_values_equal(a, b, &mut NoHooks).expect("parsed values compare")
 }
 
 /// What `bark` would print, so a mismatch report is readable.

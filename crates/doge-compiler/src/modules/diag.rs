@@ -115,15 +115,57 @@ pub(super) fn read_error_diag(
 
 /// A user file whose name collides with a stdlib module: the import would always
 /// mean the stdlib, so the file can never be reached.
-pub(super) fn shadow_diag(path: &str, source: &str, name: &str, span: Span) -> Diagnostic {
+pub(super) fn shadow_diag(
+    path: &str,
+    source: &str,
+    name: &str,
+    raw: Option<&str>,
+    span: Span,
+) -> Diagnostic {
+    let raw = raw.unwrap_or_default();
     diag(
         codes::IMPORT_SHADOWS_STDLIB,
         path,
         source,
         span,
-        format!("{name}.doge shadows the built-in module {name}"),
+        format!("{name}.doge would bind the name of the built-in module {name}"),
     )
-    .with_hint(format!("rename your file: {name} is a doge stdlib module"))
+    .with_hint(format!("name it with aka: so \"{raw}\" aka my_{name}"))
+}
+
+/// An `aka` alias that takes a built-in module's name.
+pub(super) fn alias_reserved_diag(path: &str, source: &str, alias: &str, span: Span) -> Diagnostic {
+    diag(
+        codes::ALIAS_RESERVED,
+        path,
+        source,
+        span,
+        format!("{alias} is a built-in module's name, so it cannot name an alias"),
+    )
+    .with_hint(format!("pick another name: aka my_{alias}"))
+}
+
+/// A module the file already imports under another name.
+pub(super) fn import_twice_diag(
+    path: &str,
+    source: &str,
+    (module, first): (&str, &str),
+    first_line: u32,
+    span: Span,
+) -> Diagnostic {
+    let named = if first == module {
+        String::new()
+    } else {
+        format!(" (as {first})")
+    };
+    diag(
+        codes::IMPORT_TWICE,
+        path,
+        source,
+        span,
+        format!("{module} is already imported on line {first_line}{named}"),
+    )
+    .with_hint(format!("use one name for it: {first}"))
 }
 
 /// A name that is both a declared dependency and a sibling `<name>.doge`: the

@@ -13,13 +13,19 @@ impl Codegen {
         let mut emit = Emit {
             index: &index,
             file_id: 0,
-            current_class: None,
-            self_res: Res::Unresolved,
             analysis: &analysis,
             uses_method_call: Cell::new(false),
             uses_call_value: Cell::new(false),
             uses_engine: Cell::new(false),
+            hooks: index.classes.iter().any(|class| {
+                let methods = class.methods.iter();
+                methods
+                    .map(|(name, _)| name)
+                    .any(|name| name == "show" || name == "equals")
+            }),
             uses_attr_read: Cell::new(false),
+            uses_class_consts: Cell::new(false),
+            uses_member_call: Cell::new(false),
             uses_builtin_classes: Cell::new(false),
             builtin_ctors: RefCell::new(HashSet::new()),
             uses_pup_entry: Cell::new(false),
@@ -50,6 +56,9 @@ impl Codegen {
         emit.loop_stack.clear();
         emit.cleanup_stack.clear();
         emit.site_mode.set(SiteMode::Unsited);
+        if emit.uses_builtin_classes.get() && emit.hooks {
+            emit.uses_engine.set(true);
+        }
         let dispatch = self.dispatch(&emit);
         let pup_support = self.emit_pup_support(program, &env_fields, &emit);
         if !dispatch.is_empty() || emit.uses_builtin_classes.get() {
@@ -136,6 +145,7 @@ impl Codegen {
                     .filter(|global| !global.function)
                     .map(|global| EnvField {
                         name: field_name(file.file_id, &global.name),
+                        shown: global.name.clone(),
                         cell: global.cell,
                     })
             })
@@ -150,18 +160,22 @@ impl Codegen {
         for &fid in &program.init_order {
             self.enter_file(emit, fid);
             for stmt in &program.files[fid as usize].script.stmts {
-                if matches!(stmt, Stmt::ConstDecl { .. }) {
-                    self.stmt(stmt, 1, emit, &mut run_body);
+                match stmt {
+                    Stmt::ConstDecl { .. } => self.stmt(stmt, 1, emit, &mut run_body),
+                    Stmt::ObjDef { .. } => self.class_consts(stmt, 1, emit, &mut run_body),
+                    _ => {}
                 }
             }
         }
         self.enter_file(emit, 0);
         for stmt in &program.files[0].script.stmts {
-            if matches!(
-                stmt,
-                Stmt::FuncDef { .. } | Stmt::ObjDef { .. } | Stmt::Import { .. }
-            ) {
-                continue;
+            match stmt {
+                Stmt::FuncDef { .. } | Stmt::Import { .. } => continue,
+                Stmt::ObjDef { .. } => {
+                    self.class_consts(stmt, 1, emit, &mut run_body);
+                    continue;
+                }
+                _ => {}
             }
             self.stmt(stmt, 1, emit, &mut run_body);
         }
@@ -204,13 +218,11 @@ impl Codegen {
                     emit.uses_builtin_classes.set(true);
                 }
                 self.constructor(index, class, &mut unit);
-                emit.current_class = Some(class.id);
                 for method in methods {
                     if let Stmt::FuncDef { span, .. } = method {
                         self.method(class, *span, emit, &mut unit);
                     }
                 }
-                emit.current_class = None;
                 units.push(unit);
             }
         }
@@ -229,7 +241,8 @@ impl Codegen {
             }
         }
         unit.push_str(&format!(
-            "\npub(crate) fn {METHOD_PREFIX}{ERROR_CLASS}_init(recv: Value, message: Value, _env: &mut Env) -> DogeResult<Value> {{\n    error_init(&recv, &message)\n}}\n"
+            "\npub(crate) fn {METHOD_PREFIX}{ERROR_CLASS}_init(recv: Value, message: Value, env: &mut Env) -> DogeResult<Value> {{\n    error_init(&recv, &message, {})\n}}\n",
+            emit.engine()
         ));
         unit
     }
@@ -256,6 +269,8 @@ impl Codegen {
 /// a value or, for a global a top-level loop binds afresh, a cell.
 pub(super) struct EnvField {
     pub(super) name: String,
+    /// The global's name as a message shows it.
+    pub(super) shown: String,
     pub(super) cell: bool,
 }
 

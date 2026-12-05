@@ -23,6 +23,9 @@ pub fn hover(program: &Program, nav: &Navigation, occurrence: &Occurrence) -> Op
                 (SymbolKind::Method, Some(class)) => {
                     text.push_str(&format!("\n\na method of `{}`", class.name));
                 }
+                (SymbolKind::Constant, Some(class)) => {
+                    text.push_str(&format!("\n\na constant of `{}`", class.name));
+                }
                 (SymbolKind::Parameter, Some(function)) => {
                     text.push_str(&format!("\n\na parameter of `{}`", function.name));
                 }
@@ -69,6 +72,11 @@ pub fn hover(program: &Program, nav: &Navigation, occurrence: &Occurrence) -> Op
                 text.push_str(&format!("\n\n{summary}"));
             }
             Some(text)
+        }
+        Target::Module(ImportOf::Stdlib(module)) => Some(module_hover(module)),
+        Target::Module(ImportOf::File(file)) => {
+            let path = &program.files.get(file as usize)?.path;
+            Some(format!("the module `{path}`"))
         }
         Target::StdlibMember(module, member) => {
             let shape = module

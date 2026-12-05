@@ -56,7 +56,7 @@ fn method_call_is_dynamic() {
 fn self_resolves_to_param() {
     let out = gen("many Shibe:\n    such speak:\n        bark self\n    wow\nwow\nsuch k = Shibe()\nk.speak()\nwow\n");
     assert!(out.contains("fn mb_13_speak(mut v_self: Value, env: &mut Env)"));
-    assert!(out.contains("bark(&v_self)?"));
+    assert!(out.contains("bark(&v_self, &mut NoHooks)?"));
 }
 
 #[test]

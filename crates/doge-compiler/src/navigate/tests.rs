@@ -360,6 +360,13 @@ fn every_name_in_the_examples_resolves() {
                 Target::Builtin(builtin) => builtin.name,
                 Target::BuiltinClass(name) => name,
                 Target::StdlibMember(_, member) => member,
+                Target::Module(ImportOf::Stdlib(module)) => module.name,
+                Target::Module(ImportOf::File(target)) => {
+                    let path = std::path::Path::new(&program.files[target as usize].path);
+                    path.file_stem()
+                        .and_then(|stem| stem.to_str())
+                        .unwrap_or_default()
+                }
             };
             assert_eq!(text, expected, "{}:{}", file.path, occurrence.span.line);
         }
@@ -414,4 +421,39 @@ fn lambda_parameters_and_comprehension_variables_are_their_own_symbols() {
     assert!(shown.is_some_and(|text| text.contains("a parameter of a `much` function")));
     let f = symbol_at(&nav, 0, offset(source, "f", 0));
     assert_eq!(nav.symbols[f].detail, "such f = much dog, many pups: …");
+}
+
+#[test]
+fn an_alias_is_the_import_and_renames_while_the_module_name_does_not() {
+    let source = "so nerd aka n\nbark n.sqrt(4)\nbark n.pi\nwow\n";
+    let (program, nav) = nav(source);
+    let alias = symbol_at(&nav, 0, offset(source, "n", 2));
+    assert_eq!(nav.symbols[alias].name, "n");
+    assert_eq!(reference_lines(&nav, alias), vec![1, 2, 3]);
+    assert!(nav.rename_refusal(alias).is_none());
+    let module = nav.at(0, offset(source, "nerd", 0)).map(|o| o.target);
+    assert!(matches!(module, Some(Target::Module(ImportOf::Stdlib(m))) if m.name == "nerd"));
+    let occurrence = nav
+        .at(0, offset(source, "nerd", 0))
+        .expect("the module name resolves");
+    let text = hover(&program, &nav, occurrence).expect("the module name hovers");
+    assert!(text.contains("so nerd"), "{text}");
+}
+
+#[test]
+fn a_class_constant_resolves_through_its_class_and_self() {
+    let source = "many P:\n    so ORIGIN = 0\n    such at:\n        return self.ORIGIN\n    wow\nwow\nmany Q much P:\nwow\nbark P.ORIGIN + Q.ORIGIN\nwow\n";
+    let (program, nav) = nav(source);
+    let origin = symbol_at(&nav, 0, offset(source, "ORIGIN", 0));
+    assert_eq!(nav.symbols[origin].kind, SymbolKind::Constant);
+    assert_eq!(reference_lines(&nav, origin), vec![2, 4, 9, 9]);
+    assert!(nav.rename_refusal(origin).is_some());
+    let occurrence = nav
+        .at(0, offset(source, "ORIGIN", 2))
+        .expect("P.ORIGIN resolves");
+    let text = hover(&program, &nav, occurrence).expect("a constant hovers");
+    assert!(
+        text.contains("so ORIGIN = 0") && text.contains("a constant of `P`"),
+        "{text}"
+    );
 }

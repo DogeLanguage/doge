@@ -108,6 +108,11 @@ impl Interp {
                 for template in class.methods.values() {
                     names.merge(resolver.template(template));
                 }
+                let home = self.home_of[class.fid as usize];
+                for constant in &class.consts {
+                    let key = dc::class_const_key(&class.name, constant);
+                    resolver.name(home, &key, &mut names);
+                }
                 names.lists()
             })
             .collect();

@@ -5,10 +5,10 @@
 mod props;
 
 use doge_runtime::{
-    add, eq, floordiv, lt, mul, rem, shl, shr, sub, to_float, to_int, to_str, ErrorKind, Value,
+    add, floordiv, lt, mul, rem, shl, shr, sub, to_float, to_int, ErrorKind, Value,
 };
 use num_bigint::BigInt;
-use props::{big, binop, dec, int, show, truthy};
+use props::{big, binop, dec, eq, int, show, to_str, truthy};
 use proptest::prelude::*;
 
 fn digits() -> impl Strategy<Value = String> {

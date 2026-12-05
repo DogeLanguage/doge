@@ -1,0 +1,14 @@
+so shapes aka geometry
+
+many Square much geometry.Shape:
+    so SIDES = 4
+
+    such name:
+        return "square of " + super.name()
+    wow
+wow
+
+such sq = Square(2)
+bark [sq.name(), sq.SIDES, geometry.Shape.SIDES, isa(sq, geometry.Shape)]
+bark type(sq)
+wow

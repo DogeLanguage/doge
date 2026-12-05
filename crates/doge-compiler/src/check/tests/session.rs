@@ -34,8 +34,9 @@ fn session() -> SessionScope {
             name: "Shibe".to_string(),
             parent: None,
             methods: vec![func("init", &["name"]), func("go", &["n"])],
+            consts: Vec::new(),
         }],
-        modules: vec!["nerd".to_string()],
+        modules: vec![("nerd".to_string(), crate::stdlib::module("nerd").unwrap())],
         ..SessionScope::default()
     }
 }

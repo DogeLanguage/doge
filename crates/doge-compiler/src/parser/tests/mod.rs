@@ -1,6 +1,7 @@
 use super::*;
 use crate::ast::dump;
 
+mod classes;
 mod recover;
 mod scoped;
 
@@ -239,7 +240,10 @@ fn object_can_name_a_parent() {
     match &script.stmts[0] {
         Stmt::ObjDef { name, parent, .. } => {
             assert_eq!(name, "Corgi");
-            assert_eq!(parent.as_deref(), Some("Shibe"));
+            assert_eq!(
+                parent.as_ref().map(|p| p.to_string()).as_deref(),
+                Some("Shibe")
+            );
         }
         other => panic!("expected ObjDef, got {other:?}"),
     }

@@ -1,0 +1,17 @@
+such limit:
+    return Gate.LIMIT
+wow
+
+pls
+    bark limit()
+oh no err!
+    bark "{err.type}: {err.message}"
+
+many Gate:
+    so LIMIT = 3
+wow
+
+bark limit()
+such g = Gate()
+g.LIMIT = 4
+wow

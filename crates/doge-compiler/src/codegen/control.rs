@@ -248,7 +248,7 @@ impl Codegen {
         out: &mut String,
     ) {
         let pad = "    ".repeat(level);
-        let error = format!("bonk_error(&{})", self.expr(expr, emit));
+        let error = format!("bonk_error(&{}, {})", self.expr(expr, emit), emit.engine());
         out.push_str(&format!("{pad}{};\n", self.raise(emit, &error, whole)));
     }
 
@@ -269,7 +269,11 @@ impl Codegen {
             Some(message) => format!("Some(&{})", self.expr(message, emit)),
             None => "None".to_string(),
         };
-        let raise = self.raise(emit, &format!("assert_error({message})"), whole);
+        let raise = self.raise(
+            emit,
+            &format!("assert_error({message}, {})", emit.engine()),
+            whole,
+        );
         out.push_str(&format!("{pad}if !({cond}).truthy() {{ {raise}; }}\n"));
     }
 

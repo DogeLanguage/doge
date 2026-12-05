@@ -28,9 +28,7 @@ impl Interp {
         kwargs: Vec<(String, Value)>,
     ) -> DogeResult<Value> {
         if !matches!(recv, Value::Object(_)) {
-            return builtin_method(&recv, name, call_args(args, kwargs), &mut |f, a| {
-                self.call_value(f, a, Vec::new())
-            });
+            return builtin_method(&recv, name, call_args(args, kwargs), self);
         }
         let class_id = object_class_id(&recv)?;
         match self.method_of(class_id, name) {
@@ -57,20 +55,21 @@ impl Interp {
                 let label = label.unwrap_or(ERROR_INIT_LABEL);
                 let bound = self.bind_args(&dc::error_init_params(), args, kwargs, label)?;
                 let message = bound.into_iter().next().unwrap_or(Value::None);
-                doge_runtime::error_init(&recv, &message)
+                doge_runtime::error_init(&recv, &message, self)
             }
         }
     }
 
     #[inline(never)]
+    /// `receiver` is where the method's `self` is reached here.
     pub(crate) fn eval_super_call(
         &mut self,
-        method: &str,
+        (method, receiver): (&str, dc::Res),
         (args, kwargs): (&[dc::Expr], &[(String, dc::Expr)]),
         span: dc::Span,
         cx: Ctx,
     ) -> DogeResult<Value> {
-        let (target, self_value) = self.super_target(method, cx).expect(
+        let (target, self_value) = self.super_target(method, receiver, cx).expect(
             "compiler bug: the checker allows super only in a method whose parent class defines it",
         );
         let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
@@ -79,10 +78,10 @@ impl Interp {
     }
 
     /// The method and the receiver.
-    fn super_target(&self, method: &str, cx: Ctx) -> Option<(Method, Value)> {
+    fn super_target(&self, method: &str, receiver: dc::Res, cx: Ctx) -> Option<(Method, Value)> {
         let func = cx.func?;
         let target = self.method_of(func.super_class?, method)?;
-        let self_value = self.slot_value(cx, *func.frame.params.first()?)?;
+        let self_value = self.slot_value(cx, receiver)?;
         Some((target, self_value))
     }
 

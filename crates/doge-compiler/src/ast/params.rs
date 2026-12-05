@@ -1,7 +1,27 @@
 use std::ops::Range;
 
-use super::{Expr, Params};
+use super::Expr;
 use crate::diagnostics::arity_phrase;
+use crate::token::Span;
+
+/// One formal parameter in a function header: its name and, optionally, a
+/// default value. A default is a literal (docs/SYNTAX.md §6), so it references no
+/// names and is safe to evaluate fresh at every call site.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Param {
+    pub name: String,
+    pub default: Option<Expr>,
+    pub span: Span,
+}
+
+/// Positional parameters in order, plus an optional trailing variadic (`many rest`)
+/// that collects the surplus arguments into a List. The parser enforces the order:
+/// required, then defaulted, then the variadic.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Params {
+    pub params: Vec<Param>,
+    pub vararg: Option<String>,
+}
 
 /// Where one parameter of a call gets its value.
 #[derive(Debug, Clone, Copy, PartialEq)]

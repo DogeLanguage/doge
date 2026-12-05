@@ -3,9 +3,9 @@
 
 use doge_compiler as dc;
 use doge_runtime::{
-    add, attr_get_or_bind, bitand, bitnot, bitor, bitxor, div, eq, floordiv, format_value, ge, gt,
+    add, attr_get_member, bitand, bitnot, bitor, bitxor, div, eq, floordiv, format_value, ge, gt,
     in_, index_get, interp, le, lt, mul, ne, neg, not_, not_in, not_set, pow, rem, shl, shr,
-    slice_get, sub, DogeError, DogeResult, FormatSpec, Value,
+    slice_get, sub, ClassConsts, DogeError, DogeResult, FormatSpec, Value,
 };
 
 use crate::Interp;
@@ -64,7 +64,9 @@ impl Interp {
                 args,
                 kwargs,
                 span,
-            } => self.eval_super_call(method, (args, kwargs), *span, cx),
+                receiver,
+                ..
+            } => self.eval_super_call((method, *receiver), (args, kwargs), *span, cx),
             dc::Expr::StrInterp { parts, .. } => self.eval_str_interp(parts, cx),
             dc::Expr::Lambda { span, .. } => self.eval_lambda(*span, cx),
             dc::Expr::Comprehension {
@@ -180,12 +182,12 @@ impl Interp {
                 dc::InterpPart::Expr(hole, None) => rendered.push(self.eval(hole, cx)?),
                 dc::InterpPart::Expr(hole, Some(spec)) => {
                     let value = self.eval(hole, cx)?;
-                    let formatted = format_value(&value, &runtime_spec(spec));
+                    let formatted = format_value(&value, &runtime_spec(spec), self);
                     rendered.push(self.at(formatted, cx, spec.span)?);
                 }
             }
         }
-        Ok(interp(&rendered))
+        interp(&rendered, self)
     }
 
     fn str_literal(&mut self, text: &str) -> Value {
@@ -234,7 +236,8 @@ impl Interp {
             _ => {
                 let left = self.eval(lhs, cx)?;
                 let right = self.eval(rhs, cx)?;
-                self.at(self.binop(op, &left, &right), cx, span)
+                let result = self.binop(op, &left, &right);
+                self.at(result, cx, span)
             }
         }
     }
@@ -254,7 +257,7 @@ impl Interp {
         Ok(Value::Bool(self.eval(rhs, cx)?.truthy()))
     }
 
-    pub(crate) fn binop(&self, op: dc::BinOp, l: &Value, r: &Value) -> DogeResult<Value> {
+    pub(crate) fn binop(&mut self, op: dc::BinOp, l: &Value, r: &Value) -> DogeResult<Value> {
         match op {
             dc::BinOp::Add => add(l, r),
             dc::BinOp::Sub => sub(l, r),
@@ -268,14 +271,14 @@ impl Interp {
             dc::BinOp::BitXor => bitxor(l, r),
             dc::BinOp::Shl => shl(l, r),
             dc::BinOp::Shr => shr(l, r),
-            dc::BinOp::Eq => eq(l, r),
-            dc::BinOp::NotEq => ne(l, r),
+            dc::BinOp::Eq => eq(l, r, self),
+            dc::BinOp::NotEq => ne(l, r, self),
             dc::BinOp::Lt => lt(l, r),
             dc::BinOp::LtEq => le(l, r),
             dc::BinOp::Gt => gt(l, r),
             dc::BinOp::GtEq => ge(l, r),
-            dc::BinOp::In => in_(l, r),
-            dc::BinOp::NotIn => not_in(l, r),
+            dc::BinOp::In => in_(l, r, self),
+            dc::BinOp::NotIn => not_in(l, r, self),
             dc::BinOp::And | dc::BinOp::Or => {
                 unreachable!(
                     "compiler bug: eval_binary short-circuits and/or, so binop never sees them"
@@ -284,6 +287,7 @@ impl Interp {
         }
     }
 
+    #[inline(never)]
     fn eval_attr(
         &mut self,
         obj: &dc::Expr,
@@ -295,9 +299,24 @@ impl Interp {
             let member = self.eval_module_member(module, base, name);
             return self.at(member, cx, span);
         }
+        if let Some(class_id) = self.class_ref(obj, cx) {
+            let read = self
+                .class_const(class_id, name)
+                .expect("compiler bug: the checker rejects an unknown class constant");
+            return self.at(read, cx, span);
+        }
         let recv = self.eval(obj, cx)?;
         // A bare `obj.name` read binds a method when there is no such field.
-        let read = attr_get_or_bind(&recv, name, &|cid, n| self.method_of(cid, n).is_some());
+        let consts = ClassConsts {
+            class_of: &|ctor| self.class_of_ctor(ctor),
+            read: &|cid| self.class_const(cid, name),
+        };
+        let read = attr_get_member(
+            &recv,
+            name,
+            &|cid, n| self.method_of(cid, n).is_some(),
+            &consts,
+        );
         self.at(read, cx, span)
     }
 

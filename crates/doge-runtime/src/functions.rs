@@ -161,25 +161,73 @@ pub struct Lineage {
     pub ctor: u32,
 }
 
-/// What a builtin needs from the engine running it: a call through a function
-/// value (a `key` function), and the class tree (`isa`).
+/// What the runtime needs from the engine running a program: a call through a
+/// function value (a `key` function, a `show` hook), and the class tree (`isa`,
+/// whether a class has a hook).
 pub trait Engine {
     fn call(&mut self, callee: Value, args: Vec<Value>) -> DogeResult;
 
     /// Whether the class with id `class_id` is the class whose value carries
     /// `ctor`, or inherits from it at any depth.
     fn inherits(&self, class_id: u32, ctor: u32) -> bool;
+
+    /// Whether an instance of class `class_id` has the method `name`, its own or
+    /// an inherited one.
+    fn has_method(&self, class_id: u32, name: &str) -> bool;
+}
+
+/// The engine of code that runs no program: no function value can be called, and
+/// no class exists. Runtime tests compare and display with it.
+#[cfg(test)]
+pub(crate) struct NoProgram;
+
+#[cfg(test)]
+impl Engine for NoProgram {
+    fn call(&mut self, _: Value, _: Vec<Value>) -> DogeResult {
+        Err(DogeError::type_error("no program runs here"))
+    }
+
+    fn inherits(&self, _: u32, _: u32) -> bool {
+        false
+    }
+
+    fn has_method(&self, _: u32, _: &str) -> bool {
+        false
+    }
+}
+
+/// A test engine whose function calls run the closure; no class exists.
+#[cfg(test)]
+pub(crate) struct Calls<F>(pub(crate) F);
+
+#[cfg(test)]
+impl<F: FnMut(Value, Vec<Value>) -> DogeResult> Engine for Calls<F> {
+    fn call(&mut self, callee: Value, args: Vec<Value>) -> DogeResult {
+        (self.0)(callee, args)
+    }
+
+    fn inherits(&self, _: u32, _: u32) -> bool {
+        false
+    }
+
+    fn has_method(&self, _: u32, _: &str) -> bool {
+        false
+    }
 }
 
 /// The compiled program's [`Engine`]: its dispatch tables and its globals.
 pub struct DispatchEngine<'a, E: 'static> {
-    dispatch: &'static Dispatch<E>,
+    dispatch: &'a Dispatch<E>,
     env: &'a mut E,
 }
 
 impl<E> Engine for DispatchEngine<'_, E> {
     fn call(&mut self, callee: Value, args: Vec<Value>) -> DogeResult {
         self.dispatch.call_value(callee, args.into(), self.env)
+    }
+
+    fn has_method(&self, class_id: u32, name: &str) -> bool {
+        self.dispatch.has_method(class_id, name)
     }
 
     fn inherits(&self, class_id: u32, ctor: u32) -> bool {
@@ -231,7 +279,7 @@ const fn name_key(name: &str) -> u64 {
 }
 
 impl<E> Dispatch<E> {
-    pub fn engine<'a>(&'static self, env: &'a mut E) -> DispatchEngine<'a, E> {
+    pub fn engine<'a>(&'a self, env: &'a mut E) -> DispatchEngine<'a, E> {
         DispatchEngine {
             dispatch: self,
             env,
@@ -261,6 +309,12 @@ impl<E> Dispatch<E> {
         self.method(class_id, name).is_some()
     }
 
+    /// The id of the class whose value carries the constructor `ctor`.
+    pub fn class_of(&self, ctor: u32) -> Option<u32> {
+        let at = self.lineage.iter().position(|link| link.ctor == ctor)?;
+        u32::try_from(at).ok()
+    }
+
     /// A non-object receiver goes to [`builtin_method`], which calls a function
     /// argument back through [`Dispatch::call_value`].
     pub fn call_method(&self, recv: Value, name: &str, args: CallArgs, env: &mut E) -> DogeResult {
@@ -283,9 +337,7 @@ impl<E> Dispatch<E> {
         args: CallArgs,
         env: &mut E,
     ) -> DogeResult {
-        builtin_method(&recv, name, args, &mut |f, a| {
-            self.call_value(f, a.into(), env)
-        })
+        builtin_method(&recv, name, args, &mut self.engine(env))
     }
 
     pub fn call_value(&self, callee: Value, args: CallArgs, env: &mut E) -> DogeResult {

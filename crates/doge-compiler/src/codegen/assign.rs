@@ -268,7 +268,12 @@ impl Codegen {
                 format!("{};", self.fail(emit, call, at))
             }
             Place::Field { recv, field, at } => {
-                let call = format!("attr_set(&{recv}, \"{field}\", {value})");
+                let call = if any_class_const(emit.index, &field) {
+                    emit.uses_class_consts.set(true);
+                    format!("attr_set_member(&{recv}, \"{field}\", {value}, &class_has_const)")
+                } else {
+                    format!("attr_set(&{recv}, \"{field}\", {value})")
+                };
                 format!("{};", self.fail(emit, call, at))
             }
         };

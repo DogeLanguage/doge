@@ -7,7 +7,7 @@ use std::collections::{BTreeSet, HashMap};
 use super::analysis::{Analysis, ArmSpec, FnInfo};
 use super::names::field_name;
 use super::program::EnvField;
-use crate::ast::{top_level_uses, FuncDefRef, Stmt};
+use crate::ast::{class_const_key, top_level_uses, FuncDefRef, Stmt};
 use crate::modules::Program;
 use crate::symbols::ProgramIndex;
 
@@ -127,6 +127,10 @@ pub(super) fn emit_zoom_table(
         .map(|class| {
             let mut names = Names::default();
             names.classes.extend(class.parent);
+            for constant in &class.consts {
+                let key = class_const_key(&class.name, constant);
+                resolver.name(class.file_id, &key, &mut names);
+            }
             for def in class_methods(program, class.file_id, &class.name) {
                 if let Some(info) = analysis.fn_info.get(&(class.file_id, def.span)) {
                     resolver.body(info, &mut names);
@@ -137,7 +141,7 @@ pub(super) fn emit_zoom_table(
         .collect();
     let names: Vec<String> = env_fields
         .iter()
-        .map(|field| format!("{:?}", shown_name(&field.name)))
+        .map(|field| format!("{:?}", field.shown))
         .collect();
 
     let mut out = String::new();
@@ -171,10 +175,6 @@ pub(super) fn emit_zoom_table(
 
 /// The user's name for an `Env` field: `v_total` or `g2_LIMIT` reads `total` or
 /// `LIMIT`.
-fn shown_name(field: &str) -> &str {
-    field.split_once('_').map_or(field, |(_, name)| name)
-}
-
 fn class_methods<'p>(program: &'p Program, file_id: u32, class: &str) -> Vec<FuncDefRef<'p>> {
     program
         .files

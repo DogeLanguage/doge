@@ -1,0 +1,25 @@
+very twice. much name. (error E0302)
+
+  tests/fixtures/class_member_clash.doge:3:5
+  2 |     so ORIGIN = 0
+    |     --------- first defined here
+  3 |     so ORIGIN = 1
+    |     ^^^^^^^^^ Point already has a constant ORIGIN
+
+such fix: pick a different name
+
+very twice. much name. (error E0302)
+
+  tests/fixtures/class_member_clash.doge:10:5
+  10 |     so ZERO = 0
+     |     ^^^^^^^ ZERO is a method of Point, so a constant cannot take its name
+
+such fix: pick a different name
+
+very twice. much name. (error E0302)
+
+  tests/fixtures/class_member_clash.doge:12:5
+  12 |     such ORIGIN:
+     |     ^^^^^^^^^^^ ORIGIN is a constant of Point, so a method cannot take its name
+
+such fix: pick a different name

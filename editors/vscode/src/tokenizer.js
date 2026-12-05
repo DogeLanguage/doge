@@ -33,8 +33,8 @@ const KEYWORD_WITH_NAME = new Set(['so', 'such', 'many', 'very']);
 // Every reserved word, so a group never swallows a following keyword as if it
 // were a bound name (highlighting stays sane on syntactically invalid input).
 const RESERVED = new Set([
-  'pls', 'anyway', 'bork', 'bonk', 'bark', 'amaze', 'wow', 'such', 'much', 'many', 'so', 'very',
-  'super', 'oh', 'no',
+  'pls', 'anyway', 'bork', 'bonk', 'bark', 'amaze', 'wow', 'such', 'much', 'many', 'so', 'aka',
+  'very', 'super', 'oh', 'no',
   'if', 'elif', 'else', 'for', 'while', 'in', 'return', 'continue',
   'and', 'or', 'not', 'true', 'false', 'none',
   'def', 'class',
@@ -285,9 +285,21 @@ function tokenize(text) {
       emit(i);
       i++;
       // `such`/`very` may declare a destructuring target list (`such a, b = …`);
-      // `so`/`many` bind a single name.
+      // `so`/`many` bind a single name, and `so … aka alias` binds the alias.
+      const isAka = (tok) => tok && tok.kind === 'word' && tok.text === 'aka';
       if (word === 'such' || word === 'very') {
         i = bindTargetList(i);
+      } else if (word === 'so' && (isAka(flat[i]) || isAka(flat[i + 1]))) {
+        if (!isAka(flat[i])) {
+          emit(i);
+          i++;
+        }
+        emit(i);
+        i++;
+        if (isName(flat[i])) {
+          bind(i);
+          i++;
+        }
       } else if (isName(flat[i])) {
         bind(i);
         i++;

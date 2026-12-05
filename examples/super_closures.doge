@@ -1,0 +1,32 @@
+# super works in a function, lambda, or comprehension written in a method
+
+many Animal:
+    such init much name:
+        self.name = name
+    wow
+
+    such sound much n:
+        return "{self.name} makes sound {n}"
+    wow
+wow
+
+many Shibe much Animal:
+    such sound much n:
+        return "bork"
+    wow
+
+    such chorus:
+        such sing much n:
+            return super.sound(n)
+        wow
+        such loud = much n: super.sound(n).upper()
+        bark sing(1)
+        bark loud(2)
+        bark [super.sound(i) for i in range(3, 5)]
+        return much: super.sound("later")
+    wow
+wow
+
+such later = Shibe("kabosu").chorus()
+bark later()
+wow

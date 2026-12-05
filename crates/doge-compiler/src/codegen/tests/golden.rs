@@ -8,8 +8,9 @@ fn golden_hello_output() {
 #![forbid(unsafe_code)]
 use doge_runtime::*;
 
-static SITES: [Frame; 3] = [
+static SITES: [Frame; 4] = [
     site(0, 2, 22, 2, 25, ""),
+    site(0, 2, 18, 2, 26, ""),
     site(0, 2, 6, 2, 26, ""),
     site(0, 2, 1, 2, 26, ""),
 ];
@@ -43,7 +44,7 @@ fn main() -> std::process::ExitCode {
 
 fn run(env: &mut Env) -> DogeResult<()> {
     env.v_age = Some(Value::int(7i64));
-    let _ = bark(&add(&str_const(0), &to_str(global_ref(&env.v_age, "age").at(&SITES[0])?)).at(&SITES[1])?).at(&SITES[2])?;
+    let _ = bark(&add(&str_const(0), &{ let __a0 = global_get(&env.v_age, "age").at(&SITES[0])?; to_str(&__a0, &mut NoHooks).at(&SITES[1])? }).at(&SITES[2])?, &mut NoHooks).at(&SITES[3])?;
     Ok(())
 }
 "#,
@@ -93,7 +94,7 @@ fn main() -> std::process::ExitCode {
 }
 
 fn run(env: &mut Env) -> DogeResult<()> {
-    let _ = bark(&f_greet(str_const(0), &mut *env).at(&SITES[0])?).at(&SITES[1])?;
+    let _ = bark(&f_greet(str_const(0), &mut *env).at(&SITES[0])?, &mut NoHooks).at(&SITES[1])?;
     Ok(())
 }
 
@@ -213,7 +214,7 @@ mod u_0 {
     }
 
     pub(crate) fn mb_13_speak(mut v_self: Value, env: &mut Env) -> DogeResult<Value> {
-        let _ = bark(&{ let mut chain = attr_get_or_bind(&v_self, "name", &class_has_method).at(&SITES[5])?; chain = add(&chain, &str_const(1)).at(&SITES[6])?; chain }).at(&SITES[7])?;
+        let _ = bark(&{ let mut chain = attr_get_or_bind(&v_self, "name", &class_has_method).at(&SITES[5])?; chain = add(&chain, &str_const(1)).at(&SITES[6])?; chain }, &mut NoHooks).at(&SITES[7])?;
         Ok(Value::None)
     }
 }
@@ -222,8 +223,8 @@ use u_0::*;
 mod u_1 {
     use super::*;
 
-    pub(crate) fn mf_0_init(recv: Value, message: Value, _env: &mut Env) -> DogeResult<Value> {
-        error_init(&recv, &message)
+    pub(crate) fn mf_0_init(recv: Value, message: Value, env: &mut Env) -> DogeResult<Value> {
+        error_init(&recv, &message, &mut NoHooks)
     }
 }
 use u_1::*;

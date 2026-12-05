@@ -5,15 +5,16 @@
 
 ## Layout
 
-- `analyze.rs`: fn ids, function templates, the flat class table.
+- `analyze.rs`: fn ids, templates, the flat class table.
 - `names.rs`: a file's globals; reading and writing a name's slot.
 - `exec.rs`: statements and `Flow`.
 - `expr.rs`: operators; `literals.rs`: the Str and big Int constant pool.
 - `call.rs`: functions, `bind_args`. `objects.rs`: methods, constructors, `super`.
+  `classes.rs`: class constants.
 - `scoped.rs`: lambdas, comprehensions, call-site spreads.
-- `natives.rs`: registers the compiler's `BUILTINS`/`MODULES` in the runtime's `natives`.
-- `session.rs`: REPL snippets (own files, file 0's scope), modules, the checker's scope.
-- `pack.rs`: `pack.zoom`: the reachable globals; replaying the units on the pup's thread.
+- `natives.rs`: the compiler's `BUILTINS`/`MODULES` in the runtime's `natives`.
+- `session.rs`: REPL snippets (own files, file 0's scope), modules, the checker scope.
+- `pack.rs`: `pack.zoom`: the reachable globals; replays the units on the pup's thread.
 
 ## Rules specific to this crate
 

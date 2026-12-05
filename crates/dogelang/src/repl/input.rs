@@ -1,6 +1,7 @@
 //! How typed, pasted, and piped input becomes entries to run. A line that
 //! leaves a construct open asks for more; a construct entered over several lines
-//! runs at a blank line once it is complete, so an `if` can still grow an `else`.
+//! runs at a blank line once it is complete, so an `if` can still grow an `else`,
+//! and a definition runs at the `wow` that closes it, which nothing can follow.
 //! A blank line inside a construct that is still open (a function's body, say)
 //! is kept, so pasted code keeps its blank lines. A block handed over at once
 //! (a paste, or a recalled history entry) runs as soon as it is complete.
@@ -96,9 +97,12 @@ impl Input {
                 };
             }
         }
+        let opened = self.pending() && status(&self.buffer) == Status::Incomplete;
         self.push(line);
         let ready = match status(&self.buffer) {
             Status::Incomplete => false,
+            // The `wow` that closes a definition leaves nothing it could grow.
+            Status::Complete if opened && is_end(line) => true,
             Status::Error | Status::Complete => self.lines == 1 || trimmed.is_empty(),
         };
         if ready {
@@ -203,7 +207,7 @@ mod tests {
         assert_eq!(
             lines("such f:\n    such x = 1\n\n    return x\nwow\n\nbark f()\n"),
             [
-                run("such f:\n    such x = 1\n\n    return x\nwow\n\n"),
+                run("such f:\n    such x = 1\n\n    return x\nwow\n"),
                 run("bark f()\n")
             ]
         );
@@ -211,11 +215,27 @@ mod tests {
 
     #[test]
     fn whatever_is_pending_at_the_end_of_input_runs() {
-        assert_eq!(
-            lines("such f:\n    return 1\nwow\nbark f()\n"),
-            [run("such f:\n    return 1\nwow\nbark f()\n")]
-        );
         assert_eq!(lines("such f:\n"), [run("such f:\n")]);
+        assert_eq!(
+            lines("if true:\n    bark 1\n"),
+            [run("if true:\n    bark 1\n")]
+        );
+    }
+
+    #[test]
+    fn the_wow_that_closes_a_definition_runs_it_and_the_next_line_is_its_own() {
+        assert_eq!(
+            lines("such f:\n    return 1\nwow\nf()\n"),
+            [run("such f:\n    return 1\nwow\n"), run("f()\n")]
+        );
+        assert_eq!(
+            lines("many P:\n    so K = 1\nwow\nP.K\nwow\n"),
+            [
+                run("many P:\n    so K = 1\nwow\n"),
+                run("P.K\n"),
+                Step::Exit
+            ]
+        );
     }
 
     #[test]
@@ -284,7 +304,7 @@ mod tests {
         let mut reader = Input::default();
         assert_eq!(reader.block("such f:\n    return 1\n"), []);
         assert!(reader.pending());
-        assert_eq!(reader.line("wow"), []);
-        assert_eq!(reader.line(""), [run("such f:\n    return 1\nwow\n\n")]);
+        assert_eq!(reader.line("wow"), [run("such f:\n    return 1\nwow\n")]);
+        assert!(!reader.pending());
     }
 }

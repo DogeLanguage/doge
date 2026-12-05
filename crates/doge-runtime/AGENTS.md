@@ -9,15 +9,16 @@ Generated Rust is thin glue over this crate (root rule 5).
   character count) + `key` (Dict keys, Set elements) + `range` + `shared` (cells freed without
   recursion).
   `ordered_map.rs`: Dict/Set insertion-ordered map.
-- `display.rs`: printing values. `format.rs`: format specs. `stdout.rs`, `stdin.rs`: stdio.
+- `display.rs`: printing. `hooks.rs`: show, equals. `format.rs`: specs.
+  `stdout.rs`, `stdin.rs`: stdio.
 - `ops/`: `mod` + `arith` + `int` + `decimal` + `bits` + `sets` + `compare`
   (equality, `in`, order) + `index` (indexing, slicing, iteration, unpacking) + `float` (Int
   meets Float) + `size` (the per-number limit).
-- `builtins.rs`: builtins, `bark`, string interpolation; `sequences.rs` those over iterables.
+- `builtins.rs`: builtins, `bark`, interpolation; `sequences.rs` those over iterables.
 - `functions.rs`: closure cells, `bind_args`, `spread_into`, `Dispatch`, `Engine`. `bind.rs`:
   `CallArgs`, `Signature` (binding a call through a value).
   `gather.rs`: comprehension results. `objects.rs`: fields, bound methods, method errors.
-- `args.rs`: reading arguments: `needs` (the wrong-argument error), typed readers, `take`/`take_opts`.
+- `args.rs`: reading arguments: `needs` (the wrong-argument error), typed readers, `take`/`take_opts`
 - `methods/`: `mod` (dispatch, `METHOD_TABLES`) + `list` + `dict` + `set` + `bytes` + `str` + `sort`.
 - `codec.rs`: base64, hex.
 - `stdlib/`: `mod` + one `stdlib/<module>.rs` per [stdlib module](../../docs/STDLIB.md#modules),

@@ -141,6 +141,8 @@ impl Parser<'_> {
             args,
             kwargs,
             span,
+            receiver: Res::Unresolved,
+            class: None,
         })
     }
 

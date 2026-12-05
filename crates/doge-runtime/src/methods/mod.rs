@@ -3,6 +3,7 @@
 
 use crate::bind::{CallArgs, Signature};
 use crate::error::DogeResult;
+use crate::functions::Engine;
 use crate::report::Deprecation;
 use crate::value::Value;
 
@@ -59,13 +60,14 @@ fn found_at(position: Option<usize>) -> Value {
     position.map_or(Value::None, Value::int)
 }
 
-/// `call` calls a function value through the engine's own call path, which the
-/// runtime cannot reach by itself; `List.sort` uses it for its key function.
+/// `engine` calls a function value through the engine's own call path, which
+/// the runtime cannot reach by itself: `List.sort` calls its key function, and
+/// a search compares with an object's `equals`.
 pub fn builtin_method(
     recv: &Value,
     name: &str,
     args: CallArgs,
-    call: &mut dyn FnMut(Value, Vec<Value>) -> DogeResult,
+    engine: &mut dyn Engine,
 ) -> DogeResult {
     let args = match method(recv, name) {
         Some(method) if !args.keywords.is_empty() => method
@@ -75,7 +77,7 @@ pub fn builtin_method(
         _ => args.positional,
     };
     match recv {
-        Value::List(items) => list_method(items, name, args, call),
+        Value::List(items) => list_method(items, name, args, engine),
         Value::Dict(entries) => dict_method(entries, name, args),
         Value::Set(elements) => set_method(elements, name, args),
         Value::Bytes(bytes) => bytes_method(bytes, name, args),

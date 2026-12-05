@@ -386,7 +386,7 @@ fn imports(file: &Path) -> Vec<std::path::PathBuf> {
         .filter_map(|line| line.strip_prefix("so "))
         .filter(|rest| !rest.contains('='))
         .map(|rest| {
-            let target = rest.trim();
+            let target = rest.split(" aka ").next().unwrap_or(rest).trim();
             match target.strip_prefix('"').and_then(|t| t.strip_suffix('"')) {
                 Some(path) => dir.join(path),
                 None => dir.join(format!("{target}.doge")),

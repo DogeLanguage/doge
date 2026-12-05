@@ -6,7 +6,7 @@
 //! surfaces declared names. That scan is a fallback, not a second definition of
 //! the binding rules, which live in [`hoisted_names`]/[`crate::ast::child_funcdefs`].
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::ast::{
     child_exprs, comprehension_names, for_each_stmt_expr, hoisted_names, Expr, Params, Stmt,
@@ -111,11 +111,9 @@ fn cursor_context(source: &str, line: u32, col: u32) -> Context {
 /// has imported. An unknown base (e.g. an object variable) yields nothing rather
 /// than misleading suggestions.
 fn member_completions(path: &str, source: &str, base: &str) -> Vec<Completion> {
-    if !imported_modules(path, source).contains(base) {
-        return Vec::new();
-    }
-    let Some(module) = stdlib::module(base) else {
-        return Vec::new();
+    let imports = imported_modules(path, source);
+    let Some(module) = imports.get(base).and_then(|name| stdlib::module(name)) else {
+        return class_const_completions(path, source, base);
     };
     let mut out = Vec::new();
     for func in module.funcs {
@@ -131,6 +129,42 @@ fn member_completions(path: &str, source: &str, base: &str) -> Vec<Completion> {
             kind: CompletionKind::Member,
             deprecated: false,
         });
+    }
+    out
+}
+
+/// The constants of the class `base` names in the buffer, its parents' (in
+/// the buffer) included.
+fn class_const_completions(path: &str, source: &str, base: &str) -> Vec<Completion> {
+    let (script, _) = crate::parser::parse_recovering(path, source);
+    let class_named = |name: &str| {
+        script.stmts.iter().find_map(|stmt| match stmt {
+            Stmt::ObjDef {
+                name: own,
+                parent,
+                consts,
+                ..
+            } if own == name => Some((parent, consts)),
+            _ => None,
+        })
+    };
+    let mut out: Vec<Completion> = Vec::new();
+    let mut next = Some(base.to_string());
+    let mut seen = HashSet::new();
+    while let Some((parent, consts)) = next.take().and_then(|name| class_named(&name)) {
+        for name in crate::symbols::const_names(consts) {
+            if seen.insert(name.to_string()) {
+                out.push(Completion {
+                    label: name.to_string(),
+                    kind: CompletionKind::Member,
+                    deprecated: false,
+                });
+            }
+        }
+        next = parent
+            .as_ref()
+            .filter(|parent| parent.module.is_none() && seen.insert(format!("{parent}.")))
+            .map(|parent| parent.name.clone());
     }
     out
 }
@@ -174,7 +208,9 @@ fn general_completions(path: &str, source: &str, line: u32, col: u32) -> Vec<Com
     for class in crate::symbols::BUILTIN_CLASSES {
         push(&mut out, class.to_string(), CompletionKind::Builtin);
     }
-    for module in imported_modules(path, source) {
+    let mut modules: Vec<String> = imported_modules(path, source).into_keys().collect();
+    modules.sort();
+    for module in modules {
         push(&mut out, module, CompletionKind::Module);
     }
     for (name, kind) in in_scope_names(path, source, line, col) {
@@ -348,25 +384,22 @@ fn collect_callables(stmts: &[Stmt], out: &mut HashSet<String>) {
     }
 }
 
-/// The module names the buffer imports (`so nerd`), from the AST when it parses,
-/// else from a token scan.
-fn imported_modules(path: &str, source: &str) -> HashSet<String> {
-    let mut out = HashSet::new();
+/// The modules the buffer imports, by the name each binds (`so nerd aka n` binds
+/// `n` to `nerd`), from the AST when it parses, else from a token scan.
+fn imported_modules(path: &str, source: &str) -> HashMap<String, String> {
+    let mut out = HashMap::new();
     match crate::parser::parse(path, source) {
         Ok(script) => collect_imports(&script.stmts, &mut out),
-        Err(_) => {
-            for name in lexical_imports(path, source) {
-                out.insert(name);
-            }
-        }
+        Err(_) => out.extend(lexical_imports(path, source)),
     }
     out
 }
 
-fn collect_imports(stmts: &[Stmt], out: &mut HashSet<String>) {
+fn collect_imports(stmts: &[Stmt], out: &mut HashMap<String, String>) {
     for stmt in stmts {
-        if let Stmt::Import { module, .. } = stmt {
-            out.insert(module.clone());
+        if let Stmt::Import { module, alias, .. } = stmt {
+            let named = crate::ast::imported_name(module, alias.as_ref());
+            out.insert(module.clone(), named.to_string());
         }
         crate::ast::for_each_child_block(stmt, &mut |block| collect_imports(block, out));
     }
@@ -381,7 +414,7 @@ fn lexical_names(path: &str, source: &str) -> Vec<String> {
     let mut out = Vec::new();
     for (i, token) in tokens.iter().enumerate() {
         match &token.kind {
-            TokenKind::Such | TokenKind::So | TokenKind::Many => {
+            TokenKind::Such | TokenKind::So | TokenKind::Many | TokenKind::Aka => {
                 if let Some(TokenKind::Ident(name)) = tokens.get(i + 1).map(|t| &t.kind) {
                     push_unique(&mut out, name.clone());
                 }
@@ -406,14 +439,17 @@ fn lexical_names(path: &str, source: &str) -> Vec<String> {
     out
 }
 
-fn lexical_imports(path: &str, source: &str) -> Vec<String> {
+fn lexical_imports(path: &str, source: &str) -> Vec<(String, String)> {
     let tokens = crate::lexer::lex(path, source).tokens;
+    let kinds: Vec<&TokenKind> = tokens.iter().map(|t| &t.kind).collect();
     let mut out = Vec::new();
-    for (i, token) in tokens.iter().enumerate() {
-        if matches!(token.kind, TokenKind::So) {
-            if let Some(TokenKind::Ident(name)) = tokens.get(i + 1).map(|t| &t.kind) {
-                push_unique(&mut out, name.clone());
-            }
+    for at in 0..kinds.len() {
+        if let [TokenKind::So, TokenKind::Ident(name), rest @ ..] = &kinds[at..] {
+            let bound = match rest {
+                [TokenKind::Aka, TokenKind::Ident(alias), ..] => alias,
+                _ => name,
+            };
+            out.push((bound.clone(), name.clone()));
         }
     }
     out
@@ -509,6 +545,26 @@ mod tests {
         assert!(got.contains(&"floor".to_string()));
         // Not the top-level grab-bag: keywords do not appear after a dot.
         assert!(!got.contains(&"such".to_string()));
+    }
+
+    #[test]
+    fn member_access_through_an_alias_offers_the_module_members() {
+        let got = labels("so nerd aka n\nbark n.\n", 2, 8);
+        assert!(got.contains(&"sqrt".to_string()));
+        let got = labels("so nerd aka n\nbark n.(\n", 2, 8);
+        assert!(got.contains(&"sqrt".to_string()));
+        assert!(labels("so nerd aka n\nbark nerd.\n", 2, 11).is_empty());
+    }
+
+    #[test]
+    fn member_access_on_a_class_offers_its_constants_and_its_parents() {
+        let src =
+            "many A:\n    so ONE = 1\nwow\nmany B much A:\n    so TWO = 2\nwow\nbark B.\nwow\n";
+        let got = labels(src, 7, 8);
+        assert!(
+            got.contains(&"ONE".to_string()) && got.contains(&"TWO".to_string()),
+            "{got:?}"
+        );
     }
 
     #[test]

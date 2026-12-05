@@ -206,8 +206,9 @@ pub fn top_level_uses(body: &[Stmt]) -> BTreeSet<&str> {
 }
 
 /// Call `f` with each expression `stmt` holds itself, in evaluation order: not
-/// the ones in its blocks or in a nested function's or object's body. The match
-/// has no wildcard so a new expression-holding statement cannot be missed.
+/// the ones in its blocks or in a nested function's or method's body (a class's
+/// constants are its own). The match has no wildcard so a new
+/// expression-holding statement cannot be missed.
 pub(crate) fn for_each_stmt_expr<'a>(stmt: &'a Stmt, f: &mut impl FnMut(&'a Expr)) {
     match stmt {
         Stmt::Decl { expr, .. }
@@ -231,12 +232,16 @@ pub(crate) fn for_each_stmt_expr<'a>(stmt: &'a Stmt, f: &mut impl FnMut(&'a Expr
             f(cond);
             message.iter().for_each(f);
         }
+        Stmt::ObjDef { consts, .. } => {
+            for constant in consts {
+                for_each_stmt_expr(constant, f);
+            }
+        }
         Stmt::Import { .. }
         | Stmt::Try { .. }
         | Stmt::Bork { .. }
         | Stmt::Continue { .. }
-        | Stmt::FuncDef { .. }
-        | Stmt::ObjDef { .. } => {}
+        | Stmt::FuncDef { .. } => {}
     }
 }
 

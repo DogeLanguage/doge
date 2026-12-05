@@ -1,0 +1,12 @@
+so pack
+many P:
+    so K = 5
+    such get:
+        return self.K
+    wow
+wow
+such work much p:
+    return [p.get(), P.K]
+wow
+bark pack.fetch(pack.zoom(work, [P()]))
+wow

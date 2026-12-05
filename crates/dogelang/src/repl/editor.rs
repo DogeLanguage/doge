@@ -84,7 +84,17 @@ impl DogeHelper {
     pub(super) fn refresh(&mut self, interp: &Interp, pending: &str) {
         let scope = interp.session_scope();
         self.pending = pending.to_string();
-        self.preamble = scope.modules.iter().map(|m| format!("so {m}\n")).collect();
+        self.preamble = scope
+            .modules
+            .iter()
+            .map(|(name, module)| {
+                if module.name == name {
+                    format!("so {name}\n")
+                } else {
+                    format!("so {} aka {name}\n", module.name)
+                }
+            })
+            .collect();
         self.names = scope.globals;
         self.modules = scope
             .user_modules

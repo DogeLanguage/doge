@@ -1,0 +1,10 @@
+many Point:
+    so ORIGIN = "origin"
+
+    such move:
+        return 1
+    wow
+wow
+bark Point.ORIGN
+bark Point.move
+wow

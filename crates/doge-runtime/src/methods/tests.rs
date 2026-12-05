@@ -16,9 +16,7 @@ fn dict(pairs: &[(&str, Value)]) -> Value {
 }
 
 fn call(recv: &Value, name: &str, args: Vec<Value>) -> DogeResult {
-    builtin_method(recv, name, args.into(), &mut |_, _| {
-        unreachable!("no test method calls a function")
-    })
+    builtin_method(recv, name, args.into(), &mut crate::functions::NoProgram)
 }
 
 #[test]
@@ -361,7 +359,9 @@ fn reverse_sort_keeps_ties_in_their_original_order() {
         &pairs,
         "sort",
         vec![first, Value::Bool(true)].into(),
-        &mut |_, args| crate::index_get(&args[0], &Value::int(0)),
+        &mut crate::functions::Calls(|_, args: Vec<Value>| {
+            crate::index_get(&args[0], &Value::int(0))
+        }),
     )
     .unwrap();
     assert_eq!(pairs.to_string(), "[[2, \"b\"], [1, \"a\"], [1, \"c\"]]");
@@ -407,9 +407,12 @@ fn len(v: &Value) -> usize {
 #[test]
 fn optional_method_parameters_bind_by_name() {
     let keyed = |recv: &Value, name: &str, args: Vec<Value>, keywords| {
-        builtin_method(recv, name, CallArgs::keyed(args, keywords), &mut |_, _| {
-            unreachable!("no test method calls a function")
-        })
+        builtin_method(
+            recv,
+            name,
+            CallArgs::keyed(args, keywords),
+            &mut crate::functions::NoProgram,
+        )
     };
     let xs = list(vec![Value::int(1), Value::int(3), Value::int(2)]);
     keyed(&xs, "sort", vec![], vec![("reverse", Value::Bool(true))]).unwrap();

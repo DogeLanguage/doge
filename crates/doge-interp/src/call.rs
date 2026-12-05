@@ -30,6 +30,10 @@ impl Interp {
             dc::Expr::Ident { name, res, .. } => {
                 self.call_name((name, *res), (args, kwargs), cx)?
             }
+            dc::Expr::Attr { obj, .. } if self.class_ref(obj, cx).is_some() => {
+                let value = self.eval(callee, cx)?;
+                self.call_with(value, (args, kwargs), cx)?
+            }
             dc::Expr::Attr { obj, name, .. } => match self.module_base(obj, cx) {
                 Some((module, base)) => {
                     return self.call_module_member(module, (base, name), (args, kwargs), span, cx)
@@ -90,6 +94,7 @@ impl Interp {
         }
     }
 
+    #[inline(never)]
     fn call_attr(
         &mut self,
         obj: &dc::Expr,
@@ -99,7 +104,11 @@ impl Interp {
     ) -> Called {
         let recv = self.eval(obj, cx)?;
         let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
-        Ok(self.call_method(recv, name, args, kwargs))
+        match self.class_value_const(&recv, name) {
+            Some(Ok(callee)) => Ok(self.call_value(callee, args, kwargs)),
+            Some(Err(err)) => Ok(Err(err)),
+            None => Ok(self.call_method(recv, name, args, kwargs)),
+        }
     }
 
     /// Calls `value` with the arguments evaluated in order.

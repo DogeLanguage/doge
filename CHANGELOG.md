@@ -10,6 +10,21 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Added
 
+- Import aliases: `so nerd aka n` and `so "lib/shibe-math.doge" aka shibe` bind only the alias
+  (`aka` is a new keyword). A file imports each module once (E0614), an alias may not take a
+  built-in module's name (E0613), and a path import whose stem is not a plain name, or is a
+  built-in module's, names the module with `aka`.
+- Class constants, `so NAME = value` in a class body: read as `Point.NAME`, `self.NAME`, or
+  `shapes.Square.NAME`, inherited and redefinable by a subclass, bound where the class is defined.
+  `Point.NOPE` is E0514, assigning one through `self` or the class is E0513, and through another
+  object a catchable `AttrError`.
+- The display hook `show` and the equality hook `equals`: a class's `such show:` decides how
+  `bark`, `str()`, interpolation, collections, the REPL, and a raised error show it; `such equals
+  much other:` decides `==`, `!=`, and List `in`, `count`, `index_of`, and `remove`. Wrong hook
+  parameters are E0511/E0512; a hook returning the wrong type is a catchable `TypeError`.
+- A class body may be empty (`many Timeout much NetError:` then `wow`), a parent may be a class of
+  an imported module (`many Square much shapes.Shape:`), and `super` works inside a function,
+  lambda, or comprehension written in a method.
 - Keyword arguments on every call: methods (`shibe.greet(times = 2)`), `super.init(name, mood =
   "sleepy")`, lambdas, nested functions, function values passed around, bound methods, and after
   `many` spreads (`add3(many xs, c = 3)`). A call through a value binds them when it runs; a
@@ -165,6 +180,14 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Changed
 
+- **Breaking:** `aka` is a reserved word; rename a variable or function called `aka`. A method
+  named `show` with parameters, or `equals` without exactly one, no longer compiles, and a `show`
+  that prints instead of returning its text makes `bark obj` a `TypeError`: rename the method or
+  make it return the text. `Class.name` that names no class constant is now a compile error
+  (E0514) instead of a run-time one.
+- A bare `so nerd` means the built-in module even beside a `nerd.doge` (import that file with
+  `so "nerd.doge" aka my_nerd`), and a binding named like a built-in class (`KeyError`, `Error`, …)
+  shadows it in its scope with warning W0303 instead of being an error (E0302).
 - `pack.sniff`'s optional parameter is named `secs`, as in `howl` and `nap`.
 - E0408 (`very keyword. much dynamic.`) is retired: doge does not raise it.
 - **Breaking:** `anyway` is a keyword: rename a variable, function, or field called `anyway`.
@@ -323,6 +346,8 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Fixed
 
+- In the REPL, a line typed right after the `wow` that closes a function or class is an entry
+  of its own and its value is echoed, instead of joining the definition's entry.
 - `range(0, step = 2)` passed the checker and then crashed the compiler; `range` takes its
   arguments by position only, so it is a compile error (E0407).
 - Ctrl-C in `doge repl` stops a pup waiting in `gib` or `env.slurp` at once, and `env.slurp()` on

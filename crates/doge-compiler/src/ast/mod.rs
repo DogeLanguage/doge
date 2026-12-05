@@ -4,6 +4,7 @@ use crate::token::Span;
 
 mod analysis;
 mod binding;
+mod class;
 mod dump;
 mod format;
 mod ops;
@@ -20,36 +21,18 @@ pub use analysis::{
     LambdaRef,
 };
 pub use binding::{FrameLayout, Res};
+pub use class::{class_const_decls, class_const_key, imported_name, Alias, Parent};
 pub use dump::dump;
 pub use format::FormatSpec;
 pub(crate) use format::{DECIMAL_TYPES, FORMAT_TYPES};
 pub use ops::{BinOp, UnOp};
-pub use params::{BindError, BindPlan, Slot};
+pub use params::{BindError, BindPlan, Param, Params, Slot};
 
 /// A whole parsed script: a sequence of top-level statements (the terminating
 /// `wow` is consumed by the parser and not stored).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Script {
     pub stmts: Vec<Stmt>,
-}
-
-/// One formal parameter in a function header: its name and, optionally, a
-/// default value. A default is a literal (docs/SYNTAX.md §6), so it references no
-/// names and is safe to evaluate fresh at every call site.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Param {
-    pub name: String,
-    pub default: Option<Expr>,
-    pub span: Span,
-}
-
-/// Positional parameters in order, plus an optional trailing variadic (`many rest`)
-/// that collects the surplus arguments into a List. The parser enforces the order:
-/// required, then defaulted, then the variadic.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct Params {
-    pub params: Vec<Param>,
-    pub vararg: Option<String>,
 }
 
 /// The `oh no [err]!` clause of a `pls`.
@@ -89,12 +72,14 @@ pub enum Stmt {
         span: Span,
         slot: Res,
     },
-    /// `so math`, or the string-path form `so "lib/utils.doge"`. `module` is the
-    /// binding name (the stem for a path import); `path` is the raw string of a
+    /// `so math`, or the string-path form `so "lib/utils.doge"`, either with an
+    /// optional `aka alias`. `module` is the binding name (the alias, else the
+    /// module's name or a path import's stem); `path` is the raw string of a
     /// path import, `None` for a bare-name import.
     Import {
         module: String,
         path: Option<String>,
+        alias: Option<Alias>,
         span: Span,
     },
     /// `[very] target = e`, or a destructuring `[very] a, b = e` /
@@ -151,11 +136,14 @@ pub enum Stmt {
         span: Span,
         frame: Box<FrameLayout>,
     },
-    /// `many Name [much Parent]: … wow`, a body of method definitions.
+    /// `many Name [much Parent]: … wow`: methods and class constants, or nothing.
     ObjDef {
         name: String,
-        parent: Option<String>,
+        parent: Option<Parent>,
         methods: Vec<Stmt>,
+        /// The `so NAME = e` class constants, each a [`Stmt::ConstDecl`], in
+        /// source order.
+        consts: Vec<Stmt>,
         span: Span,
     },
     /// `pls … [oh no [err]! …] [anyway …]`: at least one of the two clauses.
@@ -272,12 +260,17 @@ pub enum Expr {
         span: Span,
     },
     /// `super.method(args)`: the parent's method, resolved statically. Only valid
-    /// inside a method of a class that has a parent (docs/SYNTAX.md §8).
+    /// inside a method of a class that has a parent, or a function, lambda, or
+    /// comprehension written there (docs/SYNTAX.md §8).
     SuperCall {
         method: String,
         args: Vec<Expr>,
         kwargs: Vec<(String, Expr)>,
         span: Span,
+        /// Where the method's `self` is reached here, which a closure captures.
+        receiver: Res,
+        /// The class whose method body this is in, by name.
+        class: Option<String>,
     },
     StrInterp {
         parts: Vec<InterpPart>,

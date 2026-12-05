@@ -5,7 +5,7 @@ fn decl_inside_if_is_hoisted() {
     let out = gen("such c = 1\nif c:\n    such y = 2\nelse:\n    such y = 3\nbark y\nwow\n");
     assert!(out.contains("    v_y: Option<Value>,\n"));
     assert!(out.contains("env.v_y = Some(Value::int(2i64));"));
-    assert!(out.contains("let _ = bark(global_ref(&env.v_y, \"y\")?)?;"));
+    assert!(out.contains("let _ = bark(global_ref(&env.v_y, \"y\")?, &mut NoHooks)?;"));
 }
 
 #[test]
@@ -44,7 +44,7 @@ fn const_compiles_like_decl() {
     let out = gen("so PI = 3\nbark PI\nwow\n");
     assert!(out.contains("    v_PI: Option<Value>,\n"));
     assert!(out.contains("env.v_PI = Some(Value::int(3i64));"));
-    assert!(out.contains("let _ = bark(global_ref(&env.v_PI, \"PI\")?)?;"));
+    assert!(out.contains("let _ = bark(global_ref(&env.v_PI, \"PI\")?, &mut NoHooks)?;"));
 }
 
 #[test]
@@ -59,13 +59,13 @@ fn try_block_shape() {
 #[test]
 fn bonk_returns_err() {
     let out = gen("bonk \"nope\"\nwow\n");
-    assert!(out.contains("return Err(bonk_error(&str_const(0)));"));
+    assert!(out.contains("return Err(bonk_error(&str_const(0), &mut NoHooks));"));
 }
 
 #[test]
 fn bonk_in_try_breaks_to_label() {
     let out = gen("pls\n    bonk \"nope\"\noh no err!\n    bark err\nwow\n");
-    assert!(out.contains("break 'p0 Err(bonk_error(&str_const(0)));"));
+    assert!(out.contains("break 'p0 Err(bonk_error(&str_const(0), &mut NoHooks));"));
 }
 
 #[test]
@@ -121,7 +121,7 @@ fn failures_are_located_at_static_sites() {
         "{out}"
     );
     assert!(
-        out.contains("return Err(bonk_error(&v_n.clone()).at(SITES[5].clone()));"),
+        out.contains("return Err(bonk_error(&v_n.clone(), &mut NoHooks).at(SITES[5].clone()));"),
         "{out}"
     );
 }

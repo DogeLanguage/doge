@@ -27,9 +27,10 @@ mod symbols;
 mod token;
 
 pub use ast::{
-    child_funcdefs, dump, for_each_expr, hoisted_names, lambdas, self_append, top_level_uses,
-    BinOp, BindError, BindPlan, Catch, CompClause, CompFor, CompKind, Expr, FormatSpec,
-    FrameLayout, FuncDefRef, InterpPart, LambdaRef, Param, Params, Res, Script, Slot, Stmt, UnOp,
+    child_funcdefs, class_const_decls, class_const_key, dump, for_each_expr, hoisted_names,
+    imported_name, lambdas, self_append, top_level_uses, Alias, BinOp, BindError, BindPlan, Catch,
+    CompClause, CompFor, CompKind, Expr, FormatSpec, FrameLayout, FuncDefRef, InterpPart,
+    LambdaRef, Param, Params, Parent, Res, Script, Slot, Stmt, UnOp,
 };
 pub use builtins::{builtin, is_builtin, BuiltinFn, BuiltinShape, NativeSignature, BUILTINS};
 pub use check::check_snippet;
@@ -58,7 +59,7 @@ pub use resolve::{resolve_snippet, FileNames, GlobalSlot};
 pub use session::{ClassInfo, FuncInfo, ModuleInfo, SessionScope};
 pub use stdlib::{module as stdlib_module, Module, ModuleFn, MODULES, PACK_ZOOM_RUNTIME_FN};
 pub use symbols::walk_ancestry;
-pub use symbols::{error_init_params, BUILTIN_CLASSES, ERROR_ATTRIBUTES};
+pub use symbols::{const_names, error_init_params, BUILTIN_CLASSES, ERROR_ATTRIBUTES};
 pub use token::Span;
 
 /// Lex and parse `source` (named `path` for diagnostics) into a [`Script`], or

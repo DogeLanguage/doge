@@ -22,6 +22,9 @@ pub enum BuiltinShape {
     /// [`BuiltinShape::Fallible`], also handed the engine running it, which
     /// calls a `key` function or reads the class tree.
     Engine,
+    /// [`BuiltinShape::Fallible`], also handed an engine that only an object's
+    /// `show` hook needs: `str`.
+    Shows,
     /// Any number of arguments, passed as one slice.
     Variadic,
 }
@@ -176,7 +179,7 @@ macro_rules! builtin {
 
 pub const BUILTINS: &[BuiltinFn] = &[
     builtin!("len" => "len" (1, 1) ["thing"] Fallible, "len(thing)"),
-    builtin!("str" => "to_str" (1, 1) ["thing"] Infallible, "str(thing)"),
+    builtin!("str" => "to_str" (1, 1) ["thing"] Shows, "str(thing)"),
     builtin!("int" => "to_int" (1, 2) ["thing", "base"] Fallible, "int(thing) or int(text, base)"),
     builtin!("float" => "to_float" (1, 1) ["thing"] Fallible, "float(thing)"),
     builtin!("bytes" => "to_bytes" (1, 1) ["thing"] Fallible, "bytes(thing)"),

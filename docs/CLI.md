@@ -148,8 +148,10 @@ output through both engines (an enforced test).
   only what it would in a script.
 - **Multi-line input.** A construct that is not finished on one line keeps reading.
   A `such …:` function or `many …:` object is open until its `wow`, and a blank line
-  inside it is kept. Once a construct typed over several lines is complete (an
-  `if`/`for`/`while`/`pls` block, or a closed function), a **blank line** runs it.
+  inside it is kept; the `wow` that closes it runs it, so the next line is an
+  entry of its own. Once an `if`/`for`/`while`/`pls` block typed over several
+  lines is complete, a **blank line** runs it (until then it may grow an `elif`,
+  `else`, `oh no`, or `anyway`).
 - **Pasting.** Pasted text arrives as one block and runs as one snippet once it is
   complete, blank lines and all, so a function may call one defined later in the
   paste. A script's closing `wow` ends the pasted snippet and the session goes on.

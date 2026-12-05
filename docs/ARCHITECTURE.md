@@ -343,8 +343,15 @@ Rules that make the generated Rust compile by construction (the "Rust never leak
 - Inheritance is compile-time flattening. `many Child much Parent:` gives `Child` a table entry for
   every method up its ancestry: an inherited method's entry is the ancestor's arm, an override the
   child's own. A child with no `init` constructs through the nearest ancestor's, and
-  `super.method(args)` resolves statically to the ancestor `mf_`, called with the current `self`. The
-  parent must live in the same file; the checker rejects an unknown parent or a cycle before codegen.
+  `super.method(args)` resolves statically to the ancestor `mf_`, called with the method's `self`
+  (which the resolver writes into the node, so a closure in the method captures it). The parent is a
+  class of the same file or of an imported module; the checker rejects an unknown parent or a cycle
+  before codegen.
+- Class constants are globals of their file, named `Class.NAME` (no variable can take that name), set
+  where the class is defined. `Class.NAME` reads one statically; an instance read of a name some
+  class has a constant of goes through the generated `class_const` table (`attr_get_member`).
+- The `show` and `equals` hooks live in the runtime: displaying and comparing take the `Engine`,
+  which asks whether an object's class has the hook and calls it.
 - A stdlib member call emits its runtime function. `nerd.sqrt(16)` becomes
   `nerd_sqrt(&Value::int(16i64))`; a constant like `nerd.pi` calls its runtime function `nerd_pi()`.
   Arity and unknown-member errors are caught at compile time from the module table that mirrors the

@@ -104,12 +104,17 @@ impl Lint<'_> {
     fn shadowed_builtins(&mut self) {
         let mut seen = HashSet::new();
         for decl in &self.names.declarations {
-            if !crate::builtins::is_builtin(&decl.name)
-                || !seen.insert((decl.owner.map(|owner| owner.start), decl.name.as_str()))
-            {
+            let name = &decl.name;
+            let what = if crate::builtins::is_builtin(name) {
+                "builtin"
+            } else if BUILTIN_CLASSES.contains(&name.as_str()) {
+                "built-in class"
+            } else {
+                continue;
+            };
+            if !seen.insert((decl.owner.map(|owner| owner.start), name.as_str())) {
                 continue;
             }
-            let name = &decl.name;
             let scope = match (decl.scoped, decl.owner) {
                 (Some(Block::Comprehension), _) => "this comprehension",
                 (_, Some(_)) => "this function",
@@ -119,9 +124,9 @@ impl Lint<'_> {
                 .diag(
                     codes::SHADOWS_BUILTIN,
                     decl.span,
-                    format!("{name} shadows the builtin {name} in {scope}"),
+                    format!("{name} shadows the {what} {name} in {scope}"),
                 )
-                .with_hint(format!("rename it to keep using the builtin {name}"));
+                .with_hint(format!("rename it to keep using the {what} {name}"));
             self.found.push(diag);
         }
     }

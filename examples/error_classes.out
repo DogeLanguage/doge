@@ -3,10 +3,11 @@ no dog named walter
 true
 true
 true
-35
+39
 none
 NetError from kennel.doge
 park.doge did not answer, retry in 5
+Timeout from vet.doge
 true
 true
 false
@@ -19,5 +20,5 @@ ValueError: made by hand
 Error
 none
 true
-97
+103
 AttrError: message is set by doge on every Error and cannot be assigned
