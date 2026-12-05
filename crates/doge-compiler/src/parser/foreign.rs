@@ -263,9 +263,10 @@ impl Parser<'_> {
                 diag.with_suggestion(self.lines, whole, doge, message)
             }
             (TokenKind::Comma, Some(TokenKind::Newline)) => diag.with_hint(self.one_value_hint()),
-            (kind, Some(TokenKind::RBracket | TokenKind::RParen | TokenKind::RBrace))
-                if starts_value(kind) =>
-            {
+            (kind, Some(TokenKind::RBrace)) if starts_value(kind) => {
+                diag.with_hint("separate the items with a comma, or a key from its value with :")
+            }
+            (kind, Some(TokenKind::RBracket | TokenKind::RParen)) if starts_value(kind) => {
                 match prev {
                     Some(prev) if prev.span.end_line == span.line => {
                         let gap = Span {

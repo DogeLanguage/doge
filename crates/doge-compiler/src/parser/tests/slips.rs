@@ -23,6 +23,7 @@ fn two_values_with_nothing_between_them_say_what_joins_them() {
     assert!(hint("such f:\n    return 1, 2\nwow").starts_with("return gives back one value"));
     assert_eq!(fix("bark [1 2]"), (8, 9, ", ".to_string()));
     assert_eq!(fix("bark f(1 2)"), (9, 10, ", ".to_string()));
+    assert!(hint("bark {\"a\" 1}").contains("a key from its value with :"));
     assert!(hint("bark \"a\" \"b\"").contains("join it with +"));
     assert!(hint("bark 1 2").contains("operator"));
 }
