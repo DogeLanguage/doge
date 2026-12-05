@@ -97,16 +97,20 @@ if ! cargo "+$nightly" metadata --locked --format-version 1 --manifest-path fuzz
   exit 2
 fi
 
+# A prebuilt cargo-fuzz (the one CI installs is a musl build) defaults to the target it was built
+# for, which the nightly may not have; build for the nightly's own host instead.
+host=$(rustc "+$nightly" -vV | sed -n 's/^host: //p')
+
 crashed=()
 for target in "${selected[@]}"; do
   read -r -a dirs <<<"$(seeds "$target")"
   mkdir -p "fuzz/corpus/$target"
   printf '\n==> fuzz %s for %ss\n' "$target" "$seconds"
-  if ! cargo "+$nightly" fuzz run "$target" "fuzz/corpus/$target" "${dirs[@]}" -- \
+  if ! cargo "+$nightly" fuzz run --target "$host" "$target" "fuzz/corpus/$target" "${dirs[@]}" -- \
     -max_total_time="$seconds" -max_len=16384 -rss_limit_mb=4096 -print_final_stats=1; then
     crashed+=("$target")
   elif ((minimize)); then
-    cargo "+$nightly" fuzz cmin "$target" "fuzz/corpus/$target"
+    cargo "+$nightly" fuzz cmin --target "$host" "$target" "fuzz/corpus/$target"
   fi
 done
 
