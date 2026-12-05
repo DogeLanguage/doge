@@ -87,7 +87,15 @@ impl Checker<'_> {
                 ctx.loop_depth -= 1;
             }
             Stmt::FuncDef { params, body, .. } => self.check_function(params, body),
-            Stmt::ObjDef { methods, .. } => {
+            Stmt::ObjDef {
+                methods, consts, ..
+            } => {
+                for constant in consts {
+                    if let Stmt::ConstDecl { expr, .. } = constant {
+                        let result = self.check_expr(expr);
+                        self.report(result);
+                    }
+                }
                 for method in methods {
                     if let Stmt::FuncDef { params, body, .. } = method {
                         self.check_function(params, body);

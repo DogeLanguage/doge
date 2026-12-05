@@ -1,0 +1,9 @@
+very unknown. much name. (error E0301)
+
+  tests/fixtures/class_const_later_name.doge:2:12
+  2 |     so X = later + 1
+    |            ^^^^^ doge does not know the name later
+  4 | such later = 1
+    |      ----- later is declared here, on line 4
+
+such fix: move this use below line 4

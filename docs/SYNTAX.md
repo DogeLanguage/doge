@@ -1039,16 +1039,19 @@ bark Point.ORIGIN                 # origin
   defined, like a top-level `so`: at program start in a module, and when the
   `many` line is reached in the main script or a REPL entry (a function that reads
   one before that is a catchable `NameError`). The initializer sees the file's top
-  level, not the class's other constants: write `Point.ORIGIN`. Read a constant as
+  level, not the class's other constants: write `Point.ORIGIN`. Like a top-level
+  `so`, it may read only what is set by then: a top-level name set below the
+  `many` line, or a constant of the same class defined below this one (`so X =
+  Point.Y + 1` above `so Y`), is a compile error. Read a constant as
   `Point.ORIGIN`, `self.ORIGIN`, any instance's `p.ORIGIN`, a module's
   `shapes.Square.SIDES`, or a class held in a variable (`such c = Point`, then
   `c.ORIGIN`). A subclass inherits its parent's constants and may define
   its own of the same name, which its instances then read. `Point.NAME` naming no
   constant is a compile error, and so is assigning `self.ORIGIN = …` or
   `Point.ORIGIN = …`; assigning one through any other instance is a catchable
-  `AttrError`. A constant holding a function is called through the class,
-  `Point.MAKE(1)` or `c.MAKE(1)`. Within one class chain a name is either a method or a constant,
-  never both. A mutable class-level variable (`such x = …` in a class body) does
+  `AttrError`. A constant holding a function is called through the class or an
+  instance, `Point.MAKE(1)`, `c.MAKE(1)`, or `self.MAKE(1)`. Within one class
+  chain a name is either a method or a constant, never both. A mutable class-level variable (`such x = …` in a class body) does
   not exist; give each instance a field instead.
 - **Display hook `show`.** A method named `show`, taking no parameters, decides how
   an object prints: `bark`, `str()`, interpolation (with or without a format spec),

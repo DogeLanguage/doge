@@ -445,6 +445,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - A keyword call that passes enough arguments but leaves a required parameter unfilled now says
   `k is missing parameter a` (E0401 at compile time, a `TypeError` through a value) instead of
   the contradictory `k takes 1 or 2 arguments, got 1`.
+- A class constant's initializer is checked like a top-level `so`: reading a name set below the
+  `many` line (or an unknown name), or a constant of the same class defined below it, is a compile
+  error (E0301, E0311) instead of a `NameError` on every run.
 
 ### Security
 

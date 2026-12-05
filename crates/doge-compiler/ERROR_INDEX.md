@@ -798,7 +798,9 @@ every variable it captures wherever it is used, and a function defined in a top-
 that pass's variables, so they must be set where it is defined. A `much` function value captures
 where it is made, so what it reads from its scope must be set there, and a comprehension reads as
 it runs, including its own variables, which a `for` clause sets only for the clauses after it. A
-global read inside a function is checked when it runs instead (a `NameError`).
+global read inside a function is checked when it runs instead (a `NameError`). A class constant's
+initializer reads like a top-level `so` on its `many` line, and reading a constant of the same class
+that is defined below it is reported too.
 
 ```doge
 such pick much c:

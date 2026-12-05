@@ -112,6 +112,8 @@ fixtures! {
     call_user_module_constant,
     chained_comparison,
     class_const_assign,
+    class_const_later_name,
+    class_const_later_sibling,
     class_const_unknown,
     class_member_clash,
     collector_not_last,
