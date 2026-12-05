@@ -212,6 +212,7 @@ fixtures! {
     object_body,
     oh_no_colon_bare,
     parent_from_module,
+    parent_shadowed,
     parent_unknown,
     pls_alone,
     python_def,

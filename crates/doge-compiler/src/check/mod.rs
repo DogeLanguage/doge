@@ -312,6 +312,31 @@ impl Checker<'_> {
                 ..
             }) = &sig.parent
             {
+                let defined_here = sig.span != Span::default();
+                let shadowing = self.names.declarations.iter().find(|d| {
+                    defined_here
+                        && d.name == *parent
+                        && d.owner.is_none()
+                        && d.scoped.is_none()
+                        && self.classes.get(parent).is_some_and(|class| class.span != d.span)
+                });
+                if let Some(shadowing) = shadowing {
+                    let diag = self
+                        .diag(
+                            codes::PARENT_UNKNOWN,
+                            sig.span,
+                            format!("{name} inherits from {parent}, which is not a class here"),
+                        )
+                        .with_label(
+                            self.lines,
+                            shadowing.span,
+                            format!("this {parent} shadows the built-in class {parent}"),
+                        )
+                        .with_hint(format!(
+                            "rename it to keep inheriting from the built-in class {parent}"
+                        ));
+                    found.push(diag);
+                }
                 if !self.classes.contains_key(parent) {
                     let candidates = self.classes.keys().map(String::as_str);
                     let diag = self.diag(

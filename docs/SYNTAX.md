@@ -416,7 +416,8 @@ is a warning (`very shadow. much builtin.`), since the builtin is out of reach
 there. The built-in classes (`Error`, `KeyError`, …)
 follow the same rule: a class, function, or variable of that name shadows the
 class in its scope, with the same warning, while runtime errors still raise the
-built-in class.
+built-in class. A `much Error` parent means that binding too, so after `such
+Error = 5`, `many Oops much Error:` is a compile error.
 
 ### 3.1 Equality and ordering
 

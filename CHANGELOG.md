@@ -450,6 +450,8 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   error (E0301, E0311) instead of a `NameError` on every run.
 - A lambda inside a function that calls itself through the variable it is assigned to gets a
   hint to define a function instead, not "did you mean" or "declare it first".
+- `many Oops much Error:` after a top-level `such Error = 5` is E0501 instead of quietly
+  inheriting the built-in `Error` the warning said was shadowed.
 
 ### Security
 

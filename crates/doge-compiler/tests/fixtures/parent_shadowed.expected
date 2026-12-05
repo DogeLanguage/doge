@@ -1,0 +1,17 @@
+very shadow. much builtin. (warning W0303)
+
+  tests/fixtures/parent_shadowed.doge:1:6
+  1 | such Error = 5
+    |      ^^^^^ Error shadows the built-in class Error in this file
+
+such fix: rename it to keep using the built-in class Error
+
+very parent. much unknown. (error E0501)
+
+  tests/fixtures/parent_shadowed.doge:2:1
+  1 | such Error = 5
+    |      ----- this Error shadows the built-in class Error
+  2 | many Oops much Error:
+    | ^^^^^^^^^ Oops inherits from Error, which is not a class here
+
+such fix: rename it to keep inheriting from the built-in class Error

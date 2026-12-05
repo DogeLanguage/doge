@@ -1044,7 +1044,8 @@ Headline: `very parent. much unknown.`
 
 An object inherits from a name that is not an object defined in the same file (or a built-in
 class), or from `module.Class` where the file imports no user module of that name, or that module
-defines no such class.
+defines no such class. A built-in class name that the file binds to a variable, function, or import
+at the top level is not a class there either.
 
 ```doge
 many Pup much Dog:
