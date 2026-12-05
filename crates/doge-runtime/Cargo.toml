@@ -47,11 +47,18 @@ rustls = { version = "0.23", default-features = false, features = ["ring"], opti
 # redirect's relative `Location` against the URL that answered (RFC 3986).
 url = { version = "2", optional = true }
 # Arbitrary-precision numerics: `num-bigint` backs the `Int` value type (overflow
-# just grows instead of wrapping) and `bigdecimal` backs the exact base-10 `Decimal`
-# type (money/crypto). Both are pure-Rust and correctness-sensitive; hand-rolling a
-# correct bignum/decimal would be far more code and risk. Same rationale as `regex`.
+# just grows instead of wrapping) and the digits of the exact base-10 `Decimal`.
+# Pure-Rust and correctness-sensitive; a hand-rolled bignum would be far more code
+# and risk. Same rationale as `regex`.
 num-bigint = "0.4"
-bigdecimal = "0.4" # Decimal: exact base-10 arithmetic
+# The conversion and sign traits (`ToPrimitive`, `Signed`, `Zero`, `Pow`) the
+# bignum types implement; already in the build as num-bigint's own dependency.
+num-traits = "0.2"
+# Reads Decimal text and converts a Decimal to and from `f64`, both easy to get
+# subtly wrong. Only `value/decimal.rs` uses it: Doge owns the Decimal type and its
+# arithmetic, since a Decimal shows its scale and bigdecimal picks result scales by
+# rules of its own that change between releases.
+bigdecimal = "0.4"
 # Security primitives for the `crypto` module. These must be correct and
 # side-channel-resistant; hand-rolling SHA-256, HMAC, an OS CSPRNG, or a
 # constant-time compare is exactly where subtle, dangerous bugs live, so unlike the

@@ -1,7 +1,7 @@
 use super::*;
 use crate::error::ErrorKind;
 use crate::ordered_map::OrderedMap;
-use bigdecimal::ToPrimitive;
+use num_traits::ToPrimitive;
 
 fn list(items: Vec<Value>) -> Value {
     Value::list(items)

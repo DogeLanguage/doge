@@ -142,7 +142,7 @@ pub use stdlib::strings::{
     strings_split, strings_trim,
 };
 pub use stdout::{capture_stdout, flush_stdout, take_captured_stdout, BROKEN_PIPE_STATUS};
-pub use value::{BoundMethodData, Cell, FunctionData, Int, Key, Shared, Str, Value};
+pub use value::{BoundMethodData, Cell, Decimal, FunctionData, Int, Key, Shared, Str, Value};
 pub use zoom::{snapshot_globals, Reach, ZoomTable};
 
 // Generated glue imports only `doge_runtime::*` when building capture cells.

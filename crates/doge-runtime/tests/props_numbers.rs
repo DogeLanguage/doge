@@ -5,7 +5,8 @@
 mod props;
 
 use doge_runtime::{
-    floordiv, lt, mul, rem, shl, shr, sub, to_float, to_int, DogeResult, ErrorKind, NoHooks, Value,
+    floordiv, lt, mul, pow, rem, shl, shr, sub, to_float, to_int, DogeResult, ErrorKind, NoHooks,
+    Value,
 };
 use num_bigint::BigInt;
 use props::{big, binop, dec, eq, int, show, to_str, truthy};
@@ -86,6 +87,37 @@ fn decimal_with(whole: &'static str, fraction: &'static str) -> impl Strategy<Va
         Some(fraction) => format!("{whole}.{fraction}"),
         None => whole,
     })
+}
+
+/// `(unscaled, scale)`, zeros and ones among them at every scale, where a
+/// decimal library is most tempted to take a shortcut.
+fn scaled_decimal() -> impl Strategy<Value = (BigInt, i64)> {
+    let unscaled = prop_oneof![
+        Just("0".to_string()),
+        Just("1".to_string()),
+        Just("-1".to_string()),
+        "-?[1-9][0-9]{0,30}",
+    ];
+    (unscaled, -10_i64..30).prop_map(|(digits, scale)| (model(&digits), scale))
+}
+
+/// `dec` of `unscaled × 10^-scale`, written so that its scale is `scale`.
+fn dec_of((unscaled, scale): &(BigInt, i64)) -> Value {
+    dec(&format!("{unscaled}e{}", -scale))
+}
+
+fn parts(value: &Value) -> Option<(BigInt, i64)> {
+    match value {
+        Value::Decimal(d) => Some((d.unscaled().clone(), d.scale())),
+        _ => None,
+    }
+}
+
+/// Both at the larger scale, as SYNTAX.md §3 aligns `+`, `-` and `%`.
+fn aligned(x: &(BigInt, i64), y: &(BigInt, i64)) -> (BigInt, BigInt, i64) {
+    let scale = x.1.max(y.1);
+    let widen = |(n, own): &(BigInt, i64)| n * BigInt::from(10).pow((scale - own) as u32);
+    (widen(x), widen(y), scale)
 }
 
 fn nonzero_digits() -> impl Strategy<Value = String> {
@@ -238,6 +270,32 @@ proptest! {
         };
         let got = to_int(&Value::Float(f), &Value::None).expect("a finite Float becomes an Int");
         prop_assert_eq!(show(&got), expected.to_string());
+    }
+
+    #[test]
+    fn decimal_results_take_the_scale_the_rule_gives(
+        x in scaled_decimal(),
+        y in scaled_decimal(),
+        k in 0_u32..5,
+        n in -3_i64..4,
+    ) {
+        let (vx, vy) = (dec_of(&x), dec_of(&y));
+        let (a, b, scale) = aligned(&x, &y);
+        prop_assert_eq!(parts(&add(&vx, &vy).expect("+")), Some((&a + &b, scale)));
+        prop_assert_eq!(parts(&binop(sub, &vx, &vy).expect("-")), Some((&a - &b, scale)));
+        let product = (&x.0 * &y.0, x.1 + y.1);
+        prop_assert_eq!(parts(&binop(mul, &vx, &vy).expect("*")), Some(product));
+        if b != BigInt::from(0) {
+            let remainder = model_floordiv(&a, &b).1;
+            prop_assert_eq!(parts(&binop(rem, &vx, &vy).expect("%")), Some((remainder, scale)));
+        }
+        let power = (x.0.pow(k), x.1 * i64::from(k));
+        prop_assert_eq!(parts(&binop(pow, &vx, &int(i64::from(k))).expect("**")), Some(power));
+        let with_int = aligned(&x, &(BigInt::from(n), 0));
+        let sum = (&with_int.0 + &with_int.1, with_int.2);
+        prop_assert_eq!(parts(&add(&vx, &int(n)).expect("+ Int")), Some(sum));
+        let scaled = (&x.0 * n, x.1);
+        prop_assert_eq!(parts(&binop(mul, &int(n), &vx).expect("Int *")), Some(scaled));
     }
 
     #[test]

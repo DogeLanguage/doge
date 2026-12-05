@@ -402,8 +402,6 @@ bytes; `Bytes` is the byte-based counterpart, where indexing and `len()` count b
 must be exact: `dec("0.1") + dec("0.2")` is exactly `dec("0.3")`, where the binary
 `Float` `0.1 + 0.2` is not. A Decimal is built with the `dec(...)` builtin (no
 literal), prints at its own scale (`dec("0.10")` shows `0.10`, `dec("0.00")` shows `0.00`),
-where a product's scale is the sum of its operands' and `x ** n` has n times `x`'s
-(`dec("2.50") * 1` shows `2.50`, `dec("1.00") ** 2` shows `1.0000`),
 and compares by value (`dec("0.10") == dec("0.1")`). Far from 1 it prints in scientific
 notation, every digit kept, in a Float's style: when its first digit lies more than 6
 places after the point (`dec("0.0000001")` shows `1e-7`, `dec("1.50e-7")` `1.50e-7`), or
@@ -413,6 +411,23 @@ is `dec("1.5")`), but **not** with `Float`: mixing an exact Decimal with an inex
 Float in arithmetic is a catchable `TypeError` (convert one with `dec()`/`float()`).
 `Decimal / Decimal` stays a Decimal, exact when the division terminates within 100
 significant digits and rounded there otherwise ([STDLIB.md](STDLIB.md#decimal)).
+
+A Decimal's **scale** is how many digits it keeps after the point (negative for a
+whole number held to a power of ten, as `dec("1.5e3")` is). Each result's scale
+follows one rule per operation, whatever the operands' values, a 0 or a 1 included:
+
+| Result | Scale |
+| --- | --- |
+| `dec(text)`, `json.parse` with `{"numbers": "decimal"}` | as written: `dec("1.50")` has 2, `dec("1.5e3")` has -2 |
+| `dec(int)`, `dec(bool)`, and an Int operand | 0 |
+| `dec(float)` | that of the shortest form `bark` shows |
+| `x + y`, `x - y`, `x % y` | the larger of the two: `dec("2.5") - dec("0.00")` is `2.50` |
+| `x * y` | the sum of the two: `dec("2.50") * 1` is `2.50`, `dec("1.00") * dec("2.50")` is `2.5000` |
+| `x ** n` | n times `x`'s: `dec("1.00") ** 2` is `1.0000` |
+| `x / y` | `x`'s minus `y`'s, or more when an exact quotient needs it: `dec("0.00") / 5` is `0.00` |
+| `x // y` | 0 |
+| `-x`, `nerd.abs(x)` | `x`'s |
+| `nerd.round(x, digits)` | `digits` when `x` has more places, else `x`'s; 0 for a negative `digits` |
 
 Builtins such as `len`, `str`, `int`, and `range` are always in scope, with no
 import; the list and their exact behaviour are in

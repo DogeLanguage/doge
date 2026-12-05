@@ -119,7 +119,7 @@ mod tests {
 
     #[test]
     fn index_returns_char_offset_or_minus_one() {
-        use bigdecimal::ToPrimitive;
+        use num_traits::ToPrimitive;
         let at = |s, sub| match strings_index(&Value::str(s), &Value::str(sub)).unwrap() {
             Value::Int(n) => n.to_i64().unwrap(),
             _ => panic!("expected an Int"),

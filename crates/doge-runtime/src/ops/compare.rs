@@ -1,15 +1,16 @@
 use std::cmp::Ordering;
 use std::rc::Rc;
 
-use bigdecimal::{BigDecimal, FromPrimitive, ToPrimitive};
 use num_bigint::BigInt;
+use num_traits::{FromPrimitive, ToPrimitive};
 
+use super::decimal::{round_to_scale, Rounding};
 use super::index::{collection, Collection};
 use super::is_numeric;
 use crate::error::{DogeError, DogeResult, ErrorKind};
 use crate::functions::Engine;
 use crate::ordered_map::{KeySet, OrderedMap};
-use crate::value::{Int, Key, Shared, Value};
+use crate::value::{Decimal, Int, Key, Shared, Value};
 
 /// How deep `==`, `in`, and sorting follow Lists and Dicts inside each other. A
 /// List or Dict that contains itself reaches it, so comparing one is a
@@ -33,8 +34,8 @@ fn numeric_cmp(a: &Value, b: &Value) -> Option<Ordering> {
     match (a, b) {
         (Value::Int(x), Value::Int(y)) => Some(x.cmp(y)),
         (Value::Decimal(x), Value::Decimal(y)) => Some(x.cmp(y)),
-        (Value::Int(x), Value::Decimal(y)) => Some(x.to_decimal().cmp(y)),
-        (Value::Decimal(x), Value::Int(y)) => Some((**x).cmp(&y.to_decimal())),
+        (Value::Int(x), Value::Decimal(y)) => Some(Decimal::from(x).cmp(y)),
+        (Value::Decimal(x), Value::Int(y)) => Some((**x).cmp(&Decimal::from(y))),
         (Value::Int(x), Value::Float(y)) => int_float_cmp(x, *y),
         (Value::Float(x), Value::Int(y)) => int_float_cmp(y, *x).map(Ordering::reverse),
         (Value::Decimal(x), Value::Float(y)) => decimal_float_cmp(x, *y),
@@ -69,11 +70,11 @@ fn int_float_cmp(x: &Int, f: f64) -> Option<Ordering> {
 
 /// A Decimal against a Float. A finite Float is a binary fraction, which a
 /// Decimal holds exactly, so neither side is rounded: `dec("0.1") != 0.1`.
-fn decimal_float_cmp(x: &BigDecimal, f: f64) -> Option<Ordering> {
+fn decimal_float_cmp(x: &Decimal, f: f64) -> Option<Ordering> {
     if !f.is_finite() {
         return beside_non_finite(f);
     }
-    Some(x.cmp(&BigDecimal::from_f64(f)?))
+    Some(x.cmp(&Decimal::exact_from_f64(f)?))
 }
 
 /// Where an Int or a Decimal, always finite, stands against a NaN (unordered)
@@ -363,7 +364,9 @@ fn whole_number(v: &Value) -> Option<i128> {
     match v {
         Value::Int(n) => n.to_i128(),
         Value::Float(f) if f.fract() == 0.0 => f.to_i128(),
-        Value::Decimal(d) if d.is_integer() => d.to_i128(),
+        Value::Decimal(d) if d.is_integer() => {
+            round_to_scale(d, 0, Rounding::Down).unscaled().to_i128()
+        }
         _ => None,
     }
 }
@@ -498,7 +501,7 @@ mod tests {
 
     #[test]
     fn decimal_float_comparison_is_exact() {
-        let dec = |text: &str| Value::decimal(text.parse().unwrap());
+        let dec = |text: &str| Value::decimal(Decimal::parse(text).unwrap());
         let tenth = Value::Float(0.1);
         assert!(!values_equal(&dec("0.1"), &tenth));
         assert!(values_equal(
@@ -536,7 +539,7 @@ mod tests {
             Value::Float(2.5),
             Value::Float(f64::INFINITY),
             Value::Float(f64::NEG_INFINITY),
-            Value::decimal("1.5".parse().unwrap()),
+            Value::decimal(Decimal::parse("1.5").unwrap()),
         ];
         for other in others {
             for (x, y) in [(nan(), other.clone()), (other.clone(), nan())] {

@@ -169,6 +169,7 @@ dependencies = [
  "hmac",
  "jiff",
  "num-bigint",
+ "num-traits",
  "regex",
  "regex-syntax",
  "rustls",

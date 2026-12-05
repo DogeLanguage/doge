@@ -1,6 +1,8 @@
-use bigdecimal::{BigDecimal, ToPrimitive};
+use std::borrow::Cow;
 
-use crate::value::Value;
+use num_traits::ToPrimitive;
+
+use crate::value::{Decimal, Value};
 
 mod arith;
 mod bits;
@@ -21,6 +23,7 @@ pub use bits::{bitand, bitnot, bitor, bitxor, shl, shr};
 pub(crate) use compare::values_equal;
 pub use compare::{eq, ge, gt, in_, le, lt, ne, not_in, try_values_equal};
 pub(crate) use compare::{nested_too_deep, order, position_from, position_of, NESTING_LIMIT};
+pub(crate) use decimal::{decimal_abs, round_places, round_to_scale, Rounding};
 pub use index::{index_get, index_set, iter_value, slice_get, unpack_value, Walk};
 pub(crate) use index::{iter_arg, walk_arg};
 pub(crate) use size::{check_decimal_digits, check_int_bits, decimal_digits, decimal_text_bits};
@@ -36,10 +39,10 @@ pub(super) fn as_f64(v: &Value) -> Option<f64> {
 }
 
 /// `Float` is excluded because it is inexact.
-pub(super) fn as_decimal(v: &Value) -> Option<BigDecimal> {
+pub(super) fn as_decimal(v: &Value) -> Option<Cow<'_, Decimal>> {
     match v {
-        Value::Int(n) => Some(n.to_decimal()),
-        Value::Decimal(d) => Some(BigDecimal::clone(d)),
+        Value::Int(n) => Some(Cow::Owned(Decimal::from(n))),
+        Value::Decimal(d) => Some(Cow::Borrowed(d)),
         _ => None,
     }
 }

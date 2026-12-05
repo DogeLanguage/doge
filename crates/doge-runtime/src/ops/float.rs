@@ -2,8 +2,8 @@
 //! rounded to infinity: Int quotients and negative Int powers are computed
 //! exactly and rounded once, and any other mix is a catchable `Overflow`.
 
-use bigdecimal::{Signed, ToPrimitive, Zero};
 use num_bigint::BigInt;
+use num_traits::{Signed, ToPrimitive, Zero};
 
 use super::arith::div_by_zero;
 use super::as_f64;

@@ -321,7 +321,7 @@ mod tests {
     }
 
     fn dec(text: &str) -> Value {
-        Value::decimal(text.parse().unwrap())
+        Value::decimal(crate::value::Decimal::parse(text).unwrap())
     }
 
     #[test]

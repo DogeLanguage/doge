@@ -15,7 +15,7 @@ with the exact fix. No language behaviour here; never published.
 - `src/cli.rs`: the `doge` command table (dogelang `commands.rs`, by path).
 - `tests/architecture.rs`: file sizes, comment blocks, dependency matrix, check/codegen isolation,
   panic messages, no-panic lints, em dashes, codegen diagnostics and control flow,
-  dependency reasons.
+  dependency reasons, Decimal scale home.
 - `tests/workspace.rs`: version/MSRV invariants, CI package and aggregate jobs, CI ↔ `verify.sh`
   parity, jscpd pin and limits, `CHANGELOG.md`, panic=unwind.
 - `tests/workflows.rs`: workflow hardening, toolchain and cargo-fuzz pins, release publish plan.

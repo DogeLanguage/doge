@@ -14,6 +14,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   scale too: a product's scale is the sum of its operands' and `d ** n` has n times `d`'s, so
   `dec("2.50") * 1` is `2.50` and `dec("1.00") ** 2` is `1.0000`. `dec("1.00") ** <huge>` is now
   a catchable `Overflow`, like any other scaled base.
+- Every Decimal result now takes the scale SYNTAX.md §3 gives its operation, a zero included:
+  `dec("2.5") - dec("0.00")` is `2.50` (it was `2.5`, while `+` gave `2.50`), `dec("0.00") / 5`
+  is `0.00` (it was `0e-104`), and `nerd.round(dec("0.0001"), 2)` is `0.00` (it was `0`).
 
 ## [0.4.0] - 2026-12-05
 

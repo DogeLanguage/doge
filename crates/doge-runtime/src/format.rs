@@ -196,14 +196,11 @@ impl Digits {
                     exp.saturating_sub(i64::try_from(fraction).unwrap_or(0)),
                 )
             }
-            Value::Decimal(d) => {
-                let (unscaled, scale) = d.as_bigint_and_exponent();
-                (
-                    unscaled.sign() == num_bigint::Sign::Minus,
-                    unscaled.magnitude().to_string(),
-                    scale.saturating_neg(),
-                )
-            }
+            Value::Decimal(d) => (
+                d.is_negative(),
+                d.unscaled().magnitude().to_string(),
+                d.scale().saturating_neg(),
+            ),
             Value::Int(n) => (n.is_negative(), n.abs().to_string(), 0),
             _ => (false, "0".to_string(), 0),
         };
@@ -478,7 +475,7 @@ mod tests {
     }
 
     fn dec(text: &str) -> Value {
-        Value::decimal(text.parse().expect("a Decimal literal"))
+        Value::decimal(crate::value::Decimal::parse(text).expect("a Decimal literal"))
     }
 
     #[test]

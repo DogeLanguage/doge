@@ -360,8 +360,9 @@ significant digits, otherwise rounded to 100 significant digits (all of the whol
 when that is longer), half to even, so `dec("1") / dec("3")` is `0.333…3` with 100
 threes. `//` and `%` are exact at any size and follow the same floor/modulo rules as
 Ints (the remainder takes the divisor's sign), and `Decimal ** <non-negative Int>` stays an exact Decimal.
-A product's scale is the sum of its operands' and `d ** n` has n times `d`'s, so
-`dec("2.50") * 1` is `2.50` and `dec("1.00") ** 2` is `1.0000`. Printing keeps the value's
+Each result's scale (its digits after the point) follows the per-operation rules in
+[SYNTAX.md](SYNTAX.md#3-literals-and-types), so `dec("2.50") * 1` is `2.50` and
+`dec("1.00") ** 2` is `1.0000`. Printing keeps the value's
 own scale (`dec("0.10")` shows `0.10`, a zero `dec("0.00")` shows `0.00`), switching to
 scientific notation only far from 1 ([SYNTAX.md](SYNTAX.md#3-literals-and-types): `1e-7`,
 `1.5e30`), while equality is by value (`dec("0.10") ==
@@ -422,7 +423,7 @@ outside -1 to 1, and `sin`/`cos`/`tan` of an infinity.
 | `abs(x)` | same type as `x` | the magnitude; an Int stays an arbitrary-precision Int |
 | `sqrt(x)` | `Float` | the square root; a negative `x`, `-inf` included, is a catchable `ValueError` (NaN gives NaN) |
 | `floor(x)` / `ceil(x)` / `round(x)` | `Int` | round down, up, or half away from zero; an Int passes through, a Decimal rounds exactly. As for `int()`, a NaN is a catchable `ValueError` and an infinity a catchable `Overflow` |
-| `round(x, digits)` | same type as `x` | half away from zero to `digits` places after the point, or before it when `digits` is negative (`nerd.round(1234, -2)` is `1200`). A Float rounds its shortest decimal form, the digits `bark` shows, so `nerd.round(2.675, 2)` is `2.68` and agrees with `dec`; a NaN or infinity passes through. A Decimal rounds exactly. `digits` must be an Int, else a catchable `TypeError` |
+| `round(x, digits)` | same type as `x` | half away from zero to `digits` places after the point, or before it when `digits` is negative (`nerd.round(1234, -2)` is `1200`). A Float rounds its shortest decimal form, the digits `bark` shows, so `nerd.round(2.675, 2)` is `2.68` and agrees with `dec`; a NaN or infinity passes through. A Decimal rounds exactly, to `digits` places when it has more, so `nerd.round(dec("0.0001"), 2)` is `0.00`. `digits` must be an Int, else a catchable `TypeError` |
 | `min(a, b)` / `max(a, b)` | the winner, unchanged | **deprecated**, a compile warning that rewrites the call to the builtin [`min([a, b])`/`max([a, b])`](#builtins-no-import-needed). Until removed: the smaller or larger number, keeping its own type; a tie returns `a`, except that `-0.0` counts as below `0` (IEEE 754 `minimum`/`maximum`), and a NaN on either side gives NaN, where the builtins order a NaN as sorting does |
 | `pow(base, exp)` | like `**` | the `**` operator as a function: Int to a non-negative Int stays an Int, Decimal to an Int stays exact, any other mix is a Float |
 | `log(x)` / `log(x, base)` | `Float` | the natural logarithm, or the logarithm in `base` (above 0 and not 1); bases 2 and 10 are exact on their powers (`nerd.log(1000, 10)` is `3.0`), and an Int past the largest Float still has a logarithm |

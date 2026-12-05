@@ -1,14 +1,17 @@
 use std::fmt::Write as _;
 
-use bigdecimal::{BigDecimal, RoundingMode, ToPrimitive};
+use num_traits::ToPrimitive;
 
 use crate::args::{finite_float, float_to_int, needs};
 use crate::display::{brief, brief_int, Quoted};
 use crate::error::{DogeError, DogeResult};
 use crate::functions::Engine;
-use crate::ops::{check_decimal_digits, check_int_bits, decimal_digits, decimal_text_bits};
+use crate::ops::{
+    check_decimal_digits, check_int_bits, decimal_digits, decimal_text_bits, round_to_scale,
+    Rounding,
+};
 use crate::value::int_text::{parse_int_text, underscores_between_digits};
-use crate::value::{Range, Str, Value};
+use crate::value::{Decimal, Range, Str, Value};
 
 const INT_TEXT_HINT: &str = "use fewer digits";
 const DECIMAL_HINT: &str = "use fewer digits or a smaller exponent";
@@ -119,10 +122,8 @@ pub fn to_int(v: &Value, base: &Value) -> DogeResult {
         (Value::Int(_), None) => Ok(v.clone()),
         (Value::Float(f), None) => float_to_int(None, *f).map(Value::Int),
         (Value::Decimal(d), None) => {
-            let (digits, _) = d
-                .with_scale_round(0, RoundingMode::Down)
-                .into_bigint_and_exponent();
-            Ok(Value::int(digits))
+            let whole = round_to_scale(d, 0, Rounding::Down);
+            Ok(Value::int(whole.unscaled().clone()))
         }
         (Value::Bool(b), None) => Ok(Value::int(i64::from(*b))),
         (_, None) => Err(DogeError::type_error(format!(
@@ -226,8 +227,8 @@ pub fn to_float(v: &Value) -> DogeResult {
 pub fn to_decimal(v: &Value) -> DogeResult {
     match v {
         Value::Decimal(_) => Ok(v.clone()),
-        Value::Int(n) => sized_decimal(n.to_decimal(), "dec() of this Int"),
-        Value::Bool(b) => Ok(Value::decimal(BigDecimal::from(i64::from(*b)))),
+        Value::Int(n) => sized_decimal(Decimal::from(n), "dec() of this Int"),
+        Value::Bool(b) => Ok(Value::decimal(Decimal::from(i64::from(*b)))),
         Value::Float(f) if f.is_nan() => {
             Err(DogeError::value_error("cannot turn NaN into a Decimal"))
         }
@@ -235,15 +236,14 @@ pub fn to_decimal(v: &Value) -> DogeResult {
             "cannot turn {} into a Decimal: a Decimal is always finite",
             brief(v)
         ))),
-        Value::Float(f) => format!("{f}")
-            .parse::<BigDecimal>()
+        Value::Float(f) => Decimal::from_shortest_float(*f)
             .map(Value::decimal)
-            .map_err(|_| DogeError::value_error(format!("cannot turn {v} into a Decimal"))),
+            .ok_or_else(|| DogeError::value_error(format!("cannot turn {v} into a Decimal"))),
         Value::Str(s) => {
             let text = s.trim();
             check_decimal_digits(text.len() as u128, "dec() of this Str", DECIMAL_HINT)?;
             let d = without_separators(text)
-                .and_then(|text| text.parse::<BigDecimal>().ok())
+                .and_then(|text| Decimal::parse(&text))
                 .ok_or_else(|| {
                     DogeError::value_error(format!("cannot turn {} into a Decimal", Quoted(s)))
                 })?;
@@ -258,7 +258,7 @@ pub fn to_decimal(v: &Value) -> DogeResult {
 
 /// A catchable `Overflow` when writing `d` out in full would pass the size limit
 /// (`dec("1e999999999")`).
-fn sized_decimal(d: BigDecimal, what: &str) -> DogeResult {
+fn sized_decimal(d: Decimal, what: &str) -> DogeResult {
     check_decimal_digits(decimal_digits(&d), what, DECIMAL_HINT)?;
     Ok(Value::decimal(d))
 }

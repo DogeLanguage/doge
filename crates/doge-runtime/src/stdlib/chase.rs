@@ -299,7 +299,7 @@ mod tests {
 
     use super::*;
     use crate::error::ErrorKind;
-    use bigdecimal::ToPrimitive;
+    use num_traits::ToPrimitive;
 
     fn run(cmd: &str, args: &[&str], stdin: Value) -> DogeResult {
         run_with(cmd, args, stdin, &[])

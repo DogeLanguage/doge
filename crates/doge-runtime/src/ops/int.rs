@@ -2,8 +2,8 @@
 //! widened to `i128` where a result can outgrow them; everything else goes
 //! through `BigInt` behind the size check of [`super::size`].
 
-use bigdecimal::{Pow, ToPrimitive};
 use num_bigint::BigInt;
+use num_traits::{Pow, ToPrimitive};
 
 use super::size::{check_int_bits, power_bits, product_bits, sum_bits, too_large};
 use crate::error::DogeResult;

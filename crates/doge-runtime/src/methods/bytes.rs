@@ -159,7 +159,7 @@ mod tests {
     }
 
     fn as_int(v: Value) -> i64 {
-        use bigdecimal::ToPrimitive;
+        use num_traits::ToPrimitive;
         match v {
             Value::Int(n) => n.to_i64().expect("small int"),
             other => panic!("expected an Int, got {other:?}"),

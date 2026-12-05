@@ -4,8 +4,8 @@
 use std::fmt::Display;
 use std::time::Duration;
 
-use bigdecimal::{FromPrimitive, ToPrimitive};
 use num_bigint::BigInt;
+use num_traits::{FromPrimitive, ToPrimitive};
 
 use crate::display::{brief, brief_int};
 use crate::error::{DogeError, DogeResult};
