@@ -103,6 +103,18 @@ impl Checker<'_> {
     ) -> Option<(Span, String, String)> {
         let mut found = self.names.declarations.iter().filter(|d| d.name == name);
         let visible = |d: &&Declaration| d.owner.is_none_or(|owner| owners.contains(&owner));
+        if let Some(own) = found.clone().find(|d| {
+            let lambda = owners.last().filter(|lambda| lambda.start > d.span.start);
+            d.variable && visible(d) && lambda.is_some_and(|lambda| d.owner != Some(*lambda))
+        }) {
+            return Some((
+                own.span,
+                format!("{name} is set only once this line finishes"),
+                format!(
+                    "a much function cannot call itself through the variable it is assigned to: define it as a function instead, such {name} much …: … wow"
+                ),
+            ));
+        }
         if let Some(gone) = found
             .clone()
             .find(|d| visible(d) && d.span.start < span.start && d.scoped.is_some())

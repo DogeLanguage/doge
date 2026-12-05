@@ -801,7 +801,10 @@ bark (much x, by = 10: x * by)(4)        # 40
   sees the names declared where it is written, counts toward the recursion limit,
   and has its argument count checked when called (always through a value). What it
   reads from its scope must be set where it is made. Inside a method it may use
-  `self`; `super` is a compile error inside it.
+  `self`; `super` is a compile error inside it. Inside a function, a lambda
+  cannot call itself through the variable it is assigned to (`such walk = much
+  n: … walk(n - 1)` reads `walk` before that line finishes, a compile error):
+  write a recursive function as `such walk much n:` … `wow`.
 - It prints as `<function much (line 4)>`, after the line it is written on, and an
   arity error names it the same way: `much (line 4) takes 1 argument, got 2`.
 

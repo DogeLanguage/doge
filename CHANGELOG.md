@@ -448,6 +448,8 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - A class constant's initializer is checked like a top-level `so`: reading a name set below the
   `many` line (or an unknown name), or a constant of the same class defined below it, is a compile
   error (E0301, E0311) instead of a `NameError` on every run.
+- A lambda inside a function that calls itself through the variable it is assigned to gets a
+  hint to define a function instead, not "did you mean" or "declare it first".
 
 ### Security
 

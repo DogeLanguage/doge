@@ -645,6 +645,10 @@ bark nmae
 wow
 ```
 
+A `much` function inside a function that calls itself through the variable it is being assigned to
+(`such walk = much n: … walk(n - 1)`) reads that variable before its line finishes; the hint says
+to define it as a function, `such walk much n:` … `wow`, instead.
+
 Fix: declare it first (`such nmae = …`), or fix the spelling.
 
 ### E0302: name defined twice

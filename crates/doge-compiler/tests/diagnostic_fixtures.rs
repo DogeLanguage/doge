@@ -182,6 +182,7 @@ fixtures! {
     lambda_assignment,
     lambda_capture_unset,
     lambda_colon,
+    lambda_recursive,
     lambda_repeated_param,
     lambda_statement,
     leading_zero,
