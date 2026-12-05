@@ -4,7 +4,7 @@
 use doge_compiler as dc;
 use doge_runtime::{DogeResult, Value};
 
-use crate::{Callable, Ctx, Interp, ModuleRef};
+use crate::{Callable, Ctx, Interp, ModuleRef, Slot};
 
 impl Interp {
     /// The class `obj` names statically: `Shibe`, or a module's `util.Shibe`.
@@ -28,13 +28,12 @@ impl Interp {
     pub(crate) fn class_const(&self, class_id: u32, name: &str) -> Option<DogeResult<Value>> {
         self.ancestry(class_id).find_map(|cid| {
             let class = self.class(cid);
-            if !class.consts.iter().any(|own| own == name) {
-                return None;
-            }
-            let key = dc::class_const_key(&class.name, name);
+            let (_, slot) = class.consts.iter().find(|(own, _)| own == name)?;
+            let value = self.globals(class.fid).values.get(*slot as usize);
             Some(
-                self.global(class.fid, &key)
-                    .ok_or_else(|| doge_runtime::not_set(&key)),
+                value
+                    .and_then(Slot::get)
+                    .ok_or_else(|| doge_runtime::not_set(&dc::class_const_key(&class.name, name))),
             )
         })
     }
@@ -65,4 +64,19 @@ impl Interp {
         }
         Ok(())
     }
+}
+
+/// A class's constants `consts`: each name and the global slot the resolver gave it.
+pub(crate) fn const_slots(consts: &[dc::Stmt]) -> Vec<(String, u32)> {
+    consts
+        .iter()
+        .filter_map(|constant| match constant {
+            dc::Stmt::ConstDecl {
+                name,
+                slot: dc::Res::Global(at) | dc::Res::GlobalCell(at),
+                ..
+            } => Some((name.clone(), *at)),
+            _ => None,
+        })
+        .collect()
 }

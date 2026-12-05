@@ -109,9 +109,11 @@ impl Interp {
                     names.merge(resolver.template(template));
                 }
                 let home = self.home(class.fid);
-                for constant in &class.consts {
-                    let key = dc::class_const_key(&class.name, constant);
-                    resolver.name(home, &key, &mut names);
+                let slots = &self.globals(home).names;
+                for (_, slot) in &class.consts {
+                    if let Some(name) = slots.get(*slot as usize) {
+                        resolver.name(home, name, &mut names);
+                    }
                 }
                 names.lists()
             })

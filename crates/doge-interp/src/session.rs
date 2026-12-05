@@ -2,7 +2,7 @@
 //! file of its own so an error shows its own source line, and the user modules
 //! they import load once per session.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -92,11 +92,11 @@ impl Interp {
         let names = dc::resolve_snippet(&mut script, &self.snippet_scope(&modules));
 
         let stmts: Arc<[dc::Stmt]> = Arc::from(script.stmts);
-        let before: HashSet<String> = self
-            .globals(SESSION)
-            .bound()
-            .map(|(name, _)| name.clone())
+        let before: HashSet<usize> = (self.globals(SESSION).values.iter().enumerate())
+            .filter(|(_, slot)| slot.get().is_some())
+            .map(|(at, _)| at)
             .collect();
+        let classes_before = self.scope_of(SESSION).class_ids.clone();
         self.integrate(Unit {
             fid,
             home: SESSION,
@@ -106,29 +106,25 @@ impl Interp {
             imports,
         });
         let last = stmts.len().checked_sub(1);
+        let mut echo = None;
         for (i, stmt) in stmts.iter().enumerate() {
             let ran = match stmt {
                 dc::Stmt::FuncDef { .. } | dc::Stmt::Import { .. } => Ok(None),
                 dc::Stmt::ObjDef { .. } => self.exec_class_consts(stmt, cx).map(|()| None),
                 dc::Stmt::ExprStmt { expr } if Some(i) == last => self.eval(expr, cx).map(Some),
-                dc::Stmt::ConstDecl { name, .. } => self.exec_stmt(stmt, cx).map(|_| {
-                    if !self.session_consts.iter().any(|c| c == name) {
-                        self.session_consts.push(name.clone());
-                    }
-                    None
-                }),
                 _ => self.exec_stmt(stmt, cx).map(|_| None),
             };
             match ran {
-                Ok(Some(value)) => return Ok(Some(value)),
-                Ok(None) => {}
+                Ok(value) => echo = value,
                 Err(err) => {
-                    self.forget_unreached(&stmts, i, &before);
+                    self.forget_unreached(&stmts, i, &before, &classes_before);
+                    self.track_consts(&stmts, Some(i));
                     return Err(err);
                 }
             }
         }
-        Ok(None)
+        self.track_consts(&stmts, None);
+        Ok(echo)
     }
 
     /// Integrates the modules `program` loaded and returns each program file id's
@@ -186,24 +182,53 @@ impl Interp {
     }
 
     /// After statement `failed` raised: drops each name the snippet introduced that
-    /// no finished statement bound. A function the snippet defines stays, since a
-    /// snippet's functions exist from its start, as a script's do.
-    fn forget_unreached(&mut self, stmts: &[dc::Stmt], failed: usize, before: &HashSet<String>) {
+    /// no finished statement bound, and each class whose constants did not all
+    /// run, so its name means what it meant before. A function the snippet
+    /// defines stays, and so does a class without constants: a snippet's
+    /// functions and classes exist from its start, as a script's do.
+    fn forget_unreached(
+        &mut self,
+        stmts: &[dc::Stmt],
+        failed: usize,
+        before: &HashSet<usize>,
+        classes_before: &HashMap<String, u32>,
+    ) {
         let mut kept: HashSet<String> = HashSet::new();
         for (i, stmt) in stmts.iter().enumerate() {
-            let declared = matches!(stmt, dc::Stmt::Decl { .. } | dc::Stmt::ConstDecl { .. });
-            if i < failed || (i == failed && !declared) {
+            if survives(stmt, i, Some(failed)) {
                 kept.extend(dc::hoisted_names(std::slice::from_ref(stmt)));
+            } else if let dc::Stmt::ObjDef { name, .. } = stmt {
+                let class_ids = &mut self.scope_of_mut(SESSION).class_ids;
+                match classes_before.get(name) {
+                    Some(&old) => class_ids.insert(name.clone(), old),
+                    None => class_ids.remove(name),
+                };
             }
         }
-        kept.extend(stmts.iter().filter_map(|stmt| match stmt {
-            dc::Stmt::FuncDef { name, .. } => Some(name.clone()),
-            _ => None,
-        }));
         let globals = &mut self.scope_of_mut(SESSION).globals;
-        for (name, value) in globals.names.iter().zip(&mut globals.values) {
-            if !before.contains(name) && !kept.contains(name) {
+        let slots = globals.names.iter().zip(&mut globals.values).enumerate();
+        for (at, (name, value)) in slots {
+            if !before.contains(&at) && !kept.contains(name) {
                 *value = Slot::Unset;
+            }
+        }
+    }
+
+    /// The session's constants after the snippet `stmts` ran, up to the
+    /// statement that `failed`: a name a `so` anywhere at its top level declares
+    /// is one, and a name it binds any other way no longer is.
+    fn track_consts(&mut self, stmts: &[dc::Stmt], failed: Option<usize>) {
+        let mut consts = Vec::new();
+        let mut plain = Vec::new();
+        for (i, stmt) in stmts.iter().enumerate() {
+            if survives(stmt, i, failed) {
+                bindings(stmt, &mut consts, &mut plain);
+            }
+        }
+        self.session_consts.retain(|name| !plain.contains(name));
+        for name in consts {
+            if !self.session_consts.contains(&name) {
+                self.session_consts.push(name);
             }
         }
     }
@@ -253,7 +278,7 @@ impl Interp {
         }
         SessionScope {
             globals,
-            global_slots: cells.names.clone(),
+            global_slots: self.session_slot_names(),
             consts: self.session_consts.clone(),
             classes,
             funcs,
@@ -281,6 +306,24 @@ impl Interp {
         scope
     }
 
+    /// The names of the session's global slots, in slot order, with each class
+    /// constant's named after its class's id: a later class of the same name
+    /// then gets slots of its own, and the earlier one keeps its values.
+    fn session_slot_names(&self) -> Vec<String> {
+        let mut names = self.globals(SESSION).names.clone();
+        for (class_id, class) in self.classes.iter().enumerate() {
+            if class.consts.is_empty() || self.home(class.fid) != SESSION {
+                continue;
+            }
+            for (constant, slot) in &class.consts {
+                if let Some(name) = names.get_mut(*slot as usize) {
+                    *name = format!("{}#{class_id}", dc::class_const_key(&class.name, constant));
+                }
+            }
+        }
+        names
+    }
+
     /// A class an earlier snippet defined, its methods flattened down its
     /// ancestry; a built-in error class it inherits stays its parent.
     fn class_info(&self, name: &str, class_id: u32) -> ClassInfo {
@@ -293,7 +336,7 @@ impl Interp {
                     methods.push(func_info(method, template));
                 }
             }
-            for name in &class.consts {
+            for (name, _) in &class.consts {
                 if !consts.contains(name) {
                     consts.push(name.clone());
                 }
@@ -337,4 +380,36 @@ impl Interp {
 /// A module's identity: two routes to one file import it once.
 fn module_key(path: &str) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| PathBuf::from(path))
+}
+
+/// Whether what statement `at` of a snippet binds is kept when statement
+/// `failed` raised (`None`: nothing did). Functions, and classes with no
+/// constants to run, exist from the snippet's start.
+fn survives(stmt: &dc::Stmt, at: usize, failed: Option<usize>) -> bool {
+    let Some(failed) = failed else {
+        return true;
+    };
+    match stmt {
+        dc::Stmt::FuncDef { .. } => true,
+        dc::Stmt::ObjDef { consts, .. } => at < failed || consts.is_empty(),
+        dc::Stmt::Decl { .. } | dc::Stmt::ConstDecl { .. } => at < failed,
+        _ => at <= failed,
+    }
+}
+
+/// The names `stmt` declares with `so` into `consts` and binds any other way
+/// into `plain`, crossing blocks but not function bodies.
+fn bindings(stmt: &dc::Stmt, consts: &mut Vec<String>, plain: &mut Vec<String>) {
+    match stmt {
+        dc::Stmt::ConstDecl { name, .. } => consts.push(name.clone()),
+        dc::Stmt::Decl { names, rest, .. } => plain.extend(names.iter().chain(rest).cloned()),
+        dc::Stmt::FuncDef { name, .. } | dc::Stmt::ObjDef { name, .. } => plain.push(name.clone()),
+        dc::Stmt::Import { module, .. } => plain.push(module.clone()),
+        _ => {}
+    }
+    dc::for_each_child_block(stmt, &mut |block| {
+        for stmt in block {
+            bindings(stmt, consts, plain);
+        }
+    });
 }

@@ -27,10 +27,10 @@ mod symbols;
 mod token;
 
 pub use ast::{
-    child_funcdefs, class_const_decls, class_const_key, dump, for_each_expr, hoisted_names,
-    imported_name, lambdas, self_append, top_level_uses, Alias, BinOp, BindError, BindPlan, Catch,
-    CompClause, CompFor, CompKind, Expr, FormatSpec, FrameLayout, FuncDefRef, InterpPart,
-    LambdaRef, Param, Params, Parent, Res, Script, Slot, Stmt, UnOp,
+    child_funcdefs, class_const_decls, class_const_key, dump, for_each_child_block, for_each_expr,
+    hoisted_names, imported_name, lambdas, self_append, top_level_uses, Alias, BinOp, BindError,
+    BindPlan, Catch, CompClause, CompFor, CompKind, Expr, FormatSpec, FrameLayout, FuncDefRef,
+    InterpPart, LambdaRef, Param, Params, Parent, Res, Script, Slot, Stmt, UnOp,
 };
 pub use builtins::{builtin, is_builtin, BuiltinFn, BuiltinShape, NativeSignature, BUILTINS};
 pub use check::check_snippet;

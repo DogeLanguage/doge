@@ -428,3 +428,29 @@ fn a_line_right_after_a_definition_is_an_entry_of_its_own() {
     assert_eq!(stderr, "");
     assert_eq!(code, Some(0));
 }
+
+#[test]
+fn a_redefined_class_leaves_the_old_ones_constants_to_its_instances_and_pups() {
+    let input = "so pack\nmany A:\n    so K = \"old\"\n    such who:\n        return self.K\n    wow\nwow\n\
+                 such a = A()\nmany A:\n    so K = \"new\"\nwow\na.K\na.who()\nA.K\n\
+                 such ask much x:\n    return x.who()\nwow\npack.fetch(pack.zoom(ask, [a]))\n";
+    let (stdout, stderr, code) = repl(input);
+    assert_eq!(stdout, "\"old\"\n\"old\"\n\"new\"\n\"old\"\n", "{stderr}");
+    assert_eq!(code, Some(0));
+}
+
+#[test]
+fn a_loop_variable_stays_inside_its_loop_entries_later() {
+    let (stdout, stderr, code) = repl("for i in range(2):\n    bark i\n\n1\ni\n");
+    assert_eq!(stdout, "0\n1\n1\n");
+    assert!(stderr.contains("doge does not know the name i"), "{stderr}");
+    assert_eq!(code, Some(1));
+}
+
+#[test]
+fn a_constant_declared_in_a_block_cannot_be_reassigned_and_a_redeclared_one_can() {
+    let (stdout, stderr, _) = repl("if true:\n    so Z = 1\n\nZ = 2\nZ\nso K = 1\nsuch K = 3\nK = 9\nK\n");
+    assert_eq!(stdout, "1\n9\n", "{stderr}");
+    assert!(stderr.contains("cannot reassign so Z"), "{stderr}");
+    assert!(!stderr.contains("so K"), "{stderr}");
+}
