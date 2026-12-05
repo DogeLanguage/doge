@@ -73,12 +73,8 @@ impl Lock {
         if self.entries.is_empty() && !path.exists() {
             return Ok(());
         }
-        crate::atomic_write::write(&path, self.render().as_bytes(), None).map_err(|err| {
-            format!(
-                "very disk. much sad.\n\n  doge could not write {}: {err}",
-                path.display()
-            )
-        })
+        crate::atomic_write::write(&path, self.render().as_bytes(), None)
+            .map_err(|err| crate::paths::file_problem("write", &path, &err))
     }
 
     fn render(&self) -> String {

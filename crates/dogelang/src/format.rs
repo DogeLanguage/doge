@@ -107,11 +107,7 @@ fn format_file(file: &Path, shown: &str, mode: Mode) -> Result<bool, ()> {
         return Ok(true);
     }
     replace(file, &formatted).map_err(|err| {
-        style::eprint_report(&format!(
-            "very disk. much sad.\n\n  doge could not write {shown}: {}\n\n\
-             such fix: check that the file and its directory are writable",
-            doge_runtime::os_problem(&err)
-        ));
+        style::eprint_report(&crate::paths::file_problem("write", Path::new(shown), &err));
     })?;
     style::emit(&format!("such format: {shown}\n"));
     Ok(false)

@@ -62,6 +62,47 @@ fn same_identity(a: &Path, _: &std::fs::Metadata, b: &Path, _: &std::fs::Metadat
     )
 }
 
+/// The report for a file `doge` could not `verb` (`write`, `remove`), with the
+/// operating system's reason and the fix for it.
+pub fn file_problem(verb: &str, path: &Path, err: &std::io::Error) -> String {
+    use std::io::ErrorKind;
+    let (headline, fix) = match err.kind() {
+        ErrorKind::NotFound => (
+            "very folder. much missing.",
+            "create the missing directory first, or pick another path",
+        ),
+        ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => (
+            "very file. much locked.",
+            "pick a place you may write to, or change its permissions",
+        ),
+        ErrorKind::IsADirectory => (
+            "very folder. much confuse.",
+            "move that directory out of the way, or pick another path",
+        ),
+        ErrorKind::NotADirectory => (
+            "very folder. much confuse.",
+            "a part of the path is a file, not a directory: fix the path",
+        ),
+        ErrorKind::StorageFull => (
+            "very disk. much full.",
+            "free some disk space, then try again",
+        ),
+        ErrorKind::ResourceBusy | ErrorKind::ExecutableFileBusy => (
+            "very file. much busy.",
+            "stop whatever is using it, then try again",
+        ),
+        _ => (
+            "very disk. much sad.",
+            "check the path and its permissions, then try again",
+        ),
+    };
+    format!(
+        "{headline}\n\n  doge could not {verb} {}: {}\n\nsuch fix: {fix}",
+        path.display(),
+        doge_runtime::os_problem(err)
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -114,6 +155,26 @@ mod tests {
         assert!(is_plain_file_name("my-app.exe"));
         for name in ["", ".", "..", "../app", "a/b", "/abs", r"a\b"] {
             assert!(!is_plain_file_name(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_file_problem_names_the_cause_and_its_fix_without_os_codes() {
+        use std::io::{Error, ErrorKind};
+        let path = Path::new("out/x");
+        let missing = file_problem("write", path, &Error::from(ErrorKind::NotFound));
+        assert_eq!(
+            missing,
+            "very folder. much missing.\n\n  doge could not write out/x: not found\n\n\
+             such fix: create the missing directory first, or pick another path"
+        );
+        let locked = file_problem("write", path, &Error::from(ErrorKind::PermissionDenied));
+        assert!(locked.starts_with("very file. much locked."), "{locked}");
+        #[cfg(unix)]
+        for code in [2, 13, 20, 21] {
+            let report = file_problem("write", path, &Error::from_raw_os_error(code));
+            assert!(!report.contains("os error"), "{report}");
+            assert!(!report.starts_with("very disk. much sad."), "{report}");
         }
     }
 }

@@ -82,7 +82,9 @@ pub fn spawn(binary: &Path, args: &[OsString]) -> Result<u8, String> {
     match command.args(args).status() {
         Ok(status) => Ok(crate::signal::exit_code(status)),
         Err(err) => Err(format!(
-            "very run. much fail.\n\n  doge built your script but could not run it: {err}"
+            "very run. much fail.\n\n  doge built your script but could not run it: {}\n\n\
+             such fix: run doge cache clean, then build it again",
+            doge_runtime::os_problem(&err)
         )),
     }
 }
@@ -96,12 +98,7 @@ pub fn install_binary(binary: &Path, dest: &Path) -> Result<(), String> {
             let permissions = std::fs::metadata(binary)?.permissions();
             crate::atomic_write::write(dest, &bytes, Some(permissions))
         })
-        .map_err(|err| {
-            format!(
-                "very disk. much sad.\n\n  doge could not write {}: {err}",
-                dest.display()
-            )
-        })
+        .map_err(|err| crate::paths::file_problem("write", dest, &err))
 }
 
 fn detect_toolchain() -> Result<(), String> {

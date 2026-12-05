@@ -137,9 +137,10 @@ pub fn clean() -> Result<(), String> {
         };
         removed.map_err(|err| {
             format!(
-                "very disk. much sad.\n\n  doge could not remove {}: {err}\n\n\
+                "very disk. much sad.\n\n  doge could not remove {}: {}\n\n\
                  such fix: stop any running doge build, then try again",
-                path.display()
+                path.display(),
+                doge_runtime::os_problem(&err)
             )
         })?;
     }

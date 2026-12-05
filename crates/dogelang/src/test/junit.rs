@@ -9,14 +9,8 @@ use super::{Case, Suite};
 
 /// Writes the report to `path`, replacing any file there.
 pub fn write(path: &Path, suites: &[Suite]) -> Result<(), String> {
-    crate::atomic_write::write(path, render(suites).as_bytes(), None).map_err(|err| {
-        format!(
-            "very disk. much sad.\n\n  doge could not write the JUnit report {}: {}\n\n\
-             such fix: check that its directory exists and is writable",
-            path.display(),
-            doge_runtime::os_problem(&err)
-        )
-    })
+    crate::atomic_write::write(path, render(suites).as_bytes(), None)
+        .map_err(|err| crate::paths::file_problem("write", path, &err))
 }
 
 fn render(suites: &[Suite]) -> String {

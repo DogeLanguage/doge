@@ -397,7 +397,7 @@ Concurrent builds of one script are serialized by an OS lock on `build.lock`,
 released if its holder dies; late arrivals reuse the binary (on a terminal, doge
 says it is waiting, and prints `such compile. much wait.` before a build).
 
-The cache lives at `$DOGE_CACHE_DIR`, else the platform cache directory:
+The cache lives at `$DOGE_CACHE_DIR` (a relative one is taken from the current directory), else the platform cache directory:
 `~/Library/Caches/doge` on macOS, `%LOCALAPPDATA%\doge` on Windows,
 `$XDG_CACHE_HOME/doge` or `~/.cache/doge` elsewhere (`doge cache dir` prints it).
 At most once a day a build removes script entries, with their binaries, unused for

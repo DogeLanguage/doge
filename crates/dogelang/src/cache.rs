@@ -105,7 +105,7 @@ where
     F: Fn(&str) -> Option<String>,
 {
     if let Some(explicit) = lookup("DOGE_CACHE_DIR") {
-        return Ok(PathBuf::from(explicit));
+        return anchored(PathBuf::from(explicit));
     }
     let candidates: &[(&str, &[&str])] = match platform {
         Platform::MacOs => &[("HOME", &["Library", "Caches", "doge"])],
@@ -113,6 +113,22 @@ where
         Platform::OtherUnix => &[("XDG_CACHE_HOME", &["doge"]), ("HOME", &[".cache", "doge"])],
     };
     first_dir(candidates, lookup).ok_or_else(|| NO_CACHE_HOME.to_string())
+}
+
+/// A relative `DOGE_CACHE_DIR` is taken from the current directory, as cargo
+/// resolves `CARGO_TARGET_DIR`: cargo runs inside the cache entry, where the
+/// relative path would name another place.
+fn anchored(dir: PathBuf) -> Result<PathBuf, String> {
+    if dir.has_root() {
+        return Ok(dir);
+    }
+    std::path::absolute(&dir).map_err(|err| {
+        format!(
+            "very lost. much confuse.\n\n  doge could not read the current directory: {}\n\n\
+             such fix: set DOGE_CACHE_DIR to an absolute path",
+            doge_runtime::os_problem(&err)
+        )
+    })
 }
 
 /// The first candidate whose variable is set: its value joined with the suffix.
@@ -224,7 +240,11 @@ pub fn touch(path: &Path) -> std::io::Result<()> {
 }
 
 pub fn disk_err(err: std::io::Error) -> String {
-    format!("very disk. much sad.\n\n  doge could not write its build cache: {err}")
+    format!(
+        "very disk. much sad.\n\n  doge could not write its build cache: {}\n\n\
+         such fix: free some disk space, or set DOGE_CACHE_DIR to a writable directory",
+        doge_runtime::os_problem(&err)
+    )
 }
 
 #[cfg(test)]
@@ -338,6 +358,13 @@ mod tests {
         for platform in [Platform::MacOs, Platform::Windows, Platform::OtherUnix] {
             assert_eq!(root_with(platform, ALL), Ok(PathBuf::from("/explicit")));
         }
+    }
+
+    #[test]
+    fn a_relative_doge_cache_dir_is_taken_from_the_current_directory() {
+        let cwd = std::env::current_dir().expect("cwd");
+        let root = root_with(Platform::OtherUnix, &[("DOGE_CACHE_DIR", "relcache")]);
+        assert_eq!(root, Ok(cwd.join("relcache")));
     }
 
     #[test]

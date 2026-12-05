@@ -201,7 +201,8 @@ fn run_build(parsed: Parsed) -> Outcome {
             None => Path::new(".").join(&name),
         };
         let program = checked_program(&script.entry(), &script.source, script.located.deps)?;
-        refuse_overwriting_input(command, &program, &dest, named).map_err(|usage| usage.report())?;
+        refuse_overwriting_input(command, &program, &dest, named)
+            .map_err(|usage| usage.report())?;
         let binary = build_program(&program, target.as_deref())?;
         reported(build::install_binary(&binary, &dest))?;
         println!("such binary: {}", dest.display());

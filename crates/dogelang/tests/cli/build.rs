@@ -327,7 +327,10 @@ fn build_refuses_to_write_the_binary_over_a_file_of_the_program() {
         );
         assert_eq!(std::fs::read_to_string(dir.join("hi")).expect("hi"), script);
     }
-    assert_eq!(std::fs::read_to_string(dir.join("s.doge")).expect("s"), script);
+    assert_eq!(
+        std::fs::read_to_string(dir.join("s.doge")).expect("s"),
+        script
+    );
     assert_eq!(
         std::fs::read_to_string(dir.join("helper.doge")).expect("helper"),
         helper
@@ -368,6 +371,31 @@ fn a_script_read_from_stdin_builds_doge_program() {
             std::path::Path::new(".").join(&name).display()
         )
     );
-    let run = Command::new(dir.join(&name)).output().expect("the binary runs");
+    let run = Command::new(dir.join(&name))
+        .output()
+        .expect("the binary runs");
     assert_eq!(String::from_utf8_lossy(&run.stdout), "from stdin\n");
+}
+
+#[test]
+fn an_unwritable_destination_names_the_cause_and_the_fix() {
+    let script = cli_fixtures_dir().join("standalone.doge");
+    let dir = scratch("build-unwritable");
+    let output = doge_cached()
+        .arg("build")
+        .arg("-o")
+        .arg(dir.join("missing").join("x"))
+        .arg(&script)
+        .output()
+        .expect("the doge binary should run");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(stderr.starts_with("very folder. much missing."), "{stderr}");
+    assert!(
+        stderr
+            .trim_end()
+            .ends_with("such fix: create the missing directory first, or pick another path"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("os error"), "{stderr}");
 }

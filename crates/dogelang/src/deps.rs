@@ -117,7 +117,11 @@ pub fn locate_stdin(name: &str) -> Result<Located, Problem> {
 
 fn current_root() -> Result<PathBuf, String> {
     let cwd = std::env::current_dir().map_err(|err| {
-        format!("very lost. much confuse.\n\n  doge could not read the current directory: {err}")
+        format!(
+            "very lost. much confuse.\n\n  doge could not read the current directory: {}\n\n\
+             such fix: cd into a directory that exists, then run it again",
+            doge_runtime::os_problem(&err)
+        )
     })?;
     doge_compiler::discover_root(&cwd).ok_or_else(|| NO_PROJECT.to_string())
 }

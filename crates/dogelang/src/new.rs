@@ -203,11 +203,7 @@ fn start_repository(dir: &Path, probe: &Path) {
 }
 
 fn disk(path: &Path, err: &std::io::Error) -> ExitCode {
-    failure(&format!(
-        "very disk. much sad.\n\n  doge could not write {}: {}",
-        path.display(),
-        doge_runtime::os_problem(err)
-    ))
+    failure(&crate::paths::file_problem("write", path, err))
 }
 
 fn failure(report: &str) -> ExitCode {
