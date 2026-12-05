@@ -430,6 +430,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   argument (or the function value) of that call fails, matching a built program.
 - `doge repl` and `doge test` list the string as a caller frame when a class's `show` hook fails
   while an interpolated string renders it, matching a built program.
+- Reassigning a top-level loop variable, loop-body `such`, or caught name that a lambda captures
+  (`i = -i`, `i = f()`, `i *= 3`) no longer fails to build when the new value reads the name or
+  calls a function.
 
 ### Security
 
