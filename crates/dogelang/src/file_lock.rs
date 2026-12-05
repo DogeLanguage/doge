@@ -27,11 +27,12 @@ pub fn exclusive<T>(path: &Path, waiting: &str, work: impl FnOnce() -> T) -> std
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scratch::ScratchDir;
 
     #[test]
     fn a_second_holder_waits_for_the_first() {
-        let dir = std::env::temp_dir().join(format!("doge-file-lock-{}", std::process::id()));
-        let path = dir.join("held.lock");
+        let scratch = ScratchDir::new("file-lock").expect("create a scratch dir");
+        let path = scratch.path().join("held.lock");
         let order = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let (entered, wait_entered) = std::sync::mpsc::channel();
         let first = {
@@ -49,6 +50,5 @@ mod tests {
             .expect("the second holder gets the lock");
         first.join().expect("first thread").expect("first holder");
         assert_eq!(*order.lock().expect("order"), ["first", "second"]);
-        let _ = std::fs::remove_dir_all(dir);
     }
 }

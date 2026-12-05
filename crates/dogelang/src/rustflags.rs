@@ -102,10 +102,12 @@ fn user_flags() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scratch::ScratchDir;
 
     #[test]
     fn a_nested_directory_is_remapped_after_the_one_it_sits_in() {
-        let outer = std::env::temp_dir().join("doge-rustflags-missing");
+        let scratch = ScratchDir::new("rustflags").expect("create a scratch dir");
+        let outer = scratch.path().join("missing");
         let inner = outer.join("inner");
         let flags = remaps(vec![(inner.clone(), "/in"), (outer.clone(), "/out")]);
         assert_eq!(

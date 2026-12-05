@@ -536,11 +536,22 @@ fn difference(shard: &str, expected: &str, actual: &str) -> String {
     )
 }
 
-fn sandbox() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("doge-guards-messages-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).expect("create the sandbox");
-    dir
+/// Removed on drop, so a fill that panics leaves nothing behind either.
+struct Sandbox(PathBuf);
+
+impl Sandbox {
+    fn new() -> Sandbox {
+        let dir = std::env::temp_dir().join(format!("doge-guards-messages-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("create the sandbox");
+        Sandbox(dir)
+    }
+}
+
+impl Drop for Sandbox {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
 }
 
 /// The only test in this binary: it changes the working directory, so `fetch` writes land in a
@@ -551,8 +562,8 @@ fn sandbox() -> PathBuf {
     ignore = "file-system outcomes differ per OS; the snapshot is recorded on Linux"
 )]
 fn runtime_messages_match_the_snapshot() {
-    let dir = sandbox();
-    std::env::set_current_dir(&dir).expect("enter the sandbox");
+    let sandbox = Sandbox::new();
+    std::env::set_current_dir(&sandbox.0).expect("enter the sandbox");
     let areas: [(&str, Fill); 4] = [
         ("operators", operators),
         ("builtins", builtins),
@@ -566,7 +577,7 @@ fn runtime_messages_match_the_snapshot() {
         shards.push((name, shard));
     }
     std::env::set_current_dir(path("")).expect("leave the sandbox");
-    let _ = fs::remove_dir_all(&dir);
+    drop(sandbox);
 
     let panics: Vec<String> = shards
         .iter()

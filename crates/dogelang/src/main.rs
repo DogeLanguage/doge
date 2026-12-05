@@ -20,6 +20,8 @@ mod repl;
 mod runtime_hash;
 mod rust_version;
 mod rustflags;
+#[cfg(test)]
+mod scratch;
 mod script_crate;
 #[cfg(test)]
 mod script_lock;

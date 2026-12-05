@@ -4,10 +4,11 @@
 
 <p align="center">
   <a href="https://github.com/DogeLanguage/doge/stargazers"><img src="https://img.shields.io/github/stars/DogeLanguage/doge?style=flat&label=shibes%20wowed&color=f4b400" alt="Stars"></a>
-  <a href="https://github.com/DogeLanguage/doge/commits/main"><img src="https://img.shields.io/github/last-commit/DogeLanguage/doge/main?color=f4b400&label=last%20bark" alt="Last commit"></a>
-  <a href="https://github.com/DogeLanguage/doge/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/DogeLanguage/doge/ci.yml?branch=main&color=f4b400&label=very%20build" alt="CI"></a>
-  <a href="https://github.com/DogeLanguage/doge/issues"><img src="https://img.shields.io/github/issues/DogeLanguage/doge?color=f4b400&label=much%20borks" alt="Open issues"></a>
-  <a href="https://github.com/DogeLanguage/doge/blob/main/LICENSE"><img src="https://img.shields.io/github/license/DogeLanguage/doge?color=f4b400&label=such%20license" alt="License"></a>
+  <a href="https://github.com/DogeLanguage/doge/commits/main"><img src="https://img.shields.io/github/last-commit/DogeLanguage/doge/main?label=last%20bark" alt="Last commit"></a>
+  <a href="https://github.com/DogeLanguage/doge/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/DogeLanguage/doge/ci.yml?branch=main&label=very%20build" alt="CI"></a>
+  <a href="https://github.com/DogeLanguage/doge/issues"><img src="https://img.shields.io/github/issues/DogeLanguage/doge?label=much%20borks" alt="Open issues"></a>
+  <a href="https://github.com/DogeLanguage/doge/blob/main/LICENSE"><img src="https://img.shields.io/github/license/DogeLanguage/doge?label=such%20license" alt="License"></a>
+  <a href="https://www.bestpractices.dev/projects/17515"><img src="https://img.shields.io/cii/level/17515?label=so%20secure" alt="OpenSSF Best Practices"></a>
   <img src="https://img.shields.io/badge/wow-555" alt="wow">
 </p>
 
@@ -40,19 +41,14 @@ wow
 ```
 
 ## Installation
+> [!NOTE]
+> Doge compiles scripts with a [Rust](https://rustup.rs) toolchain.
 
-Doge compiles scripts with a [Rust](https://rustup.rs) toolchain, so install one first. Then
-download a prebuilt `doge` for Linux, macOS, or Windows from the
-[releases page](https://github.com/DogeLanguage/doge/releases) (or run
-`cargo binstall dogelang`), or build it from source:
+You can download prebuilt `doge` for Linux, macOS, or Windows from the [releases page](https://github.com/DogeLanguage/doge/releases) or build it from source using:
 
 ```sh
-cargo install --locked dogelang
+cargo install dogelang
 ```
-
-The first run pays the Rust compile time; after that the binary comes from the [build cache](https://github.com/DogeLanguage/doge/blob/main/docs/CLI.md#build-cache), so an unchanged script runs instantly.
-[PACKAGING.md](https://github.com/DogeLanguage/doge/blob/main/docs/PACKAGING.md#installing-the-compiler) lists the platforms and shows how to
-verify a download.
 
 ## Usage
 
@@ -72,20 +68,19 @@ verify a download.
 | `doge repl` (or bare `doge`) | interactive interpreter, evaluate Doge with no build |
 | `doge help [command]` | help for `doge` or a command (also `--help`) |
 
-To learn the language, follow the [tutorial](https://github.com/DogeLanguage/doge/blob/main/docs/TUTORIAL.md) or read
-[`examples/tour.doge`](https://github.com/DogeLanguage/doge/blob/main/examples/tour.doge), the language in one commented file.
+To learn about the language, follow the [tutorial](https://github.com/DogeLanguage/doge/blob/main/docs/TUTORIAL.md) or look at our example [`tour.doge`](https://github.com/DogeLanguage/doge/blob/main/examples/tour.doge).
 
 ## Documentation
 
-[The documentation index](https://github.com/DogeLanguage/doge/blob/main/docs/README.md) lists the
-tutorial, the how-to recipes, and the reference documents: syntax, grammar, standard library,
-errors, CLI, packaging, and architecture.
+Tutorials and reference documents can be found [here](https://github.com/DogeLanguage/doge/blob/main/docs/README.md).
 
 ## Contributing
 
-See [CONTRIBUTING.md](https://github.com/DogeLanguage/doge/blob/main/CONTRIBUTING.md), and the [changelog](https://github.com/DogeLanguage/doge/blob/main/CHANGELOG.md) for what changed in each
-release. Report security problems privately as [SECURITY.md](https://github.com/DogeLanguage/doge/blob/main/SECURITY.md) describes.
+See [CONTRIBUTING.md](https://github.com/DogeLanguage/doge/blob/main/CONTRIBUTING.md) and the [changelog](https://github.com/DogeLanguage/doge/blob/main/CHANGELOG.md) for what changed in each
+release.
+
+Report security problems privately as [SECURITY.md](https://github.com/DogeLanguage/doge/blob/main/SECURITY.md) describes.
 
 ## License
 
-Apache 2.0, see [LICENSE](https://github.com/DogeLanguage/doge/blob/main/LICENSE).
+[Apache 2.0](https://github.com/DogeLanguage/doge/blob/main/LICENSE).

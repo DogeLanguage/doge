@@ -254,15 +254,30 @@ mod tests {
     use crate::error::ErrorKind;
     use std::path::PathBuf;
 
-    /// Salted with the process id and `tag` so parallel tests never collide.
-    fn scratch(tag: &str) -> PathBuf {
-        std::env::temp_dir().join(format!("doge_fetch_{}_{tag}", std::process::id()))
+    /// A path salted with the process id and `tag` so parallel tests never collide; whatever a
+    /// test leaves there is removed on drop, whether the test passes or fails.
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new(tag: &str) -> Scratch {
+            Scratch(std::env::temp_dir().join(format!("doge_fetch_{}_{tag}", std::process::id())))
+        }
+
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0).or_else(|_| fs::remove_file(&self.0));
+        }
     }
 
     #[test]
     fn write_append_read_round_trip() {
-        let path = scratch("round_trip");
-        let p = Value::str(path.to_string_lossy());
+        let scratch = Scratch::new("round_trip");
+        let p = Value::str(scratch.path().to_string_lossy());
         fetch_write(&p, &Value::str("much ")).unwrap();
         fetch_append(&p, &Value::str("wow")).unwrap();
         assert!(matches!(fetch_read(&p).unwrap(), Value::Str(s) if &*s == "much wow"));
@@ -273,8 +288,8 @@ mod tests {
 
     #[test]
     fn write_bytes_read_bytes_round_trip() {
-        let path = scratch("bytes_round_trip");
-        let p = Value::str(path.to_string_lossy());
+        let scratch = Scratch::new("bytes_round_trip");
+        let p = Value::str(scratch.path().to_string_lossy());
         let data = Value::bytes([0x00, 0xff, 0x68, 0x69]);
         fetch_write_bytes(&p, &data).unwrap();
         assert!(matches!(
@@ -286,8 +301,8 @@ mod tests {
 
     #[test]
     fn write_bytes_rejects_a_non_bytes_payload() {
-        let path = scratch("bytes_bad_payload");
-        let p = Value::str(path.to_string_lossy());
+        let scratch = Scratch::new("bytes_bad_payload");
+        let p = Value::str(scratch.path().to_string_lossy());
         assert_eq!(
             fetch_write_bytes(&p, &Value::str("not bytes"))
                 .unwrap_err()
@@ -298,15 +313,15 @@ mod tests {
 
     #[test]
     fn reading_a_missing_file_is_a_catchable_io_error() {
-        let path = scratch("missing");
-        let err = fetch_read(&Value::str(path.to_string_lossy())).unwrap_err();
+        let scratch = Scratch::new("missing");
+        let err = fetch_read(&Value::str(scratch.path().to_string_lossy())).unwrap_err();
         assert_eq!(err.kind, ErrorKind::IOError);
     }
 
     #[test]
     fn reading_non_text_names_the_byte_and_the_binary_reader() {
-        let path = scratch("non_text");
-        let p = Value::str(path.to_string_lossy());
+        let scratch = Scratch::new("non_text");
+        let p = Value::str(scratch.path().to_string_lossy());
         fetch_write_bytes(&p, &Value::bytes(b"ok\xffno")).unwrap();
         let err = fetch_read(&p).unwrap_err();
         assert_eq!(err.kind, ErrorKind::IOError);
@@ -322,7 +337,8 @@ mod tests {
 
     #[test]
     fn an_os_error_keeps_the_os_words_but_not_the_rust_tag() {
-        let err = fetch_read(&Value::str(scratch("absent").to_string_lossy())).unwrap_err();
+        let err =
+            fetch_read(&Value::str(Scratch::new("absent").path().to_string_lossy())).unwrap_err();
         assert!(!err.message.contains("os error"), "{}", err.message);
     }
 
@@ -337,7 +353,8 @@ mod tests {
 
     #[test]
     fn write_replaces_atomically_and_leaves_no_temporary_file() {
-        let dir = scratch_dir("atomic");
+        let scratch = Scratch::new("atomic");
+        let dir = scratch.path();
         fetch_make_dir(&Value::str(dir.to_string_lossy())).unwrap();
         let file = Value::str(dir.join("data.txt").to_string_lossy());
         fetch_write(&file, &Value::str("old")).unwrap();
@@ -352,8 +369,9 @@ mod tests {
     #[test]
     fn write_keeps_permissions_follows_symlinks_and_refuses_read_only_files() {
         use std::os::unix::fs::{symlink, PermissionsExt};
-        let dir = scratch_dir("perms");
-        fs::create_dir_all(&dir).unwrap();
+        let scratch = Scratch::new("perms");
+        let dir = scratch.path();
+        fs::create_dir_all(dir).unwrap();
         let real = dir.join("real.txt");
         fs::write(&real, "old").unwrap();
         fs::set_permissions(&real, fs::Permissions::from_mode(0o640)).unwrap();
@@ -373,16 +391,15 @@ mod tests {
         let err = fetch_write(&Value::str(real.to_string_lossy()), &Value::str("x")).unwrap_err();
         assert_eq!(err.kind, ErrorKind::IOError);
         assert_eq!(fs::read_to_string(&real).unwrap(), "new");
-        fs::set_permissions(&real, fs::Permissions::from_mode(0o644)).unwrap();
-        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[cfg(target_os = "linux")]
     #[test]
     fn list_names_an_entry_that_is_not_utf8() {
         use std::os::unix::ffi::OsStrExt;
-        let dir = scratch_dir("non_utf8");
-        fs::create_dir_all(&dir).unwrap();
+        let scratch = Scratch::new("non_utf8");
+        let dir = scratch.path();
+        fs::create_dir_all(dir).unwrap();
         fs::write(dir.join(std::ffi::OsStr::from_bytes(b"caf\xe9.txt")), "").unwrap();
         let err = fetch_list(&Value::str(dir.to_string_lossy())).unwrap_err();
         assert_eq!(err.kind, ErrorKind::IOError);
@@ -392,7 +409,6 @@ mod tests {
             "{}",
             err.message
         );
-        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
@@ -401,10 +417,6 @@ mod tests {
             fetch_read(&Value::int(1)).unwrap_err().kind,
             ErrorKind::TypeError
         );
-    }
-
-    fn scratch_dir(tag: &str) -> PathBuf {
-        std::env::temp_dir().join(format!("doge_fetch_dir_{}_{tag}", std::process::id()))
     }
 
     fn str_of(v: Value) -> String {
@@ -416,7 +428,8 @@ mod tests {
 
     #[test]
     fn make_dir_list_stat_remove_round_trip() {
-        let dir = scratch_dir("tree");
+        let scratch = Scratch::new("tree");
+        let dir = scratch.path();
         let nested = dir.join("sub");
         let d = Value::str(nested.to_string_lossy());
         fetch_make_dir(&d).unwrap();
@@ -459,7 +472,8 @@ mod tests {
 
     #[test]
     fn rename_and_copy_move_file_contents() {
-        let dir = scratch_dir("moves");
+        let scratch = Scratch::new("moves");
+        let dir = scratch.path();
         fetch_make_dir(&Value::str(dir.to_string_lossy())).unwrap();
         let src = Value::str(dir.join("src.txt").to_string_lossy());
         let renamed = Value::str(dir.join("renamed.txt").to_string_lossy());
@@ -500,7 +514,7 @@ mod tests {
 
     #[test]
     fn stat_and_list_on_missing_paths_are_catchable_io_errors() {
-        let missing = Value::str(scratch_dir("nope").to_string_lossy());
+        let missing = Value::str(Scratch::new("nope").path().to_string_lossy());
         assert_eq!(fetch_stat(&missing).unwrap_err().kind, ErrorKind::IOError);
         assert_eq!(fetch_list(&missing).unwrap_err().kind, ErrorKind::IOError);
     }
