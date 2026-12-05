@@ -219,6 +219,21 @@ impl Params {
 
     /// The call shape shown in an arity hint, e.g. `greet(name, mood = …, many rest)`.
     pub fn render(&self, callee: &str) -> String {
+        format!("{callee}({})", self.parts().join(", "))
+    }
+
+    /// The header of a function `name` taking these parameters, e.g.
+    /// `such greet much name, mood = …:` or `such greet:`.
+    pub fn header(&self, name: &str) -> String {
+        let parts = self.parts();
+        if parts.is_empty() {
+            format!("such {name}:")
+        } else {
+            format!("such {name} much {}:", parts.join(", "))
+        }
+    }
+
+    fn parts(&self) -> Vec<String> {
         let mut parts: Vec<String> = self
             .params
             .iter()
@@ -233,6 +248,6 @@ impl Params {
         if let Some(rest) = &self.vararg {
             parts.push(format!("many {rest}"));
         }
-        format!("{callee}({})", parts.join(", "))
+        parts
     }
 }

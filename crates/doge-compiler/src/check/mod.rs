@@ -318,7 +318,10 @@ impl Checker<'_> {
                         && d.name == *parent
                         && d.owner.is_none()
                         && d.scoped.is_none()
-                        && self.classes.get(parent).is_some_and(|class| class.span != d.span)
+                        && self
+                            .classes
+                            .get(parent)
+                            .is_some_and(|class| class.span != d.span)
                 });
                 if let Some(shadowing) = shadowing {
                     let diag = self

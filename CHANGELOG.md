@@ -452,6 +452,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   hint to define a function instead, not "did you mean" or "declare it first".
 - `many Oops much Error:` after a top-level `such Error = 5` is E0501 instead of quietly
   inheriting the built-in `Error` the warning said was shadowed.
+- E0215's hint writes the function out with the `much` function's own parameters and a neutral
+  name (`such action much x: … wow`, `such action: … wow`), not always `such show much x:`, which
+  is the display hook's name.
 
 ### Security
 

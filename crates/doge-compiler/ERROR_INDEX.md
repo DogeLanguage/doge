@@ -521,11 +521,11 @@ A `much x: …` function value holds one expression, its result. A statement (`b
 `such`, `bonk`, an `if` block, an assignment, …) cannot be its body.
 
 ```doge
-such show = much x: bark x
+such action = much x: bark x
 wow
 ```
 
-Fix: give it a name and a body (`such show much x:`, the statements, then `wow`), or make the body
+Fix: give it a name and a body (`such action much x:`, the statements, then `wow`), or make the body
 an expression.
 
 ### E0216: much without a colon

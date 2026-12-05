@@ -26,13 +26,16 @@ impl Parser<'_> {
         }
         self.advance();
         if let Some(word) = statement_word(self.peek()) {
-            return Err(
-                self.inline_statement(self.current_span(), &format!("{word} is a statement"))
-            );
+            return Err(self.inline_statement(
+                self.current_span(),
+                &format!("{word} is a statement"),
+                &params,
+            ));
         }
         let body = self.parse_expr()?;
         if matches!(self.peek(), TokenKind::Eq | TokenKind::AugAssign(_)) {
-            return Err(self.inline_statement(self.current_span(), "an assignment is a statement"));
+            let what = "an assignment is a statement";
+            return Err(self.inline_statement(self.current_span(), what, &params));
         }
         let span = self.since(start);
         Ok(Expr::Lambda {
@@ -43,13 +46,18 @@ impl Parser<'_> {
         })
     }
 
-    fn inline_statement(&self, span: Span, what: &str) -> Diagnostic {
+    /// A statement where a much function's one expression belongs; the hint
+    /// writes the function with `params` out in full.
+    fn inline_statement(&self, span: Span, what: &str, params: &Params) -> Diagnostic {
         self.diag(
             codes::LAMBDA_STATEMENT,
             span,
             format!("a much function holds one expression, and {what}"),
         )
-        .with_hint("give it a name and a body: such show much x: … wow")
+        .with_hint(format!(
+            "give it a name and a body: {} … wow",
+            params.header("action")
+        ))
     }
 
     /// The clauses of a comprehension, with its first `for` at the cursor: any
