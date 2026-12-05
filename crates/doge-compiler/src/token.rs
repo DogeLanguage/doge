@@ -37,6 +37,17 @@ impl Span {
         Span::on_line(offset(line), col, source.len(), 0, 0)
     }
 
+    /// The end of `self` that `text` covers, `self` ending with it on its last
+    /// line: the member of an `obj.member` span.
+    pub(crate) fn tail(self, text: &str) -> Span {
+        Span {
+            start: self.end.saturating_sub(offset(text.len())),
+            line: self.end_line,
+            col: self.end_col.saturating_sub(offset(text.chars().count())),
+            ..self
+        }
+    }
+
     /// From the start of `self` to the end of `last`.
     pub fn to(self, last: Span) -> Span {
         Span {

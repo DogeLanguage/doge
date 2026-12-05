@@ -32,7 +32,10 @@ impl Codegen {
                         _ => emit.analysis.top_func_ids[&(emit.file_id, name.clone())],
                     };
                     emit.materialized.borrow_mut().insert(id);
-                    format!("Value::function({id}u32, \"{}\", vec![])", escape_str(name))
+                    format!(
+                        "Value::function({id}u32, \"{}\", Vec::new())",
+                        escape_str(name)
+                    )
                 }
                 // A class name as a value: a callable that builds an instance,
                 // materialized as a `Value::class` over its constructor arm.
@@ -148,7 +151,7 @@ impl Codegen {
                             .get(&(base.clone(), name.clone()))
                             .expect("compiler bug: the checker rejects an unknown module member");
                         emit.materialized.borrow_mut().insert(id);
-                        return format!("Value::function({id}u32, \"{base}.{name}\", vec![])");
+                        return format!("Value::function({id}u32, \"{base}.{name}\", Vec::new())");
                     }
                     if let Import::User(fid) = import {
                         if emit.index.class_in(fid, name).is_some() {
@@ -170,7 +173,7 @@ impl Codegen {
                                 "compiler bug: the checker rejects an unknown module member",
                             );
                         emit.materialized.borrow_mut().insert(id);
-                        return format!("Value::function({id}u32, \"{base}.{name}\", vec![])");
+                        return format!("Value::function({id}u32, \"{base}.{name}\", Vec::new())");
                     }
                 }
                 if let Some(class) = self.class_ref(obj, emit) {

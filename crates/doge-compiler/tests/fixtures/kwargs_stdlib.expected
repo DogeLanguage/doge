@@ -1,7 +1,7 @@
 very keyword. much unknown. (error E0407)
 
-  tests/fixtures/kwargs_stdlib.doge:2:6
+  tests/fixtures/kwargs_stdlib.doge:2:16
   2 | bark nerd.sqrt(x = 4)
-    |      ^^^^^^^^^^^^^^^^ nerd.sqrt takes x by position, not by keyword
+    |                ^ nerd.sqrt takes x by position, not by keyword
 
 such fix: nerd.sqrt(x)

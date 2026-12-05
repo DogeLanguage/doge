@@ -4,7 +4,7 @@ use super::{call_shape, gen, gen_program, two_file_program};
 fn module_func_as_value_constructs_a_function_value() {
     let out = gen("so nerd\nsuch s = nerd.sqrt\nwow\n");
     assert!(out.contains("Value::function("));
-    assert!(out.contains("\"nerd.sqrt\", vec![]"));
+    assert!(out.contains("\"nerd.sqrt\", Vec::new()"));
 }
 
 #[test]
@@ -50,7 +50,7 @@ fn zoom_called_as_a_value_hands_over_the_trampoline() {
 fn bare_module_func_is_a_value() {
     let out = gen("so nerd\nbark nerd.sqrt\nwow\n");
     assert!(out.contains("Value::function("));
-    assert!(out.contains("\"nerd.sqrt\", vec![]"));
+    assert!(out.contains("\"nerd.sqrt\", Vec::new()"));
 }
 
 /// Locks the module name-mangling: a module's function is `f1_…`, its constant

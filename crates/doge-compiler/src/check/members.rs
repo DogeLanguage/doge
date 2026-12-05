@@ -51,40 +51,43 @@ impl Resolver<'_> {
         )
     }
 
-    /// The "module has no member" diagnostic, listing the members it does have.
+    /// The "module has no member" diagnostic for `attr`, the `module.member`
+    /// written, listing the members it does have.
     pub(super) fn unknown_member(
         &self,
         module_name: &str,
         member: &str,
         module: &Module,
-        span: Span,
+        attr: Span,
     ) -> Diagnostic {
-        let diag = self.diag(
-            codes::MODULE_UNKNOWN_MEMBER,
-            span,
-            format!("{module_name} has no member {member}"),
-        );
-        self.suggest_member(
-            diag,
-            module_name,
-            member,
+        self.missing_member(
+            (module_name, member, attr),
             module.member_names(),
             &module.members(),
         )
     }
 
-    /// The fix for `module.member` naming no member: the close one, else the
-    /// whole list.
-    fn suggest_member<'m>(
+    /// `module.member`, written at `attr`, naming no member: the caret on the
+    /// member, and the fix is the close one, else the whole list.
+    fn missing_member<'m>(
         &self,
-        diag: Diagnostic,
-        module_name: &str,
-        member: &str,
+        (module_name, member, attr): (&str, &str, Span),
         names: impl IntoIterator<Item = &'m str>,
         listed: &str,
     ) -> Diagnostic {
+        let at = attr.tail(member);
+        let diag = self.diag(
+            codes::MODULE_UNKNOWN_MEMBER,
+            at,
+            format!("{module_name} has no member {member}"),
+        );
         match crate::diagnostics::best_match(member, names) {
-            Some(close) => diag.with_hint(format!("did you mean {module_name}.{close}?")),
+            Some(close) => diag.with_suggestion(
+                self.lines,
+                at,
+                close,
+                format!("did you mean {module_name}.{close}?"),
+            ),
             None => diag.with_hint(format!("{module_name} has: {listed}")),
         }
     }
@@ -95,19 +98,12 @@ impl Resolver<'_> {
         module_name: &str,
         fid: u32,
         member: &str,
-        span: Span,
+        attr: Span,
     ) -> Diagnostic {
         let names = &self.index.file(fid).members;
-        let diag = self.diag(
-            codes::MODULE_UNKNOWN_MEMBER,
-            span,
-            format!("{module_name} has no member {member}"),
-        );
         let listed = names.join(", ");
-        self.suggest_member(
-            diag,
-            module_name,
-            member,
+        self.missing_member(
+            (module_name, member, attr),
             names.iter().map(String::as_str),
             &listed,
         )

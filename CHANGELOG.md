@@ -502,6 +502,13 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - A `"""` with text after it and no closing `"""` on its line reports only E0115: its body
   lines and the closing `"""` no longer read as code and add made-up indentation and string
   errors.
+- A class whose parent is not a class here (E0501) reports only that: its constants, its
+  constructor, and its `super` calls no longer add made-up E0514, E0401, or E0504 errors. The
+  caret sits on the parent's name, and a close name comes with a quick fix.
+- Did-you-mean hints carry a quick fix (a JSON `suggestion`) and the caret sits on the word
+  to change: a module member (E0611, `nerd.sqr`), a `super` method (E0505), and a keyword
+  argument (E0407). Every keyword error (E0406, E0407) points at the keyword instead of the
+  whole call. A `super` method with no close match lists the methods `super` reaches.
 
 ### Security
 

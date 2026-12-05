@@ -1,7 +1,7 @@
 very super. much unknown. (error E0505)
 
-  tests/fixtures/super_unknown_method.doge:8:16
+  tests/fixtures/super_unknown_method.doge:8:22
   8 |         return super.run()
-    |                ^^^^^^^^^^^ no parent of B has a method run
+    |                      ^^^ no parent of B has a method run
 
-such fix: check the method name: super.run(…)
+such fix: super reaches the methods of A: go

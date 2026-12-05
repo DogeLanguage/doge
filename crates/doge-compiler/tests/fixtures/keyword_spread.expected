@@ -1,7 +1,7 @@
 very keyword. much unknown. (error E0407)
 
-  tests/fixtures/keyword_spread.doge:4:6
+  tests/fixtures/keyword_spread.doge:4:20
   4 | bark add(many [1], c = 2)
-    |      ^^^^^^^^^^^^^^^^^^^^ add has no parameter c
+    |                    ^ add has no parameter c
 
 such fix: add(a, b = …)

@@ -1,7 +1,9 @@
 very keyword. much unknown. (error E0407)
 
-  tests/fixtures/keyword_builtin_unknown.doge:2:6
+  tests/fixtures/keyword_builtin_unknown.doge:2:17
   2 | bark sorted(xs, revers = true)
-    |      ^^^^^^^^^^^^^^^^^^^^^^^^^ sorted has no parameter revers
+    |                 ^^^^^^ sorted has no parameter revers
 
 such fix: did you mean reverse? sorted(items) or sorted(items, key = f, reverse = true)
+  2 | bark sorted(xs, reverse = true)
+    |                 ~~~~~~~

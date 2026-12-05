@@ -1,0 +1,20 @@
+many A:
+    such init much a:
+        self.a = a
+    wow
+    such hi:
+        return 1
+    wow
+    so K = 1
+wow
+many B much Aa:
+    such go:
+        bark B.K
+        return self.hi() + super.hi()
+    wow
+wow
+such b = B(1)
+bark b.hi()
+bark b.a
+bark B.K
+wow

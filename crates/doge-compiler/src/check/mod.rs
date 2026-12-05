@@ -309,7 +309,7 @@ impl Checker<'_> {
             if let Some(Parent {
                 module: None,
                 name: parent,
-                ..
+                span: at,
             }) = &sig.parent
             {
                 let defined_here = sig.span != Span::default();
@@ -327,7 +327,7 @@ impl Checker<'_> {
                     let diag = self
                         .diag(
                             codes::PARENT_UNKNOWN,
-                            sig.span,
+                            *at,
                             format!("{name} inherits from {parent}, which is not a class here"),
                         )
                         .with_label(
@@ -344,11 +344,13 @@ impl Checker<'_> {
                     let candidates = self.classes.keys().map(String::as_str);
                     let diag = self.diag(
                         codes::PARENT_UNKNOWN,
-                        sig.span,
+                        *at,
                         format!("{name} inherits from {parent}, which is not a class here"),
                     );
                     found.push(match crate::diagnostics::best_match(parent, candidates) {
-                        Some(close) => diag.with_hint(format!("did you mean {close}?")),
+                        Some(close) => {
+                            diag.with_suggestion(self.lines, *at, close, format!("did you mean {close}?"))
+                        }
                         None => diag.with_hint(format!(
                             "define many {parent}: in this file, or fix the name"
                         )),

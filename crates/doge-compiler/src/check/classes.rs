@@ -171,7 +171,7 @@ impl Resolver<'_> {
         name: &str,
         span: Span,
     ) -> Result<(), Diagnostic> {
-        if self.index.resolve_const(class, name).is_some() {
+        if self.index.resolve_const(class, name).is_some() || !self.index.lineage_known(class) {
             return Ok(());
         }
         let diag = self.diag(

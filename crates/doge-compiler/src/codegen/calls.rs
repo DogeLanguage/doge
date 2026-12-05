@@ -442,7 +442,7 @@ impl Codegen {
             })
             .collect();
         if let Some(rest) = plan.rest {
-            out.push(format!("Value::list(vec![{}])", values[rest].join(", ")));
+            out.push(format!("Value::list({})", vec_literal(&values[rest])));
         }
         (prelude, out)
     }
