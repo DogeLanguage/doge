@@ -5,10 +5,11 @@
 
 ## Layout
 
-- `analyze.rs`: fn ids, templates, the flat class table.
+- `analyze.rs`: fn ids, templates, classes.
 - `names.rs`: a file's globals; reading and writing a name's slot.
+- `tables.rs`: file, callable, class tables.
 - `exec.rs`: statements and `Flow`.
-- `expr.rs`: operators; `literals.rs`: the Str and big Int constant pool.
+- `expr.rs`: operators; `literals.rs`: the constant pool.
 - `call.rs`: functions, `bind_args`. `objects.rs`: methods, constructors, `super`.
   `classes.rs`: class constants.
 - `scoped.rs`: lambdas, comprehensions, call-site spreads.

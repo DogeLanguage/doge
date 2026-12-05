@@ -1,0 +1,16 @@
+many Gauge:
+    such init much levels:
+        self.levels = levels
+    wow
+
+    such show:
+        return "Gauge at {self.levels[3]}"
+    wow
+wow
+
+such full = Gauge([1, 2, 3, 4])
+bark "reading: {full}"
+such broken = Gauge([1])
+such report = "reading: " + "{broken}"
+bark report
+wow

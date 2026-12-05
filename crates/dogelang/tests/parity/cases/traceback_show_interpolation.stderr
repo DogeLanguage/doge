@@ -1,0 +1,9 @@
+very error. much broken. (IndexOutOfBounds)
+
+  traceback_show_interpolation.doge:7:27 in Gauge.show
+  7 |         return "Gauge at {self.levels[3]}"
+    |                           ^^^^^^^^^^^^^^ index 3 is out of bounds for length 1
+
+  from traceback_show_interpolation.doge:14:29
+  14 | such report = "reading: " + "{broken}"
+     |                             ----------

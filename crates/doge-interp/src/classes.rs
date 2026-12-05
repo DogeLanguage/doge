@@ -26,9 +26,8 @@ impl Interp {
     /// The constant `name` an instance of class `class_id` reads: its own or the
     /// nearest ancestor's, `None` when no class of its chain has one.
     pub(crate) fn class_const(&self, class_id: u32, name: &str) -> Option<DogeResult<Value>> {
-        let parent_of = |cid: u32| self.classes[cid as usize].parent;
-        dc::walk_ancestry(class_id, parent_of, self.classes.len()).find_map(|cid| {
-            let class = &self.classes[cid as usize];
+        self.ancestry(class_id).find_map(|cid| {
+            let class = self.class(cid);
             if !class.consts.iter().any(|own| own == name) {
                 return None;
             }

@@ -1,5 +1,3 @@
-use std::rc::Rc;
-
 use doge_compiler as dc;
 use doge_runtime::natives as rt_natives;
 use doge_runtime::{DogeResult, Engine, Value};
@@ -39,17 +37,24 @@ impl Interp {
             (Some(wrapper), _) => NativeTarget::Runtime(wrapper),
             (None, Some(wrapper)) => NativeTarget::Engine(wrapper),
             (None, None) if runtime_fn == dc::PACK_ZOOM_RUNTIME_FN => NativeTarget::PackZoom,
-            (None, None) => {
-                panic!("compiler bug: {runtime_fn} in the compiler tables has no runtime native")
-            }
+            (None, None) => unwired(runtime_fn),
         };
-        self.callables.push(Rc::new(Callable::Native(Native {
+        self.add_callable(Callable::Native(Native {
             name,
             signature,
             target,
-        })));
-        self.callables.len() - 1
+        }))
     }
+}
+
+/// The guard `natives` checks every runtime function the compiler tables name.
+#[cold]
+#[expect(
+    clippy::panic,
+    reason = "the compiler tables and the runtime natives are checked to agree, so a gap is a compiler bug"
+)]
+fn unwired(runtime_fn: &str) -> ! {
+    panic!("compiler bug: {runtime_fn} in the compiler tables has no runtime native")
 }
 
 /// What a builtin such as `sorted` or `isa` needs from the interpreter.
@@ -64,7 +69,7 @@ impl Engine for Interp {
 
     fn inherits(&self, class_id: u32, ctor: u32) -> bool {
         let mut class = Some(class_id);
-        while let Some(data) = class.and_then(|id| self.classes.get(id as usize)) {
+        while let Some(data) = class.map(|id| self.class(id)) {
             if data.ctor_fn_id == ctor as usize {
                 return true;
             }

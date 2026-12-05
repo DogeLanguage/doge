@@ -14,7 +14,7 @@ with the exact fix. No language behaviour here; never published.
 - `src/contract.rs`: list comparison and failure reports.
 - `src/cli.rs`: the `doge` command table (dogelang `commands.rs`, by path).
 - `tests/architecture.rs`: file sizes, comment blocks, dependency matrix, check/codegen isolation,
-  panic messages, the runtime's no-panic lints, em dashes, codegen diagnostics and control flow,
+  panic messages, no-panic lints, em dashes, codegen diagnostics and control flow,
   dependency reasons.
 - `tests/workspace.rs`: version/MSRV invariants, CI package and aggregate jobs, CI ↔ `verify.sh`
   parity, jscpd pin and limits, `CHANGELOG.md`, panic=unwind.

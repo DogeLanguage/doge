@@ -67,7 +67,7 @@ impl Interp {
                 receiver,
                 ..
             } => self.eval_super_call((method, *receiver), (args, kwargs), *span, cx),
-            dc::Expr::StrInterp { parts, .. } => self.eval_str_interp(parts, cx),
+            dc::Expr::StrInterp { parts, span } => self.eval_str_interp(parts, *span, cx),
             dc::Expr::Lambda { span, .. } => self.eval_lambda(*span, cx),
             dc::Expr::Comprehension {
                 kind,
@@ -75,6 +75,10 @@ impl Interp {
                 span,
                 frame,
             } => self.eval_comprehension((kind, clauses), frame, *span, cx),
+            #[expect(
+                clippy::unreachable,
+                reason = "the parser makes a spread only as a call argument, which calls evaluate"
+            )]
             dc::Expr::Spread { .. } => {
                 unreachable!("compiler bug: the parser makes a spread only as a call argument")
             }
@@ -173,8 +177,15 @@ impl Interp {
         }
     }
 
+    /// Joining the pieces runs each object's `show` hook, which fails at the
+    /// whole string.
     #[inline(never)]
-    fn eval_str_interp(&mut self, parts: &[dc::InterpPart], cx: Ctx) -> DogeResult<Value> {
+    fn eval_str_interp(
+        &mut self,
+        parts: &[dc::InterpPart],
+        span: dc::Span,
+        cx: Ctx,
+    ) -> DogeResult<Value> {
         let mut rendered = Vec::with_capacity(parts.len());
         for part in parts {
             match part {
@@ -187,7 +198,8 @@ impl Interp {
                 }
             }
         }
-        interp(&rendered, self)
+        let joined = interp(&rendered, self);
+        self.at(joined, cx, span)
     }
 
     fn str_literal(&mut self, text: &str) -> Value {
@@ -212,7 +224,7 @@ impl Interp {
                 .get(at as usize)
                 .map(|id| Value::function(*id as u32, name, Vec::new())),
             dc::Res::Class => self.class_named(cx.fid, name).map(|cid| {
-                let ctor = self.classes[cid as usize].ctor_fn_id;
+                let ctor = self.class(cid).ctor_fn_id;
                 Value::class(ctor as u32, name)
             }),
             dc::Res::Module | dc::Res::Unresolved => None,
@@ -279,6 +291,10 @@ impl Interp {
             dc::BinOp::GtEq => ge(l, r),
             dc::BinOp::In => in_(l, r, self),
             dc::BinOp::NotIn => not_in(l, r, self),
+            #[expect(
+                clippy::unreachable,
+                reason = "eval_binary short-circuits and/or, and no augmented assignment uses them"
+            )]
             dc::BinOp::And | dc::BinOp::Or => {
                 unreachable!(
                     "compiler bug: eval_binary short-circuits and/or, so binop never sees them"
@@ -300,6 +316,10 @@ impl Interp {
             return self.at(member, cx, span);
         }
         if let Some(class_id) = self.class_ref(obj, cx) {
+            #[expect(
+                clippy::expect_used,
+                reason = "the checker rejects a class constant no class of the chain defines"
+            )]
             let read = self
                 .class_const(class_id, name)
                 .expect("compiler bug: the checker rejects an unknown class constant");
@@ -360,7 +380,7 @@ impl Interp {
             ModuleRef::User(mfid) => {
                 // Named for the qualified path but sharing the class's constructor id.
                 if let Some(cid) = self.class_id_in(mfid, member) {
-                    let ctor = self.classes[cid as usize].ctor_fn_id;
+                    let ctor = self.class(cid).ctor_fn_id;
                     return Ok(Value::class(ctor as u32, &format!("{base}.{member}")));
                 }
                 if self.globals(mfid).slot(member).is_none() {

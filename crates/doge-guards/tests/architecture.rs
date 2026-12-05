@@ -35,7 +35,7 @@ const CODEGEN_EMITTED_CONTROL_FLOW: usize = 0;
 
 /// Crates whose production code keeps root rule 2 by clippy: each one's `lib.rs` denies every
 /// `NO_PANIC_LINTS` lint outside `cfg(test)`.
-const NO_PANIC_CRATES: &[&str] = &["doge-runtime"];
+const NO_PANIC_CRATES: &[&str] = &["doge-interp", "doge-runtime"];
 
 const NO_PANIC_LINTS: &[&str] = &[
     "clippy::arithmetic_side_effects",
@@ -54,6 +54,19 @@ const NO_PANIC_LINTS: &[&str] = &[
 /// `#[expect]` exemptions from `NO_PANIC_LINTS`, as `path:lint`: invariants the compiler cannot
 /// see, each with its reason.
 const NO_PANIC_EXEMPTIONS: &[&str] = &[
+    "crates/doge-interp/src/analyze.rs:clippy::expect_used",
+    "crates/doge-interp/src/exec.rs:clippy::unreachable",
+    "crates/doge-interp/src/exec.rs:clippy::unreachable",
+    "crates/doge-interp/src/expr.rs:clippy::expect_used",
+    "crates/doge-interp/src/expr.rs:clippy::unreachable",
+    "crates/doge-interp/src/expr.rs:clippy::unreachable",
+    "crates/doge-interp/src/natives.rs:clippy::panic",
+    "crates/doge-interp/src/objects.rs:clippy::expect_used",
+    "crates/doge-interp/src/scoped.rs:clippy::expect_used",
+    "crates/doge-interp/src/scoped.rs:clippy::unreachable",
+    "crates/doge-interp/src/session.rs:clippy::expect_used",
+    "crates/doge-interp/src/session.rs:clippy::unreachable",
+    "crates/doge-interp/src/tables.rs:clippy::panic",
     "crates/doge-runtime/src/codec.rs:clippy::indexing_slicing",
     "crates/doge-runtime/src/functions.rs:clippy::expect_used",
     "crates/doge-runtime/src/natives.rs:clippy::panic",

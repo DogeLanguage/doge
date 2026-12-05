@@ -277,8 +277,15 @@ impl Interp {
         cx: Ctx,
     ) -> DogeResult<()> {
         if let Some(op) = op {
-            // Augmented assignment is single-target (parser-guaranteed).
-            return self.exec_augmented(&targets[0], (op, expr), whole, cx);
+            #[expect(
+                clippy::unreachable,
+                reason = "the parser gives an augmented assignment exactly one target"
+            )]
+            let [target] = targets
+            else {
+                unreachable!("compiler bug: an augmented assignment has one target")
+            };
+            return self.exec_augmented(target, (op, expr), whole, cx);
         }
         if let ([target @ dc::Expr::Ident { res, .. }], None) = (targets, rest) {
             if let Some((name, tail)) = dc::self_append(target, expr) {
@@ -288,10 +295,11 @@ impl Interp {
                 return self.at_stmt(appended, cx, whole);
             }
         }
-        let mut places = Vec::with_capacity(targets.len() + usize::from(rest.is_some()));
-        for target in targets.iter().chain(rest) {
-            places.push(self.place(target, cx)?);
-        }
+        let places = targets
+            .iter()
+            .chain(rest)
+            .map(|target| self.place(target, cx))
+            .collect::<DogeResult<Vec<_>>>()?;
         let value = self.eval(expr, cx)?;
         if let [place] = places.as_slice() {
             return self.store_place(place, value, cx);
@@ -353,6 +361,10 @@ impl Interp {
                 at: target.span(),
             },
             dc::Expr::Ident { name, res, .. } => Place::Name { name, res: *res },
+            #[expect(
+                clippy::unreachable,
+                reason = "the parser accepts only a name, an item or a field as a target"
+            )]
             _ => unreachable!("compiler bug: the parser guarantees a valid assign target"),
         })
     }
