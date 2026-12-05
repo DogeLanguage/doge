@@ -6,7 +6,8 @@
 //! ([`dogelang`](https://crates.io/crates/dogelang)), published only so `cargo install dogelang`
 //! can build it. It has no stable API: anything may change in any release.
 
-// Root rule 2, enforced: the guard `no_panic_lints` keeps this list complete.
+// jscpd:ignore-start
+// Root rule 2, as in doge-runtime: the guard `no_panic_lints` keeps both lists complete.
 #![cfg_attr(
     not(test),
     deny(
@@ -23,6 +24,7 @@
         clippy::unwrap_used
     )
 )]
+// jscpd:ignore-end
 
 use std::cell::RefCell;
 use std::collections::HashMap;
