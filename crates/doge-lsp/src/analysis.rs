@@ -6,7 +6,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 
-use doge_compiler::{Diagnostic, Diagnostics, Program};
+use doge_compiler::{Completion, DependencyMap, Diagnostic, Diagnostics, Program, Surroundings};
 use lsp_server::{Message, Notification};
 use lsp_types::{PublishDiagnosticsParams, Url};
 
@@ -67,16 +67,37 @@ impl State {
             .collect()
     }
 
+    /// The dependencies of the project around `path` (none outside a project), or
+    /// why its program cannot load yet.
+    fn dependencies(&mut self, path: &str) -> Result<DependencyMap, Loaded> {
+        let start = Path::new(path).parent().unwrap_or(Path::new("."));
+        match doge_compiler::discover_root(start) {
+            Some(root) => match self.projects.get(&root) {
+                Some(Ok(deps)) => Ok(deps),
+                Some(Err(diag)) => Err(Loaded::Failed(Diagnostics::from(diag))),
+                None => Err(Loaded::Waiting),
+            },
+            None => Ok(DependencyMap::default()),
+        }
+    }
+
+    /// The completions at 1-based (`line`, `col`) in `text`, the file at `path`,
+    /// with the modules and dependencies it can import.
+    pub fn complete(&mut self, path: &str, text: &str, line: u32, col: u32) -> Vec<Completion> {
+        let deps = self.dependencies(path).unwrap_or_default();
+        let overlay = self.overlay();
+        let around = Surroundings {
+            deps: &deps,
+            overlay: &overlay,
+        };
+        doge_compiler::complete_in_project(path, text, line, col, &around)
+    }
+
     /// The program whose entry is the file at `path` holding `text`.
     pub fn load(&mut self, path: &str, text: &str) -> Loaded {
-        let start = Path::new(path).parent().unwrap_or(Path::new("."));
-        let deps = match doge_compiler::discover_root(start) {
-            Some(root) => match self.projects.get(&root) {
-                Some(Ok(deps)) => deps,
-                Some(Err(diag)) => return Loaded::Failed(Diagnostics::from(diag)),
-                None => return Loaded::Waiting,
-            },
-            None => Default::default(),
+        let deps = match self.dependencies(path) {
+            Ok(deps) => deps,
+            Err(loaded) => return loaded,
         };
         match doge_compiler::load_program_with_overlay(path, text, deps, &self.overlay()) {
             Ok(program) => Loaded::Program(program),

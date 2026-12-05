@@ -46,6 +46,15 @@ impl DependencyMap {
     pub fn package(&self, root: &Path) -> Option<&ResolvedPackage> {
         self.packages.get(root)
     }
+
+    /// The root of the package that owns the canonical directory `home`: the
+    /// nearest ancestor (or `home` itself) in the map. `None` outside every
+    /// package (a bare script with no project).
+    pub(crate) fn owner_root(&self, home: &Path) -> Option<PathBuf> {
+        home.ancestors()
+            .find(|candidate| self.packages.contains_key(*candidate))
+            .map(Path::to_path_buf)
+    }
 }
 
 /// Why a `git_dir` closure could not provide a git dependency, reported at the

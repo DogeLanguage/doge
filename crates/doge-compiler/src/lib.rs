@@ -34,7 +34,7 @@ pub use ast::{
 };
 pub use builtins::{builtin, is_builtin, BuiltinFn, BuiltinShape, NativeSignature, BUILTINS};
 pub use check::check_snippet;
-pub use complete::{complete, Completion, CompletionKind};
+pub use complete::{complete, complete_in_project, Completion, CompletionKind, Surroundings};
 pub use diagnostics::{
     arity_phrase, best_match, codes, explain, index_keys, split_source_lines, Code, Diagnostic,
     DiagnosticData, Diagnostics, Label, Severity, Suggestion, ERROR_LIMIT,

@@ -320,10 +320,13 @@ spawn it to get:
   defined here`) is related information. A problem in an imported file is shown
   on that file, and cleared there once fixed; editing a module checks every open
   file that imports it again.
-- **Completion**: Doge keywords, the always-in-scope builtins, `so`-imported
-  module members (after `nerd.`, a deprecated one struck through), module names
-  (after `so `), and the names in scope at the cursor. Candidates come from the
-  same tables the compiler uses.
+- **Completion**: Doge keywords, the always-in-scope builtins, the members of an
+  imported stdlib module, user module, or dependency (after `nerd.` or `helper.`, a
+  deprecated one struck through; after `helper.Point.` or `Point.`, a class's
+  constants), module names after `so ` (the stdlib, the `.doge` files beside the
+  file, the project's dependencies), and the names in scope at the cursor (a loop
+  variable only in its loop, a caught error's name only in its handler). Candidates
+  come from the same tables and loader the compiler uses.
 - **Hover**: a function's or method's header (`such greet much name, mood = "happy"`)
   with the `#` comment lines just above its definition, an object's header and
   `init`, a constant's value, and for a builtin or stdlib member its call shape,

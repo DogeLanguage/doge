@@ -193,6 +193,58 @@ pub fn load_snippet_modules(
     )
 }
 
+/// Load the modules `imports` (import statements of the file at `path`) bring
+/// in, reading unsaved buffers from `overlay`: what completion needs to list a
+/// module's members while the rest of the file is mid-edit.
+pub(crate) fn load_imports(
+    path: &str,
+    source: &str,
+    imports: Script,
+    deps: DependencyMap,
+    overlay: &HashMap<PathBuf, String>,
+) -> Result<Program, Diagnostics> {
+    load_from(
+        &Importer::file(path, source),
+        imports,
+        Diagnostics::new(),
+        deps,
+        overlay,
+    )
+}
+
+/// The names a bare `so <name>` in the file at `path` can import besides the
+/// stdlib: the `.doge` files beside it and its project's dependencies, sorted.
+pub(crate) fn importable_names(path: &str, deps: &DependencyMap) -> Vec<String> {
+    let importer = Importer::file(path, "");
+    let own = file_stem(path);
+    let dir = importer.dir.filter(|dir| !dir.as_os_str().is_empty());
+    let siblings = std::fs::read_dir(dir.unwrap_or(Path::new(".")))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|file| file.extension().is_some_and(|ext| ext == "doge") && file.is_file())
+        .map(|file| file_stem(&file.to_string_lossy()));
+    let aliases = importer
+        .home
+        .as_deref()
+        .and_then(|home| deps.package(&deps.owner_root(home)?))
+        .into_iter()
+        .flat_map(|package| package.aliases.keys().cloned());
+    let mut names: Vec<String> = siblings
+        .chain(aliases)
+        .filter(|name| {
+            *name != own
+                && crate::parser::is_ident(name)
+                && crate::keywords::lookup(name).is_none()
+                && crate::stdlib::module(name).is_none()
+        })
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
 /// Build a one-file [`Program`] from an already-parsed script, resolving imports
 /// against the stdlib only. Used by the single-file `generate`/`check` APIs and
 /// the codegen unit tests, where no user modules are on disk to load.

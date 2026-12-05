@@ -108,7 +108,8 @@ fn completion(state: &mut State, params: CompletionParams) -> Answer<CompletionR
     let line_start = text[..offset].rfind('\n').map_or(0, |newline| newline + 1);
     let column = text[line_start..offset].chars().count() as u32;
     let path = document_path(&at.text_document.uri);
-    let items = doge_compiler::complete(&path, &text, at.position.line + 1, column + 1)
+    let items = state
+        .complete(&path, &text, at.position.line + 1, column + 1)
         .into_iter()
         .map(|completion| CompletionItem {
             label: completion.label,
