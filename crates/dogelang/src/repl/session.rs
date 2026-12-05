@@ -15,13 +15,16 @@ such commands:
   :reset         forget everything and start a fresh session
   :quit          leave (so do wow and ctrl-d)
 
-a bare expression shows its value. a construct typed over several lines runs
-at a blank line. ctrl-c stops a running snippet, or clears the line.";
+a bare expression shows its value. an if, for, while or pls block runs at a
+blank line or at the next line that starts at the left edge. ctrl-c stops a
+running snippet, or clears the line.";
 
 const LEAVE_HINT: &str = "such leave: type :quit or wow, or press ctrl-d";
 const HELP_HINT: &str = "such help: type :help";
 const INTERRUPT_HEADLINE: &str = "very interrupt. much stop.";
 const COMMAND_HEADLINE: &str = "very command. much confuse.";
+/// Every `:` command, for the suggestion after a mistyped one.
+const COMMANDS: [&str; 5] = [":help", ":load", ":reload", ":reset", ":quit"];
 
 /// What the loop does after a step.
 #[derive(PartialEq, Eq)]
@@ -74,10 +77,12 @@ impl Session {
         }
     }
 
-    /// `exit`, `quit`, or `help` typed alone, when the session gave the word no
-    /// meaning of its own: the line that says what to type instead.
+    /// `exit`, `quit`, or `help` typed alone (or called, `exit()`), when the
+    /// session gave the word no meaning of its own: the line that says what to
+    /// type instead.
     fn word_hint(&self, entry: &str) -> Option<&'static str> {
-        let hint = match entry {
+        let word = entry.strip_suffix("()").unwrap_or(entry);
+        let hint = match word {
             "exit" | "quit" => LEAVE_HINT,
             "help" => HELP_HINT,
             _ => return None,
@@ -87,7 +92,7 @@ impl Session {
             .session_scope()
             .globals
             .iter()
-            .any(|name| name == entry);
+            .any(|name| name == word);
         (!bound).then_some(hint)
     }
 
@@ -112,7 +117,7 @@ impl Session {
             ),
             _ => self.command_error(
                 &format!("the repl has no command {name}"),
-                "type :help to see the commands",
+                &command_fix(name),
             ),
         }
         After::Continue
@@ -312,4 +317,18 @@ fn imports_user_modules(script: &Script) -> bool {
         matches!(stmt, Stmt::Import { module, path, alias, .. }
             if path.is_some() || dc::stdlib_module(dc::imported_name(module, alias.as_ref())).is_none())
     })
+}
+
+/// The fix for an unknown command `name`: the command it most likely misspells
+/// or abbreviates, else the pointer to `:help`.
+fn command_fix(name: &str) -> String {
+    let mut prefixed = COMMANDS.iter().filter(|command| command.starts_with(name));
+    let abbreviated = match (prefixed.next(), prefixed.next()) {
+        (Some(command), None) if name.len() > 1 => Some(*command),
+        _ => None,
+    };
+    match dc::best_match(name, COMMANDS).or(abbreviated) {
+        Some(command) => format!("did you mean {command}? type :help to see the commands"),
+        None => "type :help to see the commands".to_string(),
+    }
 }

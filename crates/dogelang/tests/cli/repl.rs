@@ -449,8 +449,52 @@ fn a_loop_variable_stays_inside_its_loop_entries_later() {
 
 #[test]
 fn a_constant_declared_in_a_block_cannot_be_reassigned_and_a_redeclared_one_can() {
-    let (stdout, stderr, _) = repl("if true:\n    so Z = 1\n\nZ = 2\nZ\nso K = 1\nsuch K = 3\nK = 9\nK\n");
+    let (stdout, stderr, _) =
+        repl("if true:\n    so Z = 1\n\nZ = 2\nZ\nso K = 1\nsuch K = 3\nK = 9\nK\n");
     assert_eq!(stdout, "1\n9\n", "{stderr}");
     assert!(stderr.contains("cannot reassign so Z"), "{stderr}");
     assert!(!stderr.contains("so K"), "{stderr}");
+}
+
+#[test]
+fn exit_called_like_a_function_says_how_to_leave_and_a_command_typo_gets_a_suggestion() {
+    let (stdout, stderr, _) = repl("exit()\nquit()\nhelp()\n:q\n:relaod\n:zzz\n");
+    assert_eq!(
+        stdout,
+        "such leave: type :quit or wow, or press ctrl-d\n\
+         such leave: type :quit or wow, or press ctrl-d\nsuch help: type :help\n"
+    );
+    assert!(stderr.contains("did you mean :quit?"), "{stderr}");
+    assert!(stderr.contains("did you mean :reload?"), "{stderr}");
+    assert!(
+        stderr.contains("the repl has no command :zzz\n\nsuch fix: type :help"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn a_class_whose_constants_never_ran_is_gone_after_the_failed_entry() {
+    let dir = scratch("unran_class");
+    std::fs::write(
+        dir.join("broken.doge"),
+        "bark 1 / 0\nmany K:\n    so A = 5\nwow\nwow\n",
+    )
+    .expect("write the script");
+    let output = repl_in(
+        &dir,
+        ":load broken.doge\nK.A\nmany K:\n    so A = 6\nwow\nK.A\n",
+    );
+    let stdout = String::from_utf8(output.stdout).expect("utf-8 stdout");
+    let stderr = String::from_utf8(output.stderr).expect("utf-8 stderr");
+    assert_eq!(stdout, "6\n", "{stderr}");
+    assert!(stderr.contains("doge does not know the name K"), "{stderr}");
+}
+
+#[test]
+fn lines_after_a_finished_block_are_entries_of_their_own() {
+    let (stdout, stderr, code) =
+        repl("for i in range(2):\n    bark i\n1 + 1\n\"x\"\nif true:\n    bark 1 / 0\nbark \"after\"\n[1,\n 2]\n\"s\"\n");
+    assert_eq!(stdout, "0\n1\n2\n\"x\"\nafter\n[1, 2]\n\"s\"\n");
+    assert!(stderr.contains("DivisionByZero"), "{stderr}");
+    assert_eq!(code, Some(1));
 }

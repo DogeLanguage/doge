@@ -461,3 +461,34 @@ fn a_test_that_calls_env_exit_fails_and_the_rest_still_run() {
         "{stdout}"
     );
 }
+
+#[test]
+fn paths_climb_from_a_subdirectory_and_a_test_with_parameters_is_flagged() {
+    let source = "such test_ok:\n    amaze true\nwow\n\nsuch test_takes much a = 1:\n    amaze false\nwow\n\nwow\n";
+    let dir = suite(
+        "climb",
+        &[
+            ("doge.toml", "[package]\nname = \"app\"\n"),
+            ("test_root.doge", source),
+            ("sub/keep.txt", ""),
+        ],
+    );
+    let (code, stdout, stderr) = test_in(&dir.join("sub"), &[]);
+    assert_eq!(code, Some(0), "{stdout}{stderr}");
+    assert!(
+        stdout.contains("such test: ../test_root.doge\n"),
+        "{stdout}"
+    );
+    assert!(
+        stderr.contains(
+            "../test_root.doge:5: test_takes takes parameters, so doge test does not run it"
+        ),
+        "{stderr}"
+    );
+    let (code, _, stderr) = test_in(&dir, &["--filter", "zzz", "test_root.doge"]);
+    assert_eq!(code, Some(1));
+    assert!(
+        stderr.contains("no test name contains zzz, so the only test was left out"),
+        "{stderr}"
+    );
+}

@@ -129,24 +129,31 @@ fn visit(
 }
 
 /// The root of the project around the current directory, else the current
-/// directory: where `doge fmt` and `doge test` look when given no path.
+/// directory: where `doge fmt` and `doge test` look when given no path. A root
+/// above the current directory stays absolute, so each file found is shown
+/// from the current directory as [`shown`] makes it.
 pub fn default_root() -> PathBuf {
     std::env::current_dir()
         .ok()
         .and_then(|cwd| doge_compiler::discover_root(&cwd))
-        .map(|root| shown(&root))
+        .map(|root| match shown(&root) {
+            above if above.starts_with("..") => root,
+            below => below,
+        })
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
-/// `path` relative to the current directory when it lies inside it, without a
-/// leading `./`.
+/// `path` relative to the current directory, without a leading `./`: below it,
+/// or up through `..` when the two share a directory below the root.
 pub fn shown(path: &Path) -> PathBuf {
     let cwd = std::env::current_dir().ok();
     let canonical_cwd = cwd.as_ref().and_then(|cwd| std::fs::canonicalize(cwd).ok());
+    let climbed = canonical_cwd.as_deref().and_then(|cwd| climb(path, cwd));
     let relative = [cwd, canonical_cwd]
         .into_iter()
         .flatten()
         .find_map(|cwd| path.strip_prefix(cwd).ok().map(Path::to_path_buf))
+        .or(climbed)
         .unwrap_or_else(|| path.to_path_buf());
     let relative = relative
         .strip_prefix(".")
@@ -157,6 +164,30 @@ pub fn shown(path: &Path) -> PathBuf {
     } else {
         relative
     }
+}
+
+/// Absolute `path` from directory `cwd` through `..`, when they share more
+/// than the root.
+fn climb(path: &Path, cwd: &Path) -> Option<PathBuf> {
+    if !path.is_absolute() {
+        return None;
+    }
+    let shared = path
+        .components()
+        .zip(cwd.components())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let root = path
+        .components()
+        .take_while(|c| !matches!(c, std::path::Component::Normal(_)))
+        .count();
+    if shared <= root {
+        return None;
+    }
+    let ups = cwd.components().count() - shared;
+    let mut relative: PathBuf = std::iter::repeat_n("..", ups).collect();
+    relative.extend(path.components().skip(shared));
+    Some(relative)
 }
 
 #[cfg(test)]
@@ -219,5 +250,11 @@ mod tests {
         assert_eq!(shown(&cwd.join("x/y.doge")), PathBuf::from("x/y.doge"));
         assert_eq!(shown(Path::new("./a.doge")), PathBuf::from("a.doge"));
         assert_eq!(shown(&cwd), PathBuf::from("."));
+        assert_eq!(
+            climb(Path::new("/a/b/t.doge"), Path::new("/a/b/c/d")),
+            Some(PathBuf::from("../../t.doge"))
+        );
+        assert_eq!(climb(Path::new("/x/t.doge"), Path::new("/a/b")), None);
+        assert_eq!(climb(Path::new("t.doge"), Path::new("/a")), None);
     }
 }

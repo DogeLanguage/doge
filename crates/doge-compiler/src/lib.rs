@@ -40,7 +40,7 @@ pub use diagnostics::{
     DiagnosticData, Diagnostics, Label, Severity, Suggestion, ERROR_LIMIT,
 };
 pub use keywords::keyword_names;
-pub use lexer::report_lines;
+pub use lexer::{report_lines, Lead, LineLexer, LineStart};
 pub use manifest::{
     check_package_name, Dependency, DependencySource, GitRev, Manifest, MANIFEST_NAME,
 };
