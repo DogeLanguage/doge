@@ -10,7 +10,7 @@ use super::{Case, Suite};
 /// Writes the report to `path`, replacing any file there.
 pub fn write(path: &Path, suites: &[Suite]) -> Result<(), String> {
     crate::atomic_write::write(path, render(suites).as_bytes(), None)
-        .map_err(|err| crate::paths::file_problem("write", path, &err))
+        .map_err(|err| crate::paths::write_problem(path, &err))
 }
 
 fn render(suites: &[Suite]) -> String {

@@ -107,7 +107,7 @@ fn format_file(file: &Path, shown: &str, mode: Mode) -> Result<bool, ()> {
         return Ok(true);
     }
     replace(file, &formatted).map_err(|err| {
-        style::eprint_report(&crate::paths::file_problem("write", Path::new(shown), &err));
+        style::eprint_report(&crate::paths::write_problem(Path::new(shown), &err));
     })?;
     style::emit(&format!("such format: {shown}\n"));
     Ok(false)

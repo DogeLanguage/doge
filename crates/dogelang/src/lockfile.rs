@@ -74,7 +74,7 @@ impl Lock {
             return Ok(());
         }
         crate::atomic_write::write(&path, self.render().as_bytes(), None)
-            .map_err(|err| crate::paths::file_problem("write", &path, &err))
+            .map_err(|err| crate::paths::write_problem(&path, &err))
     }
 
     fn render(&self) -> String {

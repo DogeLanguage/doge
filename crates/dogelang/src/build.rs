@@ -114,7 +114,7 @@ pub fn install_binary(binary: &Path, dest: &Path) -> Result<(), String> {
             let permissions = std::fs::metadata(binary)?.permissions();
             crate::atomic_write::write(dest, &bytes, Some(permissions))
         })
-        .map_err(|err| crate::paths::file_problem("write", dest, &err))
+        .map_err(|err| crate::paths::write_problem(dest, &err))
 }
 
 fn detect_toolchain() -> Result<(), String> {

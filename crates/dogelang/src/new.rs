@@ -211,7 +211,7 @@ fn start_repository(dir: &Path, probe: &Path) {
 }
 
 fn disk(path: &Path, err: &std::io::Error) -> ExitCode {
-    failure(&crate::paths::file_problem("write", path, err))
+    failure(&crate::paths::write_problem(path, err))
 }
 
 fn failure(report: &str) -> ExitCode {
