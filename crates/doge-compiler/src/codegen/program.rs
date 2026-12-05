@@ -144,6 +144,7 @@ impl Codegen {
                     .filter(|global| !global.function)
                     .map(|global| EnvField {
                         name: field_name(file.file_id, &global.name),
+                        shown: global.name.clone(),
                         cell: global.cell,
                     })
             })
@@ -267,6 +268,8 @@ impl Codegen {
 /// a value or, for a global a top-level loop binds afresh, a cell.
 pub(super) struct EnvField {
     pub(super) name: String,
+    /// The global's name as a message shows it.
+    pub(super) shown: String,
     pub(super) cell: bool,
 }
 
