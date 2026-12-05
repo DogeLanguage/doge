@@ -8,6 +8,13 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ## [Unreleased]
 
+### Fixed
+
+- A Decimal multiplied by one, or raised to a power, keeps its scale again: a product's scale is
+  the sum of its operands' and `d ** n` has n times `d`'s, so `dec("2.50") * 1` is `2.50` and
+  `dec("1.00") ** 2` is `1.0000`. `dec("1.00") ** <huge>` is now a catchable `Overflow`, like
+  any other scaled base.
+
 ## [0.4.0] - 2026-12-05
 
 ### Added

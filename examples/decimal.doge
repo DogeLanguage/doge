@@ -19,6 +19,14 @@ bark dec("2.50")
 bark dec("2.50") == dec("2.5")
 bark [dec("0.00"), dec("5.00") * 0]
 
+# A product's scale is the sum of its operands', even when one is 1, and
+# d ** n has n times d's, so a scaled 1 to a huge power is past the size limit.
+bark [dec("2.50") * 1, dec("1.00") * dec("2.50"), dec("1.00") ** 2]
+pls
+    bark dec("1.00") ** 4000000000
+oh no err!
+    bark err.type
+
 # Far from 1, a Decimal prints in scientific notation, every digit kept.
 bark [dec("0.0000001"), dec("1.50e-7"), dec("1.5e30"), dec("1e30") + 0]
 
