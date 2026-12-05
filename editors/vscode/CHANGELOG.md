@@ -6,6 +6,8 @@ with `doge`; its changes are in the [Doge changelog](https://github.com/DogeLang
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-05
+
 ### Added
 
 - Highlighting for raw strings `r"…"`, multiline strings `"""…"""`, and format specs in

@@ -28,7 +28,7 @@ body:
       label: doge version
       description: >-
         `doge --version` prints it. A crash report also prints it on its first log line.
-      placeholder: 0.3.6
+      placeholder: 0.4.0
     validations:
       required: true
   - type: input

@@ -181,7 +181,7 @@ dependencies = [
 
 [[package]]
 name = "doge-compiler"
-version = "0.3.6"
+version = "0.4.0"
 dependencies = [
  "num-bigint",
  "unicode-width",
@@ -198,7 +198,7 @@ dependencies = [
 
 [[package]]
 name = "doge-runtime"
-version = "0.3.6"
+version = "0.4.0"
 dependencies = [
  "argon2",
  "bigdecimal",

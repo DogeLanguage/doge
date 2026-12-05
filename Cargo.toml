@@ -5,7 +5,7 @@ members = ["crates/*"]
 # Shared metadata so every crate moves in lockstep on one version; the build
 # cache is salted with this version, so a bump reliably invalidates stale builds.
 [workspace.package]
-version = "0.3.6"
+version = "0.4.0"
 edition = "2021"
 rust-version = "1.86"
 license = "Apache-2.0"
@@ -16,10 +16,10 @@ readme = "README.md"
 # (crates.io drops the path and keeps the version). It must equal
 # `workspace.package.version` above; bump both together.
 [workspace.dependencies]
-doge-runtime = { path = "crates/doge-runtime", version = "0.3.6" }
-doge-compiler = { path = "crates/doge-compiler", version = "0.3.6" }
-doge-interp = { path = "crates/doge-interp", version = "0.3.6" }
-doge-lsp = { path = "crates/doge-lsp", version = "0.3.6" }
+doge-runtime = { path = "crates/doge-runtime", version = "0.4.0" }
+doge-compiler = { path = "crates/doge-compiler", version = "0.4.0" }
+doge-interp = { path = "crates/doge-interp", version = "0.4.0" }
+doge-lsp = { path = "crates/doge-lsp", version = "0.4.0" }
 
 [profile.release]
 overflow-checks = true

@@ -8,6 +8,8 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-05
+
 ### Added
 
 #### Language
@@ -370,4 +372,5 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   RUSTSEC-2026-0346, RUSTSEC-2026-0348, RUSTSEC-2026-0349, RUSTSEC-2026-0381, RUSTSEC-2026-0382,
   and RUSTSEC-2026-0592 (TLS handshake and certificate checks used by `howl`).
 
-[Unreleased]: https://github.com/DogeLanguage/doge/compare/v0.3.6...HEAD
+[Unreleased]: https://github.com/DogeLanguage/doge/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/DogeLanguage/doge/compare/v0.3.6...v0.4.0
