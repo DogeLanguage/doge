@@ -14,9 +14,14 @@ use crate::stdlib::env::set_script_args;
 /// report.
 const EXIT_PANIC: u8 = 101;
 
-/// The whole of a generated `main`: `program` builds the program's state, runs it,
-/// and reports its result.
-pub fn run_main(program: impl FnOnce() -> ExitCode + Send + 'static) -> ExitCode {
+/// The whole of a generated `main`: `files` are its sources (where a warning
+/// points), and `program` builds the program's state, runs it, and reports its
+/// result.
+pub fn run_main(
+    files: &'static [(&'static str, &'static [&'static str])],
+    program: impl FnOnce() -> ExitCode + Send + 'static,
+) -> ExitCode {
+    crate::report::register_program_files(files);
     report_panics_as_bugs();
     set_script_args(script_args(std::env::args_os().skip(1)));
     on_big_stack(program).unwrap_or_else(|code| code)

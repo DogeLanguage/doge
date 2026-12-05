@@ -2,9 +2,12 @@
 //! error type, the failing expression under a caret with the message, the calls
 //! that led there (most recent first), and the fix hint.
 
+use std::cell::Cell;
 use std::fmt::Write as _;
 use std::io::IsTerminal;
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::OnceLock;
 
 use unicode_width::UnicodeWidthChar;
 
@@ -121,6 +124,7 @@ fn finish_run_to<S: SourceMap + ?Sized>(
     color: bool,
     stderr: &mut impl std::io::Write,
 ) -> ExitCode {
+    warn_unlocated();
     match result.and_then(|()| crate::stdout::flush_stdout()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
@@ -222,10 +226,23 @@ pub struct Deprecation {
     pub fix: &'static str,
 }
 
-/// Prints `what` on stderr the first time it is used in a run, after anything
-/// already printed. A deprecated call can come from a value of any type, so the
-/// compiler cannot see it, and this is the only place to warn.
-pub fn warn_deprecated(what: &Deprecation) {
+/// How many warnings wait, across threads, for the call site that raised them.
+static WAITING: AtomicUsize = AtomicUsize::new(0);
+
+/// A compiled program's sources, for locating a warning while it runs.
+static PROGRAM_FILES: OnceLock<CompiledFiles> = OnceLock::new();
+
+type CompiledFiles = &'static [(&'static str, &'static [&'static str])];
+
+thread_local! {
+    static WAITING_HERE: Cell<Option<&'static Deprecation>> = const { Cell::new(None) };
+}
+
+/// Notes `what` the first time it is used in a run. Only the running program
+/// sees which method a call reaches, and the method does not know where it was
+/// called from, so the warning waits for the call's site: the next
+/// [`warn_at`] on this thread prints it, after anything already printed.
+pub fn warn_deprecated(what: &'static Deprecation) {
     static WARNED: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
     let first = match WARNED.lock() {
         Ok(mut warned) if !warned.contains(&what.code) => {
@@ -235,25 +252,94 @@ pub fn warn_deprecated(what: &Deprecation) {
         _ => false,
     };
     if first {
-        let _ = crate::stdout::flush_stdout();
-        let color = use_color(std::io::stderr().is_terminal());
-        let _ = std::io::Write::write_all(
-            &mut std::io::stderr(),
-            deprecation_report(what, color).as_bytes(),
-        );
+        if let Some(earlier) = WAITING_HERE.replace(Some(what)) {
+            print_warning(earlier, None::<(&Frame, &SourceTable)>);
+        } else {
+            WAITING.fetch_add(1, Ordering::SeqCst);
+        }
     }
 }
 
-fn deprecation_report(what: &Deprecation, color: bool) -> String {
+/// Whether some thread holds a warning that waits for its call site: the
+/// cheap check every located call makes before [`warn_at`].
+#[inline(always)]
+pub fn warning_waits() -> bool {
+    WAITING.load(Ordering::Relaxed) != 0
+}
+
+/// Prints the warning this thread raised during the call at `site`, if any.
+#[cold]
+#[inline(never)]
+pub fn warn_at<S: SourceMap + ?Sized>(site: &Frame, sources: &S) {
+    if let Some(what) = take_waiting() {
+        print_warning(what, Some((site, sources)));
+    }
+}
+
+/// [`warn_at`] for a compiled program, against the sources [`run_main`]
+/// registered.
+///
+/// [`run_main`]: crate::run_main
+#[cold]
+#[inline(never)]
+pub(crate) fn warn_at_compiled(site: &Frame) {
+    match PROGRAM_FILES.get() {
+        Some(files) => warn_at(site, *files),
+        None => warn_unlocated(),
+    }
+}
+
+pub(crate) fn register_program_files(files: CompiledFiles) {
+    let _ = PROGRAM_FILES.set(files);
+}
+
+/// Prints a warning no call site took, when the run ends.
+fn warn_unlocated() {
+    if let Some(what) = take_waiting() {
+        print_warning(what, None::<(&Frame, &SourceTable)>);
+    }
+}
+
+fn take_waiting() -> Option<&'static Deprecation> {
+    let what = WAITING_HERE.take()?;
+    WAITING.fetch_sub(1, Ordering::SeqCst);
+    Some(what)
+}
+
+fn print_warning<S: SourceMap + ?Sized>(what: &Deprecation, site: Option<(&Frame, &S)>) {
+    let _ = crate::stdout::flush_stdout();
+    let color = use_color(std::io::stderr().is_terminal());
+    let _ = std::io::Write::write_all(
+        &mut std::io::stderr(),
+        deprecation_report(what, site, color).as_bytes(),
+    );
+}
+
+fn deprecation_report<S: SourceMap + ?Sized>(
+    what: &Deprecation,
+    site: Option<(&Frame, &S)>,
+    color: bool,
+) -> String {
     let painter = Painter { color };
     let headline = format!("{DEPRECATED_HEADLINE} (warning {})", what.code);
-    format!(
-        "{}\n\n  {}\n\n{} {}\n",
-        painter.paint(YELLOW, &headline),
-        what.message,
-        painter.paint(GREEN, "such fix:"),
-        what.fix
-    )
+    let mut out = painter.paint(YELLOW, &headline);
+    out.push_str("\n\n");
+    match site {
+        Some((frame, sources)) => {
+            let mark = Mark {
+                frame,
+                symbol: "^",
+                style: YELLOW,
+                message: Some(what.message),
+            };
+            painter.frame(&mut out, sources, "", &mark);
+        }
+        None => {
+            let _ = writeln!(out, "  {}", what.message);
+        }
+    }
+    let _ = writeln!(out, "\n{} {}", painter.paint(GREEN, "such fix:"), what.fix);
+    out
 }
 
 fn plural(count: usize, noun: &str) -> String {
@@ -488,19 +574,24 @@ mod tests {
     }
 
     #[test]
-    fn a_deprecation_names_its_code_the_change_and_the_fix() {
+    fn a_deprecation_names_its_code_the_call_the_change_and_the_fix() {
         let what = Deprecation {
             code: "W0801",
             message: "Dict.remove is deprecated",
             fix: "write d.pop(key)",
         };
+        let call = site(0, 4, 6, 4, 10, "");
         assert_eq!(
-            deprecation_report(&what, false),
+            deprecation_report(&what, Some((&call, SOURCES)), false),
+            "very old. much deprecated. (warning W0801)\n\n  main.doge:4:6\n  4 | bark f(3)\n    |      ^^^^ Dict.remove is deprecated\n\nsuch fix: write d.pop(key)\n"
+        );
+        let unlocated = deprecation_report(&what, None::<(&Frame, &SourceTable)>, false);
+        assert_eq!(
+            unlocated,
             "very old. much deprecated. (warning W0801)\n\n  Dict.remove is deprecated\n\nsuch fix: write d.pop(key)\n"
         );
-        assert!(deprecation_report(&what, true).starts_with(YELLOW));
+        assert!(deprecation_report(&what, Some((&call, SOURCES)), true).starts_with(YELLOW));
     }
-
     #[test]
     fn sources_answer_empty_past_their_end() {
         let mut table = SourceTable::default();

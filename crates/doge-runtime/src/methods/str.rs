@@ -166,14 +166,7 @@ pub(crate) fn replace(text: &str, old: &str, new: &str) -> DogeResult {
 /// The character offset of the first `sub` at or after character `start`. An
 /// empty `sub` is found at `start` itself unless `start` is past the end.
 pub(crate) fn char_index_of(text: &Str, sub: &str, start: usize) -> Option<usize> {
-    let from = if start == text.char_len() {
-        text.len()
-    } else if text.is_ascii() {
-        start
-    } else {
-        text.char_indices().nth(start)?.0
-    };
-    let rest = text.get(from..)?;
+    let rest = text.get(text.byte_offset(start)?..)?;
     let at = rest.find(sub)?;
     let skipped = rest.get(..at)?.chars().count();
     Some(start.saturating_add(skipped))

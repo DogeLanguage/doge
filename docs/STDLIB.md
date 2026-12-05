@@ -83,6 +83,10 @@ bark "much hello {name}"
 wow
 ```
 
+A line that is not UTF-8 text is a catchable `IOError` naming the first bad byte
+(`could not read input: it is not valid UTF-8 text (byte 1 is not part of a character)`);
+the line is used up, so the next `gib` reads the line after it.
+
 Ctrl-C ends a program at once, even one waiting in `gib` (exit status 130 on
 Unix). In the REPL, where Ctrl-C stops the snippet instead, a `gib` or
 `env.slurp` waiting on standard input stops at once too: the read it started
@@ -591,7 +595,11 @@ and the run goes on.
 
 `env.whine(x)` is the stderr twin of `bark`: the dog barks to stdout and whines
 to stderr. What `bark` printed before it is written out first, so the two keep
-their order on one terminal. `env.slurp()` reads to the end of standard input,
+their order on one terminal. To a terminal `bark` writes each line as it ends; to a file
+or pipe it writes lines in blocks: at the next line once a tenth of a second has
+passed, before every wait (`nap.rest`, `chase.run`, a socket or HTTP call, `fetch`
+on a pup, `gib`), and at the end. A program stopped by a signal loses at most the
+lines of its last tenth of a second. `env.slurp()` reads to the end of standard input,
 after any lines `gib` took; input that is not UTF-8 text is a catchable `IOError`.
 
 ```doge
@@ -664,14 +672,30 @@ scheme and host, a bad host or port, a scheme other than `http://`/`https://`) i
 `ValueError`. A request times out after 30 seconds and reads at most 10 MiB of body
 (text, invalid UTF-8 becoming `U+FFFD`), both changeable in `opts`. Header keys are
 lowercased; a repeated header is one entry joined with `, ` (RFC 9110 §5.3), except
-`set-cookie`, always a List with one Str per cookie. Requests on one pup reuse
-connections. The proxy variables are honoured as curl and Python read them:
+`set-cookie`, always a List with one Str per cookie. A header value with bytes outside ASCII
+reads as UTF-8 when it is valid UTF-8, else as Latin-1 (ISO-8859-1, as RFC 9110 §5.5
+allows), so no byte is lost: `caf\xc3\xa9` and `caf\xe9` both read `café`. A reply that
+is not valid HTTP, such as a header holding a control character, is an `IOError`.
+Requests on one pup reuse connections and send `User-Agent: doge/<version>` unless their
+headers name one; header names go out in lower case, which HTTP treats the same.
+
+A redirect (status 301, 302, 303, 307, or 308 with a `Location`) is followed, up to 20 in a
+row (one more is an `IOError`), within the one timeout; the Dict is the final response. As the
+Fetch standard sets it, a 303, or a 301 or 302 answering a POST, turns into a GET without the
+body and its `Content-Type`; a 307 or 308 repeats the method and body. A redirect to another origin
+(scheme, host, or port) drops `Authorization`, `Cookie`, and `Proxy-Authorization`, so
+credentials never reach a server they were not meant for. An error after a redirect names
+the URL that failed and the one asked for: `cannot fetch https://b.example/x (redirected
+from https://a.example/): ...`.
+
+The proxy variables are honoured as curl and Python read them:
 `https_proxy`/`HTTPS_PROXY` for `https://`, `http_proxy`/`HTTP_PROXY` for
 `http://` (lower case first; `HTTP_PROXY` is ignored in a CGI script, where a
 client could set it), skipping loopback and hosts in `no_proxy`/`NO_PROXY` (`*`,
 `example.com` and its subdomains, `.example.com` subdomains only, IPs,
 `10.0.0.0/8` blocks, an optional `:port`). A proxy that is not `http://` is a
-`ValueError`.
+`ValueError`. Every request goes through the proxy in a `CONNECT` tunnel, an `http://` one
+too, so the proxy must allow `CONNECT` to the target's port (80 for `http://`).
 
 `howl.get`/`howl.post` are a plain GET and a `text/plain` POST; `howl.request` is
 the general form:
@@ -816,8 +840,9 @@ The mapping between the two is direct:
 `json.emit` produces the compact form: no spaces, keys in the dict's insertion
 order (`{"name":"kabosu","tags":["doge","shibe"]}`). A `Float` is written as `bark`
 prints it, so it re-parses as the same `Float`: a whole number keeps its point (`3.0`,
-not `3`), and a very large or small one is in exponent form (`1e300`, `2.5e-7`). Only
-`Dict`/`List`/`Str`/`Int`/`Float`/`Bool`/`none` have a JSON form: emitting a Set,
+not `3`), and a very large or small one is in exponent form (`1e300`, `2.5e-7`). A `Decimal`
+is written as the digits it prints (`1.50`; see [Decimal](#decimal)). Only
+`Dict`/`List`/`Str`/`Int`/`Float`/`Decimal`/`Bool`/`none` have a JSON form: emitting a Set,
 an object, function, socket, or any other type is a catchable `TypeError`, and so is
 a Dict with a key that is not a Str (JSON keys are text; convert the keys with
 `str` first). A non-finite `Float` (JSON has no `NaN`/infinity) is a catchable
@@ -882,7 +907,8 @@ doge-speak, and the `dson` module mirrors `json` member-for-member (`parse`,
 The value mapping, the catchable-error contract, and the 128-level depth cap are
 identical to [`json`](#json-json-parse-and-emit) (`dson.parse` takes no options;
 the `"numbers"` option is `json`-only); the two codecs are interchangeable but for
-how the text reads.
+how the text reads, and for a `Decimal`: octal cannot write one exactly, so `dson.emit` of a
+`Decimal` is a catchable `TypeError` where `json.emit` writes it.
 
 | Member | Returns | Meaning |
 |---|---|---|

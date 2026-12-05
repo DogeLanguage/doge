@@ -15,7 +15,7 @@ false
 [<KeyError: no such key: "bone">]
 true
 NoTreat: no bacon in the bowl
-such fix: int("ff", 16)
+such fix: drop the 0x prefix: int("ff", 16)
 ValueError: made by hand
 Error
 none

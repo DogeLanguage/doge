@@ -1,7 +1,10 @@
 //! The one path program output takes to stdout. It is buffered: line by line
 //! when stdout is a terminal, so an interactive user sees each line as it is
 //! printed, and in blocks otherwise, so output to a file or pipe costs one
-//! write per block rather than one per line. Every thread shares the buffer, so
+//! write per block rather than one per line. A block also goes out at the end
+//! of a line once a tenth of a second has passed since the last write, and
+//! before every blocking wait, so a program killed mid-run loses at most the
+//! lines of that last tenth of a second. Every thread shares the buffer, so
 //! lines from different pups never interleave mid-line.
 //!
 //! A reader that goes away (a closed pipe, `doge bark x.doge | head`) ends the
@@ -11,6 +14,7 @@
 use std::fmt::{self, Write as _};
 use std::io::{self, IsTerminal, Write as _};
 use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use crate::error::{DogeError, DogeResult};
 
@@ -20,9 +24,13 @@ pub const BROKEN_PIPE_STATUS: i32 = 141;
 /// Output not going to a terminal is written once this much has collected.
 const BLOCK_BYTES: usize = 64 * 1024;
 
+/// A finished line waits at most this long after the last write.
+const FLUSH_AFTER: Duration = Duration::from_millis(100);
+
 struct Buffer {
     text: String,
     line_buffered: Option<bool>,
+    written_at: Option<Instant>,
     /// While capturing, output collects here instead of reaching stdout.
     captured: Option<String>,
 }
@@ -30,6 +38,7 @@ struct Buffer {
 static STDOUT: Mutex<Buffer> = Mutex::new(Buffer {
     text: String::new(),
     line_buffered: None,
+    written_at: None,
     captured: None,
 });
 
@@ -50,7 +59,8 @@ pub(crate) fn print(args: fmt::Arguments<'_>, newline: bool) -> DogeResult<()> {
     let line_buffered = *out
         .line_buffered
         .get_or_insert_with(|| io::stdout().is_terminal());
-    if (line_buffered && newline) || out.text.len() >= BLOCK_BYTES {
+    let due = || out.written_at.is_none_or(|at| at.elapsed() >= FLUSH_AFTER);
+    if (newline && (line_buffered || due())) || out.text.len() >= BLOCK_BYTES {
         drain(&mut out)?;
     }
     Ok(())
@@ -103,6 +113,7 @@ fn drain(out: &mut Buffer) -> DogeResult<()> {
             .write_all(out.text.as_bytes())
             .and_then(|()| stdout.flush())
     };
+    out.written_at = Some(Instant::now());
     out.text.clear();
     written.map_err(|err| {
         if err.kind() == io::ErrorKind::BrokenPipe {

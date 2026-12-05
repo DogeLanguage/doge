@@ -6,6 +6,7 @@ use std::fmt::Write;
 use bigdecimal::BigDecimal;
 
 use crate::args::{needs, str_arg};
+use crate::display::Quoted;
 use crate::error::{DogeError, DogeResult};
 use crate::ops::{check_decimal_digits, check_int_bits, decimal_digits, decimal_text_bits};
 use crate::ordered_map::OrderedMap;
@@ -58,7 +59,8 @@ fn decimal_numbers(opts: &Value) -> DogeResult<bool> {
             Value::Str(mode) if &**mode == "decimal" => true,
             Value::Str(mode) => {
                 return Err(DogeError::value_error(format!(
-                    "json.parse got an unknown numbers mode {mode:?}, expected \"float\" or \"decimal\""
+                    "json.parse got an unknown numbers mode {}, expected \"float\" or \"decimal\"",
+                    Quoted(mode)
                 )))
             }
             other => return Err(needs("json.parse numbers option", "a Str", other)),

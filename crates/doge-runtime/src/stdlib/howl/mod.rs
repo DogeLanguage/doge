@@ -3,7 +3,7 @@
 //! a multi-byte character, and invalid UTF-8 is an `IOError`.
 
 use std::io;
-use std::net::{TcpListener, TcpStream, ToSocketAddrs};
+use std::net::{SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -16,12 +16,16 @@ use crate::value::{SocketData, SocketState, Value};
 use wait::{accept_until, read_some, write_sliced};
 
 #[cfg(feature = "http")]
+mod failure;
+#[cfg(feature = "http")]
 mod http;
 #[cfg(not(feature = "http"))]
 #[path = "no_http.rs"]
 mod http;
 #[cfg(feature = "http")]
 mod proxy;
+#[cfg(feature = "http")]
+mod redirect;
 mod wait;
 
 pub use http::{howl_get, howl_post, howl_request};
@@ -87,11 +91,12 @@ fn host_port<'a>(fname: &str, host: &'a Value, port: &Value) -> DogeResult<(&'a 
 /// Port `0` lets the OS choose a free one, readable back with `howl.port`.
 pub fn howl_listen(host: &Value, port: &Value) -> DogeResult {
     let (host, port) = host_port("listen", host, port)?;
-    match TcpListener::bind((host, port)) {
+    let bound = resolve(host, port)
+        .and_then(|addrs| TcpListener::bind(&addrs[..]).map_err(|err| os_problem(&err)));
+    match bound {
         Ok(listener) => Ok(Value::socket(SocketState::Listener(listener))),
-        Err(err) => Err(DogeError::io_error(format!(
-            "cannot listen on {host}:{port}: {}",
-            os_problem(&err)
+        Err(problem) => Err(DogeError::io_error(format!(
+            "cannot listen on {host}:{port}: {problem}"
         ))),
     }
 }
@@ -114,12 +119,28 @@ pub fn howl_connect(host: &Value, port: &Value, secs: &Value) -> DogeResult {
     }))
 }
 
+pub(crate) const HOST_NOT_FOUND: &str = "the host name could not be found";
+const NO_ADDRESS: &str = "the host name has no address";
+
+/// The addresses `host` names. A lookup fails without an operating-system
+/// error code, so its problem is named here rather than by [`os_problem`].
+fn resolve(host: &str, port: u16) -> Result<Vec<SocketAddr>, String> {
+    let addrs: Vec<SocketAddr> = (host, port)
+        .to_socket_addrs()
+        .map_err(|_| HOST_NOT_FOUND.to_string())?
+        .collect();
+    if addrs.is_empty() {
+        return Err(NO_ADDRESS.to_string());
+    }
+    Ok(addrs)
+}
+
 /// The connection, or the problem in the operating system's words.
 fn connect(target: (String, u16), timeout: Option<Duration>) -> Result<TcpStream, String> {
+    let addrs = resolve(&target.0, target.1)?;
     let Some(timeout) = timeout else {
-        return TcpStream::connect(target).map_err(|err| os_problem(&err));
+        return TcpStream::connect(&addrs[..]).map_err(|err| os_problem(&err));
     };
-    let addrs = target.to_socket_addrs().map_err(|err| os_problem(&err))?;
     let mut last = None;
     for addr in addrs {
         match TcpStream::connect_timeout(&addr, timeout) {
@@ -130,7 +151,7 @@ fn connect(target: (String, u16), timeout: Option<Duration>) -> Result<TcpStream
     Err(match last {
         Some(err) if is_timeout(&err) => format!("no answer within {}", seconds_text(timeout)),
         Some(err) => os_problem(&err),
-        None => "the host name has no address".to_string(),
+        None => NO_ADDRESS.to_string(),
     })
 }
 

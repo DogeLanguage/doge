@@ -565,3 +565,26 @@ fn connect_and_accept_reject_a_bad_timeout() {
 }
 
 mod http;
+
+#[test]
+fn a_host_name_that_does_not_resolve_says_so() {
+    let host = Value::str("");
+    let port = Value::int(80);
+    let messages = [
+        howl_connect(&host, &port, &Value::None)
+            .unwrap_err()
+            .message,
+        howl_connect(&host, &port, &Value::int(5))
+            .unwrap_err()
+            .message,
+        howl_listen(&host, &port).unwrap_err().message,
+    ];
+    assert_eq!(
+        messages,
+        [
+            "cannot connect to :80: the host name could not be found",
+            "cannot connect to :80: the host name could not be found",
+            "cannot listen on :80: the host name could not be found",
+        ]
+    );
+}

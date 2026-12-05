@@ -12,6 +12,12 @@ for bad in ["_1", "1_", "1__0", "1_.5"]:
     oh no err!
         bark err.message
 
+# The text shows as a Str literal, every hidden character escaped.
+pls
+    bark int("a\x01\u{200b}\t\x7fé")
+oh no err!
+    bark err.message
+
 # int(text, base) reads digits in base 2 to 36; the base says which digits,
 # so a 0x-style prefix is not part of them.
 bark int("ff", 16)
@@ -23,6 +29,7 @@ pls
     bark int("0xff", 16)
 oh no err!
     bark err.message
+    bark err.hint
 pls
     bark int("0x10", 10)
 oh no err!

@@ -177,11 +177,16 @@ pub fn roll_int(low: &Value, high: &Value) -> DogeResult {
     let low = whole("roll.int", low)?;
     let high = whole("roll.int", high)?;
     if low > high {
+        let (low, high) = (brief_int(low), brief_int(high));
+        let hint = if format!("{low}{high}").contains('…') {
+            "swap the bounds, so the smaller one comes first".to_string()
+        } else {
+            format!("swap the bounds: roll.int({high}, {low})")
+        };
         return Err(DogeError::value_error(format!(
-            "roll.int needs low <= high, but {} > {} (swap the bounds)",
-            brief_int(low),
-            brief_int(high)
-        )));
+            "roll.int needs low <= high, but {low} > {high}"
+        ))
+        .with_hint(hint));
     }
     let low = low.big();
     let max = (high.big().as_ref() - low.as_ref()).magnitude().clone();

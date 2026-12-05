@@ -55,6 +55,12 @@ pls
 oh no err!
     bark err.type
 
+# Each Int must fit in a byte.
+pls
+    bark bytes([1, 256])
+oh no err!
+    bark "{err.type}: {err.message}"
+
 # Decoding malformed base64 is catchable too, never a crash.
 pls
     bark "!!!!".from_b64()

@@ -1627,7 +1627,7 @@ Fix: set `DOGE_CACHE_DIR` to a writable directory.
 Headline: `very old. much deprecated.`
 
 A warning: a call to `Dict.remove` that still works but will be removed in a future release. It is
-printed on stderr while the program runs, the first time a Dict's `remove` is called in that run: a
+printed on stderr while the program runs, pointing at the call, the first time a Dict's `remove` is called in that run: a
 List and a Set have their own `remove`, so only the running program can tell which one a call
 reaches, and `doge check` cannot warn ahead of time.
 

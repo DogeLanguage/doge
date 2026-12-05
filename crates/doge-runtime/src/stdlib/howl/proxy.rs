@@ -3,6 +3,7 @@
 
 use std::net::IpAddr;
 
+use crate::display::Quoted;
 use crate::error::{DogeError, DogeResult};
 
 pub(super) const PROXY_HINT: &str = "set it like http://proxy.example:8080";
@@ -49,8 +50,8 @@ pub(super) fn proxy_for(
     let scheme = proxy.split_once("://").map(|(scheme, _)| scheme);
     if let Some(scheme) = scheme.filter(|scheme| !scheme.eq_ignore_ascii_case("http")) {
         return Err(DogeError::value_error(format!(
-            "howl can use only an http:// proxy, but the environment names {:?}",
-            format!("{scheme}://")
+            "howl can use only an http:// proxy, but the environment names {}",
+            Quoted(&format!("{scheme}://"))
         ))
         .with_hint(PROXY_HINT));
     }

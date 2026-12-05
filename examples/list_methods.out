@@ -22,3 +22,6 @@ IndexOutOfBounds: index 100 is out of bounds for length 14
 IndexOutOfBounds: cannot pop from an empty List
 TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Int
 TypeError: List.sort needs a Bool for reverse, got a Str
+IndexOutOfBounds: index 1180591620717411303424 is out of bounds for length 1
+IndexOutOfBounds: index -1180591620717411303424 is out of bounds for length 1
+none 1 none

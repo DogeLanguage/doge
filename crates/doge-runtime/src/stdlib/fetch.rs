@@ -185,7 +185,15 @@ pub fn fetch_rename(from: &Value, to: &Value) -> DogeResult {
 pub fn fetch_copy(from: &Value, to: &Value) -> DogeResult {
     let from = path_arg("copy", from)?;
     let to = path_arg("copy", to)?;
-    fs::copy(from, to).map_err(|err| failed("copy", &format!("{from} to {to}"), &err))?;
+    let not_a_file =
+        |what: &str| DogeError::io_error(format!("cannot copy {from} to {to}: {from} is {what}"));
+    if Path::new(from).is_dir() {
+        return Err(not_a_file("a directory, not a file"));
+    }
+    fs::copy(from, to).map_err(|err| match err.kind() {
+        io::ErrorKind::InvalidInput => not_a_file("not a file"),
+        _ => failed("copy", &format!("{from} to {to}"), &err),
+    })?;
     Ok(Value::None)
 }
 

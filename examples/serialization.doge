@@ -53,4 +53,13 @@ pls
 oh no err!
     bark err.message
     bark zeros[9:12]
+
+# A negative zero keeps its sign in both codecs. A Decimal is JSON's digits as
+# printed; octal cannot write it exactly, so DSON refuses it.
+bark "{json.emit(-0.0)} {dson.emit(-0.0)} {dson.parse(dson.emit(-0.0))}"
+bark json.emit([dec("1.50"), dec("-0.001")])
+pls
+    dson.emit(dec("1.5"))
+oh no err!
+    bark "{err.type}: {err.message}"
 wow
