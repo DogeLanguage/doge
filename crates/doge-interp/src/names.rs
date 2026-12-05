@@ -67,6 +67,11 @@ impl Globals {
         self.values.get(self.slot(name)?)?.get()
     }
 
+    pub(crate) fn slot_mut(&mut self, name: &str) -> Option<&mut Slot> {
+        let at = self.slot(name)?;
+        self.values.get_mut(at)
+    }
+
     pub(crate) fn is_bound(&self, name: &str) -> bool {
         self.get(name).is_some()
     }

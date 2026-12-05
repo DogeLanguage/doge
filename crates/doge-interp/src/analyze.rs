@@ -8,15 +8,23 @@ use std::rc::Rc;
 use doge_compiler as dc;
 use doge_runtime::{DogeResult, Value};
 
-use crate::{cell, Callable, Cell, ClassData, Ctx, Interp, Locals, Template};
+use crate::{by_id_mut, cell, Callable, Cell, ClassData, Ctx, Interp, Locals, Template};
 
 impl Interp {
-    pub(crate) fn analyze_file(&mut self, stmts: &[dc::Stmt], fid: u32) {
+    /// Returns the file's top-level functions, each with its `fn_id`, for
+    /// [`Interp::hoist_functions`].
+    pub(crate) fn analyze_file<'a>(
+        &mut self,
+        stmts: &'a [dc::Stmt],
+        fid: u32,
+    ) -> Vec<(dc::FuncDefRef<'a>, usize)> {
+        let mut top_level = Vec::new();
         for def in stmts.iter().filter_map(dc::FuncDefRef::of) {
             let id = self.analyze_fn(def, fid, None);
             self.scope_of_mut(fid)
                 .funcs
                 .insert(def.name.to_string(), id);
+            top_level.push((def, id));
         }
 
         // Class ids first: a parent may be declared later in the file.
@@ -49,7 +57,7 @@ impl Interp {
         let mut lambda_supers: HashMap<u32, u32> = HashMap::new();
         for (class_id, parent, methods) in new_classes {
             let parent_id = parent.and_then(|p| self.parent_class(fid, p));
-            let class_name = self.classes[class_id as usize].name.clone();
+            let class_name = self.class(class_id).name.clone();
             let mut method_templates = HashMap::new();
             for def in methods.iter().filter_map(dc::FuncDefRef::of) {
                 let label = format!("{class_name}.{}", def.name);
@@ -61,15 +69,14 @@ impl Interp {
                     }
                 }
             }
-            let ctor_fn_id = self.callables.len();
-            self.callables.push(Rc::new(Callable::Ctor(class_id)));
-            let class = &self.classes[class_id as usize];
-            self.classes[class_id as usize] = Rc::new(ClassData {
-                name: class.name.clone(),
+            let ctor_fn_id = self.add_callable(Callable::Ctor(class_id));
+            let consts = self.class(class_id).consts.clone();
+            *by_id_mut(&mut self.classes, class_id as usize) = Rc::new(ClassData {
+                name: class_name,
                 parent: parent_id,
                 methods: method_templates,
                 fid,
-                consts: class.consts.clone(),
+                consts,
                 ctor_fn_id,
             });
         }
@@ -101,18 +108,18 @@ impl Interp {
                 nested: HashMap::new(),
                 super_class: lambda_supers.get(&lambda.span.start).copied(),
             };
-            self.callables.push(Rc::new(Callable::User(template)));
-            let id = self.callables.len() - 1;
-            self.lambdas.insert((fid, lambda.span.start), id);
+            let label = template.label.clone();
+            let id = self.add_callable(Callable::User(template));
+            self.lambdas.insert((fid, lambda.span.start), (id, label));
         }
+        top_level
     }
 
     /// `super_class` is what `super` in it resolves against: the parent of the
     /// class whose method it is written in.
     fn analyze_fn(&mut self, def: dc::FuncDefRef, fid: u32, super_class: Option<u32>) -> usize {
         let template = self.template(def, fid, (super_class, def.name));
-        self.callables.push(Rc::new(Callable::User(template)));
-        self.callables.len() - 1
+        self.add_callable(Callable::User(template))
     }
 
     /// `label` names the function in a stack frame, as codegen names it; a
@@ -143,12 +150,9 @@ impl Interp {
 
     /// Functions nested in blocks are bound when their definition statement runs,
     /// not here.
-    pub(crate) fn hoist_functions(&mut self, stmts: &[dc::Stmt], fid: u32) {
+    pub(crate) fn hoist_functions(&mut self, top_level: &[(dc::FuncDefRef, usize)], fid: u32) {
         let top = Locals::default();
-        for def in stmts.iter().filter_map(dc::FuncDefRef::of) {
-            let id = *self.scope_of(fid).funcs.get(def.name).expect(
-                "compiler bug: analysis registers every top-level function before hoisting",
-            );
+        for &(def, id) in top_level {
             let cx = Ctx::top(&top, fid);
             let value = Value::function(id as u32, def.name, Vec::new());
             self.store(cx, def.frame.binds, value);
@@ -162,10 +166,14 @@ impl Interp {
             Some(func) => &func.nested,
             None => &self.scope_of(cx.fid).block_funcs,
         };
+        #[expect(
+            clippy::expect_used,
+            reason = "analysis gives each function a block or a body defines an id up front"
+        )]
         let id = *defined.get(name).expect(
             "compiler bug: analysis registers every nested function before its definition runs",
         );
-        let binds = match self.callables[id].as_ref() {
+        let binds = match self.callable(id).as_ref() {
             Callable::User(template) => template.frame.binds,
             _ => dc::Res::Unresolved,
         };
@@ -174,7 +182,7 @@ impl Interp {
 
     /// A function value carrying the cells its closure captures from `cx`.
     pub(crate) fn function_value(&mut self, id: usize, name: &str, cx: Ctx) -> DogeResult<Value> {
-        let callable = self.callables[id].clone();
+        let callable = self.callable(id).clone();
         let captures = match callable.as_ref() {
             Callable::User(template) => self.captured(&template.frame, cx)?,
             _ => Vec::new(),

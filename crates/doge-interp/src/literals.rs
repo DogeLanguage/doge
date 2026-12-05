@@ -1,6 +1,6 @@
 //! The constant pool: each Str and big Int literal is built once per interpreter
 //! (a pup has its own) and shared at every evaluation after, as a compiled
-//! program's pool is.
+//! program's pool is. Every other literal is a plain value with nothing to build.
 
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};

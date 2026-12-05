@@ -69,6 +69,10 @@ impl Interp {
         span: dc::Span,
         cx: Ctx,
     ) -> DogeResult<Value> {
+        #[expect(
+            clippy::expect_used,
+            reason = "the checker allows super only where the parent class defines the method"
+        )]
         let (target, self_value) = self.super_target(method, receiver, cx).expect(
             "compiler bug: the checker allows super only in a method whose parent class defines it",
         );
@@ -99,15 +103,13 @@ impl Interp {
 
     /// The built-in error class nearest up `class_id`'s ancestry.
     fn error_kind(&self, class_id: u32) -> Option<ErrorKind> {
-        let parent_of = |cid: u32| self.classes[cid as usize].parent;
-        dc::walk_ancestry(class_id, parent_of, self.classes.len()).find_map(ErrorKind::of_class)
+        self.ancestry(class_id).find_map(ErrorKind::of_class)
     }
 
     /// The nearest definition up the ancestry, with the class that defines it.
     pub(crate) fn resolve_method(&self, class_id: u32, name: &str) -> Option<(Rc<Template>, u32)> {
-        let parent_of = |cid: u32| self.classes[cid as usize].parent;
-        dc::walk_ancestry(class_id, parent_of, self.classes.len())
-            .find_map(|cid| Some((self.classes[cid as usize].methods.get(name)?.clone(), cid)))
+        self.ancestry(class_id)
+            .find_map(|cid| Some((self.class(cid).methods.get(name)?.clone(), cid)))
     }
 
     #[inline(never)]
@@ -118,7 +120,7 @@ impl Interp {
         kwargs: Vec<(String, Value)>,
         label: &str,
     ) -> DogeResult<Value> {
-        let class = self.classes[class_id as usize].clone();
+        let class = self.class(class_id).clone();
         let object = match self.error_kind(class_id) {
             Some(kind) => doge_runtime::error_object(class_id, &class.name, kind),
             None => Value::object(class_id, &class.name),

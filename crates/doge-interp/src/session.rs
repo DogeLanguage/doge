@@ -10,8 +10,8 @@ use doge_compiler as dc;
 use doge_runtime::{DogeResult, Value};
 
 use crate::{
-    func_info, resolved_imports, ClassInfo, Ctx, Interp, Locals, ModuleRef, SessionScope, Slot,
-    Unit,
+    by_id, func_info, resolved_imports, ClassInfo, Ctx, Interp, Locals, ModuleRef, SessionScope,
+    Slot, Unit,
 };
 
 /// The session's shared top level.
@@ -49,7 +49,7 @@ impl Interp {
 
     /// The session's user-module imports: each live name and its module's file.
     pub fn user_imports(&self) -> Vec<(String, PathBuf)> {
-        let entry = &self.scopes[SESSION as usize];
+        let entry = self.scope_of(SESSION);
         let mut imports: Vec<(String, PathBuf)> = entry
             .imports
             .iter()
@@ -86,7 +86,9 @@ impl Interp {
             Some(span) => self.at(imported, cx, span)?,
             None => imported?,
         };
-        let imports = resolved_imports(&modules.files[0], |local| module_fids[local as usize]);
+        let imports = resolved_imports(by_id(&modules.files, 0), |local| {
+            *by_id(&module_fids, local as usize)
+        });
         let names = dc::resolve_snippet(&mut script, &self.snippet_scope(&modules));
 
         let stmts: Arc<[dc::Stmt]> = Arc::from(script.stmts);
@@ -103,12 +105,12 @@ impl Interp {
             globals: names.globals.clone(),
             imports,
         });
-        let count = stmts.len();
+        let last = stmts.len().checked_sub(1);
         for (i, stmt) in stmts.iter().enumerate() {
             let ran = match stmt {
                 dc::Stmt::FuncDef { .. } | dc::Stmt::Import { .. } => Ok(None),
                 dc::Stmt::ObjDef { .. } => self.exec_class_consts(stmt, cx).map(|()| None),
-                dc::Stmt::ExprStmt { expr } if i + 1 == count => self.eval(expr, cx).map(Some),
+                dc::Stmt::ExprStmt { expr } if Some(i) == last => self.eval(expr, cx).map(Some),
                 dc::Stmt::ConstDecl { name, .. } => self.exec_stmt(stmt, cx).map(|_| {
                     if !self.session_consts.iter().any(|c| c == name) {
                         self.session_consts.push(name.clone());
@@ -133,27 +135,32 @@ impl Interp {
     /// session file id. With `reuse`, a module the session already imported keeps
     /// its file id and is not run again. A failed initializer registers nothing.
     fn import_modules(&mut self, program: &dc::Program, reuse: bool) -> DogeResult<Vec<u32>> {
-        let mut fids = vec![SESSION; program.files.len()];
+        let mut fids = Vec::with_capacity(program.files.len());
         let mut fresh = Vec::new();
-        for file in &program.files[1..] {
+        for file in &program.files {
+            if file.is_entry {
+                fids.push(SESSION);
+                continue;
+            }
             let key = module_key(&file.path);
-            match self.module_ids.get(&key) {
-                Some(&fid) if reuse => fids[file.file_id as usize] = fid,
+            let fid = match self.module_ids.get(&key) {
+                Some(&fid) if reuse => fid,
                 _ => {
                     let fid = self.next_fid();
                     self.reserve_file(fid, &file.shown_path, fid);
-                    fids[file.file_id as usize] = fid;
                     fresh.push((file, key));
+                    fid
                 }
-            }
+            };
+            fids.push(fid);
         }
         let in_order = program
             .init_order
             .iter()
             .filter_map(|&local| fresh.iter().find(|(file, _)| file.file_id == local));
         for (file, _) in in_order {
-            let fid = fids[file.file_id as usize];
-            let imports = resolved_imports(file, |local| fids[local as usize]);
+            let fid = *by_id(&fids, file.file_id as usize);
+            let imports = resolved_imports(file, |local| *by_id(&fids, local as usize));
             self.integrate(Unit {
                 fid,
                 home: fid,
@@ -166,12 +173,12 @@ impl Interp {
         }
         for &local in &program.init_order {
             if fresh.iter().any(|(file, _)| file.file_id == local) {
-                let stmts = program.files[local as usize].script.stmts.clone();
-                self.init_module(&stmts, fids[local as usize])?;
+                let stmts = by_id(&program.files, local as usize).script.stmts.clone();
+                self.init_module(&stmts, *by_id(&fids, local as usize))?;
             }
         }
         for (file, key) in fresh {
-            let fid = fids[file.file_id as usize];
+            let fid = *by_id(&fids, file.file_id as usize);
             self.module_ids.insert(key, fid);
             self.module_paths.insert(fid, file.path.clone());
         }
@@ -182,19 +189,18 @@ impl Interp {
     /// no finished statement bound. A function the snippet defines stays, since a
     /// snippet's functions exist from its start, as a script's do.
     fn forget_unreached(&mut self, stmts: &[dc::Stmt], failed: usize, before: &HashSet<String>) {
-        let mut kept: HashSet<String> = dc::hoisted_names(&stmts[..failed]).into_iter().collect();
-        let failing = &stmts[failed..=failed];
-        if !matches!(
-            failing[0],
-            dc::Stmt::Decl { .. } | dc::Stmt::ConstDecl { .. }
-        ) {
-            kept.extend(dc::hoisted_names(failing));
+        let mut kept: HashSet<String> = HashSet::new();
+        for (i, stmt) in stmts.iter().enumerate() {
+            let declared = matches!(stmt, dc::Stmt::Decl { .. } | dc::Stmt::ConstDecl { .. });
+            if i < failed || (i == failed && !declared) {
+                kept.extend(dc::hoisted_names(std::slice::from_ref(stmt)));
+            }
         }
         kept.extend(stmts.iter().filter_map(|stmt| match stmt {
             dc::Stmt::FuncDef { name, .. } => Some(name.clone()),
             _ => None,
         }));
-        let globals = &mut self.scopes[SESSION as usize].globals;
+        let globals = &mut self.scope_of_mut(SESSION).globals;
         for (name, value) in globals.names.iter().zip(&mut globals.values) {
             if !before.contains(name) && !kept.contains(name) {
                 *value = Slot::Unset;
@@ -210,7 +216,7 @@ impl Interp {
     /// included, and no parent: its ancestry was fixed when it was defined, even if
     /// a parent's name now means something else.
     pub fn session_scope(&self) -> SessionScope {
-        let entry = &self.scopes[SESSION as usize];
+        let entry = self.scope_of(SESSION);
         let cells = &entry.globals;
         let mut globals: Vec<String> = cells.bound().map(|(name, _)| name.clone()).collect();
         globals.extend(entry.imports.keys().cloned());
@@ -261,8 +267,8 @@ impl Interp {
     /// keeps the version it loaded then.
     pub fn snippet_scope(&self, modules: &dc::Program) -> SessionScope {
         let mut scope = self.session_scope();
-        for (name, local) in &modules.files[0].user_imports {
-            let file = &modules.files[*local as usize];
+        for (name, local) in &by_id(&modules.files, 0).user_imports {
+            let file = by_id(&modules.files, *local as usize);
             let stmts = match self.module_ids.get(&module_key(&file.path)) {
                 Some(fid) => self.module_stmts(*fid),
                 None => Arc::from(file.script.stmts.as_slice()),
@@ -278,11 +284,10 @@ impl Interp {
     /// A class an earlier snippet defined, its methods flattened down its
     /// ancestry; a built-in error class it inherits stays its parent.
     fn class_info(&self, name: &str, class_id: u32) -> ClassInfo {
-        let parent_of = |cid: u32| self.classes[cid as usize].parent;
         let mut methods: Vec<dc::FuncInfo> = Vec::new();
         let mut consts: Vec<String> = Vec::new();
-        for cid in dc::walk_ancestry(class_id, parent_of, self.classes.len()) {
-            let class = &self.classes[cid as usize];
+        for cid in self.ancestry(class_id) {
+            let class = self.class(cid);
             for (method, template) in &class.methods {
                 if !methods.iter().any(|seen| seen.name == *method) {
                     methods.push(func_info(method, template));
@@ -294,7 +299,8 @@ impl Interp {
                 }
             }
         }
-        let builtin = dc::walk_ancestry(class_id, parent_of, self.classes.len())
+        let builtin = self
+            .ancestry(class_id)
             .find_map(|cid| dc::BUILTIN_CLASSES.get(cid as usize));
         ClassInfo {
             name: name.to_string(),
@@ -304,6 +310,10 @@ impl Interp {
         }
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "a module gets its file id only as it is integrated as a unit"
+    )]
     fn module_stmts(&self, fid: u32) -> Arc<[dc::Stmt]> {
         self.units
             .iter()
@@ -312,8 +322,12 @@ impl Interp {
             .expect("compiler bug: every imported module was integrated as a unit")
     }
 
+    #[expect(
+        clippy::unreachable,
+        reason = "a file's top-level function names map only to the user functions analysis made"
+    )]
     fn func_info(&self, name: &str, fn_id: usize) -> dc::FuncInfo {
-        let crate::Callable::User(template) = self.callables[fn_id].as_ref() else {
+        let crate::Callable::User(template) = self.callable(fn_id).as_ref() else {
             unreachable!("compiler bug: a top-level function id points at a native");
         };
         func_info(name, template)

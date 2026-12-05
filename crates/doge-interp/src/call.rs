@@ -184,7 +184,7 @@ impl Interp {
         kwargs: Vec<(String, Value)>,
         label: &str,
     ) -> DogeResult<Value> {
-        let callable = self.callables[id].clone();
+        let callable = self.callable(id).clone();
         match callable.as_ref() {
             Callable::Native(native) => {
                 let signature = runtime_signature(&native.signature);

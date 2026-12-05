@@ -8,7 +8,7 @@ use doge_compiler as dc;
 use doge_runtime::{iter_value, DogeResult, GatherDict, GatherSet, Value, Walk};
 
 use crate::names::Bind;
-use crate::{cell, Callable, Ctx, Interp, Locals};
+use crate::{cell, Ctx, Interp, Locals};
 
 /// What a comprehension gathers, with the expressions each item adds.
 enum Gathering<'e> {
@@ -41,14 +41,15 @@ impl Interp {
     /// The function value of the lambda at `span`, with the cells it captures.
     #[inline(never)]
     pub(crate) fn eval_lambda(&mut self, span: dc::Span, cx: Ctx) -> DogeResult<Value> {
-        let id = *self
+        #[expect(
+            clippy::expect_used,
+            reason = "analysis registers every lambda of a file before any of it runs"
+        )]
+        let (id, label) = self
             .lambdas
             .get(&(cx.fid, span.start))
+            .cloned()
             .expect("compiler bug: analysis registers every lambda before it runs");
-        let label = match self.callables[id].as_ref() {
-            Callable::User(template) => template.label.clone(),
-            _ => unreachable!("compiler bug: a lambda's fn_id names a user function"),
-        };
         let made = self.function_value(id, &label, cx);
         self.at(made, cx, span)
     }
@@ -63,6 +64,10 @@ impl Interp {
         span: dc::Span,
         cx: Ctx,
     ) -> DogeResult<Value> {
+        #[expect(
+            clippy::unreachable,
+            reason = "the parser starts every comprehension with a for clause"
+        )]
         let Some((dc::CompClause::For(first), rest)) = clauses.split_first() else {
             unreachable!("compiler bug: a comprehension starts with a for clause")
         };

@@ -447,7 +447,7 @@ name the fix.
 | Emitted `if`/`while`/`match`/`for` logic in generated Rust | A `doge-runtime` function, emitted as one call | `codegen_emitted_control_flow` |
 | A list copied into a doc, AGENTS.md, or skill | A link to the owner doc (§0) | `lists_live_in_owner_docs` |
 | `expect("…")`, `unreachable!()`, or `panic!` without a reason | `expect("compiler bug: …")`, or a catchable `DogeError` | `panics_are_compiler_bugs` |
-| `items[i]`, `a + b` on machine ints, or `#[allow(clippy::…)]` in `doge-runtime` | `get`, iterators, checked/saturating math; a genuine invariant takes `#[expect(clippy::…, reason)]` | `no_panic_lints` |
+| `items[i]`, `a + b` on machine ints, or `#[allow(clippy::…)]` in `doge-runtime` or `doge-interp` | `get`, iterators, checked/saturating math; a genuine invariant takes `#[expect(clippy::…, reason)]` | `no_panic_lints` |
 | A second keyword list in a tool or editor | `doge_compiler::keyword_names()` | `keywords`, `editor_keywords_match` |
 | A crate edge outside the matrix | Move the code to the crate that owns it | `crate_dependency_matrix` |
 | A second copy of the colour rule (reading `NO_COLOR`, `CLICOLOR`, `TERM`) | `doge_runtime::use_color` | `one_colour_rule` |

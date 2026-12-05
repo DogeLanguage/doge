@@ -6,6 +6,24 @@
 //! ([`dogelang`](https://crates.io/crates/dogelang)), published only so `cargo install dogelang`
 //! can build it. It has no stable API: anything may change in any release.
 
+// Root rule 2, enforced: the guard `no_panic_lints` keeps this list complete.
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::arithmetic_side_effects,
+        clippy::expect_used,
+        clippy::indexing_slicing,
+        clippy::panic,
+        clippy::print_stderr,
+        clippy::print_stdout,
+        clippy::string_slice,
+        clippy::todo,
+        clippy::unimplemented,
+        clippy::unreachable,
+        clippy::unwrap_used
+    )
+)]
+
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -28,6 +46,8 @@ mod objects;
 mod pack;
 mod scoped;
 mod session;
+mod tables;
+use tables::{by_id, by_id_mut};
 #[cfg(test)]
 mod tests;
 
@@ -175,8 +195,8 @@ pub struct Interp {
     /// the session, so builtin function values keep working.
     builtin_ids: Vec<usize>,
     module_fn_ids: HashMap<(String, String), usize>,
-    /// Each lambda's `fn_id`, by its file id and where it starts.
-    lambdas: HashMap<(u32, u32), usize>,
+    /// Each lambda's `fn_id` and label, by its file id and where it starts.
+    lambdas: HashMap<(u32, u32), (usize, Rc<str>)>,
     /// Each file's path and lines, for `err.file` and uncaught reports.
     sources: SourceTable,
     depth: usize,
@@ -248,89 +268,6 @@ impl Interp {
         interp
     }
 
-    /// Makes room for file `fid` and names it; its scope starts empty.
-    fn reserve_file(&mut self, fid: u32, path: &str, home: u32) {
-        let at = fid as usize;
-        while self.home_of.len() <= at {
-            self.home_of.push(self.home_of.len() as u32);
-            self.scopes.push(FileScope::default());
-        }
-        self.home_of[at] = home;
-        self.sources.set_path(fid, path);
-    }
-
-    fn next_fid(&self) -> u32 {
-        self.home_of.len() as u32
-    }
-
-    /// The scope file `fid`'s top-level names live in.
-    fn scope_of(&self, fid: u32) -> &FileScope {
-        &self.scopes[self.home_of[fid as usize] as usize]
-    }
-
-    fn scope_of_mut(&mut self, fid: u32) -> &mut FileScope {
-        let home = self.home_of[fid as usize] as usize;
-        &mut self.scopes[home]
-    }
-
-    fn globals(&self, fid: u32) -> &Globals {
-        &self.scope_of(fid).globals
-    }
-
-    fn import_ref(&self, fid: u32, name: &str) -> Option<ModuleRef> {
-        self.scope_of(fid).imports.get(name).copied()
-    }
-
-    /// The value of top-level `name` of file `fid`, when it is bound.
-    fn global(&self, fid: u32, name: &str) -> Option<Value> {
-        self.globals(fid).get(name)
-    }
-
-    /// The class file `fid` defines as `name`: a module member.
-    fn class_id_in(&self, fid: u32, name: &str) -> Option<u32> {
-        self.scope_of(fid).class_ids.get(name).copied()
-    }
-
-    /// The class a `much` parent names in file `fid`: `module.Class` a class of
-    /// that imported module, a plain name [`Interp::class_named`].
-    fn parent_class(&self, fid: u32, parent: &dc::Parent) -> Option<u32> {
-        match &parent.module {
-            Some(module) => match self.import_ref(fid, module)? {
-                ModuleRef::User(target) => self.class_id_in(target, &parent.name),
-                ModuleRef::Stdlib(_) => None,
-            },
-            None => self.class_named(fid, &parent.name),
-        }
-    }
-
-    /// The class `name` means in file `fid`: one it defines, else a built-in
-    /// class, whose id is its position in the table.
-    fn class_named(&self, fid: u32, name: &str) -> Option<u32> {
-        self.class_id_in(fid, name).or_else(|| {
-            dc::BUILTIN_CLASSES
-                .iter()
-                .position(|builtin| *builtin == name)
-                .map(|at| at as u32)
-        })
-    }
-
-    /// `Error` and the built-in error kinds, at class ids 0 to 12 as in every
-    /// compiled program: each kind inherits `Error`.
-    fn add_builtin_classes(&mut self) {
-        for (id, name) in dc::BUILTIN_CLASSES.into_iter().enumerate() {
-            let ctor_fn_id = self.callables.len();
-            self.callables.push(Rc::new(Callable::Ctor(id as u32)));
-            self.classes.push(Rc::new(ClassData {
-                name: name.to_string(),
-                parent: (id > 0).then_some(0),
-                methods: HashMap::new(),
-                fid: 0,
-                consts: Vec::new(),
-                ctor_fn_id,
-            }));
-        }
-    }
-
     /// Locates a failure of the operation at `span` in its error's stack, as
     /// the compiled program's site table does.
     fn at<T>(&self, result: DogeResult<T>, cx: Ctx, span: dc::Span) -> DogeResult<T> {
@@ -366,7 +303,7 @@ impl Interp {
         // Dependency order, the entry last: a class's parent in another module is
         // already there.
         let order = program.init_order.iter().chain([&0]);
-        for file in order.filter_map(|&fid| program.files.get(fid as usize)) {
+        for file in order.map(|&fid| by_id(&program.files, fid as usize)) {
             let imports = resolved_imports(file, |target| target);
             self.integrate(Unit {
                 fid: file.file_id,
@@ -380,7 +317,7 @@ impl Interp {
         }
         // Dependency order, so a module that reads another's constant finds it ready.
         for &fid in &program.init_order {
-            let stmts = program.files[fid as usize].script.stmts.clone();
+            let stmts = by_id(&program.files, fid as usize).script.stmts.clone();
             if let Err(err) = self.init_module(&stmts, fid) {
                 self.pending_module_error = Some(err);
                 break;
@@ -404,15 +341,9 @@ impl Interp {
                 .imports
                 .insert(name.clone(), *module);
         }
-        self.analyze_file(&unit.stmts, unit.fid);
-        self.hoist_file(unit);
-    }
-
-    /// Takes on the unit's global slots, each unset until its binding runs, and
-    /// defines its top-level functions.
-    fn hoist_file(&mut self, unit: &Unit) {
+        let top_level = self.analyze_file(&unit.stmts, unit.fid);
         self.scope_of_mut(unit.fid).globals.extend(&unit.globals);
-        self.hoist_functions(&unit.stmts, unit.fid);
+        self.hoist_functions(&top_level, unit.fid);
     }
 
     /// Run a module's constant initializers in its own scope during integration.
@@ -434,7 +365,7 @@ impl Interp {
         if let Some(err) = self.pending_module_error.take() {
             return Err(err);
         }
-        let entry = &program.files[0];
+        let entry = by_id(&program.files, 0);
         let top = Locals::default();
         for stmt in &entry.script.stmts {
             match stmt {

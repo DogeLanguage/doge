@@ -57,7 +57,7 @@ impl Interp {
     /// zoom, since the pup replays the same units.
     fn homes(&self) -> Vec<u32> {
         (0..self.next_fid())
-            .filter(|&fid| self.home_of[fid as usize] == fid)
+            .filter(|&fid| self.home(fid) == fid)
             .collect()
     }
 
@@ -108,7 +108,7 @@ impl Interp {
                 for template in class.methods.values() {
                     names.merge(resolver.template(template));
                 }
-                let home = self.home_of[class.fid as usize];
+                let home = self.home(class.fid);
                 for constant in &class.consts {
                     let key = dc::class_const_key(&class.name, constant);
                     resolver.name(home, &key, &mut names);
@@ -140,8 +140,8 @@ impl Interp {
     fn restore_globals(&mut self, globals: Copied) {
         for (home, name, packed) in globals {
             let globals = &mut self.scope_of_mut(home).globals;
-            if let Some(slot) = globals.slot(&name) {
-                globals.values[slot] = Slot::Value(unpack_packed(packed));
+            if let Some(slot) = globals.slot_mut(&name) {
+                *slot = Slot::Value(unpack_packed(packed));
             }
         }
     }
@@ -201,7 +201,7 @@ struct Resolver<'a> {
 
 impl Resolver<'_> {
     fn template(&self, template: &Template) -> Names {
-        let home = self.interp.home_of[template.file_id as usize];
+        let home = self.interp.home(template.file_id);
         let mut names = Names::default();
         for name in dc::top_level_uses(&template.body) {
             self.name(home, name, &mut names);
@@ -210,7 +210,7 @@ impl Resolver<'_> {
     }
 
     fn name(&self, home: u32, name: &str, out: &mut Names) {
-        let scope = &self.interp.scopes[home as usize];
+        let scope = self.interp.scope_of(home);
         if let Some(&at) = self.index.get(&(home, name)) {
             out.globals.insert(at);
         } else if let Some(&id) = scope
@@ -232,8 +232,8 @@ impl Resolver<'_> {
 
     /// A module named in code reaches all of it.
     fn module(&self, module: u32, out: &mut Names) {
-        let home = self.interp.home_of[module as usize];
-        let scope = &self.interp.scopes[home as usize];
+        let home = self.interp.home(module);
+        let scope = self.interp.scope_of(home);
         out.globals.extend(
             self.index
                 .iter()
