@@ -10,9 +10,8 @@ description: >
 # Maintaining the agent docs
 
 Keep the agent docs accurate and lean. Every line is loaded into future prompts, so it must be true,
-in the right file, and worth its place. The root `AGENTS.md` loads every session (Codex caps root plus
-nested files at 32 KiB, and Gemini loads nested files too), so crate detail goes into the crate's own
-`AGENTS.md`.
+in the right file, and worth its place. The root `AGENTS.md` loads every session (Codex caps the files it
+loads at 32 KiB), so crate detail goes into the crate's own `AGENTS.md`.
 
 ## When to run
 
@@ -62,7 +61,7 @@ Find entries that are new, gone, renamed, or whose purpose changed.
 
 - **New or removed crate:** one row in the root `## Crate map` (folder level, a dozen words at most),
   a `crates/<crate>/AGENTS.md` shaped like the others (`## Layout` + `## Rules specific to this
-  crate`), its row in `docs/ARCHITECTURE.md` §3, and its `DEPENDENCY_MATRIX` entry (owner's approval).
+  crate`), a `crates/<crate>/CLAUDE.md` holding only `@AGENTS.md`, its row in `docs/ARCHITECTURE.md` §3, and its `DEPENDENCY_MATRIX` entry (owner's approval).
 - **New, moved, or removed file or folder in a crate:** that crate's `## Layout`. A folder's bullet
   names each file in it; `stdlib/<module>.rs` covers one file per stdlib module.
 - **A repo-root folder:** the root crate map.
@@ -91,9 +90,8 @@ Delete a mirrored file whose original is gone.
 
 ### 6. Verify and report
 
-Re-run `cargo test -p doge-guards --locked`. Report compactly: crates, folders, or files added or
-removed, doc lines changed, what was trimmed, and anything that needs the owner's decision. Do not
-print a full diff.
+Re-run `cargo test -p doge-guards --locked`. Report compactly: what was added, removed, or
+trimmed, and anything that needs the owner's decision. Do not print a full diff.
 
 ## Rules
 

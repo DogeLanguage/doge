@@ -20,7 +20,7 @@ augop       = ( "+" | "-" | "*" | "/" | "//" | "%" | "**"
 names       = IDENT , { "," , IDENT } , [ "," , "many" , IDENT ] ;
 targets     = target , { "," , target } , [ "," , "many" , target ] ;
 rhs         = expr , { "," , expr } ;    (* >=2 exprs build an implicit list, only
-                                            opposite >=2 targets — see SYNTAX §4.1 *)
+                                            opposite >=2 targets; see SYNTAX §4.1 *)
 bark        = "bark" , expr ;
 bonk        = "bonk" , expr ;
 amaze       = "amaze" , expr , [ "," , expr ] ;   (* assert; optional failure message *)
@@ -43,7 +43,7 @@ arg         = expr | "many" , expr | IDENT , "=" , expr ;
 ```
 
 A `literal` here is a number, string, bool, `none`, a unary minus on a number, or a
-list/dict/set of literals — see [SYNTAX.md](SYNTAX.md) §6.
+list/dict/set of literals; see [SYNTAX.md](SYNTAX.md) §6.
 
 ## Expression precedence
 
@@ -101,12 +101,12 @@ when the other operand is an Int; both operand orders use the same grammar.
   `key: value`) makes a comprehension; its iterables and filters are `or`-level, so
   the next `if` is a filter and a `for` ends the item (a filter before the first
   `for` is E0217)
-- `super` only appears as `super.method(…)` inside a method body — never as a bare
+- `super` only appears as `super.method(…)` inside a method body, never as a bare
   value or a field access
 - `many` at statement level begins an object definition; inside a `much` parameter
   list it marks the trailing variadic parameter (`much host, many guests`); inside
   a destructuring target list it marks the trailing collector (`such a, many rest =
-  xs`, `for k, many rest in …:`) — in both target uses it must be the last target
+  xs`, `for k, many rest in …:`); in both target uses it must be the last target
 - a `such`/`for` header with a comma-separated target list is always a
   destructuring binding (a function or object header has a single name), so `=`
   and values must follow

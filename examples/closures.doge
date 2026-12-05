@@ -10,7 +10,7 @@ wow
 
 bark adder(5)
 
-# A closure that writes a captured variable, returned and called later — each
+# A closure that writes a captured variable, returned and called later; each
 # call to make_counter gets its own independent count.
 such make_counter:
     such count = 0

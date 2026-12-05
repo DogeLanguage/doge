@@ -28,7 +28,7 @@ howl.send(client, "ping\n")
 bark howl.recv_line(client)
 bark pack.fetch(worker)
 
-# Our transferred handle is closed now, so touching it is a catchable IOError —
+# Our transferred handle is closed now, so touching it is a catchable IOError,
 # never a crash.
 pls
     howl.send(conn, "nope")

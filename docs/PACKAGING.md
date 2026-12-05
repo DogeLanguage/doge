@@ -77,7 +77,7 @@ the build remaps the cargo home, the Rust toolchain, the doge cache, and the run
 ## Projects and the manifest
 
 A **project** is a directory with a `doge.toml` manifest at its root. Everything a
-project needs — its name, entry point, and dependencies — is declared there, and
+project needs (its name, entry point, and dependencies) is declared there, and
 the project root it sits in is the anchor imports resolve against.
 
 ```toml
@@ -113,18 +113,18 @@ directory. `doge` is a Cargo-style requirement (`0.4` means `^0.4`; also `>=0.4,
 
 ## Dependencies
 
-A dependency is **itself a project** — a directory with its own `doge.toml`. The
+A dependency is **itself a project**: a directory with its own `doge.toml`. The
 key in `[dependencies]` is the local **alias**, a Doge identifier: `so <alias>` imports that package's
 entry module, exactly like a local module (member access, first-class functions,
-constants, and classes all work the same — see [SYNTAX.md](SYNTAX.md) §9). A
+constants, and classes all work the same; see [SYNTAX.md](SYNTAX.md) §9). A
 dependency may declare its own dependencies; the whole graph is resolved
 transitively, and each package sees only the dependencies it declares.
 
 Two sources are supported (there is no central registry):
 
-- **Path** — `{ path = "lib/greet" }` resolves relative to the declaring package's
+- **Path**: `{ path = "lib/greet" }` resolves relative to the declaring package's
   root. Best for packages in the same repository or a local checkout.
-- **Git** — `{ git = "<url>", tag = "v1.0.0" }` clones a repository. Pin the
+- **Git**: `{ git = "<url>", tag = "v1.0.0" }` clones a repository. Pin the
   revision with exactly one of `rev` (a commit sha), `tag`, or `branch`; with none,
   the repository's default branch is used.
 
@@ -142,7 +142,7 @@ A bare `so <name>` resolves in this order:
 3. a sibling `<name>.doge` next to the importing file.
 
 If a name is *both* a declared dependency and an on-disk sibling, the import is
-ambiguous and doge asks you to rename one — it never guesses. A string-path import
+ambiguous and doge asks you to rename one; it never guesses. A string-path import
 `so "rel/path.doge"` always names a local file and is unaffected.
 
 ### The lockfile
@@ -158,10 +158,10 @@ checked out beside it; a cached commit builds offline.
 
 ## Sharing a program
 
-- **Source** — share the project directory (`doge.toml` + `.doge` files, plus
+- **Source**: share the project directory (`doge.toml` + `.doge` files, plus
   `doge.lock`). A recipient with `doge` and a Rust toolchain runs it with
   `doge bark`.
-- **Binary** — `doge build` compiles the project to one self-contained native
+- **Binary**: `doge build` compiles the project to one self-contained native
   executable (`./<name>`, or `-o <path>`) that needs no doge or Rust to run.
   `--target <triple>` builds for another platform whose Rust target is installed;
   linking may also need that platform's linker.

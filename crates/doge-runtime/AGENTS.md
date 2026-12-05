@@ -47,7 +47,7 @@ The user never meets Rust's rough edges; each row is tested:
 | Rust pain | Doge instead |
 | --- | --- |
 | Borrow checker, moves, lifetimes | Don't exist: `Rc`/`RefCell`; assigning/passing never invalidates |
-| `String` vs `&str`, byte slicing mid-UTF-8 | One `Str`; indexing and `len()` are character-based — `"héllo"[1]` is `"é"` |
+| `String` vs `&str`, byte slicing mid-UTF-8 | One `Str`; indexing and `len()` are character-based: `"héllo"[1]` is `"é"` |
 | Integer division truncates | `/` always returns Float; `//` is explicit integer division |
 | Mixed-type math needs casts | Int, Float, Decimal auto-promote (Int↔Decimal exact; Int↔Float exact or `Overflow`, never inf; Float↔Decimal a `TypeError`) |
 | `f64` inf, NaN | Kept (IEEE 754); NaN equals nothing, orders false, sorts last; `/` by 0.0 is `DivisionByZero` |
@@ -55,7 +55,7 @@ The user never meets Rust's rough edges; each row is tested:
 | Stack overflow on deep or self-containing values | Printing marks a cycle `[...]`/`{...}`; `==`, `in`, and sorting past 1000 levels raise a catchable `RecursionLimit`; freeing never recurses |
 | `unwrap()`/`Option`/`Result` ceremony | `none` is an ordinary value; every runtime error is catchable |
 | Out-of-bounds indexing kills the program | Catchable; uncaught, its type, `file:line:column`, caret, and calls |
-| `.clone()`, `&`, `*`, `let mut` | Invisible — `such x = y` and calls just work |
+| `.clone()`, `&`, `*`, `let mut` | Invisible: `such x = y` and calls just work |
 | Semicolons, expr-vs-stmt rules | Newlines end statements; no semicolons |
 
 A panic or `rustc` rejection from generated code is a compiler bug, reported as one

@@ -8,7 +8,7 @@ this file is the Codex runbook.
 
 | File | Role |
 | --- | --- |
-| `../AGENTS.md` | Single source of project instructions. Codex loads it every session (root + any `AGENTS.md` from cwd up to root); nested `crates/*/AGENTS.md` load when you work in that crate. |
+| `../AGENTS.md` | Single source of project instructions. Loaded every session with each `AGENTS.md` from the root down to the cwd; from the root, read a crate's `AGENTS.md` before changing it. |
 | `config.toml` | Project-local defaults and sandbox policy. |
 | `user-config.template.toml` | The `planner` (Sol) and `executor` (Luna) profiles to merge into the user-level Codex config. |
 | `PLAN.template.md` | The shape Sol fills in when producing a plan. |

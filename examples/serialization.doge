@@ -1,4 +1,4 @@
-# such data. much interchange. — JSON and DSON parse/emit.
+# such data. much interchange. JSON and DSON parse/emit.
 so json
 so dson
 
@@ -6,7 +6,7 @@ so dson
 such config = {"name": "kabosu", "age": 7, "good": true, "tags": ["doge", "shibe"]}
 bark json.emit(config)
 
-# Parse it back and read fields — objects become dicts, arrays become lists.
+# Parse it back and read fields: objects become dicts, arrays become lists.
 such parsed = json.parse(json.emit(config))
 bark parsed["name"]
 bark parsed["tags"][1]
@@ -19,7 +19,7 @@ such rates = json.parse("[\{\"rate\": 0.86215, \"days\": 30}]", {"numbers": "dec
 bark rates[0]["rate"] * 100
 bark rates[0]["days"]
 
-# Round-trip the same value through DSON — doge-speak surface, octal numbers.
+# Round-trip the same value through DSON: doge-speak surface, octal numbers.
 such doc = dson.emit(config)
 bark doc
 bark dson.parse(doc)["age"]

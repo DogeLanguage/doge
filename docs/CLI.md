@@ -235,7 +235,7 @@ A file that does not parse is reported and left alone, the rest are still format
 command exits 1.
 
 The formatter works on the token stream, not the AST, so it preserves every `#`
-comment (own-line and trailing). It only normalizes whitespace — it never adds or
+comment (own-line and trailing). It only normalizes whitespace; it never adds or
 removes line breaks:
 
 - **Indentation** is four spaces per block.
@@ -248,7 +248,7 @@ removes line breaks:
 - A bracketed expression the author split across lines keeps its line breaks (only
   re-indented); one written on a single line stays on one line.
 
-Formatting first requires the file to **parse** — `doge fmt` on a syntactically
+Formatting first requires the file to **parse**: `doge fmt` on a syntactically
 invalid script reports the parser's diagnostic and changes nothing. It never alters
 what a script means: the result always lexes to the same token stream, guaranteed by
 a check that reports a `very bug. much sorry.` compiler bug rather than emit anything

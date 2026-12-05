@@ -1,8 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 use doge_guards::ratchet::Ratchet;
-use doge_guards::repo::{crate_dirs, read, read_rel, rel, rs_files};
+use doge_guards::repo::{self, crate_dirs, read, read_rel, rel, rs_files};
 use doge_guards::rust_src::{
     is_test_file, panicking_calls, plain_comment_blocks, prod_code, prod_string_literals,
     split_prod_test,
@@ -200,6 +201,66 @@ fn messages_have_no_em_dashes() {
         "A string literal in production code holds an em dash (U+2014), which reads as machine \
          prose in a message. Use plain punctuation instead (a colon before a hint or example, a \
          comma, a period, or parentheses):\n  {}",
+        offenders.join("\n  ")
+    );
+}
+
+/// What `.gitignore` keeps out of the repo, and the vendored `skill-creator`, which follows upstream.
+const EM_DASH_SKIPPED: &[&str] = &[
+    ".git",
+    "target",
+    "node_modules",
+    "dist",
+    ".vscode-test",
+    "corpus",
+    "artifacts",
+    "coverage",
+    "test.doge",
+    ".codex/plan.md",
+    ".claude/skills/skill-creator",
+];
+
+fn text_files(dir: &Path, found: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if EM_DASH_SKIPPED.contains(&name.as_str())
+            || EM_DASH_SKIPPED.contains(&rel(&path).as_str())
+        {
+            continue;
+        }
+        if path.is_dir() {
+            text_files(&path, found);
+        } else {
+            found.push(path);
+        }
+    }
+}
+
+#[test]
+fn text_has_no_em_dashes() {
+    let mut files = Vec::new();
+    text_files(&repo::repo_root(), &mut files);
+    let mut offenders: Vec<String> = files
+        .iter()
+        .filter_map(|path| Some((rel(path), fs::read_to_string(path).ok()?)))
+        .flat_map(|(rel, text)| {
+            text.lines()
+                .enumerate()
+                .filter(|(_, line)| line.contains(EM_DASHES[0]))
+                .map(|(at, _)| format!("{rel}:{}", at + 1))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    offenders.sort();
+    assert!(
+        offenders.is_empty(),
+        "An em dash (U+2014) reads as machine prose; the docs, examples, skills, agent files, and \
+         sources use plain punctuation instead: a colon before an explanation or list, a comma or \
+         parentheses around an aside, a semicolon or a new sentence between clauses:\n  {}",
         offenders.join("\n  ")
     );
 }

@@ -35,7 +35,7 @@ Every row has one owner. Putting it anywhere else is a contract violation (§7);
 | An LSP feature | the analysis in `crates/doge-compiler/src/navigate/` or `complete.rs` (or another front-end module); `crates/doge-lsp/src/features.rs` maps it to `lsp-types` | CLI.md "Editor integration" | `crate_dependency_matrix` |
 | A size or resource limit | a named constant: `crates/doge-runtime/src/ops/size.rs` for numbers, beside the operation it bounds otherwise | SYNTAX.md or STDLIB.md where the user meets it | none; review |
 | A language feature's test | `examples/<feature>.doge` + `.out`, run on both engines | none | `examples_have_out_or_are_imported` |
-| A file or folder in a crate | the crate's `src/` | that crate's AGENTS.md `## Layout`; a new crate also gets a root crate-map row | `crate_layout`, `crates_have_agents_and_map_rows` |
+| A file or folder in a crate | the crate's `src/` | that crate's AGENTS.md `## Layout`; a new crate also gets a root crate-map row and a `CLAUDE.md` holding `@AGENTS.md` | `crate_layout`, `crates_have_agents_and_map_rows`, `tool_adapters_read_agents_md` |
 | A third-party dependency | the crate's `Cargo.toml`, with a `#` comment saying why | §3 [Dependencies](#dependencies) | `deps_have_reasons`, `deps_table` |
 
 ## 1. Pipeline

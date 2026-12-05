@@ -1,7 +1,7 @@
 # doge-interp
 
-**Evaluating the checked AST directly.** The tree-walking interpreter behind `doge repl`. It calls
-`doge-runtime` directly and must match compiled output.
+**Evaluating the checked AST directly.** The tree-walking interpreter behind `doge repl`,
+`doge test`, and `DOGE_INTERP=1`.
 
 ## Layout
 
@@ -10,7 +10,7 @@
 - `exec.rs`: statements and `Flow`.
 - `expr.rs`: operators; `literals.rs`: the Str and big Int constant pool.
 - `call.rs`: functions, `bind_args`. `objects.rs`: methods, constructors, `super`.
-- `scoped.rs`: lambdas, comprehensions.
+- `scoped.rs`: lambdas, comprehensions, call-site spreads.
 - `natives.rs`: registers the compiler's `BUILTINS`/`MODULES` in the runtime's `natives`.
 - `session.rs`: REPL snippets (own files, file 0's scope), modules, the checker's scope.
 - `pack.rs`: `pack.zoom`: the reachable globals; replaying the units on the pup's thread.
