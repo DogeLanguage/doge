@@ -82,6 +82,10 @@ such name = gib("who is a good dog? ")
 bark "much hello {name}"
 ```
 
+A line that is not UTF-8 text is a catchable `IOError` naming the first bad byte
+(`could not read input: it is not valid UTF-8 text (byte 1 is not part of a character)`);
+the line is used up, so the next `gib` reads the line after it.
+
 Ctrl-C ends a program at once, even one waiting in `gib` (exit status 130 on
 Unix). In the REPL, where Ctrl-C stops the snippet instead, a `gib` or
 `env.slurp` waiting on standard input stops at once too: the read it started

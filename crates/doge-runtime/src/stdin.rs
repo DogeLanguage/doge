@@ -8,8 +8,9 @@ use std::io::{self, BufRead, Read};
 use std::sync::mpsc::Receiver;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use crate::error::DogeResult;
+use crate::error::{DogeError, DogeResult};
 use crate::interrupt::{check_interrupt, interrupts_caught, received, start};
+use crate::stdlib::not_utf8;
 
 /// Reads one line for `gib`, given its prompt: `Ok(None)` at end of input.
 pub type LineReader = Box<dyn FnMut(&str) -> io::Result<Option<String>>>;
@@ -38,12 +39,25 @@ pub(crate) fn read_line(prompt: &str) -> DogeResult<io::Result<Option<String>>> 
     }
     show(prompt)?;
     if !interrupts_caught() {
-        let mut line = String::new();
-        return Ok(io::stdin()
-            .read_line(&mut line)
-            .map(|read| (read > 0).then_some(line)));
+        let mut line = Vec::new();
+        return match io::stdin().lock().read_until(b'\n', &mut line) {
+            Ok(0) => Ok(Ok(None)),
+            Ok(_) => input_text(line).map(|line| Ok(Some(line))),
+            Err(err) => Ok(Err(err)),
+        };
     }
     waiting().line()
+}
+
+/// Input as text. Bytes that are not UTF-8 are a catchable `IOError` naming
+/// the first one.
+pub(crate) fn input_text(bytes: Vec<u8>) -> DogeResult<String> {
+    String::from_utf8(bytes).map_err(|err| {
+        DogeError::io_error(format!(
+            "could not read input: it is {}",
+            not_utf8(err.as_bytes())
+        ))
+    })
 }
 
 fn show(prompt: &str) -> DogeResult<()> {
@@ -125,7 +139,7 @@ impl Waiting {
     fn line(&mut self) -> DogeResult<io::Result<Option<String>>> {
         loop {
             if let Some(line) = self.take_line() {
-                return Ok(line);
+                return line.map(input_text).transpose().map(Ok);
             }
             if let Err(err) = self.fill()? {
                 return Ok(Err(err));
@@ -134,10 +148,9 @@ impl Waiting {
     }
 
     /// The next whole line, or the last one at end of input; `None` until one
-    /// has arrived. Text that is not UTF-8 is taken and refused, as std's own
-    /// `read_line` does. The end of input is taken too: on a terminal, input
-    /// may follow it.
-    fn take_line(&mut self) -> Option<io::Result<Option<String>>> {
+    /// has arrived. The end of input is taken too: on a terminal, input may
+    /// follow it.
+    fn take_line(&mut self) -> Option<Option<Vec<u8>>> {
         let end = match self.unread.iter().position(|&byte| byte == b'\n') {
             Some(newline) => newline.saturating_add(1),
             None if self.at_end => self.unread.len(),
@@ -145,14 +158,9 @@ impl Waiting {
         };
         if end == 0 {
             self.at_end = false;
-            return Some(Ok(None));
+            return Some(None);
         }
-        let line: Vec<u8> = self.unread.drain(..end).collect();
-        Some(
-            String::from_utf8(line)
-                .map(Some)
-                .map_err(|_| io::Error::from(io::ErrorKind::InvalidData)),
-        )
+        Some(Some(self.unread.drain(..end).collect()))
     }
 
     /// Waits for more input unless an interrupt arrives first. Input that

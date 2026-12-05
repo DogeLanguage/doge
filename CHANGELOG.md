@@ -489,6 +489,7 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   int("ff", 16)`, `swap the bounds: roll.int(1, 6)`) moved to `err.hint`.
 - Zero padding in a format spec no longer applies to NaN or infinity: `"{x:08.2f}"` of NaN is
   `     NaN`.
+- `gib` on a line that is not UTF-8 text names the first bad byte, as `env.slurp` does.
 
 ### Security
 
