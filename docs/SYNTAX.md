@@ -991,6 +991,12 @@ Fields + methods, `self`, `init` constructor, and single inheritance. The rules:
   count is checked there too: a wrong count is a catchable `TypeError` and an
   unknown method a catchable `AttrError`. Calling a method counts against the
   1000-call recursion limit, exactly like a function.
+- A call `x.name(args)` calls what reading `x.name` gives, so a call and a read
+  of one member agree: a field (or a class constant read through the object)
+  holding a function is called through its value, and only when there is none
+  does the method `name` run. After `self.cb = much n: n + 1`, `s.cb(1)` is `2`,
+  and after `s.speak = much: "field"`, `s.speak()` calls the field, not the
+  method. `(x.name)(args)` is the same call.
 - `self` names the receiver inside a method; it is a local, not a parameter
   you declare.
 - Objects compare by identity (two instances are equal only when they are the

@@ -32,11 +32,7 @@ pub fn attr_get_or_bind(
     name: &str,
     class_has_method: &dyn Fn(u32, &str) -> bool,
 ) -> DogeResult {
-    let consts = ClassConsts {
-        class_of: &|_| None,
-        read: &|_| None,
-    };
-    attr_get_member(obj, name, class_has_method, &consts)
+    attr_get_member(obj, name, class_has_method, &ClassConsts::NONE)
 }
 
 /// How an engine reads a class's constants: the class id a class value's
@@ -48,6 +44,12 @@ pub struct ClassConsts<'a> {
 }
 
 impl ClassConsts<'_> {
+    /// The tables of a program with no class constants.
+    pub const NONE: ClassConsts<'static> = ClassConsts {
+        class_of: &|_| None,
+        read: &|_| None,
+    };
+
     /// The constant a class value (`such c = Point`, then `c.ORIGIN`) offers.
     pub fn of_class(&self, class: &Value) -> Option<DogeResult> {
         match class {
@@ -57,33 +59,43 @@ impl ClassConsts<'_> {
     }
 }
 
-/// [`attr_get_or_bind`] for a name some class has a constant of: a field
-/// first, then the constant the object's class reads (its own or an inherited
-/// one), then a method. A class value reads its constant too.
+/// What reading `obj.name` finds before a method: a class value's constant,
+/// an `Error`'s attribute, a field, then the constant the object's class reads
+/// (its own or an inherited one). `None` means `obj.name` is a method, if
+/// anything. A call `obj.name(args)` calls this value when there is one, so a
+/// call and a read of the same member agree.
+pub fn member_value(obj: &Value, name: &str, consts: &ClassConsts) -> Option<DogeResult> {
+    if let Some(value) = consts.of_class(obj) {
+        return Some(value);
+    }
+    let Value::Object(o) = obj else {
+        return None;
+    };
+    let data = o.borrow();
+    if let Some(value) = error_attribute(&data, name) {
+        return Some(Ok(value));
+    }
+    if let Some(value) = data.fields.get(name) {
+        return Some(Ok(value.clone()));
+    }
+    let class_id = data.class_id;
+    drop(data);
+    (consts.read)(class_id)
+}
+
+/// [`attr_get_or_bind`] for a name some class has a constant of: the
+/// [`member_value`], else a bound method. A class value reads its constant too.
 pub fn attr_get_member(
     obj: &Value,
     name: &str,
     class_has_method: &dyn Fn(u32, &str) -> bool,
     consts: &ClassConsts,
 ) -> DogeResult {
-    if let Some(value) = consts.of_class(obj) {
+    if let Some(value) = member_value(obj, name, consts) {
         return value;
     }
-    let class_const = consts.read;
     match obj {
         Value::Object(o) => {
-            let data = o.borrow();
-            if let Some(value) = error_attribute(&data, name) {
-                return Ok(value);
-            }
-            if let Some(value) = data.fields.get(name) {
-                return Ok(value.clone());
-            }
-            let class_id = data.class_id;
-            drop(data);
-            if let Some(value) = class_const(class_id) {
-                return value;
-            }
             let data = o.borrow();
             if class_has_method(data.class_id, name) {
                 return Ok(Value::bound_method(obj.clone(), name));

@@ -328,6 +328,22 @@ impl<E> Dispatch<E> {
         }
     }
 
+    /// `recv.name(args)`, where `member` is what reading `recv.name` finds
+    /// before a method ([`member_value`](crate::member_value)): that value is
+    /// called, else the method `name`.
+    pub fn call_member(
+        &self,
+        (recv, name): (Value, &str),
+        member: Option<DogeResult>,
+        args: CallArgs,
+        env: &mut E,
+    ) -> DogeResult {
+        match member {
+            Some(callee) => self.call_value(callee?, args, env),
+            None => self.call_method(recv, name, args, env),
+        }
+    }
+
     // Out of line so the object path above stays small enough to inline.
     #[inline(never)]
     fn call_builtin_method(

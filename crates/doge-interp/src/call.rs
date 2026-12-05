@@ -2,8 +2,8 @@ use std::borrow::Cow;
 
 use doge_compiler as dc;
 use doge_runtime::{
-    callee_function, enter_call, exit_call, CallArgs, DogeError, DogeResult, ErrorKind, Signature,
-    Value,
+    callee_function, enter_call, exit_call, member_value, CallArgs, ClassConsts, DogeError,
+    DogeResult, ErrorKind, Signature, Value,
 };
 
 use crate::{cell, Callable, Ctx, Flow, Interp, Locals, ModuleRef, NativeTarget, Template};
@@ -104,7 +104,11 @@ impl Interp {
     ) -> Called {
         let recv = self.eval(obj, cx)?;
         let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
-        match self.class_value_const(&recv, name) {
+        let consts = ClassConsts {
+            class_of: &|ctor| self.class_of_ctor(ctor),
+            read: &|cid| self.class_const(cid, name),
+        };
+        match member_value(&recv, name, &consts) {
             Some(Ok(callee)) => Ok(self.call_value(callee, args, kwargs)),
             Some(Err(err)) => Ok(Err(err)),
             None => Ok(self.call_method(recv, name, args, kwargs)),

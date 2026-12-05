@@ -106,15 +106,14 @@ impl Codegen {
     }
 }
 
-/// `recv.name(args)` where some class has a constant `name`: a class value's
-/// constant is called through its value, anything else gets the method.
+/// `recv.name(args)` where some class has a constant `name`: what reading
+/// `recv.name` finds before a method, a constant included, is called through
+/// its value, else the method.
 const CALL_MEMBER: &str = "
 fn call_member(recv: Value, name: &str, args: impl Into<CallArgs>, env: &mut Env) -> DogeResult<Value> {
     let consts = ClassConsts { class_of: &|ctor| DISPATCH.class_of(ctor), read: &|id| class_const(&*env, id, name) };
-    match consts.of_class(&recv) {
-        Some(callee) => DISPATCH.call_value(callee?, args.into(), env),
-        None => DISPATCH.call_method(recv, name, args.into(), env),
-    }
+    let member = member_value(&recv, name, &consts);
+    DISPATCH.call_member((recv, name), member, args.into(), env)
 }
 ";
 

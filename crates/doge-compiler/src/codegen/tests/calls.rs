@@ -141,7 +141,7 @@ fn no_dispatch_without_calls_through_names_or_values() {
 #[test]
 fn a_sort_key_reaches_its_arm_through_the_dispatch_table() {
     let out = gen("such key much x:\n    return x\nwow\nsuch xs = [2, 1]\nxs.sort(key)\nwow\n");
-    assert!(out.contains("    DISPATCH.call_method(recv, name, args.into(), env)\n"));
+    assert!(out.contains("    DISPATCH.call_member((recv, name), member, args.into(), env)\n"));
     assert!(out.contains("    functions: &[\n        (0u32, fa_0),\n    ],\n"));
     assert!(out.contains("fn fa_0(f: &FunctionData, args: CallArgs, env: &mut Env)"));
     assert!(!out.contains("fn call_value"));

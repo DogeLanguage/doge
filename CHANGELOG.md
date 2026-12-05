@@ -331,6 +331,11 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   a guard keeps every rule defined and reachable. `docs/SYNTAX.md` gains §3.1, equality and
   ordering (Int, Float, and Decimal mixing, NaN, collections, the `equals` hook, and how `<`
   differs from sort order), and every catchable error in the docs names its kind.
+- **Breaking:** `x.name(args)` calls what reading `x.name` gives: a field holding a function
+  (`self.cb = much n: n + 1`, then `s.cb(1)`) or a class constant read through an object
+  (`self.MAKE(3)`) is called through its value, before the method of that name. Before, such a
+  call was an `AttrError`, and a field named like a method was skipped. Rename a field that
+  shares a method's name to keep calling the method.
 
 ### Deprecated
 
