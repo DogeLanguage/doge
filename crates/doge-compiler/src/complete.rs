@@ -8,7 +8,9 @@
 
 use std::collections::HashSet;
 
-use crate::ast::{hoisted_names, Params, Stmt};
+use crate::ast::{
+    child_exprs, comprehension_names, for_each_stmt_expr, hoisted_names, Expr, Params, Stmt,
+};
 use crate::builtins::BUILTINS;
 use crate::keywords::KEYWORDS;
 use crate::stdlib::{self, MODULES};
@@ -236,6 +238,7 @@ fn scope_names_at(stmts: &[Stmt], line: u32, col: u32, out: &mut Vec<String>) {
         if !within(stmt.span(), end, line, col) {
             continue;
         }
+        for_each_stmt_expr(stmt, &mut |expr| expr_scope_names(expr, line, col, out));
         match stmt {
             Stmt::FuncDef { params, body, .. } => {
                 push_params(params, out);
@@ -279,6 +282,27 @@ fn scope_names_at(stmts: &[Stmt], line: u32, col: u32, out: &mut Vec<String>) {
             _ => {}
         }
         break;
+    }
+}
+
+/// The names the lambdas and comprehensions around the cursor bind.
+fn expr_scope_names(expr: &Expr, line: u32, col: u32, out: &mut Vec<String>) {
+    let span = expr.span();
+    let after_end = line > span.end_line || (line == span.end_line && col > span.end_col);
+    if !at_or_after(span, line, col) || after_end {
+        return;
+    }
+    match expr {
+        Expr::Lambda { params, .. } => push_params(params, out),
+        Expr::Comprehension { clauses, .. } => {
+            for name in comprehension_names(clauses) {
+                push_unique(out, name);
+            }
+        }
+        _ => {}
+    }
+    for child in child_exprs(expr) {
+        expr_scope_names(child, line, col, out);
     }
 }
 
@@ -434,6 +458,16 @@ mod tests {
             completion(src, 5, 1, "greeting").map(|c| c.kind),
             Some(CompletionKind::Variable)
         );
+    }
+
+    #[test]
+    fn lambda_params_and_comprehension_names_are_visible_only_inside_them() {
+        let src = "such f = much dog: dog + 1\nsuch xs = [pup * 2 for pup in [1]]\nwow\n";
+        assert!(labels(src, 1, 24).contains(&"dog".to_string()));
+        assert!(labels(src, 2, 13).contains(&"pup".to_string()));
+        let outside = labels(src, 3, 1);
+        assert!(!outside.contains(&"dog".to_string()));
+        assert!(!outside.contains(&"pup".to_string()));
     }
 
     #[test]

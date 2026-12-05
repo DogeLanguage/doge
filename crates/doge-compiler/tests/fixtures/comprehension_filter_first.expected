@@ -1,0 +1,7 @@
+very filter. much misplaced. (error E0217)
+
+  tests/fixtures/comprehension_filter_first.doge:2:18
+  2 | bark [x if x > 0 for x in xs]
+    |                  ^^^ a comprehension's filter goes after its for clause, not before it
+
+such fix: [x for x in xs if x > 0]

@@ -1,0 +1,3 @@
+such pairs = [[1, 2]]
+bark [a for a, a in pairs]
+wow

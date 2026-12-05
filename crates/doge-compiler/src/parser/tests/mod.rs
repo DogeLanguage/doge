@@ -2,6 +2,7 @@ use super::*;
 use crate::ast::dump;
 
 mod recover;
+mod scoped;
 
 fn parse_ok(source: &str) -> Script {
     parse("test.doge", source).expect("expected a clean parse")

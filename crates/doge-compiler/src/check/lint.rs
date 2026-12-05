@@ -1,11 +1,11 @@
 //! Warnings: code after a `return`/`bork`/`continue`/`bonk` that can never run,
-//! an import nothing uses, a local variable nothing reads, and a binding that
-//! shadows a builtin. Each is certain: every use the resolver bound to the name
+//! an import nothing uses, a local or comprehension variable nothing reads, and
+//! a binding that shadows a builtin. Each is certain: every use the resolver bound to the name
 //! counts, so no warning is a guess.
 
 use super::*;
-use crate::ast::stmt_bindings;
-use crate::resolve::{FileNames, FrameUse};
+use crate::ast::{for_each_expr, stmt_bindings};
+use crate::resolve::{Block, FileNames, FrameUse};
 
 /// Every warning in one file. `imports` is false for a REPL snippet, whose
 /// imports later snippets may use.
@@ -28,6 +28,7 @@ pub(super) fn file(
         lint.unused_imports(&script.stmts);
     }
     lint.functions(&script.stmts);
+    lint.comprehensions(&script.stmts);
     lint.shadowed_builtins();
     lint.found
 }
@@ -109,10 +110,10 @@ impl Lint<'_> {
                 continue;
             }
             let name = &decl.name;
-            let scope = if decl.owner.is_some() {
-                "this function"
-            } else {
-                "this file"
+            let scope = match (decl.scoped, decl.owner) {
+                (Some(Block::Comprehension), _) => "this comprehension",
+                (_, Some(_)) => "this function",
+                (_, None) => "this file",
             };
             let diag = self
                 .diag(
@@ -145,10 +146,45 @@ impl Lint<'_> {
     /// starting with `_`.
     fn unused_locals(&mut self, body: &[Stmt], span: Span) {
         let none = FrameUse::default();
-        let usage = self.names.usage.frames.get(&span.start).unwrap_or(&none);
-        let (read, used) = (&usage.read, &usage.used);
+        let names = self.names;
+        let usage = names.usage.frames.get(&span.start).unwrap_or(&none);
         let mut bindings: Vec<(&str, Span)> = Vec::new();
         collect_bindings(body, &mut bindings);
+        self.unused(bindings, usage);
+    }
+
+    /// The variables of each comprehension that nothing in it reads.
+    fn comprehensions(&mut self, stmts: &[Stmt]) {
+        let mut found = Vec::new();
+        for_each_expr(stmts, &mut |expr| {
+            if let Expr::Comprehension { clauses, span, .. } = expr {
+                let bindings = clauses
+                    .iter()
+                    .filter_map(|clause| match clause {
+                        crate::ast::CompClause::For(head) => Some(head),
+                        crate::ast::CompClause::If(_) => None,
+                    })
+                    .flat_map(|head| {
+                        head.names()
+                            .map(String::as_str)
+                            .zip(head.var_spans.iter().copied())
+                    })
+                    .collect();
+                found.push((bindings, span.start));
+            }
+        });
+        let none = FrameUse::default();
+        let names = self.names;
+        for (bindings, start) in found {
+            let usage = names.usage.frames.get(&start).unwrap_or(&none);
+            self.unused(bindings, usage);
+        }
+    }
+
+    /// Each of `bindings` (name and where it is bound) that `usage` never reads,
+    /// once per name, skipping one that starts with `_`.
+    fn unused(&mut self, bindings: Vec<(&str, Span)>, usage: &FrameUse) {
+        let (read, used) = (&usage.read, &usage.used);
         let mut reported = HashSet::new();
         for (name, span) in bindings {
             if name.starts_with('_') || read.contains(name) || !reported.insert(name) {

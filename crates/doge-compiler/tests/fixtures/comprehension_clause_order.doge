@@ -1,0 +1,3 @@
+such rows = [[1, 2]]
+bark [x for x in row for row in rows]
+wow

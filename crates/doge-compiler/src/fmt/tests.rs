@@ -119,3 +119,12 @@ fn number_literals_keep_their_spelling() {
         "bark 0XFF + 0o17\nbark 1_000_000 * 0b1010\nbark [2.5E-3, 1e1_0]\nwow\n"
     );
 }
+
+#[test]
+fn a_much_function_s_colon_keeps_its_space_even_in_brackets() {
+    let out = fmt("bark [much x:x*2 for x in xs if x]\nbark f(much:1, many xs)\nbark xs[much x:x]\nbark xs[1 : 2]\nwow\n");
+    assert_eq!(
+        out,
+        "bark [much x: x * 2 for x in xs if x]\nbark f(much: 1, many xs)\nbark xs[much x: x]\nbark xs[1:2]\nwow\n"
+    );
+}

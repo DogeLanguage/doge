@@ -55,45 +55,53 @@ impl Codegen {
         let Some((CompClause::For(first), rest)) = clauses.split_first() else {
             unreachable!("compiler bug: a comprehension starts with a for clause")
         };
-        let mut out = format!("{{\nlet __walk = {};\n", self.walk(first, emit));
+        let inner = pad(1);
+        let mut out = format!("{{\n{inner}let __walk = {};\n", self.walk(first, emit));
         for (name, at) in &frame.captures {
             if let Res::GlobalCell(_) = at {
                 let cell = self.captured_cell(name, *at, span, emit);
-                out.push_str(&format!("let {NAME_PREFIX}{name}: Cell = {cell};\n"));
+                out.push_str(&format!("{inner}let {NAME_PREFIX}{name}: Cell = {cell};\n"));
             }
         }
         for (name, res) in &frame.locals {
-            out.push_str(&match res {
-                Res::Cell(_) => {
-                    format!("let mut {NAME_PREFIX}{name}: Cell = new_cell(Value::None);\n")
-                }
-                _ => format!("let mut {NAME_PREFIX}{name}: Value = Value::None;\n"),
-            });
+            let (kind, value) = match res {
+                Res::Cell(_) => ("Cell", "new_cell(Value::None)"),
+                _ => ("Value", "Value::None"),
+            };
+            out.push_str(&format!(
+                "{inner}let mut {NAME_PREFIX}{name}: {kind} = {value};\n"
+            ));
         }
         let (start, finish) = match kind {
             CompKind::List(_) => ("Vec::new()", "Value::list(__gathered)"),
             CompKind::Set(_) => ("GatherSet::default()", "__gathered.finish()"),
             CompKind::Dict { .. } => ("GatherDict::default()", "__gathered.finish()"),
         };
-        out.push_str(&format!("let mut __gathered = {start};\n"));
-        out.push_str("for item in __walk {\n");
-        self.bind_clause(first, emit, &mut out);
-        let mut open = 1;
+        out.push_str(&format!("{inner}let mut __gathered = {start};\n"));
+        out.push_str(&format!("{inner}for item in __walk {{\n"));
+        self.bind_clause(first, 2, emit, &mut out);
+        let mut level = 2;
         for clause in rest {
+            let at = pad(level);
             match clause {
                 CompClause::For(head) => {
-                    out.push_str(&format!("for item in {} {{\n", self.walk(head, emit)));
-                    self.bind_clause(head, emit, &mut out);
+                    let walk = self.walk(head, emit);
+                    out.push_str(&format!("{at}for item in {walk} {{\n"));
+                    self.bind_clause(head, level + 1, emit, &mut out);
                 }
                 CompClause::If(cond) => {
-                    out.push_str(&format!("if ({}).truthy() {{\n", self.expr(cond, emit)));
+                    let cond = self.expr(cond, emit);
+                    out.push_str(&format!("{at}if ({cond}).truthy() {{\n"));
                 }
             }
-            open += 1;
+            level += 1;
         }
-        out.push_str(&self.gather(kind, emit));
-        out.push_str(&"}\n".repeat(open));
-        out.push_str(&format!("{finish}\n}}"));
+        out.push_str(&self.gather(kind, level, emit));
+        while level > 1 {
+            level -= 1;
+            out.push_str(&format!("{}}}\n", pad(level)));
+        }
+        out.push_str(&format!("{inner}{finish}\n}}"));
         out
     }
 
@@ -103,25 +111,26 @@ impl Codegen {
         self.fail(emit, format!("iter_value({iter})"), head.iter.span())
     }
 
-    /// Bind the clause's variables to `item`, a new cell for each captured one.
-    fn bind_clause(&self, head: &CompFor, emit: &Emit, out: &mut String) {
+    /// Bind the clause's variables to `item`, a new cell for each captured one,
+    /// in lines at `level`.
+    fn bind_clause(&self, head: &CompFor, level: usize, emit: &Emit, out: &mut String) {
         let names = Names::new(&head.vars, &head.rest, &head.slots, Bind::Fresh);
-        self.bind_names(names, "item", head.span, 0, emit, out);
+        self.bind_names(names, "item", head.span, level, emit, out);
     }
 
-    /// Add one item's element, or key and value, to what is gathered.
-    fn gather(&self, kind: &CompKind, emit: &Emit) -> String {
+    /// The lines adding one item's element, or key and value, to what is
+    /// gathered, at `level`.
+    fn gather(&self, kind: &CompKind, level: usize, emit: &Emit) -> String {
+        let pad = pad(level);
         match kind {
             CompKind::List(item) => {
-                format!(
-                    "let __item = {};\n__gathered.push(__item);\n",
-                    self.expr(item, emit)
-                )
+                let value = self.expr(item, emit);
+                format!("{pad}let __item = {value};\n{pad}__gathered.push(__item);\n")
             }
             CompKind::Set(item) => {
                 let value = self.expr(item, emit);
                 let add = self.fail(emit, "__gathered.add(__item)".to_string(), item.span());
-                format!("let __item = {value};\n{add};\n")
+                format!("{pad}let __item = {value};\n{pad}{add};\n")
             }
             CompKind::Dict { key, value } => {
                 let k = self.expr(key, emit);
@@ -131,8 +140,13 @@ impl Codegen {
                     "__gathered.add(__key, __value)".to_string(),
                     key.span(),
                 );
-                format!("let __key = {k};\nlet __value = {v};\n{add};\n")
+                format!("{pad}let __key = {k};\n{pad}let __value = {v};\n{pad}{add};\n")
             }
         }
     }
+}
+
+/// The indentation of a generated line `level` deep.
+fn pad(level: usize) -> String {
+    "    ".repeat(level)
 }

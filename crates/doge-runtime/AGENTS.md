@@ -14,10 +14,10 @@ Generated Rust is thin glue over this crate (root rule 5).
   (equality, `in`, order) + `index` (indexing, slicing, iteration, unpacking) + `float` (Int
   meets Float) + `size` (the per-number limit).
 - `builtins.rs`: builtins, `bark`, string interpolation; `sequences.rs` those over iterables.
-- `functions.rs`: closure cells, `bind_positional`, `Dispatch` (compiled method and value calls),
-  `Engine`. `objects.rs`: fields, bound methods, method-call errors.
+- `functions.rs`: closure cells, `bind_positional`, `spread_into`, `Dispatch`, `Engine`.
+  `gather.rs`: comprehension results. `objects.rs`: fields, bound methods, method errors.
 - `args.rs`: the one way to read arguments: `needs` (the `{label} needs {expected}, got {value}`
-  error), typed readers (`str_arg`, …), `take`/`take_opts`.
+  error), typed readers, `take`/`take_opts`.
 - `methods/`: `mod` (dispatch, `METHOD_TABLES`) + `list` + `dict` + `set` + `bytes` + `str` + `sort`.
 - `codec.rs`: base64/hex.
 - `stdlib/`: `mod` + one `stdlib/<module>.rs` per [stdlib module](../../docs/STDLIB.md#modules),

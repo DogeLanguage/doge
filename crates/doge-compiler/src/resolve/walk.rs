@@ -7,10 +7,9 @@
 use std::collections::HashSet;
 
 use super::frame::{self, Body, Frame};
-use super::{Block, Declaration, FileNames, Globals};
+use super::{Declaration, FileNames, Globals};
 use crate::ast::{
-    child_funcdefs, hoisted_names, CompClause, CompKind, Expr, FrameLayout, InterpPart, Params,
-    Res, Script, Stmt,
+    child_funcdefs, hoisted_names, Expr, FrameLayout, InterpPart, Params, Res, Script, Stmt,
 };
 use crate::symbols::ProgramIndex;
 use crate::token::Span;
@@ -277,80 +276,8 @@ impl Walk<'_> {
         FrameLayout { binds, ..layout }
     }
 
-    /// Resolve a lambda in a frame of its own, which sees what is declared
-    /// where it is written, like a nested function's.
-    fn lambda(&mut self, params: &Params, body: &mut Expr, span: Span) -> FrameLayout {
-        let binding = params.binding_names();
-        let frame = {
-            let capture = |name: &str| self.capture(name, false);
-            Frame::new(span, &binding, Body::Expr(body), &capture, None)
-        };
-        let mut declared = self.flow.declared.clone();
-        declared.extend(binding.iter().cloned());
-        let mut owners = self.flow.owners.clone();
-        owners.push(span);
-        self.declare_params(params, span);
-        let flow = Flow {
-            declared,
-            in_function: true,
-            owners,
-        };
-        self.inside(frame, flow, |walk| walk.expr(body))
-    }
-
-    /// Resolve a comprehension: its first iterable here, the rest in a frame of
-    /// its own whose clauses declare their variables in order, gone after it.
-    fn comprehension(
-        &mut self,
-        kind: &mut CompKind,
-        clauses: &mut [CompClause],
-        span: Span,
-    ) -> FrameLayout {
-        if let Some(CompClause::For(head)) = clauses.first_mut() {
-            self.expr(&mut head.iter);
-        }
-        let frame = {
-            let capture = |name: &str| self.capture(name, false);
-            Frame::new(
-                span,
-                &[],
-                Body::Comprehension(kind, clauses),
-                &capture,
-                None,
-            )
-        };
-        let flow = Flow {
-            declared: self.flow.declared.clone(),
-            in_function: self.flow.in_function,
-            owners: self.flow.owners.clone(),
-        };
-        self.inside(frame, flow, |walk| {
-            for (at, clause) in clauses.iter_mut().enumerate() {
-                match clause {
-                    CompClause::For(head) => {
-                        if at > 0 {
-                            walk.expr(&mut head.iter);
-                        }
-                        for (name, span) in head.names().zip(&head.var_spans) {
-                            walk.record(name, *span, true, Some(Block::Comprehension));
-                        }
-                        head.slots = walk.bind(head.vars.iter().chain(head.rest.iter()));
-                    }
-                    CompClause::If(cond) => walk.expr(cond),
-                }
-            }
-            match kind {
-                CompKind::List(item) | CompKind::Set(item) => walk.expr(item),
-                CompKind::Dict { key, value } => {
-                    walk.expr(key);
-                    walk.expr(value);
-                }
-            }
-        })
-    }
-
     /// Record each parameter of the function or lambda at `owner`.
-    fn declare_params(&mut self, params: &Params, owner: Span) {
+    pub(super) fn declare_params(&mut self, params: &Params, owner: Span) {
         for param in &params.params {
             self.names.declarations.push(Declaration {
                 name: param.name.clone(),
@@ -364,7 +291,12 @@ impl Walk<'_> {
 
     /// Run `walk` inside `frame` with the declare-before-use state `flow`, and
     /// lay the frame out.
-    fn inside(&mut self, frame: Frame, flow: Flow, walk: impl FnOnce(&mut Self)) -> FrameLayout {
+    pub(super) fn inside(
+        &mut self,
+        frame: Frame,
+        flow: Flow,
+        walk: impl FnOnce(&mut Self),
+    ) -> FrameLayout {
         self.names.usage.frames.entry(frame.span.start).or_default();
         self.frames.push(frame);
         let blocks = std::mem::take(&mut self.blocks);
@@ -431,7 +363,7 @@ impl Walk<'_> {
     /// Where the code around a function being defined holds `name` for it to
     /// capture: a cell of the enclosing frame, or the global cell of a
     /// top-level loop or handler the function is defined in.
-    fn capture(&self, name: &str, method: bool) -> Option<Res> {
+    pub(super) fn capture(&self, name: &str, method: bool) -> Option<Res> {
         if method {
             return None;
         }
@@ -451,7 +383,7 @@ impl Walk<'_> {
         }
     }
 
-    fn exprs(&mut self, exprs: &mut [Expr]) {
+    pub(super) fn exprs(&mut self, exprs: &mut [Expr]) {
         for expr in exprs {
             self.expr(expr);
         }

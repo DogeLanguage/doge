@@ -1,0 +1,18 @@
+very unknown. much name. (error E0301)
+
+  tests/fixtures/comprehension_clause_order.doge:2:18
+  2 | bark [x for x in row for row in rows]
+    |                  ^^^ doge does not know the name row
+    |                          --- row is bound by a later for clause here
+
+such fix: a comprehension runs its for clauses left to right, outermost first: [x for row in rows for x in row]
+
+very unused. much lonely. (warning W0302)
+
+  tests/fixtures/comprehension_clause_order.doge:2:26
+  2 | bark [x for x in row for row in rows]
+    |                          ^^^ row is never used
+
+such fix: use it, or name it _row to show it is unused
+  2 | bark [x for x in row for _row in rows]
+    |                          ~~~~

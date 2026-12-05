@@ -1,9 +1,9 @@
 //! The declaring half of the binder: the names a body binds, with their ranges,
 //! each held where the resolver put it.
 
-use super::bind::{function_detail, slot, source_text, Binder, Binding};
+use super::bind::{function_detail, slot, source_text, variable_detail, Binder, Binding};
 use super::{ImportOf, SymbolKind, Target};
-use crate::ast::{for_each_child_block, FuncDefRef, Res, Stmt};
+use crate::ast::{for_each_child_block, Expr, FuncDefRef, Res, Stmt};
 use crate::modules::ProgramFile;
 use crate::token::Span;
 
@@ -36,11 +36,21 @@ impl Binder<'_> {
             Stmt::Decl {
                 names,
                 rest,
+                expr,
                 name_spans: spans,
                 slots,
                 ..
+            } => {
+                let single = (names.len() == 1 && rest.is_none()).then_some(expr);
+                for ((name, at), res) in names.iter().chain(rest).zip(spans).zip(slots) {
+                    let id = self.bind_at(file, frame, *res, name, *at, SymbolKind::Variable);
+                    if let Some(value @ Expr::Lambda { .. }) = single {
+                        let source = &self.file(file).source;
+                        self.nav.symbols[id].detail = variable_detail(source, name, Some(value));
+                    }
+                }
             }
-            | Stmt::For {
+            Stmt::For {
                 vars: names,
                 rest,
                 var_spans: spans,

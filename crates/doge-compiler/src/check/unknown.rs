@@ -133,6 +133,13 @@ impl Checker<'_> {
             .clone()
             .find(|d| visible(d) && d.span.start > span.start)
         {
+            if later.scoped == Some(Block::Comprehension) {
+                return Some((
+                    later.span,
+                    format!("{name} is bound by a later for clause here"),
+                    "a comprehension runs its for clauses left to right, outermost first: [x for row in rows for x in row]".to_string(),
+                ));
+            }
             let what = if later.variable {
                 "declared"
             } else {

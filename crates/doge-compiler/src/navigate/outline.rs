@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use super::bind::{function_detail, source_text};
+use super::bind::{function_detail, source_text, variable_detail};
 use super::locate::Tokens;
 use super::SymbolKind;
 use crate::ast::{child_funcdefs, for_each_child_block, FuncDefRef, Script, Stmt};
@@ -95,12 +95,13 @@ impl Outliner<'_> {
                     name_spans,
                     ..
                 } => {
+                    let single = (names.len() == 1 && rest.is_none()).then_some(expr);
                     for (name, &name_span) in names.iter().chain(rest).zip(name_spans) {
                         if seen.insert(name.clone()) {
                             items.push(OutlineItem {
                                 name: name.clone(),
                                 kind: SymbolKind::Variable,
-                                detail: format!("such {name}"),
+                                detail: variable_detail(self.source, name, single),
                                 range: span.to(expr.span()),
                                 name_span,
                                 children: Vec::new(),

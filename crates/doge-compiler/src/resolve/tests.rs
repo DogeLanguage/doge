@@ -329,3 +329,73 @@ fn top_level_uses_reach_into_nested_functions_and_skip_frame_names() {
         .collect();
     assert_eq!(uses, vec!["Shibe", "helper", "nerd", "total"]);
 }
+
+/// The frame of each lambda and comprehension in `stmts`, outermost first.
+fn scope_frames(stmts: &[Stmt]) -> Vec<FrameLayout> {
+    let mut out = Vec::new();
+    crate::ast::for_each_expr(stmts, &mut |expr| match expr {
+        crate::ast::Expr::Lambda { frame, .. } | crate::ast::Expr::Comprehension { frame, .. } => {
+            out.push((**frame).clone())
+        }
+        _ => {}
+    });
+    out
+}
+
+#[test]
+fn a_comprehension_binds_its_variables_in_a_frame_of_its_own() {
+    let (script, names) = resolved("such x = 5\nbark [x * 2 for x in [1]]\nbark x\nwow\n");
+    assert_eq!(
+        res_of(&script.stmts, "x"),
+        vec![Res::Local(0), Res::Global(0)]
+    );
+    let frames = scope_frames(&script.stmts);
+    assert_eq!(frames[0].locals, locals(&[("x", Res::Local(0))]));
+    assert_eq!(names.globals.len(), 1);
+}
+
+#[test]
+fn a_comprehension_s_first_iterable_is_read_around_it() {
+    let (script, _) = resolved("such f much x:\n    return [x for x in x if x]\nwow\nwow\n");
+    assert_eq!(
+        res_of(body(&script.stmts[0]), "x"),
+        vec![Res::Local(0), Res::Local(0), Res::Local(0)]
+    );
+    assert_eq!(frame(&script.stmts[0]).params, vec![Res::Local(0)]);
+}
+
+#[test]
+fn a_lambda_captures_a_comprehension_variable_as_a_fresh_cell() {
+    let (script, _) = resolved("such fs = [much: i for i in range(3)]\nwow\n");
+    let frames = scope_frames(&script.stmts);
+    assert_eq!(frames[0].locals, locals(&[("i", Res::Cell(0))]));
+    assert_eq!(frames[1].captures, vec![("i".to_string(), Res::Cell(0))]);
+}
+
+#[test]
+fn a_local_a_comprehension_or_lambda_reads_is_a_cell_it_captures() {
+    let (script, _) = resolved(
+        "such f much k, n:\n    such g = much x: x + n\n    return [k * y for y in [1]]\nwow\nwow\n",
+    );
+    let outer = frame(&script.stmts[0]);
+    assert_eq!(outer.params, vec![Res::Cell(0), Res::Cell(1)]);
+    let frames = scope_frames(body(&script.stmts[0]));
+    assert_eq!(frames[0].params, vec![Res::Local(0)]);
+    assert_eq!(frames[0].captures, vec![("n".to_string(), Res::Cell(1))]);
+    assert_eq!(frames[1].captures, vec![("k".to_string(), Res::Cell(0))]);
+}
+
+#[test]
+fn a_lambda_made_in_a_top_level_loop_keeps_that_pass_s_variable() {
+    let (script, names) = resolved(
+        "such fs = []\nfor i in range(2):\n    fs.append(much: i)\nsuch sq = [i * i for i in range(2)]\nwow\n",
+    );
+    let loop_var = names.global_slot("i").expect("a global");
+    assert!(names.globals[loop_var as usize].cell);
+    let frames = scope_frames(&script.stmts);
+    assert_eq!(
+        frames[0].captures,
+        vec![("i".to_string(), Res::GlobalCell(loop_var))]
+    );
+    assert_eq!(frames[1].locals, locals(&[("i", Res::Local(0))]));
+}

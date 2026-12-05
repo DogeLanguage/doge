@@ -1,0 +1,7 @@
+very super. much lost. (error E0503)
+
+  tests/fixtures/super_in_comprehension.doge:8:17
+  8 |         return [super.go() for _ in [1]]
+    |                 ^^^^^^^^^^ super works in the method's own body, not inside a comprehension
+
+such fix: call super in the method itself and use its result here

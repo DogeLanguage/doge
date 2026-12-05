@@ -1,0 +1,7 @@
+very twice. much name. (error E0302)
+
+  tests/fixtures/comprehension_repeated_target.doge:2:9
+  2 | bark [a for a, a in pairs]
+    |         ^^^^^^^^^^^^^^^^^ a is named twice
+
+such fix: pick a different name

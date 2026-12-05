@@ -21,6 +21,7 @@ use crate::token::Span;
 
 mod frame;
 mod lookup;
+mod scoped;
 
 #[cfg(test)]
 mod tests;
