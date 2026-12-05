@@ -1,0 +1,7 @@
+very spread. much lost. (error E0218)
+
+  tests/fixtures/spread_in_list.doge:2:10
+  2 | bark [0, many xs]
+    |          ^^^^ many spreads a List into a call's arguments, and this is no call
+
+such fix: join Lists with +: [0] + xs

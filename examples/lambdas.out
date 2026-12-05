@@ -1,0 +1,19 @@
+42
+42
+40
+12
+3
+[["cheems", 3], ["walter", 7], ["kabosu", 18]]
+["a", "wow", "much"]
+-9
+6
+2
+[0, 10, 20]
+20
+["yes", "no"]
+wow, kabosu
+3
+<function much (line 4)>
+[true, false]
+TypeError: much (line 4) takes 1 argument, got 2
+much (line 66) takes 0 arguments, got 1

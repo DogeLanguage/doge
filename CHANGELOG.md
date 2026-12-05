@@ -143,6 +143,16 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   `env.exit` fails (`very exit. much early.`) and the run goes on.
 - `int(text, base)` reads digits in base 2 to 36 (`int("ff", 16)`, also `base = 16`); text with a
   `0x`, `0o`, or `0b` prefix is a `ValueError` whose hint drops the prefix.
+- Lambdas: `much x, y: x + y` (or `much: 42`) is a function value whose body is one expression,
+  with a function header's defaults and `many rest`. It captures like a nested function and
+  prints as `<function much (line 4)>`. A statement as its body is E0215, a missing `:` E0216.
+- Comprehensions: `[x * 2 for x in xs if x > 0]`, `{k: v for k, v in d.items()}`, and
+  `{len(w) for w in words}` build a List, Dict, or Set from any number of `for` clauses and `if`
+  filters. Their variables live only inside them and are bound afresh for each item. A filter
+  before the first `for` is E0217; an unused comprehension variable is warning W0302.
+- Spread at a call site: `f(1, many xs)` passes a List's items as separate arguments, for every
+  kind of call, `super` included. A non-List is a catchable `TypeError`; the count is checked when
+  the call runs. `many` outside a call's arguments is E0218.
 
 ### Changed
 
@@ -155,6 +165,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   class, or variable that uses one (E0302).
 - A runtime message that describes an object names its class (`cannot take the len of a Shibe`)
   instead of `an Object`.
+- Calling a user module's constant (`utils.TRIPLE(5)`) calls it through its value when the
+  constant may hold a function, such as a `much` function; a constant whose value is a literal, a
+  comprehension, or an operator's result is still a compile error (E0612).
 - **Breaking:** `range(...)` is a lazy Range, not a List: its Ints are made as they are walked, so
   `range(0, 2**62)` no longer raises. `for` loops, `len`, `in`, indexing, and slicing work as
   before, but `bark range(3)` prints `range(0, 3)`, `range(3) == [0, 1, 2]` is `false`, a Range
@@ -367,6 +380,8 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - The REPL's own reports (an unknown command, a ctrl-c that stopped a snippet, unreadable input)
   and the report of a script stopped by a signal stand apart from earlier reports with a blank
   line and colour their headline and `such fix:` label as every other report does.
+- `doge repl` and `doge test` no longer list the call itself as an extra caller frame when an
+  argument (or the function value) of that call fails, matching a built program.
 
 ### Security
 

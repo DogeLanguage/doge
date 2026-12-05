@@ -1,3 +1,4 @@
+use super::scoped::spreads;
 use super::*;
 
 /// Every call reaching codegen passed the checker (`check/calls.rs`): its callee
@@ -12,6 +13,10 @@ impl Codegen {
         span: Span,
         emit: &Emit,
     ) -> String {
+        if spreads(args) {
+            positional_only(kwargs);
+            return self.spread_call(callee, args, span, emit);
+        }
         match callee {
             Expr::Ident { name, res, .. } => {
                 self.named_call((name, *res), (args, kwargs), span, emit)
@@ -109,12 +114,23 @@ impl Codegen {
         span: Span,
         emit: &Emit,
     ) -> String {
+        self.value_call(callee_val, &self.arg_values(args, emit), span, emit)
+    }
+
+    /// [`Codegen::indirect_call`] with the arguments' `Vec<Value>` already built.
+    pub(super) fn value_call(
+        &self,
+        callee_val: &str,
+        args: &str,
+        span: Span,
+        emit: &Emit,
+    ) -> String {
         emit.uses_call_value.set(true);
-        let call = format!(
-            "call_value({callee_val}, {}, &mut *env)",
-            self.arg_values(args, emit)
-        );
-        self.fail(emit, call, span)
+        self.fail(
+            emit,
+            format!("call_value({callee_val}, {args}, &mut *env)"),
+            span,
+        )
     }
 
     /// A constructor call `n_<id>(args…, &mut *env)` for `class`, resolving
@@ -175,7 +191,8 @@ impl Codegen {
     }
 
     /// A user module member call `utils.square(args)`: a constructor for one of
-    /// the module's classes, or a direct call to its function's mangled wrapper.
+    /// the module's classes, a direct call to its function's mangled wrapper, or a
+    /// call through one of its constants' values.
     pub(super) fn user_module_call(
         &self,
         fid: u32,
@@ -186,6 +203,16 @@ impl Codegen {
     ) -> String {
         if let Some(class) = emit.index.class_in(fid, member) {
             return self.constructor_call(class, arguments, span, emit);
+        }
+        if emit.index.file(fid).consts.contains(member) {
+            positional_only(arguments.1);
+            let read = format!(
+                "global_get(&env.{}, \"{}\")",
+                field_name(fid, member),
+                escape_str(member)
+            );
+            let callee = self.fail(emit, read, span);
+            return self.indirect_call(&callee, arguments.0, span, emit);
         }
         let params = emit.index.file(fid).funcs.get(member).expect(
             "compiler bug: the checker rejects calling a module member that is not a function",
@@ -217,11 +244,18 @@ impl Codegen {
             .index
             .resolve_method(parent, method)
             .expect("compiler bug: the checker rejects super to a method no parent defines");
+        let receiver = self.resolve_read(emit, "self", emit.self_res, Span::default());
+        if spreads(args) {
+            emit.uses_method_call.set(true);
+            let call = format!(
+                "{}({receiver}, {}, &mut *env)",
+                method_arm(def.id, method),
+                self.spread_values(args, emit)
+            );
+            return self.fail(emit, call, span);
+        }
         let (prelude, mut parts) = self.resolve_args(params, (args, &[]), span, emit);
-        parts.insert(
-            0,
-            self.resolve_read(emit, "self", emit.self_res, Span::default()),
-        );
+        parts.insert(0, receiver);
         let target = format!("{METHOD_PREFIX}{}_{method}", def.id);
         self.finish_call(emit, &prelude, parts, &target, span)
     }

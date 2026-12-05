@@ -41,6 +41,7 @@ pub(super) fn file(
     let mut flow = Flow {
         checker,
         scopes: vec![scope],
+        inner: Vec::new(),
         breaks: Vec::new(),
         found: Vec::new(),
     };
@@ -96,6 +97,16 @@ impl State {
     }
 }
 
+/// A lambda or comprehension the walk is inside: what it binds itself, which
+/// of those are set so far, what it captures, and whether its code runs later
+/// (a lambda's) rather than right where it is written.
+struct Inner {
+    bound: Vec<String>,
+    set: HashSet<String>,
+    captures: Vec<(String, Res)>,
+    deferred: bool,
+}
+
 /// How a name is bound.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Binder {
@@ -107,6 +118,9 @@ struct Flow<'c, 'a> {
     checker: &'c Checker<'a>,
     /// The scope being checked, innermost last, with the ones it is nested in.
     scopes: Vec<Scope>,
+    /// The lambdas and comprehensions around the walk, innermost last, inside
+    /// the scope being checked.
+    inner: Vec<Inner>,
     /// For each loop around the walk, the state at each `bork` out of it.
     breaks: Vec<Vec<State>>,
     found: Vec<Diagnostic>,

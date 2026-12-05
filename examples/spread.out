@@ -1,0 +1,17 @@
+6
+6
+6
+6
+kabosu hosts 2
+wow
+1024
+7
+8
+(11, 22)
+(7, 8) 9
+["first", "second", "third"]
+TypeError: many needs a List to spread into the arguments, got a Dict
+TypeError: many needs a List to spread into the arguments, got a Str
+TypeError: add3 takes 3 arguments, got 4
+len takes 1 argument, got 0
+Point takes 2 arguments, got 1

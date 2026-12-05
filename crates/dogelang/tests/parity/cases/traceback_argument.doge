@@ -1,0 +1,10 @@
+such twice much n:
+    return n * 2
+wow
+
+such run much xs:
+    return twice(xs[5])
+wow
+
+bark run([1])
+wow

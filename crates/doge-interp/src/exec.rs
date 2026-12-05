@@ -241,7 +241,7 @@ impl Interp {
 
     /// Bind `value` to the `count` leading targets and an optional trailing
     /// collector, `slots` holding each one's place in order.
-    fn bind_destructure(
+    pub(crate) fn bind_destructure(
         &mut self,
         (count, slots): (usize, &[dc::Res]),
         value: Value,

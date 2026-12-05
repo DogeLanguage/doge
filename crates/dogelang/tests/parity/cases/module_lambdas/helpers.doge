@@ -1,0 +1,8 @@
+so SQUARES = [n * n for n in range(4)]
+so TRIPLE = much x: x * 3
+so ANSWER = 42
+
+such apply_all much fs, x:
+    return [f(x) for f in fs]
+wow
+wow

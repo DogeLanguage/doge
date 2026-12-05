@@ -131,7 +131,7 @@ impl<'p> Binder<'p> {
 
     /// Where `res`, as the resolver wrote it for `name` in the innermost frame
     /// of file `file`, lives: a captured cell is followed out to the frame that
-    /// owns it.
+    /// owns it, or the global cell of a top-level loop.
     pub(super) fn binding(&self, file: u32, name: &str, res: Res) -> Option<Binding> {
         match res {
             Res::Local(_) | Res::Cell(_) => {
@@ -144,6 +144,9 @@ impl<'p> Binder<'p> {
                         _ => None,
                     };
                     match captured {
+                        Some((_, outer)) if !outer.is_frame() => {
+                            return self.binding(file, name, *outer)
+                        }
                         Some((_, outer)) => {
                             depth = depth.checked_sub(1)?;
                             res = *outer;
@@ -313,8 +316,30 @@ pub(super) fn slot(frame: usize, res: Res) -> Option<Binding> {
 
 /// A function's header as written: `such greet much name, mood = "happy"`.
 pub(super) fn function_detail(source: &str, def: &FuncDefRef<'_>) -> String {
-    let mut header: Vec<String> = def
-        .params
+    let header = params_text(source, def.params);
+    if header.is_empty() {
+        format!("such {}", def.name)
+    } else {
+        format!("such {} much {header}", def.name)
+    }
+}
+
+/// A variable's declaration: `such name`, or `such name = much x: …` when its
+/// value is a lambda.
+pub(super) fn variable_detail(source: &str, name: &str, value: Option<&Expr>) -> String {
+    match value {
+        Some(Expr::Lambda { params, .. }) => {
+            let header = params_text(source, params);
+            let gap = if header.is_empty() { "" } else { " " };
+            format!("such {name} = much{gap}{header}: …")
+        }
+        _ => format!("such {name}"),
+    }
+}
+
+/// A parameter list as written: `name, mood = "happy", many rest`.
+fn params_text(source: &str, params: &crate::ast::Params) -> String {
+    let mut header: Vec<String> = params
         .params
         .iter()
         .map(|param| match &param.default {
@@ -322,12 +347,8 @@ pub(super) fn function_detail(source: &str, def: &FuncDefRef<'_>) -> String {
             None => param.name.clone(),
         })
         .collect();
-    header.extend(def.params.vararg.iter().map(|rest| format!("many {rest}")));
-    if header.is_empty() {
-        format!("such {}", def.name)
-    } else {
-        format!("such {} much {}", def.name, header.join(", "))
-    }
+    header.extend(params.vararg.iter().map(|rest| format!("many {rest}")));
+    header.join(", ")
 }
 
 /// The source text `span` covers, or nothing for a span outside `source`.

@@ -1,6 +1,6 @@
 //! A seeded generator of small, well-formed Doge programs: typed expressions over
-//! Int, Float, Str, Bool, List and Dict, control flow, closures that capture and
-//! mutate, and `pls`/`oh no`. Each seed yields one self-contained case: its
+//! Int, Float, Str, Bool, List and Dict, lambdas, comprehensions, and spreads,
+//! control flow, closures that capture and mutate, and `pls`/`oh no`. Each seed yields one self-contained case: its
 //! globals, a `case_<seed>` function, and a guarded call that prints the result
 //! or the caught error, so a batch of cases can share one compiled program.
 
@@ -508,7 +508,7 @@ impl Case {
     }
 
     fn int_expr(&mut self, depth: usize) -> String {
-        match self.rng.below(12) {
+        match self.rng.below(13) {
             0..=2 => {
                 let op = *self.rng.pick(&["+", "-", "*", "//", "%"]);
                 let (a, b) = (self.expr(Ty::Int, depth), self.expr(Ty::Int, depth));
@@ -547,7 +547,18 @@ impl Case {
             }
             10 if !self.funcs.is_empty() => {
                 let func = self.rng.pick(&self.funcs).clone();
-                format!("{func}({})", self.expr(Ty::Int, depth))
+                let arg = self.expr(Ty::Int, depth);
+                if self.rng.chance(30) {
+                    format!("{func}(many [{arg}])")
+                } else {
+                    format!("{func}({arg})")
+                }
+            }
+            11 => {
+                let param = self.name("p");
+                let arg = self.expr(Ty::Int, depth);
+                let body = self.with_int(&param, |case| case.expr(Ty::Int, depth));
+                format!("(much {param}: {body})({arg})")
             }
             _ => self.leaf(Ty::Int),
         }
@@ -675,8 +686,19 @@ impl Case {
         }
     }
 
+    /// `make`'s result with an Int variable `name` in scope.
+    fn with_int(&mut self, name: &str, make: impl FnOnce(&mut Self) -> String) -> String {
+        self.vars.push(Var {
+            name: name.to_string(),
+            ty: Ty::Int,
+        });
+        let made = make(self);
+        self.vars.retain(|var| var.name != name);
+        made
+    }
+
     fn list_expr(&mut self, depth: usize) -> String {
-        match self.rng.below(5) {
+        match self.rng.below(6) {
             0 => {
                 let (a, b) = (self.expr(Ty::List, depth), self.expr(Ty::List, depth));
                 format!("({a} + {b})")
@@ -693,6 +715,18 @@ impl Case {
             3 => {
                 let item = self.expr(Ty::Int, depth);
                 format!("([{item}] * {})", self.rng.int_in(0, 3))
+            }
+            4 => {
+                let source = self.expr(Ty::List, depth);
+                let name = self.name("_c");
+                self.with_int(&name, |case| {
+                    let item = case.expr(Ty::Int, depth);
+                    let filter = match case.rng.chance(50) {
+                        true => format!(" if {}", case.expr(Ty::Bool, depth)),
+                        false => String::new(),
+                    };
+                    format!("[{item} for {name} in {source}{filter}]")
+                })
             }
             _ => match self.var_of(Ty::Dict) {
                 Some(dict) => format!("{dict}.values()"),

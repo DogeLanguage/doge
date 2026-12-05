@@ -513,6 +513,66 @@ wow
 
 Fix: give every item a key for a Dict, or drop every `:` for a Set.
 
+### E0215: a statement in a much function
+
+Headline: `very inline. much statement.`
+
+A `much x: …` function value holds one expression, its result. A statement (`bark`, `return`,
+`such`, `bonk`, an `if` block, an assignment, …) cannot be its body.
+
+```doge
+such show = much x: bark x
+wow
+```
+
+Fix: give it a name and a body (`such show much x:`, the statements, then `wow`), or make the body
+an expression.
+
+### E0216: much without a colon
+
+Headline: `very much. much colon.`
+
+A `much` function value lists its parameters, then a `:`, then its body. The `:` is missing.
+
+```doge
+such double = much x x * 2
+wow
+```
+
+Fix: put a `:` after the parameters (`much x: x * 2`), or right after `much` when there are none
+(`much: 42`).
+
+### E0217: filter before the for
+
+Headline: `very filter. much misplaced.`
+
+A comprehension's `if` filter comes after its `for` clause. Written before it, the `if` reads as
+the start of an `a if b else c` value with no `else`.
+
+```doge
+such xs = [3, -1, 4]
+bark [x if x > 0 for x in xs]
+wow
+```
+
+Fix: move the filter after the loop: `[x for x in xs if x > 0]`. To pick between two values per
+item, write the whole `a if b else c`.
+
+### E0218: many outside a call
+
+Headline: `very spread. much lost.`
+
+`many xs` spreads a List into a call's arguments, and only there. In a List, Set, or Dict literal,
+or as a value of its own, it means nothing.
+
+```doge
+such xs = [1, 2]
+bark [0, many xs]
+wow
+```
+
+Fix: join Lists with `+` (`[0] + xs`), or spread into a call (`f(0, many xs)`).
+
 ### E0220: pls without a handler
 
 Headline: `very pls. much alone.`
@@ -722,8 +782,10 @@ A function's variable, or a top-level one, is read where some path to the read h
 it is set only inside an `if`, a loop that may run zero times, or a `pls` that may fail before
 setting it, or the read comes before the line that sets it. A nested function counts as reading
 every variable it captures wherever it is used, and a function defined in a top-level loop keeps
-that pass's variables, so they must be set where it is defined. A global read inside a function is
-checked when it runs instead (a `NameError`).
+that pass's variables, so they must be set where it is defined. A `much` function value captures
+where it is made, so what it reads from its scope must be set there, and a comprehension reads as
+it runs, including its own variables, which a `for` clause sets only for the clauses after it. A
+global read inside a function is checked when it runs instead (a `NameError`).
 
 ```doge
 such pick much c:
@@ -785,7 +847,8 @@ Fix: remove the code, or move it above the line that leaves the block.
 Headline: `very unused. much lonely.`
 
 A warning: a variable a function binds (with `such`, `so`, or as a `for` loop variable) that it
-never reads. Reading it anywhere in the function, including in a nested function, counts as a use.
+never reads, or a comprehension's variable that nothing in the comprehension reads. Reading it
+anywhere in the function, including in a nested function, counts as a use.
 Parameters, `oh no` error names, top-level names, and names starting with `_` are never reported.
 
 ```doge
@@ -821,7 +884,9 @@ Fix: rename the binding if the builtin is still needed there.
 Headline: `very args. much wrong.`
 
 A call passes more or fewer arguments than the function, method, constructor, or builtin accepts.
-The message states what it accepts and the hint shows its parameters.
+The message states what it accepts and the hint shows its parameters. A call with a `many xs`
+spread is counted when it runs (a catchable `TypeError` with the same wording), so here it is
+reported only when the arguments written without a spread are already too many ("got at least").
 
 ```doge
 bark len(1, 2, 3)
@@ -930,7 +995,8 @@ Fix: use a parameter name from the hint, or pass the value by position.
 Headline: `very keyword. much dynamic.`
 
 A keyword argument is passed where doge cannot know the callee at compile time: a method, a
-function held in a variable, or `super`; or to a builtin that has no optional parameters (`len`).
+function held in a variable, or `super`; or to a builtin that has no optional parameters (`len`);
+or in a call with a `many xs` spread, whose arguments are bound only when it runs.
 
 ```doge
 such xs = [1]
@@ -997,8 +1063,8 @@ Fix: remove one of the `much` parents to break the loop.
 
 Headline: `very super. much lost.`
 
-`super.method(…)` is used outside a method: in a plain function, a nested function, or at the top
-level.
+`super.method(…)` is used outside a method's own body: in a plain function, a nested function, a
+`much` function value, a comprehension, or at the top level.
 
 ```doge
 such go:
@@ -1297,7 +1363,10 @@ Fix: use a member the hint lists.
 
 Headline: `very module. much confuse.`
 
-A module is used as a value or called, or a module constant is called like a function.
+A module is used as a value or called, or a module constant is called like a function: a stdlib
+constant, or a user module's constant whose value is a literal, a comprehension, or an operator's
+result. A user module's constant that may hold a function (`so TRIPLE = much x: x * 3`) is called
+through its value, like a variable.
 
 ```doge
 so nerd

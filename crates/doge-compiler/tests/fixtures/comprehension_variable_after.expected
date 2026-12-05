@@ -1,0 +1,9 @@
+very unknown. much name. (error E0301)
+
+  tests/fixtures/comprehension_variable_after.doge:3:6
+  2 | bark [x for x in xs]
+    |             - x exists only inside this comprehension
+  3 | bark x
+    |      ^ doge does not know the name x
+
+such fix: a comprehension's variables exist only in its item and the clauses after them: to keep a value, use a for loop

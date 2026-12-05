@@ -84,7 +84,7 @@ impl Codegen {
         value: &str,
         whole: Span,
         level: usize,
-        emit: &mut Emit,
+        emit: &Emit,
         out: &mut String,
     ) {
         let pad = "    ".repeat(level);
@@ -281,7 +281,7 @@ impl Codegen {
     /// length mismatch fails at `whole` through [`Codegen::fail`]. Returns `n`.
     fn emit_unpack(
         &self,
-        emit: &mut Emit,
+        emit: &Emit,
         level: usize,
         src: &str,
         (fixed, rest): (usize, bool),

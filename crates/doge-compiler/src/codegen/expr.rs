@@ -215,6 +215,30 @@ impl Codegen {
                     call
                 }
             }
+            Expr::Lambda {
+                params,
+                body,
+                span,
+                frame,
+            } => {
+                let label = LambdaRef {
+                    params,
+                    body,
+                    span: *span,
+                    frame,
+                }
+                .label();
+                self.closure_value((&label, frame), *span, emit)
+            }
+            Expr::Comprehension {
+                kind,
+                clauses,
+                frame,
+                ..
+            } => self.comprehension((kind, clauses), frame, span, emit),
+            Expr::Spread { .. } => {
+                unreachable!("compiler bug: the parser makes a spread only as a call argument")
+            }
         }
     }
 

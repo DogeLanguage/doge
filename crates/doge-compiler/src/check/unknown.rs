@@ -113,6 +113,13 @@ impl Checker<'_> {
                     "oh no block",
                     "such failure = none before pls",
                 ),
+                Some(Block::Comprehension) => {
+                    return Some((
+                        gone.span,
+                        format!("{name} exists only inside this comprehension"),
+                        "a comprehension's variables exist only in its item and the clauses after them: to keep a value, use a for loop".to_string(),
+                    ))
+                }
                 _ => ("loop variable", "loop", "such last = none before the loop"),
             };
             return Some((
@@ -127,6 +134,13 @@ impl Checker<'_> {
             .clone()
             .find(|d| visible(d) && d.span.start > span.start)
         {
+            if later.scoped == Some(Block::Comprehension) {
+                return Some((
+                    later.span,
+                    format!("{name} is bound by a later for clause here"),
+                    "a comprehension runs its for clauses left to right, outermost first: [x for row in rows for x in row]".to_string(),
+                ));
+            }
             let what = if later.variable {
                 "declared"
             } else {

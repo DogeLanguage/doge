@@ -231,3 +231,18 @@ test('raw and multiline strings are skipped like any string', () => {
   const raw = coloursByText('such p = r"""\n    bark\n    """\nbark p\nwow');
   assert.equal(raw.get('bark').length, 1, 'a raw multiline string is text too');
 });
+
+test('a lambda binds its parameters, a variadic one included, in the much group', () => {
+  const c = coloursByText('such f = much x, many rest: x + len(rest)\nwow');
+  const muchColour = c.get('much')[0];
+  assert.equal(c.get('x')[0], muchColour);
+  assert.equal(c.get('rest')[0], muchColour);
+  assert.equal(c.get('x')[1], muchColour, 'a use repaints with the parameter colour');
+});
+
+test('a spread is its own group and leaves the spread List its own colour', () => {
+  const c = coloursByText('such xs = [1]\nf(1, many xs)\nwow');
+  const xsColour = c.get('xs')[0];
+  assert.equal(c.get('xs')[1], xsColour, 'the spread List keeps its declaration colour');
+  assert.notEqual(c.get('many')[0], xsColour);
+});

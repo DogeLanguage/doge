@@ -27,9 +27,9 @@ mod symbols;
 mod token;
 
 pub use ast::{
-    child_funcdefs, dump, hoisted_names, self_append, top_level_uses, BinOp, BindError, BindPlan,
-    Catch, Expr, FormatSpec, FrameLayout, FuncDefRef, InterpPart, Param, Params, Res, Script, Slot,
-    Stmt, UnOp,
+    child_funcdefs, dump, for_each_expr, hoisted_names, lambdas, self_append, top_level_uses,
+    BinOp, BindError, BindPlan, Catch, CompClause, CompFor, CompKind, Expr, FormatSpec,
+    FrameLayout, FuncDefRef, InterpPart, LambdaRef, Param, Params, Res, Script, Slot, Stmt, UnOp,
 };
 pub use builtins::{builtin, is_builtin, BuiltinFn, BuiltinShape, BUILTINS};
 pub use check::{check_snippet, KEYWORD_DYNAMIC_MESSAGE};

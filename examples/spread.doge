@@ -1,0 +1,81 @@
+# `many xs` at a call site spreads a List into separate positional arguments,
+# the mirror of a `many rest` parameter.
+
+so nerd
+
+such add3 much a, b, c:
+    return a + b + c
+wow
+
+such nums = [1, 2, 3]
+bark add3(many nums)
+bark add3(1, many [2, 3])
+bark add3(many [1], 2, many [3])
+bark add3(many [], many nums)
+
+such party much host, many guests:
+    bark "{host} hosts {len(guests)}"
+wow
+such friends = ["cheems", "walter"]
+party("kabosu", many friends)
+
+such words = ["much", "wow"]
+bark max(many [words])
+bark nerd.pow(many [2, 10])
+bark (much a, b: a - b)(many [10, 3])
+
+such args = [3, 4]
+such f = add3
+bark f(1, many args)
+
+many Point:
+    such init much x, y:
+        self.x = x
+        self.y = y
+    wow
+    such moved much dx, dy:
+        return Point(self.x + dx, self.y + dy)
+    wow
+    such show:
+        return "({self.x}, {self.y})"
+    wow
+wow
+
+many Point3 much Point:
+    such init much many coords:
+        super.init(many coords[:2])
+        self.z = coords[2]
+    wow
+wow
+
+such p = Point(many [1, 2])
+bark p.moved(many [10, 20]).show()
+such q = Point3(many [7, 8, 9])
+bark "{q.show()} {q.z}"
+
+such log = []
+log.append(many ["first"])
+log.extend(many [["second", "third"]])
+bark log
+
+pls
+    add3(many {"a": 1})
+oh no err!
+    bark "{err.type}: {err.message}"
+pls
+    add3(many "abc")
+oh no err!
+    bark "{err.type}: {err.message}"
+pls
+    add3(1, many [2, 3, 4])
+oh no err!
+    bark "{err.type}: {err.message}"
+pls
+    len(many [])
+oh no err!
+    bark err.message
+pls
+    Point(many [1])
+oh no err!
+    bark err.message
+wow

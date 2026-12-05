@@ -1,0 +1,9 @@
+very unused. much lonely. (warning W0302)
+
+  tests/fixtures/unused_comprehension_variable.doge:2:13
+  2 | bark [0 for size in sizes]
+    |             ^^^^ size is never used
+
+such fix: use it, or name it _size to show it is unused
+  2 | bark [0 for _size in sizes]
+    |             ~~~~~

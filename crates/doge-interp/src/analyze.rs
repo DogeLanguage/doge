@@ -8,7 +8,7 @@ use std::rc::Rc;
 use doge_compiler as dc;
 use doge_runtime::{DogeResult, Value};
 
-use crate::{cell, Callable, ClassData, Ctx, Interp, Locals, Template};
+use crate::{cell, Callable, Cell, ClassData, Ctx, Interp, Locals, Template};
 
 #[derive(Clone, Copy)]
 enum Owner {
@@ -84,6 +84,21 @@ impl Interp {
                 }
             }
         }
+
+        for lambda in dc::lambdas(stmts) {
+            let template = Template {
+                file_id: fid,
+                label: Rc::from(lambda.label()),
+                params: lambda.params.clone(),
+                body: Rc::from(lambda.body_stmts()),
+                frame: lambda.frame.clone(),
+                nested: HashMap::new(),
+                super_class: None,
+            };
+            self.callables.push(Rc::new(Callable::User(template)));
+            let id = self.callables.len() - 1;
+            self.lambdas.insert((fid, lambda.span.start), id);
+        }
     }
 
     fn analyze_fn(&mut self, def: dc::FuncDefRef, fid: u32) -> usize {
@@ -149,26 +164,33 @@ impl Interp {
         Ok((self.function_value(id, name, cx)?, binds))
     }
 
-    /// A function value carrying the cells its closure captures from `cx`: an
-    /// enclosing frame's, or a top-level loop's global cells.
-    fn function_value(&mut self, id: usize, name: &str, cx: Ctx) -> DogeResult<Value> {
+    /// A function value carrying the cells its closure captures from `cx`.
+    pub(crate) fn function_value(&mut self, id: usize, name: &str, cx: Ctx) -> DogeResult<Value> {
         let callable = self.callables[id].clone();
-        let mut captures = Vec::new();
-        if let Callable::User(template) = callable.as_ref() {
-            for (captured, at) in &template.frame.captures {
-                captures.push(match at {
-                    dc::Res::GlobalCell(slot) => self.global_cell(cx, captured, *slot)?,
-                    dc::Res::Cell(at) => cx
-                        .frame
-                        .cells
-                        .borrow()
-                        .get(*at as usize)
-                        .cloned()
-                        .unwrap_or_else(|| cell(Value::None)),
-                    _ => cell(Value::None),
-                });
-            }
-        }
+        let captures = match callable.as_ref() {
+            Callable::User(template) => self.captured(&template.frame, cx)?,
+            _ => Vec::new(),
+        };
         Ok(Value::function(id as u32, name, captures))
+    }
+
+    /// The cells a frame laid out as `layout` captures from `cx`: an enclosing
+    /// frame's, or a top-level loop's global cells.
+    pub(crate) fn captured(&mut self, layout: &dc::FrameLayout, cx: Ctx) -> DogeResult<Vec<Cell>> {
+        let mut captures = Vec::with_capacity(layout.cells as usize);
+        for (captured, at) in &layout.captures {
+            captures.push(match at {
+                dc::Res::GlobalCell(slot) => self.global_cell(cx, captured, *slot)?,
+                dc::Res::Cell(at) => cx
+                    .frame
+                    .cells
+                    .borrow()
+                    .get(*at as usize)
+                    .cloned()
+                    .unwrap_or_else(|| cell(Value::None)),
+                _ => cell(Value::None),
+            });
+        }
+        Ok(captures)
     }
 }

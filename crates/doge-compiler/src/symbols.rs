@@ -13,6 +13,9 @@ use crate::token::Span;
 pub(crate) struct FileTable {
     pub(crate) funcs: HashMap<String, Params>,
     pub(crate) consts: HashSet<String>,
+    /// The constants whose value can never be a function: a literal, a
+    /// comprehension, or an operator's result. Calling one is a compile error.
+    pub(crate) plain_consts: HashSet<String>,
     /// Public member names (functions, then classes, then constants) in source
     /// order, for hints.
     pub(crate) members: Vec<String>,
@@ -228,6 +231,7 @@ pub(crate) fn file_table_of(
 ) -> FileTable {
     let mut funcs = HashMap::new();
     let mut consts = HashSet::new();
+    let mut plain_consts = HashSet::new();
     let mut func_members = Vec::new();
     let mut class_members = Vec::new();
     let mut const_members = Vec::new();
@@ -240,8 +244,11 @@ pub(crate) fn file_table_of(
             Stmt::ObjDef { name, .. } => {
                 class_members.push(name.clone());
             }
-            Stmt::ConstDecl { name, .. } => {
+            Stmt::ConstDecl { name, expr, .. } => {
                 consts.insert(name.clone());
+                if never_callable(expr) {
+                    plain_consts.insert(name.clone());
+                }
                 const_members.push(name.clone());
             }
             _ => {}
@@ -252,10 +259,31 @@ pub(crate) fn file_table_of(
     FileTable {
         funcs,
         consts,
+        plain_consts,
         members: func_members,
         stdlib_imports,
         user_imports,
     }
+}
+
+/// Whether `expr` evaluates to something no call can take: no operator, literal,
+/// or comprehension yields a function.
+fn never_callable(expr: &Expr) -> bool {
+    matches!(
+        expr,
+        Expr::Int { .. }
+            | Expr::Float { .. }
+            | Expr::Str { .. }
+            | Expr::StrInterp { .. }
+            | Expr::Bool { .. }
+            | Expr::None { .. }
+            | Expr::List { .. }
+            | Expr::Dict { .. }
+            | Expr::Set { .. }
+            | Expr::Comprehension { .. }
+            | Expr::Binary { .. }
+            | Expr::Unary { .. }
+    )
 }
 
 /// Classes gathered in id order, with each one's parent still a name: a parent may

@@ -5,7 +5,8 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::ast::{
-    child_exprs, child_funcdefs, hoisted_names, push_unique, Expr, FrameLayout, Res, Stmt,
+    child_exprs, child_funcdefs, comprehension_exprs, comprehension_names, hoisted_names,
+    push_unique, CompClause, CompKind, Expr, FrameLayout, FuncDefRef, Res, Stmt,
 };
 use crate::token::Span;
 
@@ -31,7 +32,7 @@ impl Frame {
     pub(super) fn new(
         span: Span,
         binding: &[String],
-        body: &[Stmt],
+        body: Body,
         capture: &dyn Fn(&str) -> Option<Res>,
         itself: Option<&str>,
     ) -> Frame {
@@ -65,7 +66,7 @@ impl Frame {
         if let Some(name) = itself {
             frame.layout.itself = frame.slot(name, true);
         }
-        for name in hoisted_names(body) {
+        for name in body.locals() {
             if frame.res(&name).is_none() {
                 let res = frame.slot(&name, true);
                 frame.layout.locals.push((name, res));
@@ -107,63 +108,164 @@ impl Frame {
     }
 }
 
-/// The names a function body references but does not bind: what it needs from
+/// What a frame runs: a function's statements, a lambda's expression, or a
+/// comprehension's clauses and items, its first iterable left out (that one is
+/// evaluated around the comprehension).
+#[derive(Clone, Copy)]
+pub(super) enum Body<'a> {
+    Stmts(&'a [Stmt]),
+    Expr(&'a Expr),
+    Comprehension(&'a CompKind, &'a [CompClause]),
+}
+
+impl<'a> Body<'a> {
+    /// The expressions the frame evaluates itself, crossing blocks but not
+    /// another function's body.
+    fn exprs(self) -> Vec<&'a Expr> {
+        match self {
+            Body::Stmts(stmts) => {
+                let mut out = Vec::new();
+                stmt_exprs(stmts, &mut out);
+                out
+            }
+            Body::Expr(expr) => vec![expr],
+            Body::Comprehension(kind, clauses) => {
+                comprehension_exprs(kind, clauses).skip(1).collect()
+            }
+        }
+    }
+
+    /// The names the frame binds besides its parameters, in first-seen order.
+    fn locals(self) -> Vec<String> {
+        match self {
+            Body::Stmts(stmts) => hoisted_names(stmts),
+            Body::Expr(_) => Vec::new(),
+            Body::Comprehension(_, clauses) => comprehension_names(clauses),
+        }
+    }
+
+    fn funcdefs(self) -> Vec<FuncDefRef<'a>> {
+        match self {
+            Body::Stmts(stmts) => child_funcdefs(stmts),
+            Body::Expr(_) | Body::Comprehension(..) => Vec::new(),
+        }
+    }
+}
+
+fn stmt_exprs<'a>(stmts: &'a [Stmt], out: &mut Vec<&'a Expr>) {
+    for stmt in stmts {
+        if matches!(stmt, Stmt::FuncDef { .. } | Stmt::ObjDef { .. }) {
+            continue;
+        }
+        crate::ast::for_each_stmt_expr(stmt, &mut |expr| out.push(expr));
+        crate::ast::for_each_child_block(stmt, &mut |block| stmt_exprs(block, out));
+    }
+}
+
+/// The names a frame's code references but does not bind: what it needs from
 /// an enclosing frame, or globals and builtins.
-pub(super) fn free_names(binding: &[String], body: &[Stmt]) -> HashSet<String> {
+pub(super) fn free_names(binding: &[String], body: Body) -> HashSet<String> {
     let mut used = HashSet::new();
-    collect_used(body, &mut used);
-    for name in binding.iter().cloned().chain(hoisted_names(body)) {
+    for expr in body.exprs() {
+        expr_idents(expr, &mut used);
+    }
+    for child in body.funcdefs() {
+        used.extend(free_names(
+            &child.params.binding_names(),
+            Body::Stmts(child.body),
+        ));
+    }
+    for name in binding.iter().cloned().chain(body.locals()) {
         used.remove(&name);
     }
     used
 }
 
 /// The subset of a frame's own names that must be cells: every nested-function
-/// name, plus any name a nested function references freely.
-fn celled_locals(binding: &[String], body: &[Stmt]) -> HashSet<String> {
-    let children = child_funcdefs(body);
+/// name, plus any name a nested function, lambda, or comprehension references
+/// freely.
+fn celled_locals(binding: &[String], body: Body) -> HashSet<String> {
+    let children = body.funcdefs();
     let mut wanted: HashSet<String> = children.iter().map(|c| c.name.to_string()).collect();
     for child in &children {
-        wanted.extend(free_names(&child.params.binding_names(), child.body));
+        wanted.extend(free_names(
+            &child.params.binding_names(),
+            Body::Stmts(child.body),
+        ));
+    }
+    for expr in body.exprs() {
+        scopes_free(expr, false, &mut wanted);
     }
     binding
         .iter()
         .cloned()
-        .chain(hoisted_names(body))
+        .chain(body.locals())
         .filter(|name| wanted.contains(name))
         .collect()
 }
 
-/// Names referenced in a body, plus the free names of every nested function it
-/// contains (which the enclosing frame must supply).
-fn collect_used(stmts: &[Stmt], used: &mut HashSet<String>) {
-    for stmt in stmts {
-        if let Stmt::FuncDef { params, body, .. } = stmt {
-            used.extend(free_names(&params.binding_names(), body));
-            continue;
-        }
-        if let Stmt::ObjDef { .. } = stmt {
-            continue;
-        }
-        crate::ast::for_each_stmt_expr(stmt, &mut |expr| expr_idents(expr, used));
-        crate::ast::for_each_child_block(stmt, &mut |block| collect_used(block, used));
-    }
-}
-
-/// Every identifier in an expression (attribute names are not variables).
+/// Every identifier an expression reads, the free names of the lambdas and
+/// comprehensions in it included (attribute names are not variables).
 fn expr_idents(expr: &Expr, out: &mut HashSet<String>) {
-    if let Expr::Ident { name, .. } = expr {
-        out.insert(name.clone());
-    }
-    for child in child_exprs(expr) {
-        expr_idents(child, out);
+    match expr {
+        Expr::Ident { name, .. } => {
+            out.insert(name.clone());
+        }
+        Expr::Lambda { params, body, .. } => {
+            out.extend(free_names(&params.binding_names(), Body::Expr(body)));
+        }
+        Expr::Comprehension { kind, clauses, .. } => {
+            if let Some(CompClause::For(head)) = clauses.first() {
+                expr_idents(&head.iter, out);
+            }
+            out.extend(free_names(&[], Body::Comprehension(kind, clauses)));
+        }
+        _ => {
+            for child in child_exprs(expr) {
+                expr_idents(child, out);
+            }
+        }
     }
 }
 
-/// The top-level names a function defined inside a top-level loop or handler
-/// captures from it: each pass of a loop binds its variables and the names its
-/// body declares afresh, and a handler its error's name, so such a function
-/// keeps the binding of the pass it was defined in. Those globals hold cells.
+/// The names the lambdas and comprehensions in `expr` read from the frame
+/// around them: all of them, or with `deferred` only those a lambda reads,
+/// which outlive the code around them. A comprehension's first iterable is
+/// that frame's own code.
+fn scopes_free(expr: &Expr, deferred: bool, out: &mut HashSet<String>) {
+    match expr {
+        Expr::Lambda { params, body, .. } => {
+            out.extend(free_names(&params.binding_names(), Body::Expr(body)));
+        }
+        Expr::Comprehension { kind, clauses, .. } => {
+            if let Some(CompClause::For(head)) = clauses.first() {
+                scopes_free(&head.iter, deferred, out);
+            }
+            let body = Body::Comprehension(kind, clauses);
+            if !deferred {
+                out.extend(free_names(&[], body));
+                return;
+            }
+            let mut inner = HashSet::new();
+            for part in body.exprs() {
+                scopes_free(part, true, &mut inner);
+            }
+            let own = body.locals();
+            out.extend(inner.into_iter().filter(|name| !own.contains(name)));
+        }
+        _ => {
+            for child in child_exprs(expr) {
+                scopes_free(child, deferred, out);
+            }
+        }
+    }
+}
+
+/// The top-level names a function or lambda made inside a top-level loop or
+/// handler captures from it: each pass of a loop binds its variables and the
+/// names its body declares afresh, and a handler its error's name, so such a
+/// function keeps the binding of the pass it was made in. Those globals hold
+/// cells.
 pub(super) fn celled_globals(stmts: &[Stmt]) -> HashSet<String> {
     let mut out = HashSet::new();
     scan_regions(stmts, &mut Vec::new(), &mut out);
@@ -172,12 +274,20 @@ pub(super) fn celled_globals(stmts: &[Stmt]) -> HashSet<String> {
 
 fn scan_regions(stmts: &[Stmt], regions: &mut Vec<Vec<String>>, out: &mut HashSet<String>) {
     for stmt in stmts {
+        if !regions.is_empty() {
+            let mut kept = HashSet::new();
+            crate::ast::for_each_stmt_expr(stmt, &mut |expr| scopes_free(expr, true, &mut kept));
+            out.extend(
+                kept.into_iter()
+                    .filter(|used| regions.iter().any(|region| region.contains(used))),
+            );
+        }
         match stmt {
             Stmt::FuncDef {
                 name, params, body, ..
             } => {
                 if !regions.is_empty() {
-                    let free = free_names(&params.binding_names(), body);
+                    let free = free_names(&params.binding_names(), Body::Stmts(body));
                     out.extend(free.into_iter().filter(|used| {
                         used != name && regions.iter().any(|region| region.contains(used))
                     }));

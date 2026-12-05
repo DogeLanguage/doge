@@ -133,6 +133,10 @@ fn build_code_lines(tokens: &[Token], src_lines: &[String], comments: &[Comment]
     // Carried across the physical lines of one statement; reset at each Newline.
     let mut prev_kind: Option<TokenKind> = None;
     let mut prev_unary = false;
+    // The bracket depth of each `much` whose `:` is still to come, and whether
+    // the token just emitted is such a `:`, which a space follows even in `[`.
+    let mut open_headers: Vec<usize> = Vec::new();
+    let mut header_colon = false;
 
     for (k, tok) in tokens.iter().enumerate() {
         match &tok.kind {
@@ -149,6 +153,7 @@ fn build_code_lines(tokens: &[Token], src_lines: &[String], comments: &[Comment]
                 prev_kind = None;
                 prev_unary = false;
                 is_continuation = false;
+                open_headers.clear();
             }
             _ => {
                 let line_break = !buf.is_empty() && tok.span.line != line_last;
@@ -188,15 +193,26 @@ fn build_code_lines(tokens: &[Token], src_lines: &[String], comments: &[Comment]
                 if buf.is_empty() {
                     buf.push_str(&text);
                 } else {
+                    let tight_colon = !header_colon && brackets.last() == Some(&'[');
                     buf.push_str(sep(
                         prev_kind
                             .as_ref()
                             .expect("compiler bug: non-empty line has a prev token"),
                         &tok.kind,
-                        &brackets,
+                        tight_colon,
                         prev_unary,
                     ));
                     buf.push_str(&text);
+                }
+
+                header_colon = false;
+                match tok.kind {
+                    TokenKind::Much => open_headers.push(brackets.len()),
+                    TokenKind::Colon if open_headers.last() == Some(&brackets.len()) => {
+                        open_headers.pop();
+                        header_colon = true;
+                    }
+                    _ => {}
                 }
 
                 match tok.kind {
@@ -315,8 +331,9 @@ fn slice_multiline(span: Span, src_lines: &[String]) -> String {
 
 /// Whether a space separates two adjacent tokens on the same line. The default is
 /// a single space; the exceptions are the tight forms: member access, call/index
-/// parentheses, unary operators, bracket interiors, and slice colons.
-fn sep(prev: &TokenKind, cur: &TokenKind, brackets: &[char], prev_unary: bool) -> &'static str {
+/// parentheses, unary operators, bracket interiors, and slice colons (a `:` in
+/// `[`, `tight_colon`, unless it ends a `much` function's parameters).
+fn sep(prev: &TokenKind, cur: &TokenKind, tight_colon: bool, prev_unary: bool) -> &'static str {
     if matches!(prev, TokenKind::Dot) || matches!(cur, TokenKind::Dot) {
         return "";
     }
@@ -343,7 +360,7 @@ fn sep(prev: &TokenKind, cur: &TokenKind, brackets: &[char], prev_unary: bool) -
     if matches!(cur, TokenKind::LParen | TokenKind::LBracket) && is_value(prev) {
         return "";
     }
-    if matches!(prev, TokenKind::Colon) && brackets.last() == Some(&'[') {
+    if matches!(prev, TokenKind::Colon) && tight_colon {
         return "";
     }
     " "

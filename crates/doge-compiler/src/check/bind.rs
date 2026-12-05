@@ -27,6 +27,12 @@ impl Resolver<'_> {
         site: CallSite<'s>,
         scope: &Scope<'s>,
     ) -> Result<(), Diagnostic> {
+        let takes = || arity_phrase(params.required(), params.max_positional());
+        if site.spreads() {
+            let signature = params.render(label);
+            self.spread_arity(label, params.max_positional(), &takes, &signature, site)?;
+            return self.exprs(site.args, scope);
+        }
         let names: Vec<&str> = site.kwargs.iter().map(|(name, _)| name.as_str()).collect();
         let err = params.bind_plan(site.args.len(), &names).err();
         let callee = Callee {
@@ -37,9 +43,33 @@ impl Resolver<'_> {
                 .iter()
                 .map(|param| param.name.as_str())
                 .collect(),
-            takes: arity_phrase(params.required(), params.max_positional()),
+            takes: takes(),
         };
         self.check_bound(err, &callee, site, scope)
+    }
+
+    /// A call with a `many` spread binds when it runs, so here the arguments
+    /// written without one only have to fit the most the callee takes (`max`,
+    /// `None` for no limit).
+    pub(super) fn spread_arity(
+        &self,
+        label: &str,
+        max: Option<usize>,
+        takes: &dyn Fn() -> String,
+        signature: &str,
+        site: CallSite,
+    ) -> Result<(), Diagnostic> {
+        let fixed = site.fixed();
+        match max {
+            Some(max) if fixed > max => Err(self
+                .diag(
+                    codes::ARITY,
+                    site.span,
+                    format!("{label} takes {}, got at least {fixed}", takes()),
+                )
+                .with_hint(signature.to_string())),
+            _ => Ok(()),
+        }
     }
 
     /// A builtin's call, bound by [`crate::builtins::BuiltinFn::bind`].
@@ -52,6 +82,13 @@ impl Resolver<'_> {
         if builtin.keywords().is_empty() {
             let hint = format!("{} takes positional arguments only", builtin.name);
             self.positional_only(site, &hint)?;
+        }
+        if site.spreads() {
+            let max =
+                (builtin.max_arity != crate::builtins::ANY_COUNT).then_some(builtin.max_arity);
+            let takes = || builtin.arity_phrase();
+            self.spread_arity(builtin.name, max, &takes, builtin.hint, site)?;
+            return self.exprs(site.args, scope);
         }
         let names: Vec<&str> = site.kwargs.iter().map(|(name, _)| name.as_str()).collect();
         let err = builtin.bind(site.args.len(), &names).err();

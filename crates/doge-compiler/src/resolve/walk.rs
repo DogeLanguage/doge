@@ -6,7 +6,7 @@
 
 use std::collections::HashSet;
 
-use super::frame::{self, Frame};
+use super::frame::{self, Body, Frame};
 use super::{Declaration, FileNames, Globals};
 use crate::ast::{
     child_funcdefs, hoisted_names, Expr, FrameLayout, InterpPart, Params, Res, Script, Stmt,
@@ -252,7 +252,13 @@ impl Walk<'_> {
         binding.extend(def.params.binding_names());
         let frame = {
             let capture = |name: &str| self.capture(name, def.method);
-            Frame::new(def.span, &binding, def.body, &capture, def.itself)
+            Frame::new(
+                def.span,
+                &binding,
+                Body::Stmts(def.body),
+                &capture,
+                def.itself,
+            )
         };
 
         let mut declared = if def.method {
@@ -268,40 +274,51 @@ impl Walk<'_> {
             self.flow.owners.clone()
         };
         owners.push(def.span);
-        for param in &def.params.params {
+        self.declare_params(def.params, def.span);
+        let flow = Flow {
+            declared,
+            in_function: true,
+            owners,
+        };
+        let body = def.body;
+        let layout = self.inside(frame, flow, |walk| walk.stmts(body));
+        FrameLayout { binds, ..layout }
+    }
+
+    /// Record each parameter of the function or lambda at `owner`.
+    pub(super) fn declare_params(&mut self, params: &Params, owner: Span) {
+        for param in &params.params {
             self.names.declarations.push(Declaration {
                 name: param.name.clone(),
                 span: param.span,
-                owner: Some(def.span),
+                owner: Some(owner),
                 variable: true,
                 scoped: None,
             });
         }
+    }
 
+    /// Run `walk` inside `frame` with the declare-before-use state `flow`, and
+    /// lay the frame out.
+    pub(super) fn inside(
+        &mut self,
+        frame: Frame,
+        flow: Flow,
+        walk: impl FnOnce(&mut Self),
+    ) -> FrameLayout {
+        self.names.usage.frames.entry(frame.span.start).or_default();
         self.frames.push(frame);
         let blocks = std::mem::take(&mut self.blocks);
         let regions = std::mem::take(&mut self.regions);
-        let outer = std::mem::replace(
-            &mut self.flow,
-            Flow {
-                declared,
-                in_function: true,
-                owners,
-            },
-        );
-        self.names.usage.frames.entry(def.span.start).or_default();
-        self.stmts(def.body);
+        let outer = std::mem::replace(&mut self.flow, flow);
+        walk(self);
         self.flow = outer;
         self.blocks = blocks;
         self.regions = regions;
-        let frame = self
-            .frames
+        self.frames
             .pop()
-            .expect("compiler bug: the frame pushed above is still there");
-        FrameLayout {
-            binds,
-            ..frame.layout
-        }
+            .expect("compiler bug: the frame pushed above is still there")
+            .layout
     }
 
     /// A block of a compound statement.
@@ -355,7 +372,7 @@ impl Walk<'_> {
     /// Where the code around a function being defined holds `name` for it to
     /// capture: a cell of the enclosing frame, or the global cell of a
     /// top-level loop or handler the function is defined in.
-    fn capture(&self, name: &str, method: bool) -> Option<Res> {
+    pub(super) fn capture(&self, name: &str, method: bool) -> Option<Res> {
         if method {
             return None;
         }
@@ -375,7 +392,7 @@ impl Walk<'_> {
         }
     }
 
-    fn exprs(&mut self, exprs: &mut [Expr]) {
+    pub(super) fn exprs(&mut self, exprs: &mut [Expr]) {
         for expr in exprs {
             self.expr(expr);
         }
@@ -443,6 +460,19 @@ impl Walk<'_> {
                     }
                 }
             }
+            Expr::Lambda {
+                params,
+                body,
+                span,
+                frame,
+            } => **frame = self.lambda(params, body, *span),
+            Expr::Comprehension {
+                kind,
+                clauses,
+                span,
+                frame,
+            } => **frame = self.comprehension(kind, clauses, *span),
+            Expr::Spread { expr, .. } => self.expr(expr),
             Expr::Int { .. }
             | Expr::Float { .. }
             | Expr::Str { .. }

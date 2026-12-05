@@ -63,6 +63,16 @@ impl Interp {
                 self.eval_super_call(method, args, *span, cx)
             }
             dc::Expr::StrInterp { parts, .. } => self.eval_str_interp(parts, cx),
+            dc::Expr::Lambda { span, .. } => self.eval_lambda(*span, cx),
+            dc::Expr::Comprehension {
+                kind,
+                clauses,
+                span,
+                frame,
+            } => self.eval_comprehension((kind, clauses), frame, *span, cx),
+            dc::Expr::Spread { .. } => {
+                unreachable!("compiler bug: the parser makes a spread only as a call argument")
+            }
         }
     }
 

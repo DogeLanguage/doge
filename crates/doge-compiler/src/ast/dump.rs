@@ -1,4 +1,4 @@
-use super::{Expr, InterpPart, Params, Script, Stmt};
+use super::{CompClause, CompKind, Expr, InterpPart, Params, Script, Stmt};
 use crate::token::float_spelling;
 
 /// Render a script as an indented tree (two spaces per level). This is what
@@ -118,11 +118,7 @@ fn dump_stmt(stmt: &Stmt, level: usize, out: &mut String) {
         Stmt::FuncDef {
             name, params, body, ..
         } => {
-            let params = if params.is_empty() {
-                String::new()
-            } else {
-                format!(" much {}", dump_params(params))
-            };
+            let params = header(params);
             dump_block(&format!("FuncDef {name}{params}"), body, level, out);
         }
         Stmt::ObjDef {
@@ -180,6 +176,15 @@ fn dump_stmt(stmt: &Stmt, level: usize, out: &mut String) {
             line(level, "ExprStmt", out);
             dump_expr(expr, level + 1, out);
         }
+    }
+}
+
+/// ` much …` for a header with parameters, nothing for one without.
+fn header(params: &Params) -> String {
+    if params.is_empty() {
+        String::new()
+    } else {
+        format!(" much {}", dump_params(params))
     }
 }
 
@@ -314,6 +319,42 @@ fn dump_expr(expr: &Expr, level: usize, out: &mut String) {
                     }
                 }
             }
+        }
+        Expr::Lambda { params, body, .. } => {
+            line(level, &format!("Lambda{}", header(params)), out);
+            dump_block_expr("body", body, level + 1, out);
+        }
+        Expr::Comprehension { kind, clauses, .. } => {
+            let built = match kind {
+                CompKind::List(_) => "List",
+                CompKind::Set(_) => "Set",
+                CompKind::Dict { .. } => "Dict",
+            };
+            line(level, &format!("Comprehension {built}"), out);
+            for clause in clauses {
+                match clause {
+                    CompClause::For(head) => {
+                        let mut names: Vec<String> = head.vars.clone();
+                        names.extend(head.rest.iter().map(|rest| format!("many {rest}")));
+                        line(level + 1, &format!("for {}", names.join(", ")), out);
+                        dump_block_expr("in", &head.iter, level + 2, out);
+                    }
+                    CompClause::If(cond) => dump_block_expr("if", cond, level + 1, out),
+                }
+            }
+            match kind {
+                CompKind::List(item) | CompKind::Set(item) => {
+                    dump_block_expr("item", item, level + 1, out)
+                }
+                CompKind::Dict { key, value } => {
+                    dump_block_expr("key", key, level + 1, out);
+                    dump_block_expr("value", value, level + 1, out);
+                }
+            }
+        }
+        Expr::Spread { expr, .. } => {
+            line(level, "Spread", out);
+            dump_expr(expr, level + 1, out);
         }
     }
 }

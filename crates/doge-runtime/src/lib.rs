@@ -36,6 +36,7 @@ mod error;
 mod error_object;
 mod format;
 mod functions;
+mod gather;
 mod interrupt;
 mod methods;
 pub mod natives;
@@ -69,9 +70,10 @@ pub use error_object::{
 pub use format::{format_value, FormatSpec};
 pub use functions::{
     bind_positional, callee_function, cell_get, cell_set, function_arity_error, global_cell,
-    global_cell_get, global_cell_set, global_get, global_ref, new_cell, not_set, Dispatch,
-    DispatchEngine, Engine, FunctionArm, Jump, Lineage, Method, MethodArm,
+    global_cell_get, global_cell_set, global_get, global_ref, new_cell, not_set, spread_into,
+    Dispatch, DispatchEngine, Engine, FunctionArm, Jump, Lineage, Method, MethodArm,
 };
+pub use gather::{GatherDict, GatherSet};
 pub use interrupt::{
     catch_interrupts, check_interrupt, interrupt, interrupted, stopping, take_interrupt,
 };

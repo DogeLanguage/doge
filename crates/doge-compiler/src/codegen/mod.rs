@@ -2,8 +2,8 @@ pub(super) use std::cell::{Cell, RefCell};
 pub(super) use std::collections::{HashMap, HashSet};
 
 pub(super) use crate::ast::{
-    contains_call, self_append, BinOp, Catch, Expr, FormatSpec, FrameLayout, InterpPart, Params,
-    Res, Slot, Stmt, UnOp,
+    contains_call, self_append, BinOp, Catch, Expr, FormatSpec, FrameLayout, InterpPart, LambdaRef,
+    Params, Res, Slot, Stmt, UnOp,
 };
 pub(super) use crate::builtins::BuiltinShape;
 pub(super) use crate::modules::Program;
@@ -21,6 +21,7 @@ mod expr;
 mod flatten;
 mod names;
 mod program;
+mod scoped;
 mod stmt;
 #[cfg(test)]
 mod tests;
@@ -126,7 +127,7 @@ struct Emit<'a> {
     materialized: RefCell<HashSet<u32>>,
     /// Monotonic per-file counter naming `'pN` try labels, `attemptN` binders,
     /// and `'lN` loop labels.
-    counter: u32,
+    counter: Cell<u32>,
     /// Enclosing `pls` labels, innermost last: a fallible call diverts to the
     /// last one instead of `?`-ing out of the function.
     try_stack: Vec<u32>,

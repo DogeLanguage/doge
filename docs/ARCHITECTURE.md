@@ -76,7 +76,8 @@ reports the module and line it actually came from.
 The resolver (`resolve/`) is the one place that decides what a name means. It writes into the tree
 where every use and binding lives at run time (a `Res`: a frame slot or cell, a global slot, a
 top-level function, a builtin, an object, or a module) and lays out each function's frame
-(`FrameLayout`: parameters, captured cells, locals). It also applies declare-before-use and records
+(`FrameLayout`: parameters, captured cells, locals). A lambda and a comprehension each get a frame
+of their own too; a comprehension's first iterable resolves in the frame around it. It also applies declare-before-use and records
 which names each function reads. The checker reports from those findings, the lints count from
 them, and codegen and the interpreter read the slots, so no pass resolves a name on its own.
 
@@ -348,7 +349,11 @@ Rules that make the generated Rust compile by construction (the "Rust never leak
 
 Nested functions are closures. The resolver's frame layout (shared with the interpreter) says which
 locals a nested function reads or writes; those become shared `Rc<RefCell<Value>>` cells, and the nested function is emitted as
-a `c_`/`cb_` pair that takes its captured cells as leading parameters. Functions are first-class
+a `c_`/`cb_` pair that takes its captured cells as leading parameters. A lambda is the same closure
+with a body that returns its expression. A comprehension runs where it is written, as a Rust block
+whose own names shadow any of the same spelling around it; it is no call. A call with a `many`
+spread binds its arguments when it runs, so it goes through its callee's value (`call_value`), a
+method call, or the parent method's arm. Functions are first-class
 values: every top-level function, closure, builtin, and module function has a numeric `fn_id`, and a
 `Value::Function` carries that id plus its captured cells. A call through a value runs the
 `fa_<fn_id>` arm `DISPATCH` lists for that id; direct calls by name stay static and keep their

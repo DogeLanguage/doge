@@ -1,0 +1,7 @@
+very keyword. much dynamic. (error E0408)
+
+  tests/fixtures/keyword_spread.doge:4:6
+  4 | bark add(many [1], b = 2)
+    |      ^^^^^^^^^^^^^^^^^^^^ a call with a many spread binds its arguments when it runs, so it takes no keyword arguments
+
+such fix: pass these arguments by position too

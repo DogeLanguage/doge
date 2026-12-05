@@ -45,8 +45,8 @@ These are the ones Python instinct gets wrong. Internalize them before writing:
 | `such f:` … `wow` | function, no params (`much` omitted) | `amaze cond` | assert (opt. `, msg`) |
 | `many Name:` … `wow` | define object/class | `pls` … `oh no err!` … `anyway` | try/catch/finally |
 | `many Child much Parent:` | inherit | `bork` | break |
-| `much` | intro params, or parent class | `continue` | continue |
-| `many rest` (last param/target) | trailing collector | `return e` | return (`none` if omitted) |
+| `much` | intro params, parent class, lambda | `continue` | continue |
+| `many rest` (last param/target) | trailing collector; `f(many xs)` spreads | `return e` | return (`none` if omitted) |
 | `so name` | import module | `super.m(a)` | call parent method |
 | `so NAME = v` | constant (no reassign) | `very x = v` | reassign (flavored `x = v`) |
 
@@ -119,8 +119,7 @@ bark s.speak()
   (`[[fill]align][sign][0][width][,|_][.precision][type]`).
 - **Raw** `r"\d+"`: no escapes, no holes. **Multiline** `"""` ends its line; the closing `"""`
   starts one, and its indentation is stripped from every line.
-- **Escapes** recognized in strings: `\n \t \r \0 \" \\ \{ \} \xNN \u{…}` (`\xNN` = two hex digits
-  `00`–`7f`; `\u{…}` = 1–6 hex, a Unicode scalar); any other `\c` is a lex error.
+- **Escapes:** `\n \t \r \0 \" \\ \{ \} \xNN` (`00`–`7f`) `\u{…}`; any other `\c` is a lex error.
 - **Truthiness** follows Python: `0`, `""`, `[]`, `{}`, `set()`, `none`, `false` are falsy. `and`/`or`
   short-circuit and yield a **Bool**, not the operand.
 - **Membership:** `x in xs` (element / dict key / substring), `x not in xs`.
@@ -130,10 +129,12 @@ bark s.speak()
 - **Augmented assignment** covers every arithmetic and bitwise operator
   (`+= -= *= /= //= %= **= &= |= ^= <<= >>=`) on any assignable target: `count += 1`, `xs[i] *= 2`.
 - **Functions are values** (`such g = greet`); so are classes and bound methods (`xs.append`).
-- **Keyword arguments** (`greet("k", mood = "sleepy")`) work **only** when Doge knows the function at
-  compile time: a top-level function, a constructor, an imported module function, or a builtin's
-  optional parameters (`sorted(xs, reverse = true)`). On a **method, a stored function value, or a
-  nested function, pass positionally**: a keyword there is a compile error.
+- **Lambda** `much x: x * 2` (`much: 42`): one expression, greedy: `(much x: x)(3)`.
+  **Comprehensions** `[x for x in xs if x]`, `{k: v for k, v in d.items()}`, `{w for w in ws}`;
+  `for` clauses nest outermost first. **Spread** `f(1, many xs)`, in calls only.
+- **Keyword arguments** (`greet("k", mood = "sleepy")`) work **only** on a callee known at compile
+  time (top-level function, constructor, module function, a builtin's optional parameters). On a
+  **method or function value, pass positionally**: a keyword there is a compile error.
 - **`range(...)` is lazy, not a List**: `list(range(n))` makes one. Checks: `type(x) == "Int"`,
   `isa(x, Animal)`.
 - **Errors are structured.** `oh no err!` binds an object with `.type` `.message` `.file` `.line`
@@ -155,8 +156,8 @@ bark s.speak()
 - `doge check script.doge` (or files and directories): every compile error and warning a build
   would report, no build; silent when clean. **Fastest way to validate a script.** `--format json`
   for JSON lines; `--deny-warnings` fails on a warning.
-- `doge explain E0301`: what an error code (shown as `(error E0301)` after the headline) or a runtime
-  error kind (`ValueError`) means and how to fix it.
+- `doge explain E0301`: what an error code or a runtime error kind (`ValueError`) means and how to
+  fix it.
 - `doge bark script.doge [args…]`: compile (cached) and run; `args…` reach the script via `env.args()`.
   `doge bark -` (or `doge < script.doge`) runs stdin.
 - `doge build script.doge`: compile the native binary to `./<name>` (`-o <path>`, `--target <triple>`).

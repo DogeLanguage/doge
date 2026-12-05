@@ -1,0 +1,7 @@
+very inline. much statement. (error E0215)
+
+  tests/fixtures/lambda_statement.doge:1:21
+  1 | such show = much x: bark x
+    |                     ^^^^ a much function holds one expression, and bark is a statement
+
+such fix: give it a name and a body: such show much x: … wow

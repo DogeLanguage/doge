@@ -26,6 +26,9 @@ pub fn hover(program: &Program, nav: &Navigation, occurrence: &Occurrence) -> Op
                 (SymbolKind::Parameter, Some(function)) => {
                     text.push_str(&format!("\n\na parameter of `{}`", function.name));
                 }
+                (SymbolKind::Parameter, None) => {
+                    text.push_str("\n\na parameter of a `much` function");
+                }
                 (SymbolKind::Object, _) => {
                     let init = symbol
                         .methods

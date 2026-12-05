@@ -62,6 +62,10 @@ codes! {
     NESTED_TOO_DEEP = "E0212", "very deep. much nest.";
     FOREIGN_SYNTAX = "E0213", "very foreign. much syntax.";
     MIXED_BRACES = "E0214", "very braces. much mixed.";
+    LAMBDA_STATEMENT = "E0215", "very inline. much statement.";
+    LAMBDA_COLON = "E0216", "very much. much colon.";
+    FILTER_MISPLACED = "E0217", "very filter. much misplaced.";
+    SPREAD_LOST = "E0218", "very spread. much lost.";
     PLS_ALONE = "E0220", "very pls. much alone.";
     ANYWAY_LOST = "E0221", "very anyway. much lost.";
     ANYWAY_COLON = "E0222", "very anyway. much colon.";

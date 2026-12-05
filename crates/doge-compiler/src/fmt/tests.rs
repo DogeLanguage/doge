@@ -130,3 +130,12 @@ fn keeps_multiline_strings_and_specs_as_written() {
     let call = "such xs = [\"\"\"\n    a\n    \"\"\", \"{1:03}\"]\nwow\n";
     assert_eq!(fmt(call), call);
 }
+
+#[test]
+fn a_much_function_s_colon_keeps_its_space_even_in_brackets() {
+    let out = fmt("bark [much x:x*2 for x in xs if x]\nbark f(much:1, many xs)\nbark xs[much x:x]\nbark xs[1 : 2]\nwow\n");
+    assert_eq!(
+        out,
+        "bark [much x: x * 2 for x in xs if x]\nbark f(much: 1, many xs)\nbark xs[much x: x]\nbark xs[1:2]\nwow\n"
+    );
+}

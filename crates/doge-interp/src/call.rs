@@ -7,6 +7,10 @@ use crate::{cell, Callable, Ctx, Flow, Interp, Locals, ModuleRef, NativeTarget, 
 
 type EvaluatedArgs = (Vec<Value>, Vec<(String, Value)>);
 
+/// A call: the outer error is a failure evaluating its callee or arguments,
+/// located where it happened; the inner result is the call's own outcome.
+type Called = DogeResult<DogeResult<Value>>;
+
 impl Interp {
     /// Resolves the callee the same way the compiler does: a known
     /// function/constructor/module member statically, anything else through its value.
@@ -20,16 +24,18 @@ impl Interp {
         cx: Ctx,
     ) -> DogeResult<Value> {
         let called = match callee {
-            dc::Expr::Ident { name, res, .. } => self.call_name((name, *res), (args, kwargs), cx),
+            dc::Expr::Ident { name, res, .. } => {
+                self.call_name((name, *res), (args, kwargs), cx)?
+            }
             dc::Expr::Attr { obj, name, .. } => match self.module_base(obj, cx) {
                 Some((module, base)) => {
                     return self.call_module_member(module, (base, name), (args, kwargs), span, cx)
                 }
-                None => self.call_attr(obj, name, (args, kwargs), cx),
+                None => self.call_attr(obj, name, (args, kwargs), cx)?,
             },
             other => {
                 let value = self.eval(other, cx)?;
-                self.call_with(value, (args, kwargs), cx)
+                self.call_with(value, (args, kwargs), cx)?
             }
         };
         self.at(called, cx, span)
@@ -40,10 +46,12 @@ impl Interp {
         (name, res): (&str, dc::Res),
         (args, kwargs): (&[dc::Expr], &[(String, dc::Expr)]),
         cx: Ctx,
-    ) -> DogeResult<Value> {
+    ) -> Called {
         if res.is_variable() {
-            let value = self.read_name(cx, name, res)?;
-            return self.call_with(value, (args, kwargs), cx);
+            return match self.read_name(cx, name, res) {
+                Ok(value) => self.call_with(value, (args, kwargs), cx),
+                Err(err) => Ok(Err(err)),
+            };
         }
         match self.slot_value(cx, res) {
             Some(value) => self.call_with(value, (args, kwargs), cx),
@@ -58,7 +66,7 @@ impl Interp {
         (name, res): (&str, dc::Res),
         (args, kwargs): (&[dc::Expr], &[(String, dc::Expr)]),
         cx: Ctx,
-    ) -> DogeResult<Value> {
+    ) -> Called {
         let builtin = match res {
             dc::Res::Builtin(at) => self.builtin_ids.get(at as usize).copied(),
             _ => None,
@@ -69,14 +77,13 @@ impl Interp {
         };
         if let (Some(id), dc::Res::Builtin(at)) = (builtin, res) {
             let args = self.eval_builtin_args(at, (args, kwargs), cx)?;
-            self.call_id(id, &[], args, Vec::new(), name)
+            Ok(self.call_id(id, &[], args, Vec::new(), name))
         } else if let Some(class_id) = class {
             let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
-            self.construct(class_id, args, kwargs, name)
+            Ok(self.construct(class_id, args, kwargs, name))
         } else {
-            Err(DogeError::type_error(format!(
-                "cannot call {name}: it is not a function"
-            )))
+            let message = format!("cannot call {name}: it is not a function");
+            Ok(Err(DogeError::type_error(message)))
         }
     }
 
@@ -86,10 +93,10 @@ impl Interp {
         name: &str,
         (args, kwargs): (&[dc::Expr], &[(String, dc::Expr)]),
         cx: Ctx,
-    ) -> DogeResult<Value> {
+    ) -> Called {
         let recv = self.eval(obj, cx)?;
         let args = self.eval_positional(args, kwargs, cx)?;
-        self.call_method(recv, name, args)
+        Ok(self.call_method(recv, name, args))
     }
 
     /// Calls `value` with the arguments evaluated in order.
@@ -98,9 +105,9 @@ impl Interp {
         value: Value,
         (args, kwargs): (&[dc::Expr], &[(String, dc::Expr)]),
         cx: Ctx,
-    ) -> DogeResult<Value> {
+    ) -> Called {
         let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
-        self.call_value(value, args, kwargs)
+        Ok(self.call_value(value, args, kwargs))
     }
 
     /// Call a top-level function of the entry file by name with no arguments. The
@@ -154,9 +161,8 @@ impl Interp {
     ) -> DogeResult<Vec<Value>> {
         positional_only(kwargs)?;
         let mut out = Vec::with_capacity(args.len());
-        for arg in args {
-            out.push(self.eval(arg, cx)?);
-        }
+        args.iter()
+            .try_for_each(|arg| self.push_arg(arg, &mut out, cx))?;
         Ok(out)
     }
 

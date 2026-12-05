@@ -25,6 +25,7 @@ use names::{Globals, Slot};
 mod natives;
 mod objects;
 mod pack;
+mod scoped;
 mod session;
 #[cfg(test)]
 mod tests;
@@ -169,6 +170,8 @@ pub struct Interp {
     /// the session, so builtin function values keep working.
     builtin_ids: Vec<usize>,
     module_fn_ids: HashMap<(String, String), usize>,
+    /// Each lambda's `fn_id`, by its file id and where it starts.
+    lambdas: HashMap<(u32, u32), usize>,
     /// Each file's path and lines, for `err.file` and uncaught reports.
     sources: SourceTable,
     depth: usize,
@@ -223,6 +226,7 @@ impl Interp {
             scopes: Vec::new(),
             builtin_ids: Vec::new(),
             module_fn_ids: HashMap::new(),
+            lambdas: HashMap::new(),
             sources: SourceTable::default(),
             depth: 0,
             unsited: false,

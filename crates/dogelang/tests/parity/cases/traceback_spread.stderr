@@ -1,0 +1,9 @@
+very error. much broken. (TypeError)
+
+  traceback_spread.doge:6:12 in sum_of
+  6 |     return add(many pair)
+    |            ^^^^^^^^^^^^^^ add takes 2 arguments, got 3
+
+  from traceback_spread.doge:10:6
+  10 | bark sum_of([1, 2, 3])
+     |      -----------------

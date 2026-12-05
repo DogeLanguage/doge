@@ -24,7 +24,7 @@ impl Codegen {
             builtin_ctors: RefCell::new(HashSet::new()),
             uses_pup_entry: Cell::new(false),
             materialized: RefCell::new(HashSet::new()),
-            counter: 0,
+            counter: Cell::new(0),
             try_stack: Vec::new(),
             loop_stack: Vec::new(),
             cleanup_stack: Vec::new(),

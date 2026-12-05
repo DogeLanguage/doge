@@ -387,3 +387,31 @@ fn every_name_in_the_examples_resolves() {
     }
     assert!(checked > 50, "only {checked} examples checked");
 }
+
+#[test]
+fn lambda_parameters_and_comprehension_variables_are_their_own_symbols() {
+    let source = "such dog = 1\nsuch f = much dog, many pups: dog + len(pups)\nbark [dog * 2 for dog in [dog]]\nbark f(dog)\nwow\n";
+    let (program, nav) = nav(source);
+    let global = symbol_at(&nav, 0, offset(source, "dog", 0));
+    assert_eq!(reference_lines(&nav, global), vec![1, 3, 4]);
+    let param = symbol_at(&nav, 0, offset(source, "dog", 1));
+    assert_eq!(nav.symbols[param].kind, SymbolKind::Parameter);
+    assert_eq!(nav.references(param).len(), 2);
+    let pups = symbol_at(&nav, 0, offset(source, "pups", 1));
+    assert_eq!(nav.symbols[pups].span.start, offset(source, "pups", 0));
+    let item = symbol_at(&nav, 0, offset(source, "dog", 3));
+    assert_eq!(nav.symbols[item].kind, SymbolKind::Variable);
+    let item_uses: Vec<u32> = nav.references(item).iter().map(|o| o.span.start).collect();
+    assert_eq!(
+        item_uses,
+        vec![offset(source, "dog", 3), offset(source, "dog", 4)]
+    );
+    let shown = hover(
+        &program,
+        &nav,
+        nav.at(0, offset(source, "dog", 1)).expect("a use"),
+    );
+    assert!(shown.is_some_and(|text| text.contains("a parameter of a `much` function")));
+    let f = symbol_at(&nav, 0, offset(source, "f", 0));
+    assert_eq!(nav.symbols[f].detail, "such f = much dog, many pups: …");
+}

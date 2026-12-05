@@ -10,17 +10,18 @@ value *means* belongs in `doge-runtime`, not here.
 - `token.rs`: `TokenKind`, `Token`, `Span` (byte range plus line/column).
 - `lexer/`: `mod` + `scan` + `strings` + `multiline` + `escapes` + `spec`.
 - `parser/`: `mod` (`MAX_NESTING`, `parse_repl`) + `stmt` + `compound` + `targets` + `expr` +
-  `primary` + `foreign` (other languages' syntax) + `recover` (error recovery).
+  `primary` + `scoped` (lambdas, comprehensions) + `foreign` + `recover`.
 - `ast/`: `mod` + `ops` + `params` + `format` + `dump` + `analysis` (spans, `for_each_child_block`, hoisting) +
   `binding` (`Res`, `FrameLayout`: what the resolver writes into the tree).
-- `resolve/`: `mod` + `frame` + `walk` + `lookup`. Binds every name to its slot and lays out every frame:
+- `resolve/`: `mod` + `frame` + `walk` + `scoped` + `lookup`. Binds every name to its slot and lays out every frame:
   the **only** name resolution; check, codegen, and the interpreter read it.
 - `symbols.rs`: `ProgramIndex` (per-file `FileTable`, classes, methods, effective `init`) and
   `walk_ancestry`.
 - `check/`: `mod` + `stmt` + `scopes` + `unknown` (names), `check/flow/` (`mod` + `scope` + `names`:
-  definite assignment), `resolve` + `calls` + `bind` + `errors` (against the `ProgramIndex`), `lint`.
-  Every user diagnostic is here.
-- `session.rs`: `SessionScope`, the REPL top level snippets check against.
+  definite assignment), `resolve` + `members` + `calls` + `bind` + `errors` (against the `ProgramIndex`),
+  `lint`:
+  all user diagnostics.
+- `session.rs`: `SessionScope`, the REPL top level.
 - `modules/`: `mod` + `loader` + `diag`. The import loader: stdlib, dependency, sibling, and path
   imports into one `Program`.
 - `manifest.rs`: `doge.toml` (`semver.rs`: versions); `project.rs`: the dependency graph (git
@@ -28,7 +29,7 @@ value *means* belongs in `doge-runtime`, not here.
 - `stdlib.rs`: the module table `MODULES`, one `member!` line per member. `builtins.rs`: the
   `BuiltinFn` table `BUILTINS`. Both are the single source for check, codegen, and the interpreter.
 - `codegen/` (Rust): `mod` + `program` + `names` + `analysis` + `callable` + `stmt` + `control`
-  + `assign` + `expr` + `flatten` + `calls` + `dispatch` + `zoom`.
+  + `assign` + `expr` + `scoped` + `flatten` + `calls` + `dispatch` + `zoom`.
 - `fmt/`: the token formatter (`doge fmt`).
 - `complete.rs`: LSP completion over the keyword, builtin, module tables and AST scope facts.
 - `navigate/`: `mod` (`Navigation`) + `bind` + `declare` + `walk` + `locate` + `outline` + `hover`
