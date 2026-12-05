@@ -18,18 +18,24 @@ platform, named `doge-vX.Y.Z-<target>`:
 | Platform | Target |
 | --- | --- |
 | Linux x86_64, any distribution (static) | `x86_64-unknown-linux-musl` (`.tar.gz`) |
-| Linux x86_64, glibc 2.39 or newer | `x86_64-unknown-linux-gnu` (`.tar.gz`) |
+| Linux x86_64, glibc 2.35 or newer | `x86_64-unknown-linux-gnu` (`.tar.gz`) |
 | Linux aarch64, any distribution (static) | `aarch64-unknown-linux-musl` (`.tar.gz`) |
 | macOS, Apple silicon | `aarch64-apple-darwin` (`.tar.gz`) |
 | macOS, Intel | `x86_64-apple-darwin` (`.tar.gz`) |
 | Windows x86_64 | `x86_64-pc-windows-msvc` (`.zip`) |
 
 Each archive holds one folder with the `doge` binary (`doge.exe` on Windows), `LICENSE`, and
-`THIRD-PARTY-LICENSES`; put the binary on your `PATH`.
+`THIRD-PARTY-LICENSES`; put the binary on your `PATH`. The Windows binary carries its own C
+runtime, so it needs no Visual C++ Redistributable. The macOS binaries are not notarized: a
+browser marks a download as quarantined and Gatekeeper refuses to start it, so clear the mark
+once with `xattr -d com.apple.quarantine doge` (a download with `curl` or `cargo binstall` is
+not marked).
 [`cargo binstall dogelang`](https://github.com/cargo-bins/cargo-binstall) downloads and
-installs the right one. The release also attaches the VS Code extension,
-`doge-vscode-<version>.vsix` (install it with `code --install-extension`), covered by the same
-`SHA256SUMS` and build attestations as the archives.
+installs the right one; on Linux it always takes the static musl build, which runs whatever
+the glibc version. The release also attaches the VS Code extension,
+`doge-vscode-X.Y.Z.vsix` (install it with `code --install-extension`; its version is the doge
+version), covered by the same `SHA256SUMS` and build attestations as the archives. Its bundled
+npm packages' licenses ship inside it, in `THIRD-PARTY-LICENSES`.
 
 ### Verifying a download
 
@@ -55,6 +61,11 @@ cargo install --locked dogelang
 `--locked` builds with the dependency versions the release was tested with. An installed
 `doge` builds scripts on its own: the generated crate depends on the matching published
 `doge-runtime` version, so no source checkout is required.
+
+`cargo install` builds with Cargo's default release profile, so its `doge` has integer overflow
+checks off; the prebuilt binaries keep them on as a second line of defence. A Doge program
+behaves the same under both: the runtime and the interpreter compute every value with checked
+arithmetic, and CI runs the engine suites against a build made exactly like `cargo install`'s.
 
 ### What a binary contains
 

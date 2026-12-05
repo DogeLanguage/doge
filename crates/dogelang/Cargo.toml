@@ -9,6 +9,7 @@ repository.workspace = true
 readme.workspace = true
 keywords = ["doge", "language", "scripting", "cli", "compiler"]
 categories = ["command-line-utilities", "compilers"]
+exclude = ["AGENTS.md", "CLAUDE.md"]
 
 [lints]
 workspace = true
@@ -26,6 +27,16 @@ pkg-fmt = "tgz"
 [package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
 pkg-url = "{ repo }/releases/download/v{ version }/doge-v{ version }-{ target }.zip"
 pkg-fmt = "zip"
+
+# binstall tries the gnu archive first on a glibc host without checking the glibc version, so
+# Linux installs take the static musl build, which runs on every distribution.
+[package.metadata.binstall.overrides.x86_64-unknown-linux-gnu]
+pkg-url = "{ repo }/releases/download/v{ version }/doge-v{ version }-x86_64-unknown-linux-musl.tar.gz"
+bin-dir = "doge-v{ version }-x86_64-unknown-linux-musl/{ bin }{ binary-ext }"
+
+[package.metadata.binstall.overrides.aarch64-unknown-linux-gnu]
+pkg-url = "{ repo }/releases/download/v{ version }/doge-v{ version }-aarch64-unknown-linux-musl.tar.gz"
+bin-dir = "doge-v{ version }-aarch64-unknown-linux-musl/{ bin }{ binary-ext }"
 
 [dependencies]
 doge-compiler.workspace = true

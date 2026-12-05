@@ -1,18 +1,37 @@
 name: Release
 
+# A pushed `v*` tag releases (`github.event_name == 'push'`). A pull request that touches what the
+# release builds, a manual run, and a weekly schedule rehearse it: the license, build, smoke-test,
+# and VS Code jobs run, while every job and step that creates, attests, or publishes is skipped.
 on:
   push:
     tags: ['v*']
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - Cargo.lock
+      - Cargo.toml
+      - crates/dogelang/Cargo.toml
+      - tools/cargo-about/**
+      - editors/vscode/package.json
+      - editors/vscode/package-lock.json
+      - editors/vscode/esbuild.mjs
+      - editors/vscode/src/bundle.js
+      - editors/vscode/.vscodeignore
+  workflow_dispatch:
+  schedule:
+    - cron: "41 4 * * 1"
 
 permissions: {}
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   guard:
     name: guard (tag sanity)
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -22,13 +41,27 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Tag matches workspace version
+      - name: Tag matches the workspace and VS Code extension versions
         run: |
           version=$(awk -F'"' '/^\[workspace\.package\]/{in_section=1; next} /^\[/{in_section=0} in_section && /^version[ =]/{print $2; exit}' Cargo.toml)
           if [ "$GITHUB_REF_NAME" != "v$version" ]; then
             echo "tag $GITHUB_REF_NAME does not match Cargo.toml workspace version $version" >&2
             exit 1
           fi
+          extension=$(node -p "require('./editors/vscode/package.json').version")
+          if [ "$extension" != "$version" ]; then
+            echo "editors/vscode/package.json version $extension does not match $version" >&2
+            exit 1
+          fi
+      - name: Both changelogs have the version's section
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          for changelog in CHANGELOG.md editors/vscode/CHANGELOG.md; do
+            if ! grep -E '^## \[[0-9]+\.[0-9]+\.[0-9]+\] - [0-9]{4}-[0-9]{2}-[0-9]{2}$' "$changelog" | grep -Fq "## [$version] - "; then
+              echo "$changelog has no \`## [$version] - YYYY-MM-DD\` section; rename its [Unreleased] before tagging" >&2
+              exit 1
+            fi
+          done
       - name: Tagged commit is on main
         run: |
           git fetch origin main
@@ -49,6 +82,7 @@ jobs:
   verify:
     name: verify (CI)
     needs: guard
+    if: github.event_name == 'push'
     permissions:
       contents: read
     uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository] actionlint 1.7.12 rejects `$/`
@@ -56,6 +90,7 @@ jobs:
   create-release:
     name: create draft release
     needs: verify
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -74,6 +109,7 @@ jobs:
   licenses:
     name: third-party licenses
     needs: guard
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.guard.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -99,6 +135,7 @@ jobs:
   build:
     name: build (${{ matrix.target }})
     needs: [create-release, licenses]
+    if: ${{ !cancelled() && needs.licenses.result == 'success' && (github.event_name != 'push' || needs.create-release.result == 'success') }}
     timeout-minutes: 45
     permissions:
       contents: read
@@ -108,7 +145,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-24.04
+          # The oldest supported Ubuntu: the gnu binary needs the glibc of the image it is built on.
+          - os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
           - os: ubuntu-latest
             target: x86_64-unknown-linux-musl
@@ -118,9 +156,14 @@ jobs:
             target: aarch64-apple-darwin
           - os: macos-latest
             target: x86_64-apple-darwin
+          # A static C runtime: `doge.exe` runs without the Visual C++ Redistributable.
           - os: windows-latest
             target: x86_64-pc-windows-msvc
+            rustflags: -C target-feature=+crt-static
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     env:
       TARGET: ${{ matrix.target }}
     steps:
@@ -143,12 +186,30 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: third-party-licenses
+      - name: Read the workspace version
+        run: |
+          version=$(awk -F'"' '/^\[workspace\.package\]/{in_section=1; next} /^\[/{in_section=0} in_section && /^version[ =]/{print $2; exit}' Cargo.toml)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Build
+        env:
+          RUSTFLAGS: ${{ matrix.rustflags }}
         run: cargo auditable build --release --locked -p dogelang --target "$TARGET"
+      - name: Smoke-test the binary
+        if: (runner.arch == 'X64' && startsWith(matrix.target, 'x86_64-')) || (runner.arch == 'ARM64' && startsWith(matrix.target, 'aarch64-'))
+        run: |
+          doge="target/${TARGET}/release/doge"
+          printed=$("$doge" --version)
+          if [ "$printed" != "doge $VERSION" ]; then
+            echo "doge --version printed '$printed', not 'doge $VERSION'" >&2
+            exit 1
+          fi
+          mkdir -p target/smoke
+          printf 'such test_smoke:\n    amaze 1 + 1 == 2\nwow\nwow\n' > target/smoke/test_smoke.doge
+          "$doge" test target/smoke/test_smoke.doge
       - name: Package (unix)
         if: runner.os != 'Windows'
         run: |
-          dir="doge-${GITHUB_REF_NAME}-${TARGET}"
+          dir="doge-v${VERSION}-${TARGET}"
           mkdir "$dir"
           cp "target/${TARGET}/release/doge" LICENSE THIRD-PARTY-LICENSES "$dir/"
           tar -czf "$dir.tar.gz" "$dir"
@@ -157,12 +218,13 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $dir = "doge-$env:GITHUB_REF_NAME-$env:TARGET"
+          $dir = "doge-v$env:VERSION-$env:TARGET"
           New-Item -ItemType Directory -Path $dir | Out-Null
           Copy-Item "target/$env:TARGET/release/doge.exe", LICENSE, THIRD-PARTY-LICENSES -Destination $dir
           Compress-Archive -Path $dir -DestinationPath "$dir.zip"
           "ASSET=$dir.zip" | Out-File -FilePath $env:GITHUB_ENV -Append
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: github.event_name == 'push'
         with:
           subject-path: ${{ env.ASSET }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -174,6 +236,7 @@ jobs:
   vscode:
     name: package the VS Code extension
     needs: create-release
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.create-release.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -196,8 +259,10 @@ jobs:
         run: |
           asset="doge-vscode-$(node -p "require('./package.json').version").vsix"
           node_modules/.bin/vsce package --no-dependencies --out "$asset"
+          unzip -l "$asset" | grep -F extension/dist/THIRD-PARTY-LICENSES
           echo "ASSET=editors/vscode/$asset" >> "$GITHUB_ENV"
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: github.event_name == 'push'
         with:
           subject-path: ${{ env.ASSET }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -208,7 +273,9 @@ jobs:
 
   publish-crates:
     name: publish to crates.io
-    needs: build
+    # After every reversible job: a published crate version can never be replaced.
+    needs: [build, vscode]
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: release
@@ -249,6 +316,7 @@ jobs:
   publish:
     name: publish release
     needs: [build, vscode, publish-crates]
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
