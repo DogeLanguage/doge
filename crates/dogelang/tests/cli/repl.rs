@@ -413,6 +413,9 @@ fn the_echo_shows_an_object_through_its_hook_and_constants_persist() {
     let input = "many P:\n    so K = 5\n    such show:\n        return \"pee\"\n    wow\nwow\n\nP()\n[P(), \"s\"]\nP.K\nmany Bad:\n    such show:\n        return 1\n    wow\nwow\n\nBad()\n";
     let (stdout, stderr, code) = repl(input);
     assert_eq!(stdout, "pee\n[pee, \"s\"]\n5\n");
-    assert!(stderr.contains("Bad.show must return a Str, got an Int"), "{stderr}");
+    assert!(
+        stderr.contains("Bad.show must return a Str, got an Int"),
+        "{stderr}"
+    );
     assert_eq!(code, Some(1));
 }
