@@ -110,6 +110,16 @@ fn index_of_searches_from_start_and_counts_a_negative_start_from_the_end() {
 }
 
 #[test]
+fn join_on_the_separator_hints_the_list_form() {
+    let err = call(&Value::str(", "), "join", vec![list(vec![])]).unwrap_err();
+    assert_eq!(err.message, "a Str has no method join");
+    assert_eq!(
+        err.hint(),
+        Some("join is a List method: call it on the List, as parts.join(\", \")")
+    );
+}
+
+#[test]
 fn join_builds_a_str_from_str_items() {
     let parts = list(vec![Value::str("much"), Value::str("wow")]);
     assert_eq!(
