@@ -1,8 +1,9 @@
 name: Release
 
 # A pushed `v*` tag releases (`github.event_name == 'push'`). A pull request that touches what the
-# release builds, a manual run, and a weekly schedule rehearse it: the license, build, smoke-test,
-# and VS Code jobs run, while every job and step that creates, attests, or publishes is skipped.
+# release builds, a manual run, and a weekly schedule (only when main changed since the last one)
+# rehearse it: the license, build, smoke-test, and VS Code jobs run, while every job and step that
+# creates, attests, or publishes is skipped.
 on:
   push:
     tags: ['v*']
@@ -106,10 +107,35 @@ jobs:
           fi
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
 
+  changed:
+    name: main changed since the last rehearsal
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.compare.outputs.run }}
+    steps:
+      - id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          last=$(gh api "repos/$REPO/actions/workflows/release.yml/runs?event=schedule&status=completed&per_page=1" \
+            --jq '.workflow_runs[0].head_sha // ""')
+          if [[ "$last" != "$SHA" ]]; then
+            echo "run=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "main is still at $SHA, which the last rehearsal built"
+            echo "run=false" >>"$GITHUB_OUTPUT"
+          fi
+
   licenses:
     name: third-party licenses
-    needs: guard
-    if: ${{ !cancelled() && (github.event_name != 'push' || needs.guard.result == 'success') }}
+    needs: [guard, changed]
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.guard.result == 'success') && (github.event_name != 'schedule' || needs.changed.outputs.run == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -235,8 +261,8 @@ jobs:
 
   vscode:
     name: package the VS Code extension
-    needs: create-release
-    if: ${{ !cancelled() && (github.event_name != 'push' || needs.create-release.result == 'success') }}
+    needs: [create-release, changed]
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.create-release.result == 'success') && (github.event_name != 'schedule' || needs.changed.outputs.run == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

@@ -24,7 +24,7 @@ rules and crate map before your first change.
   (`cargo install --locked cargo-deny@0.22.2`), Docker or Podman (actionlint and zizmor on the
   workflows), and for the fuzz stage the nightly in `fuzz/rust-toolchain.toml` plus
   [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz) (`scripts/fuzz.sh --help` has both commands).
-- Longer runs CI does nightly: `scripts/fuzz.sh` (default 60 s per target),
+- Longer runs CI does nightly when main changed: `scripts/fuzz.sh` (default 60 s per target),
   `scripts/differential.sh` (thousands of generated programs on both engines), and
   `scripts/coverage.sh`.
 
@@ -72,8 +72,8 @@ Maintainers only. A release is an annotated tag `vX.Y.Z` on `main`; the
    changelog sections and paste it into the release.
 
 The same workflow rehearses a release without a tag: on a pull request that touches what it
-builds, weekly, and from the Actions tab (Run workflow). A rehearsal builds and smoke-tests every
-archive and the extension and skips creating, attesting, and publishing.
+builds, weekly when main changed that week, and from the Actions tab (Run workflow). A rehearsal
+builds and smoke-tests every archive and the extension and skips creating, attesting, and publishing.
 
 If a run fails, see the recovery rules in [AGENTS.md](AGENTS.md#releases): rerun failed jobs for
 a transient failure; re-tag the same version only while none of its crates is on crates.io,
