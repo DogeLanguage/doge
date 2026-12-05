@@ -61,7 +61,7 @@ pub fn format_value(value: &Value, spec: &FormatSpec) -> DogeResult {
     };
     let mut digits = number.digits;
     if let (true, None, Some(width)) = (spec.zero, spec.align, spec.width) {
-        let taken = sign.chars().count() + number.rest.chars().count();
+        let taken = sign.len().saturating_add(number.rest.chars().count());
         digits = zero_extend(&digits, usize::from(width).saturating_sub(taken), group);
     }
     if let Some((sep, size)) = group {
@@ -84,10 +84,11 @@ fn plain(value: &Value) -> NumberText {
     let split = body
         .find(|c: char| !c.is_ascii_digit())
         .unwrap_or(body.len());
+    let (digits, rest) = body.split_at_checked(split).unwrap_or((body, ""));
     NumberText {
         negative,
-        digits: body[..split].to_string(),
-        rest: body[split..].to_string(),
+        digits: digits.to_string(),
+        rest: rest.to_string(),
     }
 }
 
@@ -144,7 +145,6 @@ fn decimal(value: &Value, letter: char, precision: Option<u16>) -> DogeResult<Nu
             )));
         }
     };
-    let precision = precision.map(usize::from);
     if letter == 'e' {
         return Ok(digits.scientific(precision, matches!(value, Value::Int(_))));
     }
@@ -153,11 +153,11 @@ fn decimal(value: &Value, letter: char, precision: Option<u16>) -> DogeResult<Nu
     }
     let fraction = match precision {
         Some(places) => {
-            digits.round_at(-(places as i64));
-            places
+            digits.round_at(i64::from(places).saturating_neg());
+            usize::from(places)
         }
         None => {
-            let natural = usize::try_from(-digits.exp).unwrap_or(0);
+            let natural = usize::try_from(digits.exp.saturating_neg()).unwrap_or(0);
             let keeps_point = letter == 'f' && matches!(value, Value::Float(_));
             natural.max(usize::from(keeps_point))
         }
@@ -190,7 +190,7 @@ impl Digits {
                 (
                     f.is_sign_negative(),
                     mantissa.replace('.', ""),
-                    exp - fraction as i64,
+                    exp.saturating_sub(i64::try_from(fraction).unwrap_or(0)),
                 )
             }
             Value::Decimal(d) => {
@@ -211,20 +211,24 @@ impl Digits {
         }
     }
 
+    fn len(&self) -> i64 {
+        i64::try_from(self.digits.len()).unwrap_or(i64::MAX)
+    }
+
     /// Round half away from zero to a multiple of `10^at`.
     fn round_at(&mut self, at: i64) {
         if self.exp >= at {
             return;
         }
         let dropped = at.saturating_sub(self.exp);
-        let len = self.digits.len() as i64;
+        let len = self.len();
         if dropped > len {
             self.digits = vec![b'0'];
             self.exp = at;
             return;
         }
-        let keep = (len - dropped) as usize;
-        let up = self.digits[keep] >= b'5';
+        let keep = usize::try_from(len.saturating_sub(dropped)).unwrap_or(0);
+        let up = self.digits.get(keep).is_some_and(|digit| *digit >= b'5');
         self.digits.truncate(keep);
         if up {
             increment(&mut self.digits);
@@ -237,24 +241,25 @@ impl Digits {
     /// The digits before and after the point, with exactly `fraction` after
     /// it; the number already has no more than that many.
     fn positional(&self, fraction: usize) -> DogeResult<(String, String)> {
-        let len = self.digits.len() as i64;
-        let whole_len = len.saturating_add(self.exp).max(1);
+        let point = self.len().saturating_add(self.exp);
         check_decimal_digits(
-            (whole_len as u128).saturating_add(fraction as u128),
+            u128::try_from(point.max(1))
+                .unwrap_or(u128::MAX)
+                .saturating_add(fraction as u128),
             "this formatted number",
             "format it with the e type instead, like {x:.2e}",
         )?;
         let text = String::from_utf8_lossy(&self.digits);
+        let count = |n: i64| usize::try_from(n).unwrap_or(0);
         if self.exp >= 0 {
-            let zeros = "0".repeat(self.exp as usize);
+            let zeros = "0".repeat(count(self.exp));
             return Ok((format!("{text}{zeros}"), "0".repeat(fraction)));
         }
-        let point = len + self.exp;
         let (whole, after) = if point > 0 {
-            let (whole, after) = text.split_at(point as usize);
+            let (whole, after) = text.split_at_checked(count(point)).unwrap_or((&text, ""));
             (whole.to_string(), after.to_string())
         } else {
-            let leading = "0".repeat((-point) as usize);
+            let leading = "0".repeat(count(point.saturating_neg()));
             ("0".to_string(), format!("{leading}{text}"))
         };
         let trailing = "0".repeat(fraction.saturating_sub(after.len()));
@@ -263,13 +268,16 @@ impl Digits {
 
     /// `d.ddd` and an exponent: `precision` digits after the point, or every
     /// digit the number has, less its trailing zeros when `trim` (an Int's).
-    fn scientific(mut self, precision: Option<usize>, trim: bool) -> NumberText {
+    fn scientific(mut self, precision: Option<u16>, trim: bool) -> NumberText {
         match precision {
             Some(places) => {
-                let len = self.digits.len() as i64;
-                let at = self.exp.saturating_add(len) - places as i64 - 1;
+                let at = self
+                    .exp
+                    .saturating_add(self.len())
+                    .saturating_sub(i64::from(places))
+                    .saturating_sub(1);
                 self.round_at(at);
-                if self.digits.len() > places + 1 {
+                if self.digits.len() > usize::from(places).saturating_add(1) {
                     self.digits.pop();
                     self.exp = self.exp.saturating_add(1);
                 }
@@ -277,14 +285,14 @@ impl Digits {
             None => {
                 while trim && self.digits.len() > 1 && self.digits.last() == Some(&b'0') {
                     self.digits.pop();
-                    self.exp += 1;
+                    self.exp = self.exp.saturating_add(1);
                 }
             }
         }
-        let places = precision.unwrap_or(self.digits.len() - 1);
-        let exponent = self.exp.saturating_add(self.digits.len() as i64 - 1);
+        let places = precision.map_or(self.digits.len().saturating_sub(1), usize::from);
+        let exponent = self.exp.saturating_add(self.len()).saturating_sub(1);
         let text = String::from_utf8_lossy(&self.digits);
-        let (first, after) = text.split_at(1);
+        let (first, after) = text.split_at_checked(1).unwrap_or(("0", ""));
         let trailing = "0".repeat(places.saturating_sub(after.len()));
         let point = if places == 0 { "" } else { "." };
         NumberText {
@@ -301,7 +309,7 @@ fn increment(digits: &mut Vec<u8>) {
         if *digit == b'9' {
             *digit = b'0';
         } else {
-            *digit += 1;
+            *digit = digit.saturating_add(1);
             return;
         }
     }
@@ -312,21 +320,23 @@ fn increment(digits: &mut Vec<u8>) {
 /// characters. A separator never leads, so a group may grow a digit past it.
 fn zero_extend(digits: &str, room: usize, group: Option<(char, usize)>) -> String {
     let shown = |count: usize| match group {
-        Some((_, size)) if count > 0 => count + (count - 1) / size,
-        _ => count,
+        Some((_, size)) => {
+            count.saturating_add(count.saturating_sub(1).checked_div(size).unwrap_or(0))
+        }
+        None => count,
     };
     let mut count = digits.len();
     while shown(count) < room {
-        count += 1;
+        count = count.saturating_add(1);
     }
-    format!("{}{digits}", "0".repeat(count - digits.len()))
+    format!("{}{digits}", "0".repeat(count.saturating_sub(digits.len())))
 }
 
 /// `sep` between every `size` digits, counted from the right.
 fn grouped(digits: &str, sep: char, size: usize) -> String {
-    let mut out = String::with_capacity(digits.len() + digits.len() / size);
+    let mut out = String::new();
     for (at, digit) in digits.chars().enumerate() {
-        if at > 0 && (digits.len() - at) % size == 0 {
+        if at > 0 && digits.len().saturating_sub(at).checked_rem(size) == Some(0) {
             out.push(sep);
         }
         out.push(digit);
@@ -352,10 +362,10 @@ fn pad(text: String, spec: &FormatSpec, default_align: char) -> String {
         '^' => missing / 2,
         _ => missing,
     };
-    let mut out = String::with_capacity(text.len() + missing * fill.len_utf8());
+    let mut out = String::new();
     out.extend(std::iter::repeat_n(fill, before));
     out.push_str(&text);
-    out.extend(std::iter::repeat_n(fill, missing - before));
+    out.extend(std::iter::repeat_n(fill, missing.saturating_sub(before)));
     out
 }
 
