@@ -310,6 +310,23 @@ fn an_imported_member_and_a_local_of_the_same_name_stay_apart() {
 }
 
 #[test]
+fn a_class_constant_resolves_through_its_module() {
+    let shapes = "many Point:\n    so ORIGIN = 0\nwow\nmany Dot much Point:\nwow\nwow\n";
+    let main = "so shapes\nbark shapes.Point.ORIGIN\nbark shapes.Dot.ORIGIN\nwow\n";
+    let project = Project::new(
+        "class-const",
+        &[("shapes.doge", shapes), ("main.doge", main)],
+    );
+    let program = crate::load(&project.path("main.doge"), main).expect("the project loads");
+    let nav = Navigation::build(&program);
+    let origin = symbol_at(&nav, 0, offset(main, "ORIGIN", 0));
+    assert_eq!(nav.symbols[origin].file_id, 1);
+    assert_eq!(symbol_at(&nav, 0, offset(main, "ORIGIN", 1)), origin);
+    let files: Vec<u32> = nav.references(origin).iter().map(|o| o.file_id).collect();
+    assert_eq!(files, vec![0, 0, 1]);
+}
+
+#[test]
 fn the_outline_nests_and_spans_whole_definitions() {
     let source = "so LIMIT = 3\nsuch count = 0\nsuch outer:\n    such inner:\n        return 1\n    wow\n    return inner()\nwow\nmany Shibe:\n    such speak:\n        bark \"bork\"\n    wow\nwow\nif true:\n    such later = 1\nwow\n";
     let script = crate::parse("o.doge", source).expect("parses");

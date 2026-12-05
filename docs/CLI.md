@@ -332,8 +332,8 @@ spawn it to get:
   `init`, a constant's value, and for a builtin or stdlib member its call shape,
   what it returns, and its STDLIB.md description.
 - **Go to definition**, **find references**, and **document highlights**: every
-  name means what the compiler's resolver binds it to, into imported files through `module.name` and keyword
-  arguments. References to a top-level function, object, or constant cover every
+  name means what the compiler's resolver binds it to, into imported files through `module.name`,
+  `module.Class.CONST`, and keyword arguments. References to a top-level function, object, or constant cover every
   `.doge` file in the workspace folders. A method is found through `self.` and
   `super.`; a call on any other value is decided at run time, so it is not listed.
   Highlights mark each place in the file that binds or assigns the name as a write
