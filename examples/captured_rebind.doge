@@ -1,0 +1,58 @@
+# such capture. much rebind. very fresh.
+
+# A top-level loop variable, a `such` in a top-level loop body, and a caught
+# name are fresh per pass; a lambda captures that pass's binding, and a plain
+# `name = value` rebinds it, even when the value reads the name or calls a
+# function.
+such two:
+    return 2
+wow
+
+for i in range(2):
+    such f = much: i
+    i = two()
+    bark f()
+
+for i in range(2):
+    such neg = much: i
+    i = -i
+    bark neg()
+
+such boxes = []
+for i in range(2):
+    boxes.append(much: i)
+    i = [i]
+bark [f() for f in boxes]
+
+for i in range(2):
+    such text = much: i
+    i = str(i)
+    bark text()
+
+for i in range(2):
+    such tripled = much: i
+    i *= 3
+    bark tripled()
+
+pls
+    bonk "x"
+oh no e!
+    such caught = much: e
+    e = [e.message]
+    bark caught()
+
+such fs = []
+for i in range(2):
+    such j = two()
+    such k = [two()]
+    fs.append(much: [i, j, k])
+    k[0] = two() + 1
+    j = j
+    pls
+        bonk "e"
+    oh no e!
+        fs.append(much: e.message)
+    anyway
+        k.append(two())
+bark [f() for f in fs]
+wow

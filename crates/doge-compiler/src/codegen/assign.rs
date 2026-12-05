@@ -394,7 +394,7 @@ impl Codegen {
             (Res::Local(_), _) => format!("{NAME_PREFIX}{name} = {value};"),
             (Res::Global(_), _) => format!("env.{field} = Some({value});"),
             (Res::GlobalCell(_), Bind::Assign) => {
-                format!("global_cell_set(&mut env.{field}, {value});")
+                format!("{{ let bound = {value}; global_cell_set(&mut env.{field}, bound); }}")
             }
             (Res::GlobalCell(_), _) => format!("env.{field} = Some(new_cell({value}));"),
             (other, _) => unreachable!("compiler bug: {name} binds as {other:?}, not a variable"),
