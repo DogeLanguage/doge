@@ -3,10 +3,10 @@ use std::fmt;
 use crate::token::Span;
 
 /// The format types a spec may end with, by letter.
-pub const FORMAT_TYPES: [char; 7] = ['f', 'e', '%', 'x', 'X', 'o', 'b'];
+pub(crate) const FORMAT_TYPES: [char; 7] = ['f', 'e', '%', 'x', 'X', 'o', 'b'];
 
 /// The format types that write digits after a point, so a precision means something.
-pub const DECIMAL_TYPES: [char; 3] = ['f', 'e', '%'];
+pub(crate) const DECIMAL_TYPES: [char; 3] = ['f', 'e', '%'];
 
 /// The format spec after the `:` of an interpolation hole (`"{price:,.2f}"`),
 /// read and shape-checked by the lexer (docs/SYNTAX.md, format specs), each part
@@ -26,9 +26,9 @@ pub struct FormatSpec {
     pub width: Option<u16>,
     /// `,` or `_`.
     pub grouping: Option<char>,
-    /// Digits after the point; only with a type from [`DECIMAL_TYPES`].
+    /// Digits after the point; only with `f`, `e`, or `%`.
     pub precision: Option<u16>,
-    /// One of [`FORMAT_TYPES`].
+    /// One of `f e % x X o b`.
     pub kind: Option<char>,
     /// The spec's text, from the character after the `:` to the closing `}`.
     pub span: Span,

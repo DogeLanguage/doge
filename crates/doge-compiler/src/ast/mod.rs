@@ -17,7 +17,8 @@ pub(crate) use analysis::{
 pub use analysis::{child_funcdefs, hoisted_names, self_append, top_level_uses, FuncDefRef};
 pub use binding::{FrameLayout, Res};
 pub use dump::dump;
-pub use format::{FormatSpec, DECIMAL_TYPES, FORMAT_TYPES};
+pub use format::FormatSpec;
+pub(crate) use format::{DECIMAL_TYPES, FORMAT_TYPES};
 pub use ops::{BinOp, UnOp};
 pub use params::{BindError, BindPlan, Slot};
 
