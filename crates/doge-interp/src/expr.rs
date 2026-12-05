@@ -67,7 +67,7 @@ impl Interp {
                 receiver,
                 ..
             } => self.eval_super_call((method, *receiver), (args, kwargs), *span, cx),
-            dc::Expr::StrInterp { parts, .. } => self.eval_str_interp(parts, cx),
+            dc::Expr::StrInterp { parts, span } => self.eval_str_interp(parts, *span, cx),
             dc::Expr::Lambda { span, .. } => self.eval_lambda(*span, cx),
             dc::Expr::Comprehension {
                 kind,
@@ -177,8 +177,15 @@ impl Interp {
         }
     }
 
+    /// Joining the pieces runs each object's `show` hook, which fails at the
+    /// whole string.
     #[inline(never)]
-    fn eval_str_interp(&mut self, parts: &[dc::InterpPart], cx: Ctx) -> DogeResult<Value> {
+    fn eval_str_interp(
+        &mut self,
+        parts: &[dc::InterpPart],
+        span: dc::Span,
+        cx: Ctx,
+    ) -> DogeResult<Value> {
         let mut rendered = Vec::with_capacity(parts.len());
         for part in parts {
             match part {
@@ -191,7 +198,8 @@ impl Interp {
                 }
             }
         }
-        interp(&rendered, self)
+        let joined = interp(&rendered, self);
+        self.at(joined, cx, span)
     }
 
     fn str_literal(&mut self, text: &str) -> Value {

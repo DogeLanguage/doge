@@ -420,6 +420,8 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   line and colour their headline and `such fix:` label as every other report does.
 - `doge repl` and `doge test` no longer list the call itself as an extra caller frame when an
   argument (or the function value) of that call fails, matching a built program.
+- `doge repl` and `doge test` list the string as a caller frame when a class's `show` hook fails
+  while an interpolated string renders it, matching a built program.
 
 ### Security
 
