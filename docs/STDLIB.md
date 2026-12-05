@@ -660,8 +660,20 @@ scheme and host, a bad host or port, a scheme other than `http://`/`https://`) i
 `ValueError`. A request times out after 30 seconds and reads at most 10 MiB of body
 (text, invalid UTF-8 becoming `U+FFFD`), both changeable in `opts`. Header keys are
 lowercased; a repeated header is one entry joined with `, ` (RFC 9110 §5.3), except
-`set-cookie`, always a List with one Str per cookie. Requests on one pup reuse
-connections. The proxy variables are honoured as curl and Python read them:
+`set-cookie`, always a List with one Str per cookie; a header value holding a byte outside
+visible ASCII reads as an empty Str. Requests on one pup reuse connections and send
+`User-Agent: doge/<version>` unless their headers name one.
+
+A redirect (status 301, 302, 303, 307, or 308 with a `Location`) is followed, up to 20 in a
+row (one more is an `IOError`), within the one timeout; the Dict is the final response. As the
+Fetch standard sets it, a 303, or a 301 or 302 answering a POST, turns into a GET without the
+body and its `Content-Type`; a 307 or 308 repeats the method and body. A redirect to another origin
+(scheme, host, or port) drops `Authorization`, `Cookie`, and `Proxy-Authorization`, so
+credentials never reach a server they were not meant for. An error after a redirect names
+the URL that failed and the one asked for: `cannot fetch https://b.example/x (redirected
+from https://a.example/): ...`.
+
+The proxy variables are honoured as curl and Python read them:
 `https_proxy`/`HTTPS_PROXY` for `https://`, `http_proxy`/`HTTP_PROXY` for
 `http://` (lower case first; `HTTP_PROXY` is ignored in a CGI script, where a
 client could set it), skipping loopback and hosts in `no_proxy`/`NO_PROXY` (`*`,

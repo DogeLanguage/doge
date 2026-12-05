@@ -472,6 +472,11 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - `fetch.copy` of a directory says `<path> is a directory, not a file`.
 - The runtime deprecation warning (`W0801`, `Dict.remove`) points at the call under a caret, with
   its file, line, and column, also when the method is called through a bound method value.
+- HTTP redirects follow the Fetch standard: up to 20, a 307 or 308 repeats the method and body, a
+  303 (or a 301 or 302 answering a POST) becomes a GET, and a redirect to another origin drops
+  `Authorization`, `Cookie`, and `Proxy-Authorization`. An error after a redirect names the URL
+  that failed and the one asked for, the timeout covers the whole chain, and requests send
+  `User-Agent: doge/<version>` instead of the HTTP library's name.
 
 ### Security
 

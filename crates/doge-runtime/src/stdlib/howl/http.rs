@@ -1,14 +1,14 @@
 use std::cell::RefCell;
 use std::io::{self, Read};
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ureq::ErrorKind;
 
 use crate::args::{byte_count, needs, seconds_arg, str_arg};
 use crate::display::brief;
 use crate::error::{os_problem, DogeError, DogeResult};
-use crate::interrupt::off_thread;
+use crate::interrupt::{deadline_after, off_thread};
 use crate::ordered_map::OrderedMap;
 use crate::value::Value;
 
@@ -32,6 +32,9 @@ const OPTION_KEYS: &str = "\"headers\", \"body\", \"timeout\", \"max_bytes\", or
 /// The one response header that cannot be joined with commas (RFC 9110 §5.3):
 /// a cookie's own value may hold one.
 const SET_COOKIE: &str = "set-cookie";
+
+/// Sent unless a request sets its own `User-Agent`.
+const USER_AGENT: &str = concat!("doge/", env!("CARGO_PKG_VERSION"));
 
 const HEADER_NAME_HINT: &str =
     "a header name is letters, digits, and !#$%&'*+-.^_`|~, with no spaces or colons";
@@ -62,8 +65,7 @@ impl Default for Limits {
 pub fn howl_get(url: &Value) -> DogeResult {
     let url = str_arg("howl.get", url)?;
     let limits = Limits::default();
-    let request = new_request("GET", url, &limits)?;
-    fetch(url, request, Payload::Empty, &limits)
+    fetch(Hop::new("GET", url, Vec::new(), Payload::Empty), &limits)
 }
 
 /// Sends `body` as `text/plain; charset=utf-8`. Same return shape and error rule
@@ -72,9 +74,12 @@ pub fn howl_post(url: &Value, body: &Value) -> DogeResult {
     let url = str_arg("howl.post", url)?;
     let body = str_arg("howl.post", body)?;
     let limits = Limits::default();
-    let request =
-        new_request("POST", url, &limits)?.set("Content-Type", "text/plain; charset=utf-8");
-    fetch(url, request, Payload::Text(body.to_string()), &limits)
+    let headers = vec![(
+        "Content-Type".to_string(),
+        "text/plain; charset=utf-8".to_string(),
+    )];
+    let payload = Payload::Text(body.to_string());
+    fetch(Hop::new("POST", url, headers, payload), &limits)
 }
 
 /// `opts` is a Dict or `none` with the optional keys `"headers"` (Dict of Str to
@@ -118,17 +123,13 @@ pub fn howl_request(method: &Value, url: &Value, opts: &Value) -> DogeResult {
         }
     }
 
-    let mut request = new_request(&method, url, &limits)?;
-    for (name, value) in &headers {
-        request = request.set(name, value);
-    }
     let payload = match &body {
         None | Some(Value::None) => Payload::Empty,
         Some(Value::Str(text)) => Payload::Text(text.to_string()),
         Some(Value::Bytes(bytes)) => Payload::Raw(bytes.to_vec()),
         Some(other) => return Err(needs("howl.request body", "a Str or Bytes", other)),
     };
-    fetch(url, request, payload, &limits)
+    fetch(Hop::new(&method, url, headers, payload), &limits)
 }
 
 fn positive_seconds(value: &Value) -> DogeResult<Duration> {
@@ -206,11 +207,11 @@ fn check_header(name: &str, value: &str) -> DogeResult<()> {
 }
 
 /// Validates the URL scheme and the proxy before ureq sees them.
-fn new_request(method: &str, url: &str, limits: &Limits) -> DogeResult<ureq::Request> {
+fn new_request(method: &str, url: &str, timeout: Duration) -> DogeResult<ureq::Request> {
     let proxy = proxy_for(url, &|name| std::env::var(name).ok())?;
     Ok(agent(proxy.as_deref())?
         .request(method, url)
-        .timeout(limits.timeout))
+        .timeout(timeout))
 }
 
 thread_local! {
@@ -230,7 +231,10 @@ fn agent(proxy: Option<&str>) -> DogeResult<ureq::Agent> {
     if let Some(agent) = known {
         return Ok(agent);
     }
-    let mut builder = ureq::AgentBuilder::new().try_proxy_from_env(false);
+    let mut builder = ureq::AgentBuilder::new()
+        .try_proxy_from_env(false)
+        .redirects(0)
+        .user_agent(USER_AGENT);
     if let Some(proxy) = proxy {
         let parsed = ureq::Proxy::new(proxy).map_err(|_| {
             DogeError::value_error(format!(
@@ -249,13 +253,6 @@ fn agent(proxy: Option<&str>) -> DogeResult<ureq::Agent> {
     Ok(agent)
 }
 
-/// What a request sends after its head.
-enum Payload {
-    Empty,
-    Text(String),
-    Raw(Vec<u8>),
-}
-
 /// A response read whole on the thread that sent its request. Header names
 /// are lowercase, each with every value it was sent with.
 struct Reply {
@@ -265,18 +262,147 @@ struct Reply {
     body: io::Result<Vec<u8>>,
 }
 
+/// The most redirects one request follows, the Fetch standard's limit.
+pub(super) const MAX_REDIRECTS: usize = 20;
+
+/// The statuses whose `Location` a request follows (RFC 9110 §15.4).
+const REDIRECT_STATUSES: [u16; 5] = [301, 302, 303, 307, 308];
+
+/// Dropped on a redirect to another origin, so credentials meant for one server
+/// never reach another.
+const CREDENTIAL_HEADERS: [&str; 3] = ["authorization", "cookie", "proxy-authorization"];
+
+/// Dropped with the body when a redirect turns a request into a GET.
+const BODY_HEADERS: [&str; 4] = [
+    "content-encoding",
+    "content-language",
+    "content-location",
+    "content-type",
+];
+
+/// What a request sends after its head.
+#[derive(Clone)]
+enum Payload {
+    Empty,
+    Text(String),
+    Raw(Vec<u8>),
+}
+
+/// One request of a fetch: the first, or one a redirect asked for.
+struct Hop {
+    method: String,
+    url: String,
+    headers: Vec<(String, String)>,
+    payload: Payload,
+}
+
+impl Hop {
+    fn new(method: &str, url: &str, headers: Vec<(String, String)>, payload: Payload) -> Hop {
+        Hop {
+            method: method.to_string(),
+            url: url.to_string(),
+            headers,
+            payload,
+        }
+    }
+
+    /// The request a redirect from this one with `status` to `next` makes, as
+    /// the Fetch standard does it: a 303, or a 301 or 302 answering a POST,
+    /// becomes a GET without its body; a 307 or 308 repeats the method and body.
+    fn redirected(mut self, status: u16, next: String, same_origin: bool) -> Hop {
+        let to_get = match status {
+            303 => !matches!(self.method.as_str(), "GET" | "HEAD"),
+            301 | 302 => self.method == "POST",
+            _ => false,
+        };
+        if to_get {
+            self.method = "GET".to_string();
+            self.payload = Payload::Empty;
+            self.headers
+                .retain(|(name, _)| !BODY_HEADERS.contains(&name.to_ascii_lowercase().as_str()));
+        }
+        if !same_origin {
+            self.headers.retain(|(name, _)| {
+                !CREDENTIAL_HEADERS.contains(&name.to_ascii_lowercase().as_str())
+            });
+        }
+        self.url = next;
+        self
+    }
+}
+
+/// Sends each request of a fetch, following redirects, and reads the final
+/// reply. A non-2xx status is a normal result. A malformed URL is a
+/// `ValueError` and every other failure an `IOError`, in plain words, never the
+/// HTTP client's own wording, naming the URL that failed.
+fn fetch(mut hop: Hop, limits: &Limits) -> DogeResult {
+    let first = hop.url.clone();
+    let deadline = deadline_after(limits.timeout);
+    for _ in 0..=MAX_REDIRECTS {
+        let shown = if hop.url == first {
+            first.clone()
+        } else {
+            format!("{} (redirected from {first})", hop.url)
+        };
+        let left = deadline.map_or(limits.timeout, |at| {
+            at.saturating_duration_since(Instant::now())
+        });
+        if left.is_zero() {
+            let timed_out = io::Error::from(io::ErrorKind::TimedOut);
+            return Err(DogeError::io_error(format!(
+                "cannot fetch {shown}: {}",
+                connection_problem(&timed_out, limits)
+            )));
+        }
+        let mut request = new_request(&hop.method, &hop.url, left)?;
+        for (name, value) in &hop.headers {
+            request = request.set(name, value);
+        }
+        let base = request.request_url().ok();
+        let reply = send(request, hop.payload.clone(), &shown, limits)?;
+        let location = reply
+            .headers
+            .iter()
+            .find(|(name, _)| name == "location")
+            .and_then(|(_, values)| values.first());
+        let (Some(location), Some(base), true) =
+            (location, base, REDIRECT_STATUSES.contains(&reply.status))
+        else {
+            return response_dict(&shown, reply, limits);
+        };
+        let from = base.as_url();
+        let next = from.join(location).map_err(|_| {
+            DogeError::io_error(format!(
+                "cannot fetch {shown}: the server redirected to {location:?}, which is not a valid URL"
+            ))
+        })?;
+        if !matches!(next.scheme(), "http" | "https") {
+            return Err(DogeError::io_error(format!(
+                "cannot fetch {shown}: the server redirected to {next}, and howl speaks only http:// and https://"
+            )));
+        }
+        let same_origin = next.origin() == from.origin();
+        hop = hop.redirected(reply.status, next.to_string(), same_origin);
+    }
+    Err(DogeError::io_error(format!(
+        "cannot fetch {first}: the server redirected more than {MAX_REDIRECTS} times"
+    )))
+}
+
 /// Sends `request` and reads its reply on a thread of its own, so an interrupt
 /// stops the wait at once; the thread finishes within the request's timeout.
-/// A non-2xx status is a normal result. A malformed URL is a `ValueError` and
-/// every other failure an `IOError`, in plain words, never the HTTP client's
-/// own wording.
-fn fetch(url: &str, request: ureq::Request, payload: Payload, limits: &Limits) -> DogeResult {
+fn send(
+    request: ureq::Request,
+    payload: Payload,
+    shown: &str,
+    limits: &Limits,
+) -> DogeResult<Reply> {
     let max_bytes = limits.max_bytes;
     match off_thread(move || exchange(request, payload, max_bytes))? {
-        Ok(Ok(reply)) => response_dict(url, reply, limits),
-        Ok(Err(transport)) => Err(transport_error(url, &transport, limits)),
+        Ok(Ok(reply)) => Ok(reply),
+        Ok(Err(transport)) => Err(transport_error(shown, &transport, limits)),
         Err(err) => Err(DogeError::io_error(format!(
-            "cannot fetch {url}: {}",
+            "cannot fetch {shown}: {}",
             os_problem(&err)
         ))),
     }
@@ -462,7 +588,9 @@ mod tests {
             .unwrap()
             .request("GET", url)
             .timeout(limits.timeout);
-        let result = fetch(url, request, Payload::Empty, &limits).unwrap();
+        let result = send(request, Payload::Empty, url, &limits)
+            .and_then(|reply| response_dict(url, reply, &limits))
+            .unwrap();
         let head = server.join().unwrap();
         assert!(
             head.starts_with("GET http://example.invalid/much HTTP/1.1\r\n"),
