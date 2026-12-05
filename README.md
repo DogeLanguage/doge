@@ -40,19 +40,14 @@ wow
 ```
 
 ## Installation
+> [!NOTE]
+> Doge compiles scripts with a [Rust](https://rustup.rs) toolchain.
 
-Doge compiles scripts with a [Rust](https://rustup.rs) toolchain, so install one first. Then
-download a prebuilt `doge` for Linux, macOS, or Windows from the
-[releases page](https://github.com/DogeLanguage/doge/releases) (or run
-`cargo binstall dogelang`), or build it from source:
+You can download prebuilt `doge` for Linux, macOS, or Windows from the [releases page](https://github.com/DogeLanguage/doge/releases) or build it from source using:
 
 ```sh
-cargo install --locked dogelang
+cargo install dogelang
 ```
-
-The first run pays the Rust compile time; after that the binary comes from the [build cache](https://github.com/DogeLanguage/doge/blob/main/docs/CLI.md#build-cache), so an unchanged script runs instantly.
-[PACKAGING.md](https://github.com/DogeLanguage/doge/blob/main/docs/PACKAGING.md#installing-the-compiler) lists the platforms and shows how to
-verify a download.
 
 ## Usage
 
@@ -72,20 +67,19 @@ verify a download.
 | `doge repl` (or bare `doge`) | interactive interpreter, evaluate Doge with no build |
 | `doge help [command]` | help for `doge` or a command (also `--help`) |
 
-To learn the language, follow the [tutorial](https://github.com/DogeLanguage/doge/blob/main/docs/TUTORIAL.md) or read
-[`examples/tour.doge`](https://github.com/DogeLanguage/doge/blob/main/examples/tour.doge), the language in one commented file.
+To learn about the language, follow the [tutorial](https://github.com/DogeLanguage/doge/blob/main/docs/TUTORIAL.md) or look at our example [`tour.doge`](https://github.com/DogeLanguage/doge/blob/main/examples/tour.doge).
 
 ## Documentation
 
-[The documentation index](https://github.com/DogeLanguage/doge/blob/main/docs/README.md) lists the
-tutorial, the how-to recipes, and the reference documents: syntax, grammar, standard library,
-errors, CLI, packaging, and architecture.
+Tutorials and reference documents can be found [here](https://github.com/DogeLanguage/doge/blob/main/docs/README.md).
 
 ## Contributing
 
-See [CONTRIBUTING.md](https://github.com/DogeLanguage/doge/blob/main/CONTRIBUTING.md), and the [changelog](https://github.com/DogeLanguage/doge/blob/main/CHANGELOG.md) for what changed in each
-release. Report security problems privately as [SECURITY.md](https://github.com/DogeLanguage/doge/blob/main/SECURITY.md) describes.
+See [CONTRIBUTING.md](https://github.com/DogeLanguage/doge/blob/main/CONTRIBUTING.md) and the [changelog](https://github.com/DogeLanguage/doge/blob/main/CHANGELOG.md) for what changed in each
+release.
+
+Report security problems privately as [SECURITY.md](https://github.com/DogeLanguage/doge/blob/main/SECURITY.md) describes.
 
 ## License
 
-Apache 2.0, see [LICENSE](https://github.com/DogeLanguage/doge/blob/main/LICENSE).
+[Apache 2.0](https://github.com/DogeLanguage/doge/blob/main/LICENSE).
