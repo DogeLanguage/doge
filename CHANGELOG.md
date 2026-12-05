@@ -337,6 +337,19 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - `cargo binstall dogelang` on Linux installs the static musl build, which runs on every
   distribution. The x86_64 glibc archive is built on Ubuntu 22.04 and needs glibc 2.35 or newer
   (was 2.39).
+- **Breaking:** `doge.toml` refuses a dependency alias that is a standard library module's name
+  (it could never be imported: the module wins) and an `entry` outside the project (absolute or
+  with `..`). Rename the alias, and keep the entry inside the project.
+- `doge fmt` keeps a file's CRLF line endings (rustfmt's `Auto` style) and refuses a file you
+  may not write instead of replacing it.
+- `doge lsp` exits 1 when `exit` comes without `shutdown`, as the protocol asks, and exits when
+  its client closes stdin instead of running on.
+- `-h`/`--help` wins over any mistake among a command's options (`doge check --bogus --help`
+  prints help), and an empty option value (`--target ''`) is a usage error.
+- `doge build -` names the binary `doge_program`, not `<stdin>`.
+- A doge bug report from a generated program that failed to build exits 101, as a panic does.
+- An unknown name that is a standard library module (`nerd.sqrt(4)` without `so nerd`) suggests
+  the import, as a fix editors can apply.
 
 ### Deprecated
 
@@ -360,6 +373,17 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Fixed
 
+- `doge build` refuses to write the binary over a file of the program (`doge build -o s.doge
+  s.doge`, or `doge build hi` for a script named `hi`) instead of destroying the source.
+- A relative `DOGE_CACHE_DIR` is taken from the current directory; before, every build after the
+  first compile failed.
+- File-system failures in `doge build`, `fmt`, `new`, `test --junit`, `cache`, and dependency
+  fetches name the cause in plain words with a fix, never raw OS error text.
+- A missing project entry is reported at the `entry` line of `doge.toml`, with a fix there.
+- Language server: renaming to a built-in class name (`Error`) is refused, as a builtin's name is.
+- `doge init <dir>` says to `cd <dir>` first; `doge cache` with no action lists `clean` and `dir`;
+  `doge update` outside a project says to cd into one.
+- JUnit: a test file that does not compile reports `time="0.000"`, not `-0.000`.
 - In the REPL, a line typed right after the `wow` that closes a function or class is an entry
   of its own and its value is echoed, instead of joining the definition's entry.
 - `range(0, step = 2)` passed the checker and then crashed the compiler; `range` takes its

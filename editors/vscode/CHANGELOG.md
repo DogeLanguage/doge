@@ -27,6 +27,13 @@ with `doge`; its changes are in the [Doge changelog](https://github.com/DogeLang
 - The extension version is the doge version it ships with: it jumps from 0.3.0 to the next doge
   release and moves with doge from then on.
 
+### Fixed
+
+- Highlighting no longer ends a string early when an interpolation hole holds a string or braces
+  (`"{d["such"]} {"wow".upper()} {len({1, 2})}"`).
+- The language server checks only files on disk and unsaved buffers, not old revisions shown in
+  a git diff.
+
 ## [0.3.0] - 2026-07-14
 
 ### Added

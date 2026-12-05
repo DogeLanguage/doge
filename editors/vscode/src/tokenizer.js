@@ -124,8 +124,34 @@ function stringEnd(line, i, raw, state) {
       j += 2;
       continue;
     }
+    if (line[j] === '{' && !raw) {
+      j = holeEnd(line, j + 1, state);
+      continue;
+    }
     if (line[j] === '"') {
       return j + 1;
+    }
+    j++;
+  }
+  return j;
+}
+
+// The index just past the `}` that closes the interpolation hole starting at `i`. A hole
+// holds an expression, so it may nest braces and whole strings of its own.
+function holeEnd(line, i, state) {
+  let depth = 0;
+  let j = i;
+  while (j < line.length) {
+    const ch = line[j];
+    if (ch === '"' || (ch === 'r' && line[j + 1] === '"' && !isIdentPart(line[j - 1] || ''))) {
+      const raw = ch === 'r';
+      j = stringEnd(line, raw ? j + 1 : j, raw, state);
+      continue;
+    }
+    if (ch === '{') depth++;
+    if (ch === '}') {
+      if (depth === 0) return j + 1;
+      depth--;
     }
     j++;
   }

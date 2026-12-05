@@ -7,7 +7,7 @@
 
 const vscode = require('vscode');
 const { LanguageClient, TransportKind } = require('vscode-languageclient/node');
-const { serverCommand, resolveCommand } = require('./server-path');
+const { serverCommand, resolveCommand, DOCUMENT_SELECTOR } = require('./server-path');
 
 const INSTALL_URL = 'https://github.com/DogeLanguage/doge#installation';
 
@@ -39,7 +39,7 @@ async function start() {
   }
   const invocation = { command: executable, args: ['lsp'], transport: TransportKind.stdio };
   const serverOptions = { run: invocation, debug: invocation };
-  const clientOptions = { documentSelector: [{ language: 'doge' }] };
+  const clientOptions = { documentSelector: DOCUMENT_SELECTOR };
   client = new LanguageClient('doge', 'Doge Language Server', serverOptions, clientOptions);
   try {
     await client.start();

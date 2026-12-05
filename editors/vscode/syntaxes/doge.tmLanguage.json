@@ -56,20 +56,28 @@
           "end": "\\}",
           "beginCaptures": { "0": { "name": "punctuation.definition.interpolation.begin.doge" } },
           "endCaptures": { "0": { "name": "punctuation.definition.interpolation.end.doge" } },
-          "patterns": [
-            { "include": "#format-spec" },
-            { "include": "#strings" },
-            { "include": "#numbers" },
-            { "include": "#constants" },
-            { "include": "#control" },
-            { "include": "#modules" },
-            { "include": "#builtins" },
-            { "include": "#builtin-classes" },
-            { "include": "#self" },
-            { "include": "#operators" }
-          ]
+          "patterns": [{ "include": "#format-spec" }, { "include": "#hole-code" }]
         }
       ]
+    },
+    "hole-code": {
+      "patterns": [
+        { "include": "#strings" },
+        { "include": "#numbers" },
+        { "include": "#constants" },
+        { "include": "#control" },
+        { "include": "#modules" },
+        { "include": "#builtins" },
+        { "include": "#builtin-classes" },
+        { "include": "#self" },
+        { "include": "#operators" },
+        { "include": "#hole-braces" }
+      ]
+    },
+    "hole-braces": {
+      "begin": "\\{",
+      "end": "\\}",
+      "patterns": [{ "include": "#hole-code" }]
     },
     "format-spec": {
       "match": "(:)((?:[^{}]?[<>^])?[-+ ]?0?[0-9]*[,_]?(?:\\.[0-9]+)?[fe%xXob]?)(?=\\})",
