@@ -3,7 +3,10 @@ use std::fs;
 use std::path::Path;
 
 use doge_guards::contract::{fail_unless, names};
-use doge_guards::md::{anchors, backticked, links, prose_lines, section_starting, table_rows};
+use doge_guards::md::{
+    anchors, backticked, backticked_tokens, body_text, links, prose_lines, section_starting,
+    table_rows,
+};
 use doge_guards::ratchet::Ratchet;
 use doge_guards::repo::{
     self, crate_dirs, doc_files, files_with_extension, read_rel, rel, rs_files,
@@ -18,6 +21,9 @@ const README: &str = "README.md";
 const ERRORS_MD: &str = "docs/ERRORS.md";
 const CLI: &str = "docs/CLI.md";
 const SKILL_STDLIB: &str = ".agents/skills/writing-doge/references/stdlib.md";
+const SYNTAX: &str = "docs/SYNTAX.md";
+const RESERVED_SECTION: &str = "1.3 ";
+const FUSED_KEYWORD: &str = "oh no";
 const LIST_THRESHOLD: usize = 6;
 const REPO_PATH_PREFIXES: &[&str] = &[
     "crates/",
@@ -431,6 +437,122 @@ fn examples_have_out_or_are_imported() {
         "Every example runs as a test (root rule 6): give it a sibling `.out` with its expected \
          stdout, or import it (`so name`) from an example that has one. A project example needs \
          an `expected.out`.",
+    );
+}
+
+/// The words of `.doge` source outside comments and string text; an interpolation hole is code.
+fn code_words(source: &str) -> BTreeSet<String> {
+    fn code(chars: &[char], mut at: usize, in_hole: bool, out: &mut String) -> usize {
+        let mut depth = 0usize;
+        while let Some(&c) = chars.get(at) {
+            match c {
+                '#' => {
+                    while chars.get(at).is_some_and(|&c| c != '\n') {
+                        at += 1;
+                    }
+                    continue;
+                }
+                '"' => {
+                    let raw = at > 0
+                        && chars[at - 1] == 'r'
+                        && !(at > 1 && (chars[at - 2].is_alphanumeric() || chars[at - 2] == '_'));
+                    at = string(chars, at, raw, out);
+                    out.push(' ');
+                    continue;
+                }
+                '{' if in_hole => depth += 1,
+                '}' if in_hole && depth == 0 => return at + 1,
+                '}' if in_hole => depth -= 1,
+                _ => {}
+            }
+            out.push(c);
+            at += 1;
+        }
+        at
+    }
+    fn string(chars: &[char], at: usize, raw: bool, out: &mut String) -> usize {
+        let triple = chars.get(at..at + 3) == Some(&['"'; 3][..]);
+        let mut at = at + if triple { 3 } else { 1 };
+        while let Some(&c) = chars.get(at) {
+            match c {
+                '"' if !triple => return at + 1,
+                '"' if chars.get(at..at + 3) == Some(&['"'; 3][..]) => return at + 3,
+                '\\' if !raw => at += 2,
+                '{' if !raw => {
+                    out.push(' ');
+                    at = code(chars, at + 1, true, out);
+                }
+                _ => at += 1,
+            }
+        }
+        at
+    }
+    let chars: Vec<char> = source.chars().collect();
+    let mut out = String::new();
+    code(&chars, 0, false, &mut out);
+    let words: Vec<&str> = out
+        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .filter(|word| !word.is_empty())
+        .collect();
+    let fused = words.windows(2).any(|pair| pair == ["oh", "no"]);
+    words
+        .into_iter()
+        .map(str::to_string)
+        .chain(fused.then(|| FUSED_KEYWORD.to_string()))
+        .collect()
+}
+
+#[test]
+fn code_words_skip_comments_and_string_text_but_not_holes() {
+    let words = code_words(
+        "bark \"for {len(xs)} if\" # while\nbark r\"{in}\" \"\"\"\nand\n\"\"\"\noh  no err!",
+    );
+    assert_eq!(
+        words,
+        names(["bark", "len", "xs", "r", "oh", "no", "err", FUSED_KEYWORD])
+    );
+}
+
+#[test]
+fn examples_cover_the_language() {
+    let syntax = read(SYNTAX);
+    let reserved: BTreeSet<String> = section_starting(&syntax, 3, RESERVED_SECTION)
+        .map(|section| {
+            backticked_tokens(&body_text(&section))
+                .into_iter()
+                .map(|(_, token)| token.to_string())
+                .collect()
+        })
+        .unwrap_or_else(|| {
+            panic!("{SYNTAX} has no `### {RESERVED_SECTION}…` section; {HOME} reads it")
+        });
+    let used: BTreeSet<String> = files_with_extension(&repo::path("examples"), "doge")
+        .expect("list examples/**/*.doge")
+        .iter()
+        .flat_map(|file| code_words(&repo::read(file).unwrap_or_default()))
+        .collect();
+    let keywords = doge_compiler::keyword_names()
+        .chain([FUSED_KEYWORD])
+        .filter(|word| !reserved.contains(*word));
+    let builtins = doge_compiler::BUILTINS.iter().map(|builtin| builtin.name);
+    let modules = doge_compiler::MODULES
+        .iter()
+        .filter(|module| {
+            module.funcs.is_empty() || module.funcs.iter().any(|f| f.successor.is_none())
+        })
+        .map(|module| module.name);
+    let problems: Vec<String> = keywords
+        .map(|word| ("keyword", word))
+        .chain(builtins.map(|word| ("builtin", word)))
+        .chain(modules.map(|word| ("module", word)))
+        .filter(|(_, word)| !used.contains(*word))
+        .map(|(kind, word)| format!("the {kind} `{word}` appears in no example"))
+        .collect();
+    fail_unless(
+        problems,
+        "Every keyword (but the reserved words, SYNTAX §1.3), builtin, and stdlib module (but a \
+         deprecated one, whose warning a parity case covers) is used by an `examples/*.doge` that \
+         runs on both engines (root rule 6). Add one, with its `.out`.",
     );
 }
 
