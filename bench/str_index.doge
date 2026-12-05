@@ -1,0 +1,13 @@
+# Indexing and slicing text with one non-ASCII character in it.
+such s = "é" + "a" * 300000
+such count = 0
+for i in range(len(s)):
+    if s[i] == "a":
+        count += 1
+bark count
+
+such total = 0
+for i in range(0, len(s), 7):
+    total += len(s[i:i + 50])
+bark total
+wow

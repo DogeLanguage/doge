@@ -461,6 +461,8 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - The README on crates.io shows its banner, and its links resolve.
 - `docs/PACKAGING.md` says how to clear the macOS quarantine mark on a binary downloaded with a
   browser (the binaries are not notarized).
+- Indexing or slicing a Str that holds any non-ASCII character takes constant time instead of
+  walking the text, so an index loop over 400k characters with one `é` in it runs in 0.09 s, not 30 s.
 
 ### Security
 

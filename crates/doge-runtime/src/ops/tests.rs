@@ -725,3 +725,31 @@ fn a_huge_int_in_an_operator_message_is_abbreviated() {
         format!("cannot shift by -{short}: the shift count must be 0 or more")
     );
 }
+
+#[test]
+fn slices_of_long_text_match_a_character_walk() {
+    let text: String = "aé🐕xyz".repeat(40);
+    let chars: Vec<char> = text.chars().collect();
+    let len = i64::try_from(chars.len()).unwrap();
+    let s = Value::str(text.as_str());
+    for (start, end, step) in [
+        (0, len, 1),
+        (70, 200, 3),
+        (199, 3, -5),
+        (-1, -len - 1, -1),
+        (65, 66, 1),
+        (130, 129, -64),
+    ] {
+        let got = slice_get(&s, &int(start), &int(end), &int(step))
+            .unwrap()
+            .to_string();
+        let mut want = String::new();
+        let mut at = if start < 0 { start + len } else { start };
+        let stop = if end < 0 { (end + len).max(-1) } else { end };
+        while (step > 0 && at < stop) || (step < 0 && at > stop) {
+            want.push(chars[usize::try_from(at).unwrap()]);
+            at += step;
+        }
+        assert_eq!(got, want, "{start}:{end}:{step}");
+    }
+}

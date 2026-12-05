@@ -157,7 +157,8 @@ part optional: `xs[1:3]`, `xs[:2]`, `xs[3:]`, `xs[:]`, `xs[::2]`, and the
 reversing `xs[::-1]` all work. Bounds count from the end when negative and clamp
 when out of range (never an error); a `step` of `0` is a catchable `ValueError`, and a
 negative `step` walks backward. Slicing is character-based on a Str, matching
-indexing.
+indexing. Neither depends on where in the text the position is: `s[i]` takes
+constant time and a slice costs its own length, whatever characters `s` holds.
 
 **Ternary (conditional expression).** `a if cond else b` evaluates to `a` when
 `cond` is truthy and `b` otherwise, and only the taken branch runs:
