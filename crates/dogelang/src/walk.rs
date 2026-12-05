@@ -193,13 +193,7 @@ fn climb(path: &Path, cwd: &Path) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("doge-walk-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("scratch dir");
-        dir
-    }
+    use crate::scratch::ScratchDir;
 
     fn touch(path: &Path) {
         std::fs::create_dir_all(path.parent().expect("a parent")).expect("parent dir");
@@ -208,7 +202,8 @@ mod tests {
 
     #[test]
     fn hidden_entries_and_build_output_are_skipped() {
-        let dir = scratch("skip");
+        let scratch = ScratchDir::new("walk-skip").expect("create a scratch dir");
+        let dir = scratch.path();
         for file in [
             "a.doge",
             "sub/b.doge",
@@ -219,29 +214,28 @@ mod tests {
         ] {
             touch(&dir.join(file));
         }
-        let found = files_under(&dir, &|name| name.ends_with(".doge")).expect("walk");
+        let found = files_under(dir, &|name| name.ends_with(".doge")).expect("walk");
         let found: Vec<PathBuf> = found
             .iter()
-            .map(|path| path.strip_prefix(&dir).expect("under dir").to_path_buf())
+            .map(|path| path.strip_prefix(dir).expect("under dir").to_path_buf())
             .collect();
         assert_eq!(
             found,
             vec![PathBuf::from("a.doge"), PathBuf::from("sub/b.doge")]
         );
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[cfg(unix)]
     #[test]
     fn a_symlinked_directory_is_never_followed() {
-        let dir = scratch("loop");
+        let scratch = ScratchDir::new("walk-loop").expect("create a scratch dir");
+        let dir = scratch.path();
         touch(&dir.join("sub/a.doge"));
-        std::os::unix::fs::symlink(&dir, dir.join("sub/back")).expect("make a link cycle");
+        std::os::unix::fs::symlink(dir, dir.join("sub/back")).expect("make a link cycle");
         std::os::unix::fs::symlink(dir.join("sub/a.doge"), dir.join("linked.doge"))
             .expect("link a file");
-        let found = files_under(&dir, &|name| name.ends_with(".doge")).expect("walk");
+        let found = files_under(dir, &|name| name.ends_with(".doge")).expect("walk");
         assert_eq!(found, vec![dir.join("linked.doge"), dir.join("sub/a.doge")]);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
