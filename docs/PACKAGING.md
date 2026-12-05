@@ -182,7 +182,6 @@ checked out beside it; a cached commit builds offline.
 
 ## Editor support
 
-The language server ([CLI.md](CLI.md)) resolves **path** dependencies from disk, so
-a project's cross-package imports get full diagnostics and completion in the editor.
-A git dependency that has not been fetched yet surfaces one honest diagnostic
-pointing you at `doge bark` (which fetches it) rather than a false "unknown module".
+The language server resolves a project's dependencies as `doge build` does, fetching a
+missing git dependency in the background: see
+[CLI.md](CLI.md#editor-integration-language-server).

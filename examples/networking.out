@@ -4,5 +4,14 @@ much ping
 wow pong
 TypeError
 none
+ff00504446
+true
+none
+ValueError
+IOError
+howl.recv_line timed out: no data arrived for 0.05 seconds
+much patience
+ValueError
+TypeError
 IOError
 ValueError: "example.com/treats" is not a full URL: it needs a scheme and host, like https://example.com

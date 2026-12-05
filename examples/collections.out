@@ -4,3 +4,8 @@ kabosu
 name: kabosu
 kind: shibe
 6
+she said "wow"
+["she said \"wow\"", "tab\there", "line\nbreak", "back\\slash"]
+{"key \"k\"": "a \{b}"}
+["\x1b[0m", "héllo 🐶"]
+["she said \"wow\""]

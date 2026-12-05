@@ -3,8 +3,9 @@
 //! the exit code, failing programs included. A case is `<name>.doge`, or a
 //! directory `<name>/` whose entry is `main.doge` (for modules). Beside the
 //! entry, `<stem>.stdin` is fed to stdin and `<stem>.args` holds one script
-//! argument per line, and `<stem>.stderr`, when present, is the stderr both
-//! engines must print (`DOGE_BLESS=1` writes it from the compiled engine).
+//! argument per line, and `<stem>.stdout` and `<stem>.stderr`, when present, are
+//! what both engines must print (`DOGE_BLESS=1` rewrites them from the compiled
+//! engine).
 //!
 //! A known divergence carries a `# parity: diverges <audit id>: <why>` line at the
 //! top of its entry. Such a case passes while the engines differ and fails once
@@ -145,23 +146,24 @@ fn compare(compiled: &Outcome, interpreted: &Outcome) -> Option<String> {
     Some(parts.join("\n"))
 }
 
-/// The stderr a case pins, when it has a `.stderr` file; blessing rewrites it.
-fn expected_stderr(case: &Case, compiled: &Outcome) -> Result<(), Failed> {
-    let path = case.entry.with_extension("stderr");
+/// The output a case pins in its `.stdout` or `.stderr` file, when it has one; blessing
+/// rewrites it.
+fn expected(case: &Case, stream: &str, compiled: &str) -> Result<(), Failed> {
+    let path = case.entry.with_extension(stream);
     if std::env::var_os(BLESS_ENV).is_some() && path.exists() {
-        std::fs::write(&path, &compiled.stderr)
+        std::fs::write(&path, compiled)
             .map_err(|err| format!("could not write {}: {err}", path.display()))?;
     }
-    let Some(expected) = sidecar(&case.entry, "stderr")? else {
+    let Some(pinned) = sidecar(&case.entry, stream)? else {
         return Ok(());
     };
     match first_difference(
-        ("expected", &String::from_utf8_lossy(&expected)),
-        ("compiled", &compiled.stderr),
+        ("expected", &String::from_utf8_lossy(&pinned)),
+        ("compiled", compiled),
     ) {
         None => Ok(()),
         Some(difference) => Err(format!(
-            "{}: stderr differs from {} ({BLESS_ENV}=1 rewrites it)\n{difference}",
+            "{}: {stream} differs from {} ({BLESS_ENV}=1 rewrites it)\n{difference}",
             case.name,
             path.display()
         )
@@ -172,7 +174,8 @@ fn expected_stderr(case: &Case, compiled: &Outcome) -> Result<(), Failed> {
 fn check(case: &Case) -> Result<(), Failed> {
     let compiled = outcome(Engine::Compiled, case)?;
     let interpreted = outcome(Engine::Interpreted, case)?;
-    expected_stderr(case, &compiled)?;
+    expected(case, "stdout", &compiled.stdout)?;
+    expected(case, "stderr", &compiled.stderr)?;
     match (compare(&compiled, &interpreted), &case.diverges) {
         (None, None) | (Some(_), Some(_)) => Ok(()),
         (Some(difference), None) => Err(format!(

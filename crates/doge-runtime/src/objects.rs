@@ -18,10 +18,19 @@ pub fn attr_get(obj: &Value, name: &str) -> DogeResult {
                 ))
             })
         }
-        _ => Err(DogeError::type_error(format!(
-            "cannot read the field {name} of {}",
-            obj.describe()
-        ))),
+        _ => {
+            let err = DogeError::type_error(format!(
+                "cannot read the field {name} of {}",
+                obj.describe()
+            ));
+            Err(if crate::methods::has_builtin_method(obj, name) {
+                err.with_hint(format!(
+                    "{name} is a method: add the parentheses to call it, .{name}()"
+                ))
+            } else {
+                err
+            })
+        }
     }
 }
 
@@ -280,6 +289,17 @@ mod tests {
         let err = no_such_method(&Value::object(0, "Shibe"), "fly");
         assert_eq!(err.kind, ErrorKind::AttrError);
         assert_eq!(err.message, "a Shibe has no method fly");
+    }
+
+    #[test]
+    fn reading_a_builtin_method_without_a_call_hints_the_parentheses() {
+        let err = attr_get(&Value::str("a"), "upper").unwrap_err();
+        assert_eq!(err.message, "cannot read the field upper of a Str");
+        assert_eq!(
+            err.hint(),
+            Some("upper is a method: add the parentheses to call it, .upper()")
+        );
+        assert_eq!(attr_get(&Value::str("a"), "nope").unwrap_err().hint(), None);
     }
 
     #[test]

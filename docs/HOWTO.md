@@ -28,6 +28,7 @@ fetch.write("shibes.txt", "kabosu\ncheems\nwalter\n")
 
 for number, line in enumerate(fetch.read("shibes.txt").lines(), start = 1):
     bark "{number}: {line}"
+wow
 ```
 
 `fetch.read` returns the whole file as one Str and `lines()` splits it at each `\n` or `\r\n`,
@@ -46,6 +47,7 @@ bark dog["tricks"][0]                # sit
 
 dog["age"] = 18
 bark json.emit(dog)                  # {"name":"kabosu","tricks":["sit","stay"],"age":18}
+wow
 ```
 
 A JSON object becomes a Dict, an array a List, and `null` is `none`; `json.emit` turns them back
@@ -69,6 +71,7 @@ such reply = howl.request("POST", "https://httpbin.org/post", {
 })
 if reply["status"] == 200:
     bark json.parse(reply["body"])["json"]["name"]
+wow
 ```
 
 Every call returns a Dict with `status`, `body`, and `headers`. A non-2xx status is an ordinary
@@ -86,6 +89,7 @@ if result["code"] == 0:
     bark result["stdout"].trim()
 else:
     bark "git failed: {result["stderr"]}"
+wow
 ```
 
 `chase.run(cmd, args, stdin)` runs a program directly, never through a shell, so arguments need no
@@ -118,6 +122,7 @@ oh no err!
         bonk err
 anyway
     bark "config checked"
+wow
 ```
 
 An error class inherits `Error` (or a built-in kind such as `ValueError`), and `super.init(message)`
@@ -140,6 +145,7 @@ bark [d["name"] for d in youngest_first]          # ["walter", "cheems", "kabosu
 dogs.sort(key = much d: d["name"], reverse = true)
 bark dogs[0]["name"]                               # walter
 bark max(dogs, key = much d: d["age"])["name"]      # kabosu
+wow
 ```
 
 `sorted` returns a new List and `xs.sort` sorts in place; both take a `key` function and
@@ -157,6 +163,7 @@ bark "{7:03}"                        # 007
 bark "{42:>6}|"                      #     42|
 bark "{255:x}"                       # ff
 bark dec("19.99") * 3                # 59.97
+wow
 ```
 
 A format spec goes after `:` inside a hole: fill and alignment, sign, width, `,` grouping,
@@ -180,6 +187,7 @@ wow
 
 such test_slugify_keeps_a_word:
     amaze slugify("doge") == "doge", "a single word stays as it is"
+wow
 wow
 ```
 
@@ -245,6 +253,7 @@ such worker much bowl, name:
 wow
 pack.fetch(pack.zoom(worker, [bowl, "kabosu"]))
 bark pack.sniff(bowl)                       # kabosu is done
+wow
 ```
 
 `pack.zoom(f, args)` runs `f` on its own thread (a pup) and `pack.fetch` waits for its result, or

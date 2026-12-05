@@ -272,9 +272,11 @@ starts with `test`; its body asserts with `amaze` ([SYNTAX.md](SYNTAX.md) §7). 
 `test`-prefixed function that takes arguments is not run: `doge test` warns about it
 (`very test. much skip.`) so a test never goes missing silently.
 
-```
+```doge
 such test_addition:
     amaze 1 + 1 == 2
+wow
+
 wow
 ```
 
@@ -433,3 +435,14 @@ leaks"), while a missing or failing linker, a network or registry problem, a ful
 disk, a damaged download, a broken `rustc`, or a missing `--target` is a setup error
 with its own headline and fix. If no Rust toolchain is found, the CLI explains how
 to install one.
+
+## Environment
+
+| Variable | Effect |
+|---|---|
+| `DOGE_CACHE_DIR` | where the build cache lives ([Build cache](#build-cache)) |
+| `DOGE_HISTORY` | the REPL history file; empty keeps no history ([REPL](#repl)) |
+| `NO_COLOR`, `CLICOLOR`, `CLICOLOR_FORCE`, `TERM` | whether `--color auto` colours output ([Arguments and options](#arguments-and-options)) |
+| `LC_ALL`, `LC_CTYPE`, `LANG` | whether `doge test` marks results `✓`/`✗` or `ok`/`FAILED` ([Arguments and options](#arguments-and-options)) |
+| `RUSTC` | the `rustc` whose version is checked before a build ([Toolchain handling](#toolchain-handling)) |
+| `RUSTFLAGS` | extra rustflags for script builds, after doge's own ([Build cache](#build-cache)) |

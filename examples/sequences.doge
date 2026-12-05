@@ -29,6 +29,7 @@ bark sum([dec("0.1"), dec("0.2")])
 
 # min and max return the first of equals; a NaN sorts last.
 bark min([2, 1, 1.0])
+bark min([3, 2.5])
 bark max([1, 2, 2.0])
 bark max([1, float("nan")])
 bark min(["b", "a", "c"])

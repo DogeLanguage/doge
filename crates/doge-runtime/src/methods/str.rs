@@ -138,6 +138,12 @@ pub(super) fn str_method(text: &Str, name: &str, args: Vec<Value>) -> DogeResult
                 DogeError::value_error("cannot decode this Str as Bytes (not valid hex)")
             })
         }
+        "join" => Err(
+            DogeError::attr_error("a Str has no method join").with_hint(format!(
+                "join is a List method: call it on the List, as parts.join({})",
+                Value::Str(text.clone()).repr()
+            )),
+        ),
         _ => Err(DogeError::attr_error(format!("a Str has no method {name}"))),
     }
 }

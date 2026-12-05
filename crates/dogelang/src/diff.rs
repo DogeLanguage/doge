@@ -20,8 +20,7 @@ enum Op {
 pub fn unified(path: &str, old: &str, new: &str, painter: Painter) -> String {
     let a: Vec<&str> = old.split_inclusive('\n').collect();
     let b: Vec<&str> = new.split_inclusive('\n').collect();
-    let mut ops = Vec::with_capacity(a.len().max(b.len()));
-    diff(&a, &b, &mut ops);
+    let ops = edit_script(&a, &b);
     if ops.iter().all(|op| *op == Op::Equal) {
         return String::new();
     }
@@ -102,6 +101,20 @@ fn hunks(ops: &[Op]) -> Vec<(usize, usize)> {
         }
     }
     hunks
+}
+
+/// The shortest edit script from `a` to `b`, each run of changes written as all its deletions
+/// before all its insertions, as `diff -u` and git show a replaced block.
+fn edit_script(a: &[&str], b: &[&str]) -> Vec<Op> {
+    let mut ops = Vec::with_capacity(a.len().max(b.len()));
+    diff(a, b, &mut ops);
+    for run in ops.split_mut(|op| *op == Op::Equal) {
+        let deletes = run.iter().filter(|op| **op == Op::Delete).count();
+        let (removed, added) = run.split_at_mut(deletes);
+        removed.fill(Op::Delete);
+        added.fill(Op::Insert);
+    }
+    ops
 }
 
 fn diff(a: &[&str], b: &[&str], ops: &mut Vec<Op>) {
@@ -267,8 +280,11 @@ mod tests {
 
     /// Applies the edit script, proving it turns `a` into `b`.
     fn replay(a: &[&str], b: &[&str]) -> (Vec<String>, usize) {
-        let mut ops = Vec::new();
-        diff(a, b, &mut ops);
+        let ops = edit_script(a, b);
+        assert!(
+            !ops.windows(2).any(|pair| pair == [Op::Insert, Op::Delete]),
+            "a change run lists its deletions first: {ops:?}"
+        );
         let (mut i, mut j, mut out, mut edits) = (0, 0, Vec::new(), 0);
         for op in ops {
             match op {
@@ -303,6 +319,7 @@ mod tests {
             ("a", "b", 2),
             ("abcdef", "azcdyf", 4),
             ("xaxbxc", "abc", 3),
+            ("acba", "cdd", 5),
         ];
         for (old, new, minimal) in cases {
             let a: Vec<String> = old.chars().map(String::from).collect();

@@ -80,6 +80,7 @@ stripped, and at end of input (Ctrl-D, or a closed pipe) `gib` returns `none`:
 ```doge
 such name = gib("who is a good dog? ")
 bark "much hello {name}"
+wow
 ```
 
 A line that is not UTF-8 text is a catchable `IOError` naming the first bad byte
@@ -112,6 +113,7 @@ such xs = [3, 1, 2]
 xs.append(4)          # [3, 1, 2, 4]
 xs.sort()             # [1, 2, 3, 4]
 bark xs.pop()         # 4
+wow
 ```
 
 ### List methods
@@ -152,6 +154,7 @@ bark "much wow".index_of("bork")     # none
 such at = "kabosu".index_of("bos")
 if at != none:
     bark "kabosu"[at:]               # bosu
+wow
 ```
 
 #### Sorting
@@ -283,6 +286,7 @@ such body = bytes("--X--body--X--")
 bark body.index_of(bytes("--X--")) # 0
 bark body.contains(bytes("body"))  # true
 bark len(body.split(bytes("--X--"))) # 3
+wow
 ```
 
 ### Str methods
@@ -329,6 +333,7 @@ bark "kabosu.doge".ends_with(".doge") # true
 bark "7".pad_start(3, "0")          # 007
 bark "{"A".code()} {char(66)}"      # 65 B
 bark "2024".is_digit()              # true
+wow
 ```
 
 ### Decimal
@@ -366,6 +371,7 @@ such price = dec("19.99")
 bark price * 3                 # 59.97
 bark dec("1") / dec("4")       # 0.25
 bark dec("0.10") == dec("0.1") # true
+wow
 ```
 
 `dec` and `json`/`dson`: `json.emit` writes a Decimal as a bare JSON number, the digits it
@@ -435,6 +441,7 @@ bark nerd.round(2.675, 2)   # 2.68
 bark nerd.pow(2, 100)   # 1267650600228229401496703205376
 bark nerd.log(1024, 2)  # 10.0
 bark nerd.isnan(nerd.nan)   # true
+wow
 ```
 
 ### `strings`: text helpers (deprecated)
@@ -558,6 +565,7 @@ fetch.make_dir("logs")
 bark fetch.stat("notes.txt")["size"]
 bark fetch.join("logs", "run.txt")
 fetch.remove_dir("logs")
+wow
 ```
 
 ### `env`: arguments and environment
@@ -730,6 +738,7 @@ such resp = howl.request("POST", "https://api.example.com/invoices", {
 })
 bark resp["status"]                       # Int
 bark resp["headers"]["content-type"]      # response headers, keys lowercased
+wow
 ```
 
 ### `pack`: threads and channels
@@ -803,6 +812,7 @@ for p in pups:
 such bowl = pack.bowl()
 pack.drop(bowl, "treat")
 bark pack.sniff(bowl)              # treat
+wow
 ```
 
 ### `json`: JSON parse and emit
@@ -872,6 +882,7 @@ pls
     json.parse("[1, 2,")
 oh no err!
     bark err.type                    # ValueError
+wow
 ```
 
 ### `dson`: DSON parse and emit
@@ -914,6 +925,7 @@ bark dson.emit(doc)
 such back = dson.parse(dson.emit(doc))
 bark back["age"]                     # 7
 bark dson.parse("so yes and no and empty many")   # [true, false, none]
+wow
 ```
 
 ### `nap`: time and clocks
@@ -980,6 +992,7 @@ pls
     nap.parse("not a date")
 oh no err!
     bark err.type                    # ValueError
+wow
 ```
 
 ### `roll`: random numbers and sampling
@@ -1029,6 +1042,7 @@ pls
     roll.choice([])
 oh no err!
     bark err.type                    # ValueError
+wow
 ```
 
 ### `chase`: subprocess
@@ -1085,6 +1099,7 @@ pls
     chase.run("doge-no-such-program", [], none)
 oh no err!
     bark err.type                    # IOError
+wow
 ```
 
 ### `crypto`: hashing, HMAC, and secure randomness
@@ -1147,6 +1162,7 @@ pls
     crypto.token(0)
 oh no err!
     bark err.type                    # ValueError
+wow
 ```
 
 A `so <name>` import that is not a stdlib module resolves to the user file

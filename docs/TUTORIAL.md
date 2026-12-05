@@ -399,13 +399,14 @@ doge test
 
 ```text
 such test: test_dogs.doge
-  ok test_seniors_are_ten_or_older
-  ok test_find_raises_for_a_stranger
+  ✓ test_seniors_are_ten_or_older
+  ✓ test_find_raises_for_a_stranger
 
 much wow. very pass. 2 passed.
 ```
 
-A falsy `amaze` fails its test, and the report points at that line with the `amaze`'s message. `doge test --filter find`
+In a pipe or a CI log the marks read `ok` and `FAILED` instead. A falsy `amaze` fails its
+test, and the report points at that line with the `amaze`'s message. `doge test --filter find`
 runs only the tests whose name contains `find`. Tests run on doge's interpreter, so there is no
 build to wait for. Every option is in [CLI.md](CLI.md#testing).
 
@@ -415,7 +416,7 @@ build to wait for. Every option is in [CLI.md](CLI.md#testing).
 indents, a space around `=` and binary operators, a space after each comma. Say `dogs.doge` held
 this:
 
-```doge
+```doge fragment
 such fee much dog,discount=0:
   such base=50 if dog.is_senior() else 120
   return base-discount

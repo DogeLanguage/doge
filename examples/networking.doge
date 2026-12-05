@@ -33,6 +33,66 @@ howl.close(conn)
 bark howl.recv_line(client)
 howl.close(client)
 
+# Bytes: send_bytes and recv_bytes carry any binary through, where recv would
+# raise an IOError. Five raw bytes, two of them not valid text (0xff, 0x00):
+such uploader = howl.connect("127.0.0.1", port)
+such upload = howl.accept(server)
+such payload = bytes([255, 0, 80, 68, 70])
+howl.send_bytes(uploader, payload)
+
+# Read exactly five bytes back, accumulating in case they arrive in pieces:
+# byte-accurate framing, the way an HTTP body of a known Content-Length is read.
+such body = bytes("")
+while len(body) < 5:
+    such chunk = howl.recv_bytes(upload, 5 - len(body))
+    body = body + chunk
+bark body.hex()
+bark body == payload
+
+# Once the peer closes, recv_bytes reads end-of-input as none, and a
+# non-positive byte count is a catchable ValueError.
+howl.close(uploader)
+bark howl.recv_bytes(upload, 16)
+pls
+    howl.recv_bytes(upload, 0)
+oh no err!
+    bark err.type
+howl.close(upload)
+
+# With a read timeout set, a recv that waits too long for data is a catchable
+# IOError instead of blocking forever. The portable response is to close the
+# connection.
+such idle = howl.connect("127.0.0.1", port)
+such waiting = howl.accept(server)
+howl.set_timeout(waiting, 0.05)
+pls
+    howl.recv_line(waiting)
+oh no err!
+    bark err.type
+    bark err.message
+    howl.close(waiting)
+howl.close(idle)
+
+# none clears the timeout: reads block until data or end of input again.
+such caller = howl.connect("127.0.0.1", port)
+such answer = howl.accept(server)
+howl.set_timeout(answer, 0.05)
+howl.set_timeout(answer, none)
+howl.send(caller, "much patience\n")
+bark howl.recv_line(answer)
+
+# A zero or negative timeout is a ValueError; a listener is a TypeError.
+pls
+    howl.set_timeout(answer, 0)
+oh no err!
+    bark err.type
+pls
+    howl.set_timeout(server, 1)
+oh no err!
+    bark err.type
+howl.close(caller)
+howl.close(answer)
+
 # Connecting where nothing listens is a catchable IOError. Grab the port, close
 # the listener, then try to reach it.
 such dead_port = howl.port(server)

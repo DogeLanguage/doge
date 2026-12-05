@@ -1,0 +1,10 @@
+# A Str method read without a call, and join called on the separator, both hint the fix.
+pls
+    bark "a".upper
+oh no err!
+    bark err.hint
+pls
+    bark " ".join(["a"])
+oh no err!
+    bark err.hint
+wow

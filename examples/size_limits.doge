@@ -1,6 +1,8 @@
-# One Int or Decimal holds at most 32 MiB. A result past that is refused before
-# it is computed: a catchable Overflow, never a crash or an endless wait.
+# Sizes have limits, and going past one is a catchable error, never a crash or an
+# endless wait. One Int or Decimal holds at most 32 MiB: a result past that is a
+# catchable Overflow, refused before it is computed.
 
+so crypto
 so nap
 so nerd
 
@@ -59,4 +61,40 @@ pls
 oh no err!
     bark err.type + ": " + err.message
 bark len(str(10 ** 400))
+
+# A size far past what memory can hold is a catchable error too. A range makes
+# its Ints as they are walked, so a huge one is fine until a List of every Int
+# is asked for.
+such counted = range(0, 2 ** 62)
+bark len(counted)
+pls
+    bark len(list(counted))
+oh no err!
+    bark err.type + ": " + err.message
+
+pls
+    such secret = crypto.token(2 ** 62)
+    bark len(secret)
+oh no err!
+    bark err.type + ": " + err.message
+
+pls
+    secret = crypto.token(1048577)
+    bark len(secret)
+oh no err!
+    bark err.type + ": " + err.message
+
+bark len(crypto.token(1048576))
+
+pls
+    such text = "a" * 2 ** 62
+    bark len(text)
+oh no err!
+    bark err.type + ": " + err.message
+
+pls
+    such zeros = [0] * 2 ** 62
+    bark len(zeros)
+oh no err!
+    bark err.type + ": " + err.message
 wow
