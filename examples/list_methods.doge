@@ -65,4 +65,14 @@ pls
     words.sort(reverse = "yes")
 oh no err!
     bark err.type + ": " + err.message
+
+# An index past every machine Int is out of bounds like any other; as a
+# search start it finds nothing, or counts from the start when negative.
+such far = 2 ** 70
+for attempt in [(much: [1].pop(far)), (much: [1].insert(-far, 0))]:
+    pls
+        attempt()
+    oh no err!
+        bark err.type + ": " + err.message
+bark "{[1, 2].index_of(2, far)} {[1, 2].index_of(2, -far)} {"wow".index_of("w", far)}"
 wow

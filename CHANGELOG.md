@@ -480,6 +480,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - `dson.emit(-0.0)` keeps the sign (`-0.0`), as `json.emit` does. STDLIB now says that `json.emit`
   writes a Decimal and `dson.emit` refuses one.
 - `bytes([256])` says `from 0 to 255` instead of a Rust range.
+- `List.pop` and `List.insert` with an index past every machine Int raise `IndexOutOfBounds`, as
+  indexing does, instead of a `ValueError`; such an `index_of` start finds nothing (or, negative,
+  searches from the start).
 
 ### Security
 

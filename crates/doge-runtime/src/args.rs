@@ -48,9 +48,41 @@ pub(crate) fn index_arg(label: impl Display, expected: &str, v: &Value) -> DogeR
     }
 }
 
+/// Where `index` falls among `len` items, counting from the end when negative.
+/// With `end_ok`, `len` itself is a place too (inserting at the end). An Int
+/// outside the items, however large, is an `IndexOutOfBounds`, as indexing is.
+pub(crate) fn position_arg(
+    label: impl Display,
+    index: &Value,
+    len: usize,
+    end_ok: bool,
+) -> DogeResult<usize> {
+    let Value::Int(n) = index else {
+        return Err(needs(label, "an Int index", index));
+    };
+    let places = if end_ok { len.saturating_add(1) } else { len };
+    n.to_i64()
+        .and_then(|i| {
+            let from_start = if i < 0 {
+                i.checked_add(i64::try_from(len).ok()?)?
+            } else {
+                i
+            };
+            usize::try_from(from_start).ok()
+        })
+        .filter(|&at| at < places)
+        .ok_or_else(|| {
+            DogeError::index_out_of_bounds(format!(
+                "index {} is out of bounds for length {len}",
+                brief_int(n)
+            ))
+        })
+}
+
 /// Where an `index_of` search over `len` items begins: 0 when `start` is
 /// omitted, and a negative `start` counts from the end, stopping at 0. The
-/// result may lie past `len`, where nothing is found.
+/// result may lie past `len`, where nothing is found, as it does for a start
+/// past every machine Int.
 pub(crate) fn search_start(
     label: impl Display,
     start: Option<&Value>,
@@ -59,9 +91,14 @@ pub(crate) fn search_start(
     let Some(start) = start else {
         return Ok(0);
     };
-    let n = index_arg(label, "an Int start", start)?;
-    let magnitude = usize::try_from(n.unsigned_abs()).unwrap_or(usize::MAX);
-    Ok(if n < 0 {
+    let Value::Int(n) = start else {
+        return Err(needs(label, "an Int start", start));
+    };
+    let magnitude = n
+        .to_i64()
+        .and_then(|n| usize::try_from(n.unsigned_abs()).ok())
+        .unwrap_or(usize::MAX);
+    Ok(if n.is_negative() {
         len.saturating_sub(magnitude)
     } else {
         magnitude
