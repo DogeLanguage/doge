@@ -144,7 +144,7 @@ impl Resolver<'_> {
             None => Some(site.kwargs.len()),
             Some(BindError::TooMany { .. }) => None,
             Some(BindError::TooFew { .. }) if site.kwargs.is_empty() => None,
-            Some(BindError::TooFew { .. }) => Some(site.kwargs.len()),
+            Some(BindError::TooFew { .. } | BindError::Missing { .. }) => Some(site.kwargs.len()),
             Some(
                 BindError::UnknownKw { index, .. }
                 | BindError::VarargKw { index, .. }
@@ -162,7 +162,9 @@ impl Resolver<'_> {
             return Ok(());
         };
         let code = match err {
-            BindError::TooMany { .. } | BindError::TooFew { .. } => codes::ARITY,
+            BindError::TooMany { .. } | BindError::TooFew { .. } | BindError::Missing { .. } => {
+                codes::ARITY
+            }
             BindError::UnknownKw { .. }
             | BindError::VarargKw { .. }
             | BindError::PositionalOnly { .. } => codes::KEYWORD_UNKNOWN,
@@ -187,5 +189,11 @@ impl Resolver<'_> {
 /// ones the spread cannot mend: each names a keyword that fails whatever the
 /// spread holds.
 fn keyword_error(err: Option<BindError>) -> Option<BindError> {
-    err.filter(|err| !matches!(err, BindError::TooMany { .. } | BindError::TooFew { .. }))
+    let mendable = |err: &BindError| {
+        matches!(
+            err,
+            BindError::TooMany { .. } | BindError::TooFew { .. } | BindError::Missing { .. }
+        )
+    };
+    err.filter(|err| !mendable(err))
 }

@@ -133,8 +133,25 @@ impl Signature<'_> {
             };
             return Err(DogeError::type_error(wrong).with_hint(self.render(label)));
         }
-        if slots.iter().take(self.required).any(Option::is_none) {
-            return Err(self.arity_error(label, got));
+        let missing: Vec<&str> = self
+            .names
+            .iter()
+            .zip(&slots)
+            .take(self.required)
+            .filter(|(_, slot)| slot.is_none())
+            .map(|(name, _)| *name)
+            .collect();
+        if !missing.is_empty() {
+            if got < self.required {
+                return Err(self.arity_error(label, got));
+            }
+            let noun = if missing.len() == 1 {
+                "parameter"
+            } else {
+                "parameters"
+            };
+            let message = format!("{label} is missing {noun} {}", missing.join(", "));
+            return Err(DogeError::type_error(message).with_hint(self.render(label)));
         }
         Ok(Bound { slots, rest })
     }
@@ -309,12 +326,13 @@ mod tests {
             (message.as_str(), hint),
             ("greet takes 1 or 2 arguments, got 3", None)
         );
-        let (message, _) = error(
+        let (message, hint) = error(
             &GREET,
             "greet",
             CallArgs::keyed(Vec::new(), vec![("mood", Value::None)]),
         );
-        assert_eq!(message, "greet takes 1 or 2 arguments, got 1");
+        assert_eq!(message, "greet is missing parameter name");
+        assert_eq!(hint.as_deref(), Some("greet(name, mood = …)"));
     }
 
     #[test]

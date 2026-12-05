@@ -86,6 +86,7 @@ fixtures! {
     arity_constructor,
     arity_function,
     arity_local_function,
+    arity_missing_parameter,
     arity_optional,
     arity_range,
     arity_spread,

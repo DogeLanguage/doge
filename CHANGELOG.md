@@ -442,6 +442,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   `oh no type!`) hides the builtin only inside its loop or handler: before and after the block,
   and in functions written outside it, the builtin works again. W0303 now says "in this loop" or
   "in this handler".
+- A keyword call that passes enough arguments but leaves a required parameter unfilled now says
+  `k is missing parameter a` (E0401 at compile time, a `TypeError` through a value) instead of
+  the contradictory `k takes 1 or 2 arguments, got 1`.
 
 ### Security
 

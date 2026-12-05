@@ -1,0 +1,4 @@
+["TypeError", "k is missing parameter a", "k(a, b = …)"]
+["TypeError", "P is missing parameter x", "P(x, y = …)"]
+much (line 25) is missing parameters a, b
+much (line 25) takes 2 to 4 arguments, got 1

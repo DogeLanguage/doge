@@ -154,8 +154,10 @@ impl NativeSignature {
             }
             slots[at] = Some(positional + index);
         }
-        if slots.iter().take(self.required).any(Option::is_none) {
-            return Err(BindError::TooFew { got });
+        let filled = self.names.iter().zip(&slots).take(self.required);
+        let filled = filled.map(|(name, slot)| (*name, slot.is_some()));
+        if let Some(err) = BindError::unfilled(filled, self.required, got) {
+            return Err(err);
         }
         slots.extend((named..positional).map(Some));
         Ok(slots)
@@ -261,7 +263,10 @@ mod tests {
             sorted.bind(1, &["nope"]),
             Err(BindError::UnknownKw { index: 0, .. })
         ));
-        assert_eq!(sorted.bind(0, &["key"]), Err(BindError::TooFew { got: 1 }));
+        assert!(matches!(
+            sorted.bind(0, &["key"]),
+            Err(BindError::Missing { .. })
+        ));
         assert_eq!(sorted.bind(4, &[]), Err(BindError::TooMany { got: 4 }));
         let zip = builtin("zip").unwrap();
         assert_eq!(zip.bind(3, &[]), Ok(vec![Some(0), Some(1), Some(2)]));

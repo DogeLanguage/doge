@@ -65,6 +65,11 @@ pub enum BindError {
         index: usize,
         name: String,
     },
+    /// Required parameters a keyword call left unfilled although it passed
+    /// enough arguments: the keywords named optional ones instead.
+    Missing {
+        names: Vec<String>,
+    },
     /// A builtin's required parameter, which only a position can fill.
     PositionalOnly {
         index: usize,
@@ -95,6 +100,36 @@ impl BindError {
                 format!("{name} is the many parameter and cannot be given by keyword")
             }
             BindError::Repeated { name, .. } => format!("{label} got parameter {name} twice"),
+            BindError::Missing { names } => {
+                let noun = if names.len() == 1 {
+                    "parameter"
+                } else {
+                    "parameters"
+                };
+                format!("{label} is missing {noun} {}", names.join(", "))
+            }
+        }
+    }
+
+    /// The error for the required parameters (`names` paired with whether a
+    /// call filled each) left unfilled once `got` arguments are bound, if any:
+    /// too few arguments when `got` could not fill them all, else the ones the
+    /// call skipped.
+    pub fn unfilled<'n>(
+        required: impl Iterator<Item = (&'n str, bool)>,
+        count: usize,
+        got: usize,
+    ) -> Option<BindError> {
+        let names: Vec<String> = required
+            .filter(|(_, filled)| !filled)
+            .map(|(name, _)| name.to_string())
+            .collect();
+        if names.is_empty() {
+            None
+        } else if got < count {
+            Some(BindError::TooFew { got })
+        } else {
+            Some(BindError::Missing { names })
         }
     }
 }
@@ -162,6 +197,15 @@ impl Params {
                 return Err(BindError::Repeated { index, name });
             }
             slots[param] = Some(Slot::Kw(index));
+        }
+        let required = self
+            .params
+            .iter()
+            .zip(&slots)
+            .filter(|(param, _)| param.default.is_none());
+        let filled = required.map(|(param, slot)| (param.name.as_str(), slot.is_some()));
+        if let Some(err) = BindError::unfilled(filled, self.required(), got) {
+            return Err(err);
         }
         let slots = slots
             .into_iter()

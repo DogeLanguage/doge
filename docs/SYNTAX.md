@@ -712,7 +712,11 @@ Parameters, defaults, keyword arguments, and variadics:
   what the function accepts: `add2 takes 2 arguments, got 1` when exact,
   `greet takes 1 or 2 arguments, got 0` when one is optional, `pick takes 1 to 3
   arguments, got 4` for a wider range, or `party takes at least 1 argument, got 0`
-  for a variadic function.
+  for a variadic function. A call with keywords that passes enough arguments but
+  leaves a required parameter unfilled names it instead: with `such greet much
+  name, mood = "happy":`, `greet(mood = "sleepy")` is `greet is missing parameter
+  name` (a compile error when doge knows the callee, else a catchable `TypeError`),
+  with the call shape as the hint.
 - A positional argument written `many xs` **spreads** a List into separate
   arguments, the mirror of a `many rest` parameter: `add3(many [1, 2, 3])`,
   `party("kabosu", many friends)`. A call may hold any number of spreads anywhere

@@ -902,6 +902,8 @@ A call passes more or fewer arguments than the function, method, constructor, or
 The message states what it accepts and the hint shows its parameters. A call with a `many xs`
 spread is counted when it runs (a catchable `TypeError` with the same wording), so here it is
 reported only when the arguments written without a spread are already too many ("got at least").
+A keyword call that passes enough arguments but leaves a required parameter unfilled names it:
+`greet is missing parameter name`.
 
 ```doge
 bark len(1, 2, 3)
