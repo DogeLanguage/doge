@@ -12,3 +12,10 @@ Overflow: nap.rest needs a number a Float can hold, but this Int is past the lar
 0
 IndexOutOfBounds: index 1000000000…0000000000 (401 digits) is out of bounds for length 1
 401
+4611686018427387904
+Overflow: list would need all 4611686018427387904 Ints of this range at once, more than fits in memory
+ValueError: crypto.token draws at most 1048576 bytes (1 MiB) at once, got 4611686018427387904
+ValueError: crypto.token draws at most 1048576 bytes (1 MiB) at once, got 1048577
+1048576
+Overflow: repeat count 4611686018427387904 produces a sequence that is too large
+Overflow: repeat count 4611686018427387904 produces a sequence that is too large

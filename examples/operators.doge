@@ -82,4 +82,39 @@ pls
 oh no err!
     bark "caught bitwise on a non-int"
 
+# Repetition: * repeats a Str or List, either side; a count of 0 or less gives empty.
+bark "ab" * 3
+bark 2 * "wow"
+bark [0] * 3
+bark 2 * ["doge", "wow"]
+bark "doge" * 0
+bark [1, 2] * -2
+
+# Nothing repeated any number of times is still nothing, at once.
+bark len("" * 10 ** 30)
+bark [] * 10 ** 30
+
+# Float // and % agree: a == (a // b) * b + a % b.
+bark 1 // 0.1
+bark 1 % 0.1
+bark 7.5 // -2
+bark 7.5 % -2
+bark -4.0 % 2.0
+such a = 5.3
+such b = 0.7
+bark (a // b) * b + a % b == a
+
+# Decimal // and % are exact at any size.
+such huge = dec("1" + "0" * 120 + ".5")
+such q = huge // dec("3")
+such r = huge % dec("3")
+bark r
+bark q * dec("3") + r == huge
+bark dec("-7.5") // dec("2")
+bark dec("-7.5") % dec("2")
+
+# A Decimal quotient that never ends keeps 100 significant digits.
+bark dec("1") / dec("3")
+bark dec("2") / dec("3")
+bark dec("1") / dec("8")
 wow

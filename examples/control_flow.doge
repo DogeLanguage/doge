@@ -26,4 +26,9 @@ if "":
     bark "empty is truthy"
 else:
     bark "empty is falsy"
+
+# and/or give a Bool, and stop as soon as the answer is known.
+bark 0 or "doge"
+bark 1 and 0
+bark true or 1 // 0 == 0
 wow
