@@ -234,19 +234,8 @@ impl Codegen {
                     call
                 }
             }
-            Expr::Lambda {
-                params,
-                body,
-                span,
-                frame,
-            } => {
-                let label = LambdaRef {
-                    params,
-                    body,
-                    span: *span,
-                    frame,
-                }
-                .label();
+            Expr::Lambda { span, frame, .. } => {
+                let label = self.fn_info(emit, *span).name;
                 self.closure_value((&label, frame), *span, emit)
             }
             Expr::Comprehension {

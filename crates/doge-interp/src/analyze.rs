@@ -12,11 +12,12 @@ use crate::{by_id_mut, cell, Callable, Cell, ClassData, Ctx, Interp, Locals, Tem
 
 impl Interp {
     /// Returns the file's top-level functions, each with its `fn_id`, for
-    /// [`Interp::hoist_functions`].
+    /// [`Interp::hoist_functions`]. A `module` names its lambdas by its path.
     pub(crate) fn analyze_file<'a>(
         &mut self,
         stmts: &'a [dc::Stmt],
         fid: u32,
+        module: Option<&str>,
     ) -> Vec<(dc::FuncDefRef<'a>, usize)> {
         let mut top_level = Vec::new();
         for def in stmts.iter().filter_map(dc::FuncDefRef::of) {
@@ -101,7 +102,7 @@ impl Interp {
         for lambda in dc::lambdas(stmts) {
             let template = Template {
                 file_id: fid,
-                label: Rc::from(lambda.label()),
+                label: Rc::from(lambda.label(module)),
                 params: lambda.params.clone(),
                 body: Rc::from(lambda.body_stmts()),
                 frame: lambda.frame.clone(),

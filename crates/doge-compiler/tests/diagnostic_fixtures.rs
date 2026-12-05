@@ -162,6 +162,7 @@ fixtures! {
     indent_mismatch,
     inheritance_cycle,
     interp_empty_hole,
+    interp_lambda_hole,
     interp_unclosed_hole,
     interp_undeclared,
     isa_not_a_class,

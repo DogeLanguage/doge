@@ -17,7 +17,7 @@ str(none, none) TypeError: str takes 1 argument, got 2
 str(nope = none) TypeError: str has no parameter nope | such fix: str(thing)
 int() TypeError: int takes 1 or 2 arguments, got 0
 int(none, none, none) TypeError: int takes 1 or 2 arguments, got 3
-int(nope = none) TypeError: int has no parameter nope | such fix: int(thing, base = …)
+int(nope = none) TypeError: int has no parameter nope | such fix: int(thing) or int(text, base)
 int(none) TypeError: cannot turn a None into an Int
 int("x") ValueError: cannot turn "x" into an Int
 int(bytes([255])) TypeError: cannot turn a Bytes into an Int
@@ -145,7 +145,7 @@ dec("UTC") ValueError: cannot turn "UTC" into a Decimal
 dec("1very777") ValueError: cannot turn "1very777" into a Decimal
 range() TypeError: range takes 1 to 3 arguments, got 0
 range(none, none, none, none) TypeError: range takes 1 to 3 arguments, got 4
-range(nope = none) TypeError: range has no parameter nope | such fix: range(start, [stop], [step])
+range(nope = none) TypeError: range has no parameter nope | such fix: range(n), range(a, b), or range(a, b, step)
 range(none) TypeError: range needs an Int bound, got a None
 range(true) TypeError: range needs an Int bound, got a Bool
 range(2.5) TypeError: range needs an Int bound, got a Float
@@ -169,7 +169,7 @@ range(-1, -1, "x") TypeError: range needs an Int step, got a Str
 range(-1, -1, [1]) TypeError: range needs an Int step, got a List
 range(-1, -1, {a: 1}) TypeError: range needs an Int step, got a Dict
 gib(none, none) TypeError: gib takes 0 or 1 arguments, got 2
-gib(nope = none) TypeError: gib has no parameter nope | such fix: gib(prompt = …)
+gib(nope = none) TypeError: gib has no parameter nope | such fix: gib() or gib("prompt")
 gib(none) TypeError: gib needs a Str prompt, got a None
 gib(true) TypeError: gib needs a Str prompt, got a Bool
 gib(3) TypeError: gib needs a Str prompt, got an Int
@@ -186,7 +186,7 @@ gib(Shibe().wag) TypeError: gib needs a Str prompt, got a Method
 gib(err) TypeError: gib needs a Str prompt, got a ValueError
 gib(pack.bowl()) TypeError: gib needs a Str prompt, got a Bowl
 set(none, none) TypeError: set takes 0 or 1 arguments, got 2
-set(nope = none) TypeError: set has no parameter nope | such fix: set(items = …)
+set(nope = none) TypeError: set has no parameter nope | such fix: set() or set(items)
 set(none) TypeError: set needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a None
 set(true) TypeError: set needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bool
 set(3) TypeError: set needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Int
@@ -199,7 +199,7 @@ set(Shibe().wag) TypeError: set needs a List, Str, Dict, Set, Range, or Bytes to
 set(err) TypeError: set needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a ValueError
 set(pack.bowl()) TypeError: set needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bowl
 list(none, none) TypeError: list takes 0 or 1 arguments, got 2
-list(nope = none) TypeError: list has no parameter nope | such fix: list(items = …)
+list(nope = none) TypeError: list has no parameter nope | such fix: list() or list(items)
 list(none) TypeError: list needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a None
 list(true) TypeError: list needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bool
 list(3) TypeError: list needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Int
@@ -216,7 +216,7 @@ type(none, none) TypeError: type takes 1 argument, got 2
 type(nope = none) TypeError: type has no parameter nope | such fix: type(thing)
 isa(none) TypeError: isa takes 2 arguments, got 1
 isa(none, none, none) TypeError: isa takes 2 arguments, got 3
-isa(nope = none) TypeError: isa has no parameter nope | such fix: isa(thing, class)
+isa(nope = none) TypeError: isa has no parameter nope | such fix: isa(thing, Class)
 isa(none, none) TypeError: isa needs a class as its second argument, got a None | such fix: for built-in types compare names: type(x) == "Int"
 isa(none, true) TypeError: isa needs a class as its second argument, got a Bool | such fix: for built-in types compare names: type(x) == "Int"
 isa(none, 3) TypeError: isa needs a class as its second argument, got an Int | such fix: for built-in types compare names: type(x) == "Int"
@@ -230,7 +230,7 @@ isa(none, {1}) TypeError: isa needs a class as its second argument, got a Set | 
 isa(none, Shibe()) TypeError: isa needs a class as its second argument, got a Shibe | such fix: for built-in types compare names: type(x) == "Int"
 sorted() TypeError: sorted takes 1 to 3 arguments, got 0
 sorted(none, none, none, none) TypeError: sorted takes 1 to 3 arguments, got 4
-sorted(nope = none) TypeError: sorted has no parameter nope | such fix: sorted(items, key = …, reverse = …)
+sorted(nope = none) TypeError: sorted has no parameter nope | such fix: sorted(items) or sorted(items, key = f, reverse = true)
 sorted(none) TypeError: sorted needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a None
 sorted(true) TypeError: sorted needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bool
 sorted(3) TypeError: sorted needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Int
@@ -274,7 +274,7 @@ sum(err) TypeError: sum needs a List, Str, Dict, Set, Range, or Bytes to loop ov
 sum(pack.bowl()) TypeError: sum needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bowl
 min() TypeError: min takes 1 or 2 arguments, got 0
 min(none, none, none) TypeError: min takes 1 or 2 arguments, got 3
-min(nope = none) TypeError: min has no parameter nope | such fix: min(items, key = …)
+min(nope = none) TypeError: min has no parameter nope | such fix: min(items) or min(items, key = f)
 min(none) TypeError: min needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a None
 min(true) TypeError: min needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bool
 min(3) TypeError: min needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Int
@@ -301,7 +301,7 @@ min("x", {1}) TypeError: min key must be a function, got a Set
 min("x", Shibe()) TypeError: min key must be a function, got a Shibe
 max() TypeError: max takes 1 or 2 arguments, got 0
 max(none, none, none) TypeError: max takes 1 or 2 arguments, got 3
-max(nope = none) TypeError: max has no parameter nope | such fix: max(items, key = …)
+max(nope = none) TypeError: max has no parameter nope | such fix: max(items) or max(items, key = f)
 max(none) TypeError: max needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a None
 max(true) TypeError: max needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bool
 max(3) TypeError: max needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Int
@@ -328,7 +328,7 @@ max("x", {1}) TypeError: max key must be a function, got a Set
 max("x", Shibe()) TypeError: max key must be a function, got a Shibe
 enumerate() TypeError: enumerate takes 1 or 2 arguments, got 0
 enumerate(none, none, none) TypeError: enumerate takes 1 or 2 arguments, got 3
-enumerate(nope = none) TypeError: enumerate has no parameter nope | such fix: enumerate(items, start = …)
+enumerate(nope = none) TypeError: enumerate has no parameter nope | such fix: enumerate(items) or enumerate(items, start = 1)
 enumerate(none) TypeError: enumerate needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a None
 enumerate(true) TypeError: enumerate needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bool
 enumerate(3) TypeError: enumerate needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Int
@@ -349,7 +349,7 @@ enumerate("x", [1]) TypeError: enumerate needs an Int start, got a List
 enumerate("x", {a: 1}) TypeError: enumerate needs an Int start, got a Dict
 enumerate("x", {1}) TypeError: enumerate needs an Int start, got a Set
 enumerate("x", Shibe()) TypeError: enumerate needs an Int start, got a Shibe
-zip(nope = none) TypeError: zip has no parameter nope | such fix: zip(many items)
+zip(nope = none) TypeError: zip has no parameter nope | such fix: zip(xs, ys)
 zip(none) TypeError: zip needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a None
 zip(true) TypeError: zip needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bool
 zip(3) TypeError: zip needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Int

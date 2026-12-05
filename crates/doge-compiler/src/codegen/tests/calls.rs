@@ -1,4 +1,4 @@
-use super::gen;
+use super::{call_shape, gen};
 
 #[test]
 fn default_is_filled_at_a_direct_call() {
@@ -81,11 +81,13 @@ fn builtin_as_value_constructs_a_function_value() {
 #[test]
 fn builtin_called_as_a_value_is_one_call_native() {
     let out = gen("such r = range\nbark r(3)\nwow\n");
-    assert!(out.contains("call_native(\"range\", &Signature { names: &[\"start\", \"stop\", \"step\"], required: 1, positional_only: 3, rest: None }, args, natives::range)"));
+    let range = call_shape(crate::builtins::builtin("range").unwrap().hint);
+    assert!(out.contains(&format!("call_native(\"range\", &Signature {{ names: &[\"start\", \"stop\", \"step\"], required: 1, positional_only: 3, rest: None, {range} }}, args, natives::range)")));
     let out = gen("such s = sorted\nbark s([2, 1])\nwow\n");
-    assert!(out.contains(
-        "call_native(\"sorted\", &Signature { names: &[\"items\", \"key\", \"reverse\"], required: 1, positional_only: 1, rest: None }, args, |a| natives::sorted(a, &mut DISPATCH.engine(&mut *env)))"
-    ));
+    let sorted = call_shape(crate::builtins::builtin("sorted").unwrap().hint);
+    assert!(out.contains(&format!(
+        "call_native(\"sorted\", &Signature {{ names: &[\"items\", \"key\", \"reverse\"], required: 1, positional_only: 1, rest: None, {sorted} }}, args, |a| natives::sorted(a, &mut DISPATCH.engine(&mut *env)))"
+    )));
 }
 
 #[test]

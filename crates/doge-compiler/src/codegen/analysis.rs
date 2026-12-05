@@ -153,10 +153,12 @@ impl Analyzer {
         id
     }
 
-    /// Record a lambda in file `file_id`: a closure whose body returns its
+    /// Record a lambda in `file`: a closure whose body returns its
     /// expression.
-    fn analyze_lambda(&mut self, file_id: u32, lambda: LambdaRef) {
-        let name = lambda.label();
+    fn analyze_lambda(&mut self, file: &ProgramFile, lambda: LambdaRef) {
+        let file_id = file.file_id;
+        let module = (file_id != 0).then_some(file.shown_path.as_str());
+        let name = lambda.label(module);
         let id = self.closure_arm(&name, lambda.params, lambda.frame);
         self.fn_info.insert(
             (file_id, lambda.span),
@@ -199,7 +201,7 @@ impl Analyzer {
             }
         }
         for lambda in lambdas(&file.script.stmts) {
-            self.analyze_lambda(file_id, lambda);
+            self.analyze_lambda(file, lambda);
         }
     }
 }

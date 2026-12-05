@@ -71,7 +71,7 @@ nerd.ceil(nan) ValueError: nerd.ceil cannot turn NaN into an Int
 nerd.ceil(inf) Overflow: nerd.ceil cannot turn inf into an Int: an Int is always finite
 nerd.round() TypeError: nerd.round takes 1 or 2 arguments, got 0
 nerd.round(none, none, none) TypeError: nerd.round takes 1 or 2 arguments, got 3
-nerd.round(nope = none) TypeError: nerd.round has no parameter nope | such fix: nerd.round(x, digits = …)
+nerd.round(nope = none) TypeError: nerd.round has no parameter nope | such fix: nerd.round(x) or nerd.round(x, digits)
 nerd.round(none) TypeError: nerd.round needs a number, got a None
 nerd.round(true) TypeError: nerd.round needs a number, got a Bool
 nerd.round("x") TypeError: nerd.round needs a number, got a Str
@@ -244,7 +244,7 @@ nerd.pow(0, -1) DivisionByZero: cannot ** by zero
 nerd.pow(10 ** 400, 2.5) Overflow: cannot ** an Int and a Float: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float
 nerd.log() TypeError: nerd.log takes 1 or 2 arguments, got 0
 nerd.log(none, none, none) TypeError: nerd.log takes 1 or 2 arguments, got 3
-nerd.log(nope = none) TypeError: nerd.log has no parameter nope | such fix: nerd.log(x, base = …)
+nerd.log(nope = none) TypeError: nerd.log has no parameter nope | such fix: nerd.log(x) or nerd.log(x, base)
 nerd.log(none) TypeError: nerd.log needs a number, got a None
 nerd.log(true) TypeError: nerd.log needs a number, got a Bool
 nerd.log("x") TypeError: nerd.log needs a number, got a Str
@@ -1001,7 +1001,7 @@ env.get(err) TypeError: env.get needs a Str, got a ValueError
 env.get(pack.bowl()) TypeError: env.get needs a Str, got a Bowl
 env.get("") ValueError: env.get needs a variable name that is not empty and has no =, got ""
 env.exit(none, none) TypeError: env.exit takes 0 or 1 arguments, got 2
-env.exit(nope = none) TypeError: env.exit has no parameter nope | such fix: env.exit(code = …)
+env.exit(nope = none) TypeError: env.exit has no parameter nope | such fix: env.exit() or env.exit(code)
 env.exit(true) TypeError: env.exit needs an Int code, got a Bool
 env.exit(2.5) TypeError: env.exit needs an Int code, got a Float
 env.exit(dec("1.5")) TypeError: env.exit needs an Int code, got a Decimal
@@ -1054,7 +1054,7 @@ howl.listen({1}, none) TypeError: howl.listen needs a Str, got a Set
 howl.listen(Shibe(), none) TypeError: howl.listen needs a Str, got a Shibe
 howl.connect(none) TypeError: howl.connect takes 2 or 3 arguments, got 1
 howl.connect(none, none, none, none) TypeError: howl.connect takes 2 or 3 arguments, got 4
-howl.connect(nope = none) TypeError: howl.connect has no parameter nope | such fix: howl.connect(host, port, secs = …)
+howl.connect(nope = none) TypeError: howl.connect has no parameter nope | such fix: howl.connect(host, port) or howl.connect(host, port, secs)
 howl.connect(none, none) TypeError: howl.connect needs a Str, got a None
 howl.connect(true, none) TypeError: howl.connect needs a Str, got a Bool
 howl.connect(3, none) TypeError: howl.connect needs a Str, got an Int
@@ -1081,7 +1081,7 @@ howl.connect({1}, none) TypeError: howl.connect needs a Str, got a Set
 howl.connect(Shibe(), none) TypeError: howl.connect needs a Str, got a Shibe
 howl.accept() TypeError: howl.accept takes 1 or 2 arguments, got 0
 howl.accept(none, none, none) TypeError: howl.accept takes 1 or 2 arguments, got 3
-howl.accept(nope = none) TypeError: howl.accept has no parameter nope | such fix: howl.accept(listener, secs = …)
+howl.accept(nope = none) TypeError: howl.accept has no parameter nope | such fix: howl.accept(listener) or howl.accept(listener, secs)
 howl.accept(none) TypeError: howl.accept needs a Socket, got a None
 howl.accept(true) TypeError: howl.accept needs a Socket, got a Bool
 howl.accept(3) TypeError: howl.accept needs a Socket, got an Int
@@ -1194,7 +1194,7 @@ howl.recv_bytes({1}, none) TypeError: howl.recv_bytes needs a Socket, got a Set
 howl.recv_bytes(Shibe(), none) TypeError: howl.recv_bytes needs a Socket, got a Shibe
 howl.recv_line() TypeError: howl.recv_line takes 1 or 2 arguments, got 0
 howl.recv_line(none, none, none) TypeError: howl.recv_line takes 1 or 2 arguments, got 3
-howl.recv_line(nope = none) TypeError: howl.recv_line has no parameter nope | such fix: howl.recv_line(conn, max_bytes = …)
+howl.recv_line(nope = none) TypeError: howl.recv_line has no parameter nope | such fix: howl.recv_line(conn) or howl.recv_line(conn, max_bytes)
 howl.recv_line(none) TypeError: howl.recv_line needs a Socket, got a None
 howl.recv_line(true) TypeError: howl.recv_line needs a Socket, got a Bool
 howl.recv_line(3) TypeError: howl.recv_line needs a Socket, got an Int
@@ -1287,7 +1287,7 @@ howl.post("UTC", "x") ValueError: "UTC" is not a full URL: it needs a scheme and
 howl.post("1very777", "x") ValueError: "1very777" is not a full URL: it needs a scheme and host, like https://example.com
 howl.request(none) TypeError: howl.request takes 2 or 3 arguments, got 1
 howl.request(none, none, none, none) TypeError: howl.request takes 2 or 3 arguments, got 4
-howl.request(nope = none) TypeError: howl.request has no parameter nope | such fix: howl.request(method, url, opts = …)
+howl.request(nope = none) TypeError: howl.request has no parameter nope | such fix: howl.request(method, url) or howl.request(method, url, opts)
 howl.request(none, none) TypeError: howl.request needs a Str, got a None
 howl.request(true, none) TypeError: howl.request needs a Str, got a Bool
 howl.request(3, none) TypeError: howl.request needs a Str, got an Int
@@ -1315,7 +1315,7 @@ howl.request("GET", "x", {body: 1}) TypeError: howl.request body needs a Str or 
 howl.request("GET", "GET", none) ValueError: "GET" is not a full URL: it needs a scheme and host, like https://example.com
 json.parse() TypeError: json.parse takes 1 or 2 arguments, got 0
 json.parse(none, none, none) TypeError: json.parse takes 1 or 2 arguments, got 3
-json.parse(nope = none) TypeError: json.parse has no parameter nope | such fix: json.parse(text, opts = …)
+json.parse(nope = none) TypeError: json.parse has no parameter nope | such fix: json.parse(text) or json.parse(text, opts)
 json.parse(none) TypeError: json.parse needs a Str, got a None
 json.parse(true) TypeError: json.parse needs a Str, got a Bool
 json.parse(3) TypeError: json.parse needs a Str, got an Int
@@ -1421,7 +1421,7 @@ nap.rest(nan) ValueError: nap.rest cannot wait NaN seconds: the duration must be
 nap.rest(inf) ValueError: nap.rest cannot wait inf seconds: the duration must be finite and not negative
 nap.stamp() TypeError: nap.stamp takes 1 or 2 arguments, got 0
 nap.stamp(none, none, none) TypeError: nap.stamp takes 1 or 2 arguments, got 3
-nap.stamp(nope = none) TypeError: nap.stamp has no parameter nope | such fix: nap.stamp(secs, zone = …)
+nap.stamp(nope = none) TypeError: nap.stamp has no parameter nope | such fix: nap.stamp(secs) or nap.stamp(secs, zone)
 nap.stamp(none) TypeError: nap.stamp needs a number, got a None
 nap.stamp(true) TypeError: nap.stamp needs a number, got a Bool
 nap.stamp(dec("1.5")) TypeError: nap.stamp needs a number, got a Decimal
@@ -1549,7 +1549,7 @@ pack.drop({1}, none) TypeError: pack.drop needs a Bowl, got a Set
 pack.drop(Shibe(), none) TypeError: pack.drop needs a Bowl, got a Shibe
 pack.sniff() TypeError: pack.sniff takes 1 or 2 arguments, got 0
 pack.sniff(none, none, none) TypeError: pack.sniff takes 1 or 2 arguments, got 3
-pack.sniff(nope = none) TypeError: pack.sniff has no parameter nope | such fix: pack.sniff(bowl, secs = …)
+pack.sniff(nope = none) TypeError: pack.sniff has no parameter nope | such fix: pack.sniff(bowl) or pack.sniff(bowl, secs)
 pack.sniff(none) TypeError: pack.sniff needs a Bowl, got a None
 pack.sniff(true) TypeError: pack.sniff needs a Bowl, got a Bool
 pack.sniff(3) TypeError: pack.sniff needs a Bowl, got an Int
@@ -1585,7 +1585,7 @@ pack.close(Shibe().wag) TypeError: pack.close needs a Bowl, got a Method
 pack.close(err) TypeError: pack.close needs a Bowl, got a ValueError
 chase.run(none, none) TypeError: chase.run takes 3 or 4 arguments, got 2
 chase.run(none, none, none, none, none) TypeError: chase.run takes 3 or 4 arguments, got 5
-chase.run(nope = none) TypeError: chase.run has no parameter nope | such fix: chase.run(cmd, args, stdin, opts = …)
+chase.run(nope = none) TypeError: chase.run has no parameter nope | such fix: chase.run(cmd, args, stdin) or chase.run(cmd, args, stdin, opts)
 chase.run(none, none, none) TypeError: chase.run needs a Str, got a None
 chase.run(-1, none, none) TypeError: chase.run needs a Str, got an Int
 chase.run(2.5, none, none) TypeError: chase.run needs a Str, got a Float

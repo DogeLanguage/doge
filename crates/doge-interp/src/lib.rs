@@ -343,7 +343,8 @@ impl Interp {
                 .imports
                 .insert(name.clone(), *module);
         }
-        let top_level = self.analyze_file(&unit.stmts, unit.fid);
+        let module = (unit.home != session::SESSION).then_some(&*unit.path);
+        let top_level = self.analyze_file(&unit.stmts, unit.fid, module);
         self.scope_of_mut(unit.fid).globals.extend(&unit.globals);
         self.hoist_functions(&top_level, unit.fid);
     }

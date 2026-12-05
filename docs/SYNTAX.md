@@ -807,7 +807,9 @@ bark (much x, by = 10: x * by)(4)        # 40
   n: … walk(n - 1)` reads `walk` before that line finishes, a compile error):
   write a recursive function as `such walk much n:` … `wow`.
 - It prints as `<function much (line 4)>`, after the line it is written on, and an
-  arity error names it the same way: `much (line 4) takes 1 argument, got 2`.
+  arity error names it the same way: `much (line 4) takes 1 argument, got 2`. A
+  lambda written in an imported module also names its file, as error reports
+  show it: `<function much (utils.doge line 4)>`.
 
 Functions are values:
 

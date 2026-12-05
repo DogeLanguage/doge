@@ -14,8 +14,8 @@ use crate::{
     Slot, Unit,
 };
 
-/// The session's shared top level.
-const SESSION: u32 = 0;
+/// The session's shared top level, and the main script's file outside a session.
+pub(crate) const SESSION: u32 = 0;
 
 /// A REPL snippet ready to run: parsed, checked against
 /// [`Interp::session_scope`], with the modules it imports loaded by

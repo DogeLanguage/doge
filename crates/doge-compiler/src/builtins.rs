@@ -58,18 +58,22 @@ impl BuiltinFn {
     /// What it accepts: its optional parameters by position or name, except
     /// `range`'s, whose first argument means its end when it is alone.
     pub fn signature(&self) -> NativeSignature {
+        let native = NativeSignature {
+            hint: Some(self.hint),
+            ..NativeSignature::native(self.params, self.min_arity)
+        };
         match self.shape {
             BuiltinShape::Variadic => NativeSignature {
                 names: &[],
-                required: self.min_arity,
                 positional_only: 0,
                 rest: self.params.first().copied(),
+                ..native
             },
             BuiltinShape::Range => NativeSignature {
                 positional_only: self.max_arity,
-                ..NativeSignature::native(self.params, self.min_arity)
+                ..native
             },
-            _ => NativeSignature::native(self.params, self.min_arity),
+            _ => native,
         }
     }
 
@@ -99,6 +103,8 @@ pub struct NativeSignature {
     pub required: usize,
     pub positional_only: usize,
     pub rest: Option<&'static str>,
+    /// The call shape its hints show, from its table entry.
+    pub hint: Option<&'static str>,
 }
 
 impl NativeSignature {
@@ -109,6 +115,7 @@ impl NativeSignature {
             required,
             positional_only: required,
             rest: None,
+            hint: None,
         }
     }
 

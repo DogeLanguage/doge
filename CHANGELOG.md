@@ -460,6 +460,12 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   message is `<class KeyError>`.
 - A nested function that reads a local declared below it gets one E0301, not also an E0311 at
   each call for the same cause.
+- A lambda written in an imported module names its file (`much (utils.doge line 1)`) in its
+  display and in errors, so it is not mistaken for a lambda of the main script.
+- `"{much: 1}"` reports that the `:` after a `much` function in a `{…}` hole starts a format
+  spec and to parenthesise it (E0216), instead of "found the end of the script".
+- A keyword error on a builtin or stdlib function called through a value hints the same call
+  shape as the compile-time error (`range(n), range(a, b), or range(a, b, step)`).
 
 ### Security
 

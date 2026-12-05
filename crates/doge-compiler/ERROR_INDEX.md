@@ -540,7 +540,8 @@ wow
 ```
 
 Fix: put a `:` after the parameters (`much x: x * 2`), or right after `much` when there are none
-(`much: 42`).
+(`much: 42`). In a `{…}` hole the `:` starts a format spec, so a `much` function written bare
+there is reported here too: put it in parentheses (`"{(much x: x + 1)(2)}"`).
 
 ### E0217: filter before the for
 

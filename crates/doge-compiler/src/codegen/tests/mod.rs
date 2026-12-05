@@ -95,3 +95,9 @@ fn two_file_program(entry_src: &str, module_src: &str) -> Program {
         vec![1],
     )
 }
+
+/// How codegen writes the call shape of a native's table entry into its
+/// `Signature`.
+fn call_shape(hint: &str) -> String {
+    format!("shape: Some(\"{}\")", crate::codegen::escape_str(hint))
+}

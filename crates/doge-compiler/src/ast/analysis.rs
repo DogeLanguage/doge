@@ -139,9 +139,13 @@ pub struct LambdaRef<'a> {
 
 impl LambdaRef<'_> {
     /// The name its function values show and its stack frames carry:
-    /// `much (line 4)`.
-    pub fn label(&self) -> String {
-        format!("much (line {})", self.span.line)
+    /// `much (line 4)` in the main script, and `much (utils.doge line 4)` in a
+    /// `module`, named by its shown path.
+    pub fn label(&self, module: Option<&str>) -> String {
+        match module {
+            Some(path) => format!("much ({path} line {})", self.span.line),
+            None => format!("much (line {})", self.span.line),
+        }
     }
 
     /// Its body as a function body: one `return` of the expression.

@@ -41,7 +41,10 @@ impl ModuleFn {
     }
 
     pub fn signature(&self) -> NativeSignature {
-        NativeSignature::native(self.params, self.arity)
+        NativeSignature {
+            hint: Some(self.hint),
+            ..NativeSignature::native(self.params, self.arity)
+        }
     }
 
     pub fn arity_range(&self) -> (usize, usize) {

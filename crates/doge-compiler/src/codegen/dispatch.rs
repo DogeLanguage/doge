@@ -237,11 +237,12 @@ fn signature_literal(signature: &NativeSignature) -> String {
         .map(|name| format!("\"{name}\""))
         .collect();
     format!(
-        "Signature {{ names: &[{}], required: {}, positional_only: {}, rest: {} }}",
+        "Signature {{ names: &[{}], required: {}, positional_only: {}, rest: {}, shape: {} }}",
         names.join(", "),
         signature.required,
         signature.positional_only,
         optional_str(signature.rest),
+        optional_str(signature.hint.map(escape_str).as_deref()),
     )
 }
 

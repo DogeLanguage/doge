@@ -51,6 +51,10 @@ pub struct Signature<'a> {
     pub required: usize,
     pub positional_only: usize,
     pub rest: Option<&'a str>,
+    /// The call shape a keyword error's hint shows when the callee's table
+    /// writes one out (a builtin's or stdlib function's), as the compiler's
+    /// hint does; otherwise it is rendered from the parameters.
+    pub shape: Option<&'a str>,
 }
 
 /// A bound call: per named parameter its argument, `None` when omitted, then
@@ -72,6 +76,7 @@ impl Signature<'_> {
             required,
             positional_only: 0,
             rest,
+            shape: None,
         }
     }
 
@@ -84,6 +89,7 @@ impl Signature<'_> {
             required,
             positional_only: required,
             rest: None,
+            shape: None,
         }
     }
 
@@ -198,6 +204,9 @@ impl Signature<'_> {
     /// `greet(name, mood = …, many rest)`; an optional parameter only a
     /// position fills shows as `[step]`.
     fn render(&self, label: &str) -> String {
+        if let Some(shape) = self.shape {
+            return shape.to_string();
+        }
         let mut parts: Vec<String> = self
             .names
             .iter()

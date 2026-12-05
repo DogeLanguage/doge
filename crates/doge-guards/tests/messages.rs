@@ -335,6 +335,7 @@ fn natives(shard: &mut Shard, name: &str, runtime_fn: &str, table: NativeSignatu
         required: table.required,
         positional_only: table.positional_only,
         rest: table.rest,
+        shape: table.hint,
     };
     let (min, max) = (table.required, table.max().unwrap_or(usize::MAX));
     let miscounts = [min.checked_sub(1), max.checked_add(1)];

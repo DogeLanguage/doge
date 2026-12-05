@@ -92,12 +92,19 @@ impl Parser<'_> {
                 StrSegment::Lit(text) => parts.push(InterpPart::Lit(text)),
                 StrSegment::Hole { mut tokens, spec } => {
                     let end_span = tokens.last().map(|t| t.span).unwrap_or(span);
+                    let lambda = spec
+                        .as_ref()
+                        .and(tokens.iter().find(|t| t.kind == TokenKind::Much))
+                        .map(|t| t.span);
                     tokens.push(Token {
                         kind: TokenKind::Eof,
                         span: end_span,
                     });
                     let mut sub = self.sub(tokens);
                     let expr = sub.parse_expr();
+                    if let (Err(_), Some(at)) = (&expr, lambda) {
+                        return Err(self.lambda_in_hole(at));
+                    }
                     self.errors.append(&mut sub.errors);
                     let expr = expr?;
                     if !sub.is(&TokenKind::Eof) {
@@ -108,6 +115,17 @@ impl Parser<'_> {
             }
         }
         Ok(Expr::StrInterp { parts, span })
+    }
+
+    /// A `much` function written bare in a `{…}` hole, where its `:` ends the
+    /// expression and starts a format spec.
+    fn lambda_in_hole(&self, at: Span) -> Diagnostic {
+        self.diag(
+            codes::LAMBDA_COLON,
+            at,
+            "in a {…} hole the : after a much function starts a format spec",
+        )
+        .with_hint("put the much function in parentheses: {(much x: x + 1)(2)}")
     }
 
     /// `super.method(args)`, with the `super` token at the cursor. `super` on its

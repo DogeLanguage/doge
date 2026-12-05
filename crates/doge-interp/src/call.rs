@@ -390,6 +390,7 @@ fn runtime_signature(signature: &dc::NativeSignature) -> Signature<'static> {
         required: signature.required,
         positional_only: signature.positional_only,
         rest: signature.rest,
+        shape: signature.hint,
     }
 }
 
