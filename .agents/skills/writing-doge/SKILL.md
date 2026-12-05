@@ -103,8 +103,8 @@ bark s.speak()
 
 ## Semantics worth knowing
 
-- **Numbers.** `Int` is arbitrary precision (never wraps; past 32 MiB per Int/Decimal it is a
-  catchable `Overflow`). `/` → Float, `//` → integer, `**` → power
+- **Numbers.** `Int` is arbitrary precision (never wraps; past the size limit in SYNTAX §3 it is
+  a catchable `Overflow`). `/` → Float, `//` → integer, `**` → power
   (right-assoc). Int literals also come as `0xff`, `0o755`, `0b1010`, `1_000_000`. A Float literal
   may take an exponent (`2.5e-3`, `1E5`), and a Float prints as the shortest text that reads back.
   Floats are IEEE 754 doubles (`inf`, `NaN`; NaN equals nothing and sorts last). `Decimal` (exact,

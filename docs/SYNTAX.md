@@ -71,7 +71,7 @@ variable, function, or field.
   `oh no`) end by dedent alone, no `wow`.
 - Every script must end with `wow` at top level. A missing `wow`, whether after a
   definition or at the end of the script, is a friendly compile error
-  (`"very incomplete. such missing wow. (did the script end early?)"`).
+  (`very incomplete. such missing wow.`, [E0202](../crates/doge-compiler/ERROR_INDEX.md#e0202-missing-wow)).
 - Indent with spaces, never tabs. A tab in leading whitespace is a friendly compile
   error (`"very tab. much confuse."` with the hint `such fix: indent with spaces`).
   Doge picks one way to avoid the space-vs-tab ambiguity that bites Python.
@@ -86,7 +86,7 @@ Dynamic value types (all runtime-checked):
 
 | Type | Literal examples |
 |---|---|
-| Int | `42`, `-7`, `0xff`, `0o755`, `0b1010`, `1_000_000` (arbitrary precision: an Int never wraps, it just grows, up to 32 MiB per number) |
+| Int | `42`, `-7`, `0xff`, `0o755`, `0b1010`, `1_000_000` (arbitrary precision: an Int never wraps, it just grows, up to the size limit below) |
 | Float | `3.14`, `2.5e-3`, `1e300` (an IEEE 754 double; see §3, numeric semantics) |
 | Decimal | exact base-10 from `dec("19.99")`, no literal; for money and any exact fractional maths (see §3 and [STDLIB.md](STDLIB.md)) |
 | Str | `"much wow"` (double quotes, escapes below, `{expr}` interpolation, raw `r"…"`, multiline `"""…"""`); text operations are methods, `s.split(",")`, `s.upper()`, `s.index_of("wow")` (see [STDLIB.md](STDLIB.md#str-methods)) |
@@ -1072,9 +1072,9 @@ Collection operations are methods on the value (`xs.append(1)`), not a module
 
 ### Importing other `.doge` files
 
-`so <name>` first checks the built-in modules; if none matches, it loads the
-user module `<name>.doge` from the same directory as the importing file. The
-same member syntax applies (`utils.square(6)`, `utils.ANSWER`) and a module
+`so <name>` also loads a user module: the file `<name>.doge` in the same directory
+as the importing file ([resolution order](PACKAGING.md#import-resolution-order)).
+The same member syntax applies (`utils.square(6)`, `utils.ANSWER`) and a module
 function can be taken as a first-class value (`such f = utils.square`).
 
 ```doge fragment
@@ -1162,10 +1162,8 @@ wow
 
 A dependency is another project; `so <alias>` binds its entry module, and member
 access, first-class functions, constants, and classes all work exactly as for a
-local module. A bare `so <name>` resolves in order: a built-in stdlib module, then
-a declared dependency of the importing file's package, then a sibling `<name>.doge`.
-A name that is both a declared dependency and an on-disk sibling is an ambiguity
-error: rename one. Dependencies come from a local path or a git repository and are
+local module ([import resolution order](PACKAGING.md#import-resolution-order)).
+Dependencies come from a local path or a git repository and are
 pinned in `doge.lock`; the manifest format, sources, and lockfile are covered in
 [PACKAGING.md](PACKAGING.md).
 
@@ -1183,22 +1181,6 @@ are in [STDLIB.md](STDLIB.md#pack-threads-and-channels).
 
 ## 10. Complete example
 
-```doge
-so nerd
-
-so GREETING = "much hello"
-
-such greet much name:
-    bark GREETING + " " + name
-wow
-
-such shibes = ["kabosu", "cheems", "walter"]
-
-for shibe in shibes:
-    pls
-        greet(shibe)
-    oh no err!
-        bark "very error: " + err
-
-wow
-```
+[`examples/tour.doge`](../examples/tour.doge) shows the main forms above in one commented
+program, which runs as a test on both engines. [TUTORIAL.md](TUTORIAL.md) builds a small
+project step by step.

@@ -93,12 +93,11 @@ when the other operand is an Int; both operand orders use the same grammar.
 - `so IDENT =` is a constant; `so IDENT` followed by a newline or `aka` is an
   import; `so STRING` is a string-path import; `aka IDENT` names what the import
   binds
-- an import `so IDENT` resolves in order: a built-in module if one matches, then a
-  declared dependency of the importing file's project, then the user module
-  `IDENT.doge` next to the importing file (a name that is both a dependency and a
-  sibling file is an ambiguity error); `so "sub/dir/NAME.doge"` names a user module
-  by a `/`-separated path relative to the importing file and binds its stem `NAME`
-  (see [SYNTAX.md](SYNTAX.md) §9 and [PACKAGING.md](PACKAGING.md))
+- an import `so IDENT` names a built-in module, a declared dependency, or the user
+  module `IDENT.doge` next to the importing file, looked up in the
+  [resolution order](PACKAGING.md#import-resolution-order); `so "sub/dir/NAME.doge"`
+  names a user module by a `/`-separated path relative to the importing file and binds
+  its stem `NAME` (see [SYNTAX.md](SYNTAX.md) §9)
 - `much` introduces a function's parameters after `such NAME`, or a parent class
   after an object's `many NAME`; where an expression starts, it begins a lambda,
   whose parameters end at the `:`

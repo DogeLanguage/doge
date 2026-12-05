@@ -10,7 +10,7 @@ implemented in Rust inside `doge-runtime`.
 |---|---|
 | `len(x)` | character count of a Str, byte count of a Bytes, element count of a List/Dict/Set/Range |
 | `str(x)` | convert to Str (the same display form `bark` prints, an object's through its `show` hook; a Float is the shortest text that reads back as it, see [SYNTAX.md](SYNTAX.md) §3) |
-| `int(x)` / `int(text, base)` | convert to Int: a whole number of any size up to the 32 MiB limit per number from a Str, a Float/Decimal truncated toward zero, a Bool to 0/1. A NaN is a catchable `ValueError` and an infinity a catchable `Overflow`. With a `base` from 2 to 36 (also `base = 16`), `text` (a Str) is read in that base, letters standing for digits past 9 in any case: `int("ff", 16)` is `255`. The base names the digits, so the text has no `0x`, `0o`, or `0b` prefix: `int("0xff", 16)` is a catchable `ValueError` whose hint is `int("ff", 16)`. A base outside 2 to 36 is a catchable `ValueError` |
+| `int(x)` / `int(text, base)` | convert to Int: a whole number of any size up to the [size limit](SYNTAX.md#3-literals-and-types) from a Str, a Float/Decimal truncated toward zero, a Bool to 0/1. A NaN is a catchable `ValueError` and an infinity a catchable `Overflow`. With a `base` from 2 to 36 (also `base = 16`), `text` (a Str) is read in that base, letters standing for digits past 9 in any case: `int("ff", 16)` is `255`. The base names the digits, so the text has no `0x`, `0o`, or `0b` prefix: `int("0xff", 16)` is a catchable `ValueError` whose hint is `int("ff", 16)`. A base outside 2 to 36 is a catchable `ValueError` |
 | `float(x)` | convert to Float; an Int or Decimal past the largest Float (about 1.8e308) is a catchable `Overflow`, never infinity. A Str (surrounding whitespace ignored) reads as an IEEE 754 double: any Int or Float literal (`"42"`, `"2.5e-3"`, `"1E5"`) with an optional sign, or a point with digits on one side only (`"5."`, `".5"`). `"inf"`, `"infinity"`, and `"nan"` (any case, optional sign) are infinity and NaN, a number past the largest Float (`"1e999"`) is infinity, and one too small is `0.0` |
 | `dec(x)` | convert to an exact Decimal: a Str/Int exactly, a Float via its shortest decimal form (so `dec(0.1)` is `0.1`, not binary noise), a Decimal unchanged. A Decimal is always finite: `dec` of an infinite Float is a catchable `Overflow`, of a NaN a `ValueError` |
 | `char(n)` | the one-character Str for the Unicode code point `n`, the inverse of [`s.code()`](#str-methods): `char(66)` is `"B"`. A surrogate (55296 to 57343) or a number outside 0 to 1114111 is a catchable `ValueError` |
@@ -333,11 +333,10 @@ bark "2024".is_digit()              # true
 calculation that must be exact rather than the nearest binary approximation. Build
 one with `dec(x)`; there is no literal. It has no methods (operators do the work).
 
-A `Decimal` is exact and arbitrary precision, up to the size limit every number
-shares: 32 MiB, about 80 million digits counted as the Decimal is written out in full
-(integer part and fraction). A result past it, or a `dec(...)` of a Str past it
-(`dec("1e999999999")`), is a catchable `Overflow` raised before anything is computed
-([SYNTAX.md](SYNTAX.md) §3). It participates in the ordinary operators, with two rules
+A `Decimal` is exact and arbitrary precision, up to the
+[size limit](SYNTAX.md#3-literals-and-types) every number shares. A result past it, or
+a `dec(...)` of a Str past it, is a catchable `Overflow` raised before anything is
+computed. It participates in the ordinary operators, with two rules
 that keep exactness honest:
 
 - **Int and Decimal mix** (both are exact), promoting to `Decimal`: `1 + dec("0.5")`
@@ -818,7 +817,7 @@ written with a fraction or exponent parses straight to an exact `Decimal` (its
 digits never pass through a `Float`), while a whole number stays an `Int`. That
 keeps money and rates from an external API exact end to end. Any other key or
 mode is a catchable `ValueError`; a non-Dict `opts` or a non-Str mode is a
-catchable `TypeError`. A number past the 32 MiB size limit for one Int or Decimal is a
+catchable `TypeError`. A number past the [size limit](SYNTAX.md#3-literals-and-types) for one Int or Decimal is a
 catchable `Overflow`, and so is one read as a Float past the largest Float
 (`json.parse("1e999")`, about 1.8e308), never infinity; one too small for a Float
 (`1e-999`) reads as `0.0`.
