@@ -2,6 +2,8 @@ pub(super) use crate::diagnostics::{codes, Code, Diagnostic};
 use crate::keywords;
 pub(super) use crate::token::{Span, StrSegment, Token, TokenKind};
 
+mod escapes;
+mod multiline;
 mod scan;
 mod spec;
 mod strings;
@@ -87,7 +89,7 @@ struct Lexer {
     /// not a comment (holes never contain comments) and must not be recorded.
     in_hole: bool,
     /// The `"""` string whose closing line has not been reached yet.
-    multiline: Option<strings::OpenMultiline>,
+    multiline: Option<multiline::OpenMultiline>,
 }
 
 impl Lexer {
@@ -122,7 +124,7 @@ impl Lexer {
             let chars = self.load_line(idx);
 
             let start = if let Some(open) = self.multiline.take() {
-                match closing_quotes(&chars) {
+                match multiline::closing_quotes(&chars) {
                     Some(close) => self.close_multiline(open, ln, close),
                     None => {
                         self.multiline = Some(open);
@@ -380,11 +382,4 @@ impl Lexer {
     fn diag(&self, code: Code, span: Span, message: impl Into<String>) -> Diagnostic {
         Diagnostic::at(code, &self.path, &self.lines, span, message)
     }
-}
-
-/// Where a line that closes a multiline string has its `"""`: first, after
-/// nothing but indentation.
-fn closing_quotes(chars: &[char]) -> Option<usize> {
-    let at = chars.iter().position(|&c| c != ' ' && c != '\t')?;
-    chars[at..].starts_with(&['"'; 3]).then_some(at)
 }

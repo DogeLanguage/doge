@@ -8,6 +8,8 @@ with `doge`; its changes are in the [Doge changelog](https://github.com/DogeLang
 
 ### Added
 
+- Highlighting for raw strings `r"…"`, multiline strings `"""…"""`, and format specs in
+  interpolation holes (`"{price:,.2f}"`); the rainbow colouring skips their text.
 - Hover, go to definition, find references, rename, the outline, formatting, and quick fixes,
   served by `doge lsp`.
 - A "Restart Doge language server" command, and the `doge.trace.server` setting to log the

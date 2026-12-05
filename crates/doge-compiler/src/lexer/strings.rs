@@ -2,14 +2,14 @@ use super::*;
 
 /// The text and holes of a string literal, gathered while its body is read.
 #[derive(Default)]
-struct StrBody {
-    lit: String,
+pub(super) struct StrBody {
+    pub(super) lit: String,
     segments: Vec<StrSegment>,
 }
 
 impl StrBody {
     /// A body with no hole is a plain [`TokenKind::Str`].
-    fn into_kind(mut self) -> TokenKind {
+    pub(super) fn into_kind(mut self) -> TokenKind {
         if self.segments.is_empty() {
             return TokenKind::Str(self.lit);
         }
@@ -19,18 +19,6 @@ impl StrBody {
         TokenKind::StrInterp(self.segments)
     }
 }
-
-/// A `"""` string whose opening line has been read. Its content lines are read
-/// once the closing `"""` shows how much indentation to strip from them.
-pub(super) struct OpenMultiline {
-    raw: bool,
-    /// The opening `"""`, with the `r` of a raw one.
-    opening: Span,
-    /// The 0-based index of its first content line.
-    first_line: usize,
-}
-
-const TRIPLE_QUOTE: [char; 3] = ['"'; 3];
 
 /// Where a hole's expression ends: at its closing `}`, or at the `:` that
 /// starts its format spec.
@@ -46,7 +34,7 @@ impl Lexer {
     /// into their own token streams (see [`Self::lex_hole`]). A `"""` opens a
     /// multiline string instead.
     pub(super) fn lex_string(&mut self, chars: &[char], ln: u32, start: usize) -> usize {
-        if chars[start..].starts_with(&TRIPLE_QUOTE) {
+        if chars[start..].starts_with(&multiline::TRIPLE_QUOTE) {
             return self.open_multiline(chars, ln, start, start, false);
         }
         let mut body = StrBody::default();
@@ -63,7 +51,7 @@ impl Lexer {
     /// next `"` is literal, with no escapes and no holes.
     pub(super) fn lex_raw_string(&mut self, chars: &[char], ln: u32, start: usize) -> usize {
         let quote = start + 1;
-        if chars[quote..].starts_with(&TRIPLE_QUOTE) {
+        if chars[quote..].starts_with(&multiline::TRIPLE_QUOTE) {
             return self.open_multiline(chars, ln, start, quote, true);
         }
         match chars[quote + 1..].iter().position(|&c| c == '"') {
@@ -88,107 +76,11 @@ impl Lexer {
         }
     }
 
-    /// The opening `"""` at `quotes` (`start` is its `r` when `raw`). Nothing may
-    /// follow it on its line; the content starts on the next one.
-    fn open_multiline(
-        &mut self,
-        chars: &[char],
-        ln: u32,
-        start: usize,
-        quotes: usize,
-        raw: bool,
-    ) -> usize {
-        let after = quotes + TRIPLE_QUOTE.len();
-        let text = chars[after..].iter().position(|c| !c.is_whitespace());
-        if text.is_none() && !self.in_hole {
-            self.multiline = Some(OpenMultiline {
-                raw,
-                opening: self.span(ln, start, after),
-                first_line: ln as usize,
-            });
-            return chars.len();
-        }
-        let text = after + text.unwrap_or_default();
-        let diag = self
-            .diag(
-                codes::MULTILINE_CROWDED,
-                self.span(ln, text, chars.len()),
-                "text after an opening \"\"\" is not allowed",
-            )
-            .with_hint("start the text on the next line, and close the string with \"\"\" on a line of its own");
-        let one_line = (text..chars.len()).find(|&at| chars[at..].starts_with(&TRIPLE_QUOTE));
-        match one_line {
-            Some(close) => {
-                self.report(diag, false);
-                let text = chars[after..close].iter().collect();
-                let end = close + TRIPLE_QUOTE.len();
-                self.push(TokenKind::Str(text), self.span(ln, start, end));
-                end
-            }
-            None => self.cut_string(diag, ln, start, chars.len()),
-        }
-    }
-
-    /// Finish the open multiline string at the `"""` at `close`, which begins
-    /// line `ln`: strip that line's indentation from every content line, read
-    /// their escapes and holes, and push the one token. Returns where the code
-    /// after the closing `"""` starts.
-    pub(super) fn close_multiline(&mut self, open: OpenMultiline, ln: u32, close: usize) -> usize {
-        let close_line = ln as usize - 1;
-        let indent: Vec<char> = self.lines[close_line].chars().take(close).collect();
-        let mut body = StrBody::default();
-        for idx in open.first_line..close_line {
-            if idx > open.first_line {
-                body.lit.push('\n');
-            }
-            let chars = self.load_line(idx);
-            let line_ln = (idx + 1) as u32;
-            let from = match chars.iter().position(|c| !c.is_whitespace()) {
-                _ if chars.starts_with(&indent) => indent.len(),
-                None => continue,
-                Some(text) => {
-                    let diag = self
-                        .diag(
-                            codes::MULTILINE_DEDENT,
-                            self.span(line_ln, text, chars.len()),
-                            "this line is indented less than the closing \"\"\"",
-                        )
-                        .with_hint("indent it at least as far as the closing \"\"\"");
-                    self.report(diag, false);
-                    text
-                }
-            };
-            if open.raw {
-                body.lit.extend(&chars[from..]);
-            } else if let Err(diag) = self.read_body(&chars, line_ln, from, false, &mut body) {
-                self.report(diag, true);
-            }
-        }
-        self.load_line(close_line);
-        let end = close + TRIPLE_QUOTE.len();
-        self.push(body.into_kind(), open.opening.to(self.span(ln, close, end)));
-        end
-    }
-
-    /// A multiline string still open at the end of the input.
-    pub(super) fn unclosed_multiline(&mut self, open: OpenMultiline) {
-        let diag = self
-            .diag(
-                codes::UNTERMINATED_STRING,
-                open.opening,
-                "this multiline string never closes",
-            )
-            .with_hint("close it with \"\"\" at the start of a line of its own")
-            .at_end_of_input();
-        self.report(diag, true);
-        self.push(TokenKind::Str(String::new()), open.opening);
-    }
-
     /// Read a string body from `from` into `body`: up to its closing `"` when
     /// `quoted` (returning the quote's index), else to the end of the line (a
     /// multiline string's content line, where a `"` is text). An error that
     /// leaves the rest of the line unreadable comes back as `Err`.
-    fn read_body(
+    pub(super) fn read_body(
         &mut self,
         chars: &[char],
         ln: u32,
@@ -227,85 +119,6 @@ impl Lexer {
                 "this string never closes",
             )
             .with_hint("add a closing \" on this line"))
-    }
-
-    /// Read the escape whose `\` is at `backslash` into `lit`, returning where
-    /// the body goes on.
-    fn read_escape(
-        &mut self,
-        chars: &[char],
-        ln: u32,
-        backslash: usize,
-        quoted: bool,
-        lit: &mut String,
-    ) -> usize {
-        let i = backslash + 1;
-        let Some(&escaped) = chars.get(i) else {
-            if !quoted {
-                let diag = self
-                    .diag(
-                        codes::UNKNOWN_ESCAPE,
-                        self.span(ln, backslash, i),
-                        "a \\ at the end of a line escapes nothing",
-                    )
-                    .with_hint("write \\\\ for a backslash");
-                self.report(diag, false);
-            }
-            return i; // a dangling backslash: the string never closes
-        };
-        match escaped {
-            'n' => lit.push('\n'),
-            't' => lit.push('\t'),
-            'r' => lit.push('\r'),
-            '0' => lit.push('\0'),
-            '"' => lit.push('"'),
-            '\\' => lit.push('\\'),
-            '{' => lit.push('{'),
-            '}' => lit.push('}'),
-            'x' => {
-                return match self.lex_hex_escape(chars, ln, backslash) {
-                    Ok(ch) => {
-                        lit.push(ch);
-                        i + 3 // past `x` and the two hex digits
-                    }
-                    Err(diag) => {
-                        self.report(diag, false);
-                        let mut stop = i + 1;
-                        while stop < backslash + 4
-                            && chars.get(stop).is_some_and(char::is_ascii_hexdigit)
-                        {
-                            stop += 1;
-                        }
-                        stop
-                    }
-                };
-            }
-            'u' => {
-                return match self.lex_unicode_escape(chars, ln, backslash) {
-                    Ok((ch, consumed)) => {
-                        lit.push(ch);
-                        i + consumed // past `u{…}`
-                    }
-                    Err((diag, stop)) => {
-                        self.report(diag, false);
-                        stop
-                    }
-                };
-            }
-            other => {
-                let diag = self
-                    .diag(
-                        codes::UNKNOWN_ESCAPE,
-                        self.span(ln, backslash, i + 1),
-                        format!("'\\{other}' is not an escape doge knows"),
-                    )
-                    .with_hint(
-                        "known escapes are \\n \\t \\r \\0 \\\" \\\\ \\{ \\} \\xNN and \\u{…}",
-                    );
-                self.report(diag, false);
-            }
-        }
-        i + 1
     }
 
     /// Read the hole whose `{` is at `open` into `body`, returning the index
@@ -356,7 +169,13 @@ impl Lexer {
 
     /// A string the line ended inside: report it and stand an empty string in
     /// for the rest of the line.
-    fn cut_string(&mut self, diag: Diagnostic, ln: u32, start: usize, stop: usize) -> usize {
+    pub(super) fn cut_string(
+        &mut self,
+        diag: Diagnostic,
+        ln: u32,
+        start: usize,
+        stop: usize,
+    ) -> usize {
         self.report(diag, true);
         self.push(TokenKind::Str(String::new()), self.span(ln, start, stop));
         stop
@@ -364,7 +183,7 @@ impl Lexer {
 
     /// A string or `{…}` hole still open at the end of its line. When that line
     /// is the last one with any content, the input ended inside it.
-    fn unfinished(&self, code: Code, span: Span, message: &str) -> Diagnostic {
+    pub(super) fn unfinished(&self, code: Code, span: Span, message: &str) -> Diagnostic {
         let diag = self.diag(code, span, message);
         let later_content = self.lines[span.line as usize..]
             .iter()
@@ -374,92 +193,6 @@ impl Lexer {
         } else {
             diag.at_end_of_input()
         }
-    }
-
-    /// Decode a `\xNN` escape: exactly two hex digits naming an ASCII scalar
-    /// (0x00–0x7F). `backslash` is the index of its `\`. Higher code points go
-    /// through `\u{…}`.
-    fn lex_hex_escape(
-        &self,
-        chars: &[char],
-        ln: u32,
-        backslash: usize,
-    ) -> Result<char, Diagnostic> {
-        let x_idx = backslash + 1;
-        let bad = |me: &Self| {
-            let end = (x_idx + 3).min(chars.len());
-            me.diag(
-                codes::BAD_HEX_ESCAPE,
-                me.span(ln, backslash, end),
-                "this \\x escape is not two hex digits 00–7f",
-            )
-                .with_hint(
-                    "an \\x escape wants two hex digits 00–7f, like \\x0d (for higher code points use \\u{…})",
-                )
-        };
-        let (Some(&hi), Some(&lo)) = (chars.get(x_idx + 1), chars.get(x_idx + 2)) else {
-            return Err(bad(self));
-        };
-        let (Some(hi), Some(lo)) = (hi.to_digit(16), lo.to_digit(16)) else {
-            return Err(bad(self));
-        };
-        let value = hi * 16 + lo;
-        if value > 0x7f {
-            return Err(bad(self));
-        }
-        Ok(char::from(value as u8))
-    }
-
-    /// Decode a `\u{…}` escape: 1–6 hex digits naming a valid Unicode scalar.
-    /// `backslash` is the index of its `\`. Returns the char and how many chars
-    /// the `u{…}` part occupies, so the caller can advance past the closing `}`.
-    fn lex_unicode_escape(
-        &self,
-        chars: &[char],
-        ln: u32,
-        backslash: usize,
-    ) -> Result<(char, usize), (Diagnostic, usize)> {
-        let u_idx = backslash + 1;
-        let bad = |me: &Self| {
-            let end = chars[u_idx..]
-                .iter()
-                .position(|&c| c == '}' || c == '"')
-                .map_or(chars.len(), |at| {
-                    u_idx + at + usize::from(chars[u_idx + at] == '}')
-                });
-            let diag = me
-                .diag(
-                    codes::BAD_UNICODE_ESCAPE,
-                    me.span(ln, backslash, end),
-                    "this \\u{…} escape names no valid character",
-                )
-                .with_hint(
-                    "write \\u{…} with 1–6 hex digits naming a real character, like \\u{1f436}",
-                );
-            (diag, end)
-        };
-        if chars.get(u_idx + 1) != Some(&'{') {
-            return Err(bad(self));
-        }
-        let mut j = u_idx + 2;
-        let mut digits = String::new();
-        while let Some(&c) = chars.get(j) {
-            if c == '}' {
-                break;
-            }
-            if !c.is_ascii_hexdigit() {
-                return Err(bad(self));
-            }
-            digits.push(c);
-            j += 1;
-        }
-        if chars.get(j) != Some(&'}') || digits.is_empty() || digits.len() > 6 {
-            return Err(bad(self));
-        }
-        let value = u32::from_str_radix(&digits, 16).map_err(|_| bad(self))?;
-        let ch = char::from_u32(value).ok_or_else(|| bad(self))?;
-        let consumed = j - u_idx + 1; // `u` through `}` inclusive
-        Ok((ch, consumed))
     }
 
     /// Lex the content of an interpolation hole (`[start, end)`) into its own

@@ -84,7 +84,7 @@ Dynamic value types (all runtime-checked):
 | Int | `42`, `-7`, `0xff`, `0o755`, `0b1010`, `1_000_000` (arbitrary precision: an Int never wraps, it just grows, up to 32 MiB per number) |
 | Float | `3.14`, `2.5e-3`, `1e300` (an IEEE 754 double; see §3, numeric semantics) |
 | Decimal | exact base-10 from `dec("19.99")` — no literal; for money and any exact fractional maths (see §3 and [STDLIB.md](STDLIB.md)) |
-| Str | `"much wow"` (double quotes, escapes below, `{expr}` interpolation); text operations are methods, `s.split(",")`, `s.upper()`, `s.index_of("wow")` (see [STDLIB.md](STDLIB.md#str-methods)) |
+| Str | `"much wow"` (double quotes, escapes below, `{expr}` interpolation, raw `r"…"`, multiline `"""…"""`); text operations are methods, `s.split(",")`, `s.upper()`, `s.index_of("wow")` (see [STDLIB.md](STDLIB.md#str-methods)) |
 | Bytes | raw binary data from `bytes(...)` or a binary `fetch` read — no literal; byte-based, so `b[i]` is an Int 0–255 and `len` counts bytes; sub-sequence search with `b.index_of` / `b.split` / `b.contains`; renders to text with `b.hex()` / `b.b64()` and back with `s.from_hex()` / `s.from_b64()` (see [STDLIB.md](STDLIB.md)) |
 | Bool | `true`, `false` |
 | None | `none` |
@@ -193,7 +193,8 @@ display form, the same text `bark` prints and `str(x)` returns, so numbers,
 `none`, lists, and objects interpolate without an explicit `str(…)`. Braces are
 always active: write `\{` for a literal `{` (a bare `}` outside a hole is already
 literal), so a dict-looking string is `"\{\"a\": 1}"`. An empty hole `{}` and a
-hole that never closes are compile errors.
+hole that never closes are compile errors. A hole may end with a format spec,
+`"{price:.2f}"` (below).
 
 The recognized string escapes are:
 
@@ -207,8 +208,79 @@ The recognized string escapes are:
 | `\u{…}` | Unicode scalar from 1–6 hex digits (e.g. `\u{1f436}` → 🐶) |
 
 For a code point above `\x7f` use `\u{…}`; for raw non-ASCII bytes use
-`bytes([…])`. Any other `\c` is a lex error. Note a regex metacharacter must
-double its backslash — `\\d`, `\\w` — since a bare `\d` is not a known escape.
+`bytes([…])`. Any other `\c` is a lex error. In a normal string a regex
+metacharacter must double its backslash (`\\d`, `\\w`), since a bare `\d` is not a
+known escape; a raw string needs no doubling.
+
+**Raw strings.** `r"…"` keeps every character between its quotes: no escapes and no
+holes, so regexes and Windows paths read as written. A raw string cannot hold a `"`;
+use a normal string for that.
+
+```doge
+so hunt
+bark hunt.find(r"\d{3}-\d{4}", "call 555-1234")   # 555-1234
+bark r"C:\dogs\{kabosu}"                          # C:\dogs\{kabosu}
+```
+
+**Multiline strings.** `"""` ends its line and opens a string whose text starts on the
+next line; the closing `"""` begins a line of its own (code may follow it, as in
+`""".upper()`). The closing line's indentation is removed from every content line, so
+the text can sit indented with the code, and a line with text indented less than it is
+a compile error. The line break before the closing `"""` is not part of the string;
+leave a blank line there for a trailing newline. Escapes and holes work as in a normal
+string (a hole stays on one line), a `"` needs no escape, and `#` is text. `r"""` is
+the raw version.
+
+```doge
+such name = "kabosu"
+such letter = """
+    much hello {name},
+    such multiline. very wow.
+    """
+bark letter     # much hello kabosu,
+                # such multiline. very wow.
+```
+
+**Format specs.** A hole may end with `:` and a format spec, `"{expr:spec}"`. The
+first `:` outside brackets and nested strings starts it, so dict and slice colons
+are unaffected (`"{xs[1:2]:>8}"`); a lambda in a hole needs parentheses. Every part
+is optional, in this order:
+
+```text
+spec      = [ [ fill ] align ] [ sign ] [ "0" ] [ width ] [ grouping ] [ "." precision ] [ type ]
+align     = "<" left | ">" right | "^" center
+sign      = "+" always | "-" negatives only (the default) | " " a space for positives
+"0"       = pad a number with zeros after its sign
+width     = the least width, in characters (at most 65535)
+grouping  = "," or "_" every three digits; "_" every four with x X o b
+precision = digits after the point (with f, e, or %)
+type      = "f" fixed | "e" scientific | "%" percent | "x" "X" "o" "b" an Int in base 16, 16, 8, 2
+```
+
+```doge
+such price = 1234.5
+bark "{price:.2f}"            # 1234.50
+bark "{price:,.2f}"           # 1,234.50
+bark "{42:>6}|"               #     42|
+bark "{"doge":*^10}"          # ***doge***
+bark "{0.257:.1%}"            # 25.7%
+bark "{3:+}"                  # +3
+bark "{7:03}"                 # 007
+bark "{255:x} {5:b}"          # ff 101
+bark "{1500000.0:.2e}"        # 1.50e6
+```
+
+Without a type, the value's display form is padded: a number aligns right, anything
+else left. `f`, `e`, and `%` take an Int, Float, or Decimal and round half away from
+zero on its exact decimal digits; a Float's are the shortest that read back as it, the
+ones `bark` shows, so `"{2.675:.2f}"` is `2.68`, as `nerd.round(2.675, 2)` is. Without
+a precision they write every digit the number has (`"{0.25:%}"` is `25%`, and `f` keeps
+a Float's `.0`). The exponent prints the way Doge prints Floats (`1.5e6`, `2e-7`), and
+nothing depends on the locale. The spec is fixed text, so its shape is checked at
+compile time (`E0117`–`E0121`; a spec cannot hold a `{…}` hole, so pad to a computed
+width with `str(x).pad_start(w)`). Whether it suits the value is known only at run
+time: `x` on a Float, `f` on a Str, or a sign, `0`, or grouping on a non-number is a
+catchable `TypeError`.
 
 **Strings inside collections.** A Str prints as its own text, but a List or Dict
 shows each Str in it, keys included, as a literal: in double quotes, with `"`, `\`,
