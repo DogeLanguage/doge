@@ -72,7 +72,6 @@ verify a download.
 | `doge repl` (or bare `doge`) | interactive interpreter, evaluate Doge with no build |
 | `doge help [command]` | help for `doge` or a command (also `--help`) |
 
-Every flag and detail is in [CLI.md](https://github.com/DogeLanguage/doge/blob/main/docs/CLI.md).
 To learn the language, follow the [tutorial](https://github.com/DogeLanguage/doge/blob/main/docs/TUTORIAL.md) or read
 [`examples/tour.doge`](https://github.com/DogeLanguage/doge/blob/main/examples/tour.doge), the language in one commented file.
 
