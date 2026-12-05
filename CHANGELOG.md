@@ -483,6 +483,12 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - `List.pop` and `List.insert` with an index past every machine Int raise `IndexOutOfBounds`, as
   indexing does, instead of a `ValueError`; such an `index_of` start finds nothing (or, negative,
   searches from the start).
+- Conversion and HTTP messages quote text as a Doge Str literal (`"a\x01"`), not in Rust's debug
+  form (`"a\u{1}"`).
+- `int("0xff", 16)` and `roll.int(6, 1)` state only what went wrong; the fix (`drop the 0x prefix:
+  int("ff", 16)`, `swap the bounds: roll.int(1, 6)`) moved to `err.hint`.
+- Zero padding in a format spec no longer applies to NaN or infinity: `"{x:08.2f}"` of NaN is
+  `     NaN`.
 
 ### Security
 

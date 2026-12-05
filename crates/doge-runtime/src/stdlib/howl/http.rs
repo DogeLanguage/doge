@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use ureq::ErrorKind;
 
 use crate::args::{byte_count, needs, seconds_arg, str_arg};
-use crate::display::brief;
+use crate::display::{brief, Quoted};
 use crate::error::{os_problem, DogeError, DogeResult};
 use crate::interrupt::{deadline_after, off_thread};
 use crate::ordered_map::OrderedMap;
@@ -91,7 +91,8 @@ pub fn howl_request(method: &Value, url: &Value, opts: &Value) -> DogeResult {
     let method = str_arg("howl.request", method)?.to_ascii_uppercase();
     if !HTTP_METHODS.contains(&method.as_str()) {
         return Err(DogeError::value_error(format!(
-            "unknown HTTP method {method:?}, expected one of {}",
+            "unknown HTTP method {}, expected one of {}",
+            Quoted(&method),
             HTTP_METHODS.join(", ")
         )));
     }
@@ -181,7 +182,8 @@ fn check_header(name: &str, value: &str) -> DogeResult<()> {
     let is_token_char = |c: char| c.is_ascii_alphanumeric() || "!#$%&'*+-.^_`|~".contains(c);
     if name.is_empty() || !name.chars().all(is_token_char) {
         return Err(DogeError::value_error(format!(
-            "howl.request header {name:?} is not a valid header name"
+            "howl.request header {} is not a valid header name",
+            Quoted(name)
         ))
         .with_hint(HEADER_NAME_HINT));
     }
@@ -199,7 +201,8 @@ fn check_header(name: &str, value: &str) -> DogeResult<()> {
     });
     match problem {
         Some((problem, fix)) => Err(DogeError::value_error(format!(
-            "howl.request header {name:?} has a value holding {problem}"
+            "howl.request header {} has a value holding {problem}",
+            Quoted(name)
         ))
         .with_hint(fix)),
         None => Ok(()),
@@ -238,7 +241,8 @@ fn agent(proxy: Option<&str>) -> DogeResult<ureq::Agent> {
     if let Some(proxy) = proxy {
         let parsed = ureq::Proxy::new(proxy).map_err(|_| {
             DogeError::value_error(format!(
-                "howl cannot use the proxy {proxy:?} from the environment"
+                "howl cannot use the proxy {} from the environment",
+                Quoted(proxy)
             ))
             .with_hint(PROXY_HINT)
         })?;
@@ -373,7 +377,8 @@ fn fetch(mut hop: Hop, limits: &Limits) -> DogeResult {
         let from = base.as_url();
         let next = from.join(location).map_err(|_| {
             DogeError::io_error(format!(
-                "cannot fetch {shown}: the server redirected to {location:?}, which is not a valid URL"
+                "cannot fetch {shown}: the server redirected to {}, which is not a valid URL",
+                Quoted(location)
             ))
         })?;
         if !matches!(next.scheme(), "http" | "https") {
@@ -452,7 +457,8 @@ fn transport_error(url: &str, transport: &ureq::Transport, limits: &Limits) -> D
     let problem = match transport.kind() {
         ErrorKind::InvalidUrl if !url.contains("://") => {
             return DogeError::value_error(format!(
-                "{url:?} is not a full URL: it needs a scheme and host, like https://example.com"
+                "{} is not a full URL: it needs a scheme and host, like https://example.com",
+                Quoted(url)
             ));
         }
         ErrorKind::InvalidUrl => match source {

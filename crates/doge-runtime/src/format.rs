@@ -62,7 +62,8 @@ pub fn format_value(value: &Value, spec: &FormatSpec, engine: &mut dyn Engine) -
         (false, _) => "",
     };
     let mut digits = number.digits;
-    if let (true, None, Some(width)) = (spec.zero, spec.align, spec.width) {
+    let finite = !matches!(value, Value::Float(x) if !x.is_finite());
+    if let (true, true, None, Some(width)) = (finite, spec.zero, spec.align, spec.width) {
         let taken = sign.len().saturating_add(number.rest.chars().count());
         digits = zero_extend(&digits, usize::from(width).saturating_sub(taken), group);
     }

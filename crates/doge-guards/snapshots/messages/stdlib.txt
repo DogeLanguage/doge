@@ -1634,21 +1634,21 @@ roll.int(3, [1]) TypeError: roll.int needs an Int, got a List
 roll.int(3, {a: 1}) TypeError: roll.int needs an Int, got a Dict
 roll.int(3, {1}) TypeError: roll.int needs an Int, got a Set
 roll.int(3, Shibe()) TypeError: roll.int needs an Int, got a Shibe
-roll.int(3, 0) ValueError: roll.int needs low <= high, but 3 > 0 (swap the bounds)
-roll.int(3, -1) ValueError: roll.int needs low <= high, but 3 > -1 (swap the bounds)
-roll.int(0, -1) ValueError: roll.int needs low <= high, but 0 > -1 (swap the bounds)
-roll.int(2 ** 70, 3) ValueError: roll.int needs low <= high, but 1180591620717411303424 > 3 (swap the bounds)
-roll.int(2 ** 70, 0) ValueError: roll.int needs low <= high, but 1180591620717411303424 > 0 (swap the bounds)
-roll.int(2 ** 70, -1) ValueError: roll.int needs low <= high, but 1180591620717411303424 > -1 (swap the bounds)
-roll.int(2 ** 70, 253402300800) ValueError: roll.int needs low <= high, but 1180591620717411303424 > 253402300800 (swap the bounds)
-roll.int(10 ** 400, 3) ValueError: roll.int needs low <= high, but 1000000000…0000000000 (401 digits) > 3 (swap the bounds)
-roll.int(10 ** 400, 0) ValueError: roll.int needs low <= high, but 1000000000…0000000000 (401 digits) > 0 (swap the bounds)
-roll.int(10 ** 400, -1) ValueError: roll.int needs low <= high, but 1000000000…0000000000 (401 digits) > -1 (swap the bounds)
-roll.int(10 ** 400, 2 ** 70) ValueError: roll.int needs low <= high, but 1000000000…0000000000 (401 digits) > 1180591620717411303424 (swap the bounds)
-roll.int(10 ** 400, 253402300800) ValueError: roll.int needs low <= high, but 1000000000…0000000000 (401 digits) > 253402300800 (swap the bounds)
-roll.int(253402300800, 3) ValueError: roll.int needs low <= high, but 253402300800 > 3 (swap the bounds)
-roll.int(253402300800, 0) ValueError: roll.int needs low <= high, but 253402300800 > 0 (swap the bounds)
-roll.int(253402300800, -1) ValueError: roll.int needs low <= high, but 253402300800 > -1 (swap the bounds)
+roll.int(3, 0) ValueError: roll.int needs low <= high, but 3 > 0 | such fix: swap the bounds: roll.int(0, 3)
+roll.int(3, -1) ValueError: roll.int needs low <= high, but 3 > -1 | such fix: swap the bounds: roll.int(-1, 3)
+roll.int(0, -1) ValueError: roll.int needs low <= high, but 0 > -1 | such fix: swap the bounds: roll.int(-1, 0)
+roll.int(2 ** 70, 3) ValueError: roll.int needs low <= high, but 1180591620717411303424 > 3 | such fix: swap the bounds: roll.int(3, 1180591620717411303424)
+roll.int(2 ** 70, 0) ValueError: roll.int needs low <= high, but 1180591620717411303424 > 0 | such fix: swap the bounds: roll.int(0, 1180591620717411303424)
+roll.int(2 ** 70, -1) ValueError: roll.int needs low <= high, but 1180591620717411303424 > -1 | such fix: swap the bounds: roll.int(-1, 1180591620717411303424)
+roll.int(2 ** 70, 253402300800) ValueError: roll.int needs low <= high, but 1180591620717411303424 > 253402300800 | such fix: swap the bounds: roll.int(253402300800, 1180591620717411303424)
+roll.int(10 ** 400, 3) ValueError: roll.int needs low <= high, but 1000000000…0000000000 (401 digits) > 3 | such fix: swap the bounds, so the smaller one comes first
+roll.int(10 ** 400, 0) ValueError: roll.int needs low <= high, but 1000000000…0000000000 (401 digits) > 0 | such fix: swap the bounds, so the smaller one comes first
+roll.int(10 ** 400, -1) ValueError: roll.int needs low <= high, but 1000000000…0000000000 (401 digits) > -1 | such fix: swap the bounds, so the smaller one comes first
+roll.int(10 ** 400, 2 ** 70) ValueError: roll.int needs low <= high, but 1000000000…0000000000 (401 digits) > 1180591620717411303424 | such fix: swap the bounds, so the smaller one comes first
+roll.int(10 ** 400, 253402300800) ValueError: roll.int needs low <= high, but 1000000000…0000000000 (401 digits) > 253402300800 | such fix: swap the bounds, so the smaller one comes first
+roll.int(253402300800, 3) ValueError: roll.int needs low <= high, but 253402300800 > 3 | such fix: swap the bounds: roll.int(3, 253402300800)
+roll.int(253402300800, 0) ValueError: roll.int needs low <= high, but 253402300800 > 0 | such fix: swap the bounds: roll.int(0, 253402300800)
+roll.int(253402300800, -1) ValueError: roll.int needs low <= high, but 253402300800 > -1 | such fix: swap the bounds: roll.int(-1, 253402300800)
 roll.float(none) TypeError: roll.float takes 0 arguments, got 1
 roll.float(nope = none) TypeError: roll.float has no parameter nope | such fix: roll.float()
 roll.choice() TypeError: roll.choice takes 1 argument, got 0

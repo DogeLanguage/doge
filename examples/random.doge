@@ -34,5 +34,6 @@ oh no err!
 pls
     roll.int(6, 1)
 oh no err!
-    bark err.type
+    bark "{err.type}: {err.message}"
+    bark err.hint
 wow

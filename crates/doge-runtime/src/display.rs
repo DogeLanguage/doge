@@ -380,6 +380,16 @@ pub(crate) fn brief_int(n: &Int) -> String {
     )
 }
 
+/// Text as a message quotes it: the Str literal that reads back as it, every
+/// hidden character escaped.
+pub(crate) struct Quoted<'a>(pub(crate) &'a str);
+
+impl fmt::Display for Quoted<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write_str_repr(f, self.0)
+    }
+}
+
 /// A value as an error message shows it: [`brief_int`] for an Int, otherwise
 /// as `bark` prints it.
 pub(crate) fn brief(v: &Value) -> String {

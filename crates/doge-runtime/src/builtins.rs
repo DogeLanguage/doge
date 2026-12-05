@@ -3,7 +3,7 @@ use std::fmt::Write as _;
 use bigdecimal::{BigDecimal, RoundingMode, ToPrimitive};
 
 use crate::args::{finite_float, float_to_int, needs};
-use crate::display::{brief, brief_int};
+use crate::display::{brief, brief_int, Quoted};
 use crate::error::{DogeError, DogeResult};
 use crate::functions::Engine;
 use crate::ops::{check_decimal_digits, check_int_bits, decimal_digits, decimal_text_bits};
@@ -152,12 +152,16 @@ fn str_to_int(s: &Str, radix: u32) -> DogeResult {
         } else {
             format!(" in base {radix}")
         };
-        let generic = || DogeError::value_error(format!("cannot turn {s:?} into an Int{in_base}"));
+        let generic =
+            || DogeError::value_error(format!("cannot turn {} into an Int{in_base}", Quoted(s)));
         match radix_prefixed(text) {
-            Some((prefix, named, digits)) if named == radix => DogeError::value_error(format!(
-                "{s:?} is not a base-{radix} number (drop the {prefix} prefix)"
-            ))
-            .with_hint(format!("int(\"{digits}\", {radix})")),
+            Some((prefix, named, digits)) if named == radix => {
+                DogeError::value_error(format!("{} is not a base-{radix} number", Quoted(s)))
+                    .with_hint(format!(
+                        "drop the {prefix} prefix: int({}, {radix})",
+                        Quoted(&digits)
+                    ))
+            }
             Some((_, named, digits)) => generic().with_hint(format!(
                 "for a base-{named} number, write int(\"{digits}\", {named})"
             )),
@@ -204,7 +208,9 @@ pub fn to_float(v: &Value) -> DogeResult {
         Value::Str(s) => without_separators(s.trim())
             .and_then(|text| text.parse::<f64>().ok())
             .map(Value::Float)
-            .ok_or_else(|| DogeError::value_error(format!("cannot turn {s:?} into a Float"))),
+            .ok_or_else(|| {
+                DogeError::value_error(format!("cannot turn {} into a Float", Quoted(s)))
+            }),
         _ => Err(crate::error::DogeError::type_error(format!(
             "cannot turn {} into a Float",
             v.describe()
@@ -239,7 +245,7 @@ pub fn to_decimal(v: &Value) -> DogeResult {
             let d = without_separators(text)
                 .and_then(|text| text.parse::<BigDecimal>().ok())
                 .ok_or_else(|| {
-                    DogeError::value_error(format!("cannot turn {s:?} into a Decimal"))
+                    DogeError::value_error(format!("cannot turn {} into a Decimal", Quoted(s)))
                 })?;
             sized_decimal(d, "dec() of this Str")
         }

@@ -18,8 +18,8 @@
 [1, "a"].pop(Shibe().wag) TypeError: List.pop needs an Int index, got a Method
 [1, "a"].pop(err) TypeError: List.pop needs an Int index, got a ValueError
 [1, "a"].pop(pack.bowl()) TypeError: List.pop needs an Int index, got a Bowl
-[1, "a"].pop(2 ** 70) ValueError: List.pop needs an Int index, but 1180591620717411303424 is too large
-[1, "a"].pop(10 ** 400) ValueError: List.pop needs an Int index, but 1000000000…0000000000 (401 digits) is too large
+[1, "a"].pop(2 ** 70) IndexOutOfBounds: index 1180591620717411303424 is out of bounds for length 2
+[1, "a"].pop(10 ** 400) IndexOutOfBounds: index 1000000000…0000000000 (401 digits) is out of bounds for length 2
 [1, "a"].pop(253402300800) IndexOutOfBounds: index 253402300800 is out of bounds for length 2
 [1, "a"].pop(none, none) TypeError: List.pop takes 0 or 1 arguments, got 2
 [1, "a"].pop(none, none, none) TypeError: List.pop takes 0 or 1 arguments, got 3
@@ -37,8 +37,8 @@
 [1, "a"].insert({a: 1}, none) TypeError: List.insert needs an Int index, got a Dict
 [1, "a"].insert({1}, none) TypeError: List.insert needs an Int index, got a Set
 [1, "a"].insert(Shibe(), none) TypeError: List.insert needs an Int index, got a Shibe
-[1, "a"].insert(2 ** 70, none) ValueError: List.insert needs an Int index, but 1180591620717411303424 is too large
-[1, "a"].insert(10 ** 400, none) ValueError: List.insert needs an Int index, but 1000000000…0000000000 (401 digits) is too large
+[1, "a"].insert(2 ** 70, none) IndexOutOfBounds: index 1180591620717411303424 is out of bounds for length 2
+[1, "a"].insert(10 ** 400, none) IndexOutOfBounds: index 1000000000…0000000000 (401 digits) is out of bounds for length 2
 [1, "a"].insert(253402300800, none) IndexOutOfBounds: index 253402300800 is out of bounds for length 2
 [1, "a"].insert(none, none, none) TypeError: List.insert takes 2 arguments, got 3
 [1, "a"].insert(nope = none) TypeError: List.insert has no parameter nope | such fix: List.insert(index, item)
@@ -58,8 +58,6 @@
 [1, "a"].index_of(none, {a: 1}) TypeError: List.index_of needs an Int start, got a Dict
 [1, "a"].index_of(none, {1}) TypeError: List.index_of needs an Int start, got a Set
 [1, "a"].index_of(none, Shibe()) TypeError: List.index_of needs an Int start, got a Shibe
-[1, "a"].index_of(none, 2 ** 70) ValueError: List.index_of needs an Int start, but 1180591620717411303424 is too large
-[1, "a"].index_of(none, 10 ** 400) ValueError: List.index_of needs an Int start, but 1000000000…0000000000 (401 digits) is too large
 [1, "a"].index_of(none, none, none) TypeError: List.index_of takes 1 or 2 arguments, got 3
 [1, "a"].index_of(nope = none) TypeError: List.index_of has no parameter nope | such fix: List.index_of(item, start = …)
 [1, "a"].contains() TypeError: List.contains takes 1 argument, got 0
@@ -164,8 +162,8 @@
 [].insert({1}, none) TypeError: List.insert needs an Int index, got a Set
 [].insert(Shibe(), none) TypeError: List.insert needs an Int index, got a Shibe
 [].insert(-1, none) IndexOutOfBounds: index -1 is out of bounds for length 0
-[].insert(2 ** 70, none) ValueError: List.insert needs an Int index, but 1180591620717411303424 is too large
-[].insert(10 ** 400, none) ValueError: List.insert needs an Int index, but 1000000000…0000000000 (401 digits) is too large
+[].insert(2 ** 70, none) IndexOutOfBounds: index 1180591620717411303424 is out of bounds for length 0
+[].insert(10 ** 400, none) IndexOutOfBounds: index 1000000000…0000000000 (401 digits) is out of bounds for length 0
 [].insert(253402300800, none) IndexOutOfBounds: index 253402300800 is out of bounds for length 0
 [].insert(none, none, none) TypeError: List.insert takes 2 arguments, got 3
 [].insert(nope = none) TypeError: List.insert has no parameter nope | such fix: List.insert(index, item)
@@ -185,8 +183,6 @@
 [].index_of(none, {a: 1}) TypeError: List.index_of needs an Int start, got a Dict
 [].index_of(none, {1}) TypeError: List.index_of needs an Int start, got a Set
 [].index_of(none, Shibe()) TypeError: List.index_of needs an Int start, got a Shibe
-[].index_of(none, 2 ** 70) ValueError: List.index_of needs an Int start, but 1180591620717411303424 is too large
-[].index_of(none, 10 ** 400) ValueError: List.index_of needs an Int start, but 1000000000…0000000000 (401 digits) is too large
 [].index_of(none, none, none) TypeError: List.index_of takes 1 or 2 arguments, got 3
 [].index_of(nope = none) TypeError: List.index_of has no parameter nope | such fix: List.index_of(item, start = …)
 [].contains() TypeError: List.contains takes 1 argument, got 0
@@ -706,8 +702,6 @@ bytes([97, 98]).index_of(bytes([255]), [1]) TypeError: Bytes.index_of needs an I
 bytes([97, 98]).index_of(bytes([255]), {a: 1}) TypeError: Bytes.index_of needs an Int start, got a Dict
 bytes([97, 98]).index_of(bytes([255]), {1}) TypeError: Bytes.index_of needs an Int start, got a Set
 bytes([97, 98]).index_of(bytes([255]), Shibe()) TypeError: Bytes.index_of needs an Int start, got a Shibe
-bytes([97, 98]).index_of(bytes([255]), 2 ** 70) ValueError: Bytes.index_of needs an Int start, but 1180591620717411303424 is too large
-bytes([97, 98]).index_of(bytes([255]), 10 ** 400) ValueError: Bytes.index_of needs an Int start, but 1000000000…0000000000 (401 digits) is too large
 bytes([97, 98]).index_of(none, none, none) TypeError: Bytes.index_of takes 1 or 2 arguments, got 3
 bytes([97, 98]).index_of(nope = none) TypeError: Bytes.index_of has no parameter nope | such fix: Bytes.index_of(needle, start = …)
 bytes([97, 98]).split() TypeError: Bytes.split takes 1 argument, got 0
@@ -790,8 +784,6 @@ bytes([]).index_of(bytes([255]), [1]) TypeError: Bytes.index_of needs an Int sta
 bytes([]).index_of(bytes([255]), {a: 1}) TypeError: Bytes.index_of needs an Int start, got a Dict
 bytes([]).index_of(bytes([255]), {1}) TypeError: Bytes.index_of needs an Int start, got a Set
 bytes([]).index_of(bytes([255]), Shibe()) TypeError: Bytes.index_of needs an Int start, got a Shibe
-bytes([]).index_of(bytes([255]), 2 ** 70) ValueError: Bytes.index_of needs an Int start, but 1180591620717411303424 is too large
-bytes([]).index_of(bytes([255]), 10 ** 400) ValueError: Bytes.index_of needs an Int start, but 1000000000…0000000000 (401 digits) is too large
 bytes([]).index_of(none, none, none) TypeError: Bytes.index_of takes 1 or 2 arguments, got 3
 bytes([]).index_of(nope = none) TypeError: Bytes.index_of has no parameter nope | such fix: Bytes.index_of(needle, start = …)
 bytes([]).split() TypeError: Bytes.split takes 1 argument, got 0
@@ -931,8 +923,6 @@ bytes([]).contains(nope = none) TypeError: Bytes.contains has no parameter nope 
 "abc".index_of("x", {a: 1}) TypeError: Str.index_of needs an Int start, got a Dict
 "abc".index_of("x", {1}) TypeError: Str.index_of needs an Int start, got a Set
 "abc".index_of("x", Shibe()) TypeError: Str.index_of needs an Int start, got a Shibe
-"abc".index_of("x", 2 ** 70) ValueError: Str.index_of needs an Int start, but 1180591620717411303424 is too large
-"abc".index_of("x", 10 ** 400) ValueError: Str.index_of needs an Int start, but 1000000000…0000000000 (401 digits) is too large
 "abc".index_of(none, none, none) TypeError: Str.index_of takes 1 or 2 arguments, got 3
 "abc".index_of(nope = none) TypeError: Str.index_of has no parameter nope | such fix: Str.index_of(sub, start = …)
 "abc".count() TypeError: Str.count takes 1 argument, got 0
@@ -1225,8 +1215,6 @@ bytes([]).contains(nope = none) TypeError: Bytes.contains has no parameter nope 
 "".index_of("x", {a: 1}) TypeError: Str.index_of needs an Int start, got a Dict
 "".index_of("x", {1}) TypeError: Str.index_of needs an Int start, got a Set
 "".index_of("x", Shibe()) TypeError: Str.index_of needs an Int start, got a Shibe
-"".index_of("x", 2 ** 70) ValueError: Str.index_of needs an Int start, but 1180591620717411303424 is too large
-"".index_of("x", 10 ** 400) ValueError: Str.index_of needs an Int start, but 1000000000…0000000000 (401 digits) is too large
 "".index_of(none, none, none) TypeError: Str.index_of takes 1 or 2 arguments, got 3
 "".index_of(nope = none) TypeError: Str.index_of has no parameter nope | such fix: Str.index_of(sub, start = …)
 "".count() TypeError: Str.count takes 1 argument, got 0
