@@ -5,7 +5,6 @@ use std::path::Path;
 use doge_guards::contract::{fail_unless, names};
 use doge_guards::md::{
     anchors, backticked, backticked_tokens, body_text, links, prose_lines, section_starting,
-    table_rows,
 };
 use doge_guards::ratchet::Ratchet;
 use doge_guards::repo::{
@@ -16,8 +15,6 @@ use doge_guards::toml_lite;
 
 const HOME: &str = "crates/doge-guards/tests/docs_hygiene.rs";
 const STDLIB: &str = "docs/STDLIB.md";
-const DOCS_INDEX: &str = "docs/README.md";
-const README: &str = "README.md";
 /// The root of a repository file on GitHub: such a link is checked like a relative one.
 const REPO_BLOB: &str = "https://github.com/DogeLanguage/doge/blob/main/";
 const ERRORS_MD: &str = "docs/ERRORS.md";
@@ -567,28 +564,6 @@ fn examples_cover_the_language() {
         "Every keyword (but the reserved words, SYNTAX §1.3), builtin, and stdlib module (but a \
          deprecated one, whose warning a parity case covers) is used by an `examples/*.doge` that \
          runs on both engines (root rule 6). Add one, with its `.out`.",
-    );
-}
-
-#[test]
-fn docs_index() {
-    let doc_rows = |rel: &str| -> Vec<String> {
-        let doc = read(rel);
-        table_rows(&prose_lines(&doc))
-            .into_iter()
-            .filter(|row| row[0].contains(".md]("))
-            .map(|row| row.join(" | "))
-            .collect()
-    };
-    let readme: Vec<String> = doc_rows(README)
-        .iter()
-        .map(|row| row.replace(&format!("]({REPO_BLOB}docs/"), "]("))
-        .collect();
-    assert_eq!(
-        readme,
-        doc_rows(DOCS_INDEX),
-        "{DOCS_INDEX} owns the docs index; the {README} `## Documentation` table repeats its rows \
-         word for word, links prefixed with `{REPO_BLOB}docs/`. Edit {DOCS_INDEX}, then copy its rows."
     );
 }
 

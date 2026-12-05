@@ -1,9 +1,10 @@
 //! Every ```doge block in the docs, the README, and the skills parses and checks
 //! with the real compiler front end, so a documented example can never drift
-//! from the language. A block without its closing top-level `wow` gets one
-//! appended. A block fenced ```doge fragment is intentionally partial (a lone
+//! from the language and is a whole script a reader can paste and run: it ends with
+//! its closing top-level `wow`.
+//! A block fenced ```doge fragment is intentionally partial (a lone
 //! statement, a module import, an error on purpose) and must fail to check: a
-//! fragment that checks clean drops the marker. Nothing is run.
+//! fragment that checks clean drops the marker. The guard itself runs nothing.
 
 use doge_guards::contract::fail_unless;
 use doge_guards::repo::{doc_files, read_rel};
@@ -101,10 +102,8 @@ fn diagnose(block: &Block, source: &str) -> Option<String> {
     located(doge_compiler::check_program(&program))
 }
 
-/// A block checks as written, or as a script body whose closing `wow` was left out.
 fn check(block: &Block) -> Option<String> {
-    diagnose(block, &block.source)?;
-    diagnose(block, &format!("{}wow\n", block.source))
+    diagnose(block, &block.source)
 }
 
 #[test]
@@ -133,7 +132,7 @@ fn doc_examples_parse_and_check() {
     fail_unless(
         problems,
         &format!(
-            "Fix the example so it parses and checks (the closing `wow` may be left out), or, \
+            "Fix the example so it parses and checks as a whole script ending in `wow`, or, \
              when it is partial on purpose, fence it ```{LANGUAGE} {FRAGMENT} \
              (crates/doge-guards/AGENTS.md)."
         ),
@@ -142,20 +141,22 @@ fn doc_examples_parse_and_check() {
 
 #[test]
 fn blocks_are_found_with_their_markers() {
-    let text = "intro\n```doge\nbark 1\n```\n  ```doge fragment\n  bark x\n  ```\n```sh\nls\n```\n";
+    let text = "intro\n```doge\nbark 1\nwow\n```\n  ```doge fragment\n  bark x\n  wow\n  ```\n```doge\nbark 2\n```\n```sh\nls\n```\n";
     let found = blocks("t.md", text);
-    assert_eq!(found.len(), 2);
+    assert_eq!(found.len(), 3);
     assert_eq!(
         (found[0].at(), found[0].fragment, found[0].source.as_str()),
-        ("t.md:2".to_string(), false, "bark 1\n")
+        ("t.md:2".to_string(), false, "bark 1\nwow\n")
     );
     assert_eq!(
         (found[1].at(), found[1].fragment, found[1].source.as_str()),
-        ("t.md:5".to_string(), true, "bark x\n")
+        ("t.md:6".to_string(), true, "bark x\nwow\n")
     );
     assert_eq!(check(&found[0]), None);
     let missing = check(&found[1]).expect("x is undeclared");
-    assert!(missing.contains("t.md:6"), "{missing}");
+    assert!(missing.contains("t.md:7"), "{missing}");
+    let unclosed = check(&found[2]).expect("a script ends with wow");
+    assert!(unclosed.contains("E0202"), "{unclosed}");
 }
 
 #[test]

@@ -33,8 +33,8 @@ These are the ones Python instinct gets wrong. Internalize them before writing:
   `such x = none` first. Loop and `oh no` names live only in their block, with a name of their own.
 - **Indent with spaces, never tabs.** A tab in leading whitespace is a compile error.
 - **`pls` and `anyway` open bare (no `:`)**; the catch is `oh no name!` (or bare `oh no!`), not `:`.
-- **`/` on Ints returns a Float** (`5 / 2` is `2.5`; a Decimal stays a Decimal); use `//` for integer division. Comparisons do not
-  chain: write `1 < x and x < 10`.
+- **`/` on Ints returns a Float** (`5 / 2` is `2.5`); use `//` for integer division.
+  Comparisons do not chain: write `1 < x and x < 10`.
 
 ## Keyword map
 
@@ -75,8 +75,10 @@ for name in shibes:
 
 pls
     such n = int(gib("age? "))   # gib reads a line; int, len, sorted, … are builtins
+    bark nerd.sqrt(n)
 oh no err!
     bark "very error: " + err    # err is an Error object; str()s to its message
+wow
 ```
 
 Objects, inheritance, `self`, `super`:
@@ -99,12 +101,13 @@ wow
 
 such s = Shibe("kabosu")         # Shibe(...) builds an instance; arity checked vs init
 bark s.speak()
+wow
 ```
 
 ## Semantics worth knowing
 
-- **Numbers.** `Int` is arbitrary precision (never wraps; past the size limit in SYNTAX §3 it is
-  a catchable `Overflow`). `/` → Float, `//` → integer, `**` → power
+- **Numbers.** `Int` is arbitrary precision (never wraps; past 32 MiB it is a
+  catchable `Overflow`). `/` → Float, `//` → integer, `**` → power
   (right-assoc). Int literals also come as `0xff`, `0o755`, `0b1010`, `1_000_000`. A Float literal
   may take an exponent (`2.5e-3`, `1E5`), and a Float prints as the shortest text that reads back.
   Floats are IEEE 754 doubles (`inf`, `NaN`; NaN equals nothing and sorts last). `Decimal` (exact,
@@ -174,6 +177,8 @@ bark s.speak()
 ```doge
 such test_addition:
     amaze 1 + 1 == 2
+wow
+
 wow
 ```
 

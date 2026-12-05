@@ -15,7 +15,7 @@ grammar see [GRAMMAR.md](GRAMMAR.md); for builtins and modules see
 | `anyway` | after `pls` (or `oh no`) block | `finally` (cleanup that runs on every way out; opens its block bare) | `anyway` |
 | `bonk` | statement | `raise` (raises an `Error` object as is, any other value as a catchable `Bonk` whose message is that value) | `bonk "much fail"` |
 | `amaze` | statement | `assert` (a no-op when the condition holds, else a catchable `AssertError`) | `amaze age > 0` |
-| `bork` | inside a loop | `break` | `if done: bork` |
+| `bork` | inside a loop | `break` | `bork` |
 | `bark` | statement | print/output/execute | `bark "much hello"` |
 | `wow` | after a definition body | closes a function or object definition | `wow` |
 | `wow` | end of file | required script terminator | `wow` |
@@ -186,6 +186,7 @@ holes, evaluated and spliced in left to right:
 such name = "kabosu"
 such age = 7
 bark "much hello {name}, age {age + 11}"     # much hello kabosu, age 18
+wow
 ```
 
 A hole holds any single expression: arithmetic, a call, an index, a field, even
@@ -221,6 +222,7 @@ use a normal string for that.
 so hunt
 bark hunt.find(r"\d{3}-\d{4}", "call 555-1234")   # 555-1234
 bark r"C:\dogs\{kabosu}"                          # C:\dogs\{kabosu}
+wow
 ```
 
 **Multiline strings.** `"""` ends its line and opens a string whose text starts on the
@@ -240,6 +242,7 @@ such letter = """
     """
 bark letter     # much hello kabosu,
                 # such multiline. very wow.
+wow
 ```
 
 **Format specs.** A hole may end with `:` and a format spec, `"{expr:spec}"`. The
@@ -269,6 +272,7 @@ bark "{3:+}"                  # +3
 bark "{7:03}"                 # 007
 bark "{255:x} {5:b}"          # ff 101
 bark "{1500000.0:.2e}"        # 1.50e6
+wow
 ```
 
 Without a type, the value's display form is padded: a number aligns right, anything
@@ -320,6 +324,7 @@ bark "doge" not in pets               # true
 such ages = {"kabosu": 18}
 bark "kabosu" in ages                 # true, dict membership tests keys
 bark "bos" in "kabosu"                # true, substring
+wow
 ```
 
 Numeric semantics: `/` on Ints and Floats returns a Float (on a Decimal, a Decimal),
@@ -491,6 +496,7 @@ age = 8               # reassignment
 very age = 9          # reassignment, flavored (identical semantics)
 age += 1              # augmented reassignment (age = age + 1)
 so PI = 3.14          # constant, reassigning is a compile error
+wow
 ```
 
 Declaring with `such` is required before use; assigning to an undeclared name is an
@@ -520,8 +526,8 @@ after it. The rules:
 
 - **`such` declares a name once per scope.** A second `such x` where `x` may
   already be declared is an error; drop `such` to reassign (`x = 5`). Declaring
-  the same name on separate branches (`if … such x = 1 else: such x = 2`) is
-  fine, and so is a `such` inside a loop body, which binds afresh on each pass.
+  the same name on separate branches (`such x = 1` under `if`, `such x = 2`
+  under `else`) is fine, and so is a `such` inside a loop body, which binds afresh on each pass.
 - **Every top-level binding is a global.** A `such` or `so` at the top level,
   even inside a block, is visible to every function of the file. A function may
   run before the top level sets a global it reads; that read is a catchable
@@ -619,6 +625,7 @@ for name in ["kabosu", "cheems"]:
     wow
     shouts.append(shout)
 bark shouts[0]()    # kabosu!
+wow
 ```
 
 ### 5.1 Comprehensions
@@ -636,6 +643,7 @@ bark {len(w) for w in ["much", "wow", "such"]}       # {4, 3}
 
 such grid = [[1, 2], [3]]
 bark [cell for row in grid for cell in row]          # [1, 2, 3]
+wow
 ```
 
 - The brackets decide what it builds: `[item for …]` a List, `{key: value for …}`
@@ -677,6 +685,7 @@ wow
 invite("kabosu")                          # mood defaults, guests is empty
 invite("kabosu", "sleepy", "cheems")      # guests = ["cheems"]
 invite("kabosu", mood = "sleepy")         # keyword argument
+wow
 ```
 
 `such` defines both variables and functions: `=` after the name means variable,
@@ -796,6 +805,7 @@ bark make_adder(5)(1)                    # 6
 
 such count_all = much many items: len(items)
 bark (much x, by = 10: x * by)(4)        # 40
+wow
 ```
 
 - The body is greedy: it runs to the end of its expression, so
@@ -809,10 +819,10 @@ bark (much x, by = 10: x * by)(4)        # 40
   sees the names declared where it is written, counts toward the recursion limit,
   and has its argument count checked when called (always through a value). What it
   reads from its scope must be set where it is made. Inside a method it may use
-  `self`; `super` is a compile error inside it. Inside a function, a lambda
-  cannot call itself through the variable it is assigned to (`such walk = much
-  n: … walk(n - 1)` reads `walk` before that line finishes, a compile error):
-  write a recursive function as `such walk much n:` … `wow`.
+  `self`, and `super` works inside it when it is written in a method (§8). Inside
+  a function, a lambda cannot call itself through the variable it is assigned to
+  (`such walk = much n: … walk(n - 1)` reads `walk` before that line finishes, a
+  compile error): write a recursive function as `such walk much n:` … `wow`.
 - It prints as `<function much (line 4)>`, after the line it is written on, and an
   arity error names it the same way: `much (line 4) takes 1 argument, got 2`. A
   lambda written in an imported module also names its file, as error reports
@@ -863,6 +873,7 @@ oh no err!
       bark "very error: {err}"
   anyway
       bark "much done"                  # runs on every path
+  wow
   ```
 
   The cleanup runs exactly once on every way out of the `pls` and `oh no`
@@ -914,6 +925,7 @@ oh no err!
   oh no err!
       if isa(err, DogMissing):
           bark "{err.type}: {err.name}, tried {len(err.tried)} spots"
+  wow
   ```
 
   `Error(message)` and every class inheriting it start with the class name as
@@ -925,7 +937,7 @@ oh no err!
   binds that same object, its fields intact, and the first `bonk` sets its `file`
   and `line`. Re-raising a caught error with `bonk err` keeps its class, message,
   hint, and first raise location, so you can handle some errors and re-raise the
-  rest: `if isa(err, KeyError): … else: bonk err`. Any other value raises a
+  rest: test `isa(err, KeyError)` and `bonk err` under `else`. Any other value raises a
   `Bonk` whose message is `<expr>`'s display form, the text `bark` would print
   (through the `show` hook of every object it holds), so
   `bonk "much fail"` caught by `oh no err!` gives `err.message == "much fail"`.
@@ -939,7 +951,7 @@ oh no err!
   `err.message`; without one the message is a default doge line (`such amaze. much
   false.`). The message is evaluated only on failure, so `amaze ok, expensive()`
   never calls `expensive()` while `ok` holds. `amaze x > 0, "x much wrong: {x}"` is
-  the flavored equivalent of `if not (x > 0): bonk "x much wrong: {x}"`, but with the
+  the flavored equivalent of `bonk "x much wrong: {x}"` under `if not (x > 0)`, but with the
   distinct `AssertError` type so a caught assertion is recognizable. `amaze` is the
   building block of the test runner: `doge test` discovers top-level, zero-argument
   functions whose name starts with `test` and runs each, reporting pass/fail
@@ -965,6 +977,7 @@ wow
 
 such kabosu = Shibe("kabosu", 18)
 kabosu.speak()
+wow
 ```
 
 Each method closes with `wow` at its own indentation level; the final `wow` closes
@@ -1049,6 +1062,7 @@ bark [Point(1, 2)]                # [Point(1, 2)]
 bark Point(1, 2) == Point(1, 2)   # true
 bark Point(0, 0) in [Point(0, 0)] # true
 bark Point.ORIGIN                 # origin
+wow
 ```
 
 - **Class constants.** `so NAME = value` in a class body, next to its methods,
@@ -1116,6 +1130,7 @@ many Corgi much Shibe:
         return super.speak() + " and has " + str(self.treats) + " treats"
     wow
 wow
+wow
 ```
 
 The rules:
@@ -1147,6 +1162,8 @@ so nerd
 so hunt
 
 bark nerd.sqrt(16)
+bark hunt.test("o", "wow")
+wow
 ```
 
 A `so <name>` import lives at the top of the script (an import nested in a
