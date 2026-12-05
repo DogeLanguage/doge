@@ -22,7 +22,7 @@ Subcommands, caching, install hints. No language semantics here.
   `rustflags.rs`: cargo's rustflags, remapping this machine's paths out of the binary.
 - `cache.rs`: the cache root and key (`BuildInputs`, salted with `DOGE_RUNTIME_HASH`);
   `cache_gc.rs`: the daily sweep and `doge cache`; `file_lock.rs`: the OS lock on builds and fetches;
-  `paths.rs`: the shown path of a script.
+  `paths.rs`: shown script paths, failed-write reports.
 - `fnv.rs` (FNV-1a), `runtime_hash.rs` (runtime source digest), `script_lock.rs` (the `Cargo.lock`
   to embed): shared with the crate-root `build.rs` via `#[path]`.
 - `rust_version.rs`: refuses a `rustc` older than the crate's `rust-version`.
