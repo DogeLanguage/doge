@@ -138,6 +138,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Changed
 
+- Calling a user module's constant (`utils.TRIPLE(5)`) calls it through its value when the
+  constant may hold a function, such as a `much` function; a constant whose value is a literal, a
+  comprehension, or an operator's result is still a compile error (E0612).
 - **Breaking:** `range(...)` is a lazy Range, not a List: its Ints are made as they are walked, so
   `range(0, 2**62)` no longer raises. `for` loops, `len`, `in`, indexing, and slicing work as
   before, but `bark range(3)` prints `range(0, 3)`, `range(3) == [0, 1, 2]` is `false`, a Range
