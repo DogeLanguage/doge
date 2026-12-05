@@ -21,6 +21,7 @@ impl Parser<'_> {
             if self.is(&TokenKind::RParen) {
                 break;
             }
+            self.reject_star_spread()?;
             // A positional expression never begins with `IDENT =`, so this is a
             // keyword argument.
             if matches!(self.peek(), TokenKind::Ident(_)) && self.peek_next() == &TokenKind::Eq {
@@ -215,6 +216,9 @@ impl Parser<'_> {
             }
             TokenKind::LBracket => self.parse_list(span),
             TokenKind::LBrace => self.parse_dict(span),
+            TokenKind::Star | TokenKind::StarStar => Err(self
+                .unexpected("a value")
+                .with_hint("doge has no * spread: join Lists with +, [0] + xs")),
             _ => Err(self
                 .unexpected("a value")
                 .with_hint("a value is a number, string, name, list, or dict")),

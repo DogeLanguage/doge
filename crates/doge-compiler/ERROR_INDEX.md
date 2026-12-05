@@ -322,7 +322,9 @@ bark )
 wow
 ```
 
-Fix: write what the message says doge expected there.
+Fix: write what the message says doge expected there. A common slip gets its own fix: two items
+without a comma (`[1 2]`), a second value after `bark` or `return` (`bark 1, 2`: wrap them in a
+List), `is` for `==`, `lambda` for `much`, and `*xs` for `many xs` in a call.
 
 ### E0202: missing wow
 

@@ -212,7 +212,8 @@ impl<'src> Parser<'src> {
         if self.peek() == &kind {
             Ok(self.advance())
         } else {
-            Err(self.unexpected(&kind.describe()))
+            let diag = self.unexpected(&kind.describe());
+            Err(self.explain_unexpected(Some(&kind), diag))
         }
     }
 
@@ -223,7 +224,7 @@ impl<'src> Parser<'src> {
             self.advance();
             Ok((name, span))
         } else {
-            Err(self.unexpected(what))
+            Err(self.explain_unexpected(None, self.unexpected(what)))
         }
     }
 

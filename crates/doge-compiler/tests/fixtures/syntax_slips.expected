@@ -1,0 +1,81 @@
+very error. much confuse. (error E0201)
+
+  tests/fixtures/syntax_slips.doge:2:7
+  2 | bark 1, 2
+    |       ^ doge expected the end of the line here, but found ,
+
+such fix: bark prints one value: wrap the values in a list, bark [a, b], or in one string, bark "{a} {b}"
+
+very error. much confuse. (error E0201)
+
+  tests/fixtures/syntax_slips.doge:3:9
+  3 | bark [1 2]
+    |         ^ doge expected ] here, but found the number 2
+
+such fix: separate the items with a comma
+  3 | bark [1, 2]
+    |        ~~
+
+very error. much confuse. (error E0201)
+
+  tests/fixtures/syntax_slips.doge:4:10
+  4 | bark "a" "b"
+    |          ^^^ doge expected the end of the line here, but found a string
+
+such fix: doge does not join text written side by side: join it with +, or write one string
+
+very error. much confuse. (error E0201)
+
+  tests/fixtures/syntax_slips.doge:5:9
+  5 | bark xs.
+    |         ^ doge expected a field or method name after . here, but found the end of the line
+
+such fix: write a field or method name after the ., or remove it
+
+very error. much confuse. (error E0201)
+
+  tests/fixtures/syntax_slips.doge:6:6
+  6 | such = 3
+    |      ^ doge expected a name after such here, but found =
+
+such fix: put the name between such and =: such total = 3
+
+very error. much confuse. (error E0201)
+
+  tests/fixtures/syntax_slips.doge:7:7
+  7 | if xs is none:
+    |       ^^ doge expected : here, but found name 'is'
+
+such fix: doge compares with ==
+  7 | if xs == none:
+    |       ~~
+
+very error. much confuse. (error E0201)
+
+  tests/fixtures/syntax_slips.doge:9:9
+  9 | bark xs is not none
+    |         ^^ doge expected the end of the line here, but found name 'is'
+
+such fix: doge compares with !=
+  9 | bark xs != none
+    |         ~~
+
+very error. much confuse. (error E0201)
+
+  tests/fixtures/syntax_slips.doge:10:17
+  10 | such f = lambda q: q
+     |                 ^ doge expected the end of the line here, but found name 'q'
+
+such fix: doge writes a function value with much: much x: x * 2
+  10 | such f = much q: q
+     |          ~~~~
+
+very error. much confuse. (error E0201)
+
+  tests/fixtures/syntax_slips.doge:11:10
+  11 | bark len(*xs)
+     |          ^ doge expected an argument here, but found *
+
+such fix: doge spreads a List into a call with many: f(many xs)
+  11 | bark len(many xs)
+     |          ~~~~~

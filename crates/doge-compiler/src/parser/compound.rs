@@ -227,7 +227,7 @@ impl Parser<'_> {
                     "end the header with :",
                 ))
             }
-            _ => Err(self.unexpected(":")),
+            _ => Err(self.explain_unexpected(Some(&TokenKind::Colon), self.unexpected(":"))),
         }
     }
 

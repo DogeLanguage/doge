@@ -530,6 +530,10 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   `the data is not valid UTF-8 text`), never the operating system's text and `(os error N)`.
 - `doge fmt` keeps an own-line comment inside brackets at the indentation of the lines around it,
   instead of pulling it back to the indentation of the statement.
+- Common syntax slips get a fix instead of a bare "doge expected … but found": `[1 2]` (add the
+  comma), `bark 1, 2` and `return 1, 2` (one value: wrap them in a List), `bark "a" "b"` (join
+  with +), `bark x.`, `such = 3`, `x is none` and `x is not none` (`==`, `!=`), `lambda q: q`
+  (`much q: q`), `f(*xs)` (`f(many xs)`), `f(**kw)`, and `x ? 1 : 2` (`1 if x else 2`).
 
 ### Security
 

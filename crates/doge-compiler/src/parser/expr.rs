@@ -235,7 +235,11 @@ impl Parser<'_> {
                 }
                 TokenKind::Dot => {
                     self.advance();
-                    let (name, name_span) = self.eat_ident("a field or method name after .")?;
+                    let (name, name_span) = self
+                        .eat_ident("a field or method name after .")
+                        .map_err(|diag| {
+                            diag.with_hint("write a field or method name after the ., or remove it")
+                        })?;
                     let span = expr.span().to(name_span);
                     expr = Expr::Attr {
                         obj: Box::new(expr),

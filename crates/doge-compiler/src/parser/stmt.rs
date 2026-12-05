@@ -79,7 +79,14 @@ impl Parser<'_> {
     pub(super) fn parse_such(&mut self) -> Result<Stmt, Diagnostic> {
         let start = self.current_span();
         self.eat(TokenKind::Such)?;
-        let (name, name_span) = self.eat_ident("a name after such")?;
+        let (name, name_span) =
+            self.eat_ident("a name after such")
+                .map_err(|diag| match self.peek() {
+                    TokenKind::Eq => {
+                        diag.with_hint("put the name between such and =: such total = 3")
+                    }
+                    _ => diag,
+                })?;
         let span = start.to(name_span);
 
         // A name list is always a destructuring declaration (a function has a
