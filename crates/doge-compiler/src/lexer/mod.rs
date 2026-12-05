@@ -1,8 +1,10 @@
 pub(super) use crate::diagnostics::{codes, Code, Diagnostic};
 use crate::keywords;
 pub(super) use crate::token::{Span, StrSegment, Token, TokenKind};
+pub use lines::{Lead, LineLexer, LineStart};
 
 mod escapes;
+mod lines;
 mod multiline;
 mod scan;
 mod spec;
@@ -120,46 +122,7 @@ impl Lexer {
 
     fn run(mut self) -> Lexed {
         for idx in 0..self.lines.len() {
-            let ln = (idx + 1) as u32;
-            let chars = self.load_line(idx);
-
-            let start = if let Some(open) = self.multiline.take() {
-                match multiline::closing_quotes(&chars) {
-                    Some(close) => self.close_multiline(open, ln, close),
-                    None => {
-                        self.multiline = Some(open);
-                        continue;
-                    }
-                }
-            } else if self.bracket_stack.is_empty() {
-                match self.begin_logical_line(&chars, ln) {
-                    None => continue,
-                    Some(start) => start,
-                }
-            } else {
-                // Inside brackets: skip leading whitespace, no indentation work.
-                let mut i = 0;
-                while i < chars.len() && (chars[i] == ' ' || chars[i] == '\t') {
-                    i += 1;
-                }
-                if i >= chars.len() {
-                    continue;
-                }
-                if chars[i] == '#' {
-                    self.record_comment(ln, i, &chars);
-                    continue;
-                }
-                i
-            };
-
-            self.lex_line(&chars, ln, start);
-
-            // A logical line ends only when no bracket or multiline string is
-            // open (implicit joining).
-            if self.bracket_stack.is_empty() && self.multiline.is_none() {
-                let end = self.span(ln, chars.len(), chars.len());
-                self.push(TokenKind::Newline, end);
-            }
+            self.lex_physical_line(idx);
         }
 
         if let Some(open) = self.multiline.take() {
@@ -198,6 +161,50 @@ impl Lexer {
             comments: self.comments,
             diags: self.diags,
             poisoned_lines: self.poisoned_lines,
+        }
+    }
+
+    /// Lex line `idx` (0-based) on from where the lines before it left off.
+    fn lex_physical_line(&mut self, idx: usize) {
+        let ln = (idx + 1) as u32;
+        let chars = self.load_line(idx);
+
+        let start = if let Some(open) = self.multiline.take() {
+            match multiline::closing_quotes(&chars) {
+                Some(close) => self.close_multiline(open, ln, close),
+                None => {
+                    self.multiline = Some(open);
+                    return;
+                }
+            }
+        } else if self.bracket_stack.is_empty() {
+            match self.begin_logical_line(&chars, ln) {
+                None => return,
+                Some(start) => start,
+            }
+        } else {
+            // Inside brackets: skip leading whitespace, no indentation work.
+            let mut i = 0;
+            while i < chars.len() && (chars[i] == ' ' || chars[i] == '\t') {
+                i += 1;
+            }
+            if i >= chars.len() {
+                return;
+            }
+            if chars[i] == '#' {
+                self.record_comment(ln, i, &chars);
+                return;
+            }
+            i
+        };
+
+        self.lex_line(&chars, ln, start);
+
+        // A logical line ends only when no bracket or multiline string is
+        // open (implicit joining).
+        if self.bracket_stack.is_empty() && self.multiline.is_none() {
+            let end = self.span(ln, chars.len(), chars.len());
+            self.push(TokenKind::Newline, end);
         }
     }
 

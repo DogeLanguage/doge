@@ -382,6 +382,23 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   `1.5e30`, was `15e+29`). `json.emit` writes the same digits.
 - The `%`, `f`, and `e` formats of a zero no longer grow zeros before the point: `"{0.0:%}"`
   is `0%` (was `000%`) and `"{dec("0e3"):f}"` is `0` (was `0000`).
+- A top-level variable used as an operator's left operand inside a function, when the right
+  operand interpolated or compared values in a program with a `show` or `equals` hook, made the
+  build fail with a compiler bug; it runs now.
+- REPL: a line at the left edge after a finished `if`/`for`/`while`/`pls` block runs the block
+  and is an entry of its own (it used to join the block until a blank line, losing its echo), a
+  multi-line bracket or `"""` string runs as soon as it closes, and piped input reads in linear
+  time (a 4000-line function took 20 s).
+- REPL: redefining a class no longer changes the constants that the old class's instances,
+  subclasses, and pups read; a loop variable or caught error name no longer reappears in later
+  entries; a `so` inside a block is a constant too, and a constant redeclared with `such`, a
+  function, or a class is no longer one; a class from a failed entry whose constants never ran
+  is forgotten instead of raising `NameError` forever.
+- REPL: `exit()`, `quit()`, and `help()` print how to leave or get help, and a mistyped `:`
+  command suggests the closest one.
+- `doge test` says "the only test was left out" for a single filtered test, warns about a
+  `test` function with parameters instead of skipping it silently, and shows files from a
+  project subdirectory through `..` instead of as absolute paths.
 - In the REPL, a line typed right after the `wow` that closes a function or class is an entry
   of its own and its value is echoed, instead of joining the definition's entry.
 - `range(0, step = 2)` passed the checker and then crashed the compiler; `range` takes its

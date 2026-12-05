@@ -669,45 +669,6 @@ wow
     assert_eq!(eval(source), "[\"nested\", \"woof!\"]");
 }
 
-fn session(snippets: &'static [&'static str]) -> String {
-    on_big_stack(move || {
-        let mut interp = Interp::new();
-        let mut echo = None;
-        for source in snippets {
-            let dc::ReplParse::Complete(script) = dc::parse_repl("repl.doge", source) else {
-                panic!("snippet did not parse: {source:?}");
-            };
-            dc::check_snippet("repl.doge", source, &script, &interp.session_scope())
-                .into_result()
-                .expect("snippet checks");
-            echo = interp
-                .eval_snippet(snippet("repl.doge", source, script))
-                .expect("runs");
-        }
-        echo.expect("the last snippet echoes").to_string()
-    })
-}
-
-const DOG: &str = "many Dog:\n    such speak:\n        return \"woof\"\n    wow\nwow\n";
-const SHIBE: &str =
-    "many Shibe much Dog:\n    such speak:\n        return super.speak() + \"!\"\n    wow\nwow\n";
-
-#[test]
-fn repl_super_resolves_against_the_parent_the_class_was_defined_with() {
-    const NEW_DOG: &str = "many Dog:\n    such sit:\n        return 1\n    wow\nwow\n";
-    assert_eq!(session(&[DOG, SHIBE, "Shibe().speak()\n"]), "woof!");
-    assert_eq!(
-        session(&[DOG, SHIBE, NEW_DOG, "Shibe().speak()\n"]),
-        "woof!"
-    );
-}
-
-#[test]
-fn repl_super_needs_a_parent_class_still_in_scope() {
-    let err = check_after(&[DOG, "such Dog = 1\n"], SHIBE).unwrap_err();
-    assert_eq!(err, "Shibe inherits from Dog, which is not a class here");
-}
-
 thread_local! {
     static PROBED_AT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
@@ -795,3 +756,5 @@ fn each_nesting_level_stays_within_its_stack_budget() {
         );
     }
 }
+
+mod session;

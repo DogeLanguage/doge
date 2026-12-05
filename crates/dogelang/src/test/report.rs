@@ -73,8 +73,13 @@ pub fn finish(suites: &[Suite], filter: Option<&str>, symbols: &Symbols) -> Outc
     if passed + failed == 0 {
         let detail = match filter {
             Some(text) if filtered > 0 => format!(
-                "no test name contains {text}, so all {filtered} tests were left out\n\n\
-                 such fix: check the spelling, or run doge test without --filter"
+                "no test name contains {text}, so {}\n\n\
+                 such fix: check the spelling, or run doge test without --filter",
+                if filtered == 1 {
+                    "the only test was left out".to_string()
+                } else {
+                    format!("all {filtered} tests were left out")
+                }
             ),
             _ => "no tests found: a test is a top-level function that takes no arguments and \
                   whose name starts with `test`, in a file named test_*.doge"

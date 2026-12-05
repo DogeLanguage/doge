@@ -136,13 +136,21 @@ fn interactive() -> ExitCode {
             Ok(text) => {
                 entry.push_str(&text);
                 entry.push('\n');
-                for step in input.block(&text) {
+                let steps = input.block(&text);
+                let finished = !steps.is_empty();
+                for step in steps {
                     if ending == After::Continue {
                         ending = perform(&mut session, step);
                     }
                 }
                 if !input.pending() {
                     remember(&editor, &mut entry);
+                } else if finished {
+                    let started = input.text().to_string();
+                    if let Some(done) = entry.strip_suffix(&started) {
+                        remember(&editor, &mut done.to_string());
+                        entry = started;
+                    }
                 }
                 if ending != After::Continue {
                     break;

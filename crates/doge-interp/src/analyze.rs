@@ -8,6 +8,7 @@ use std::rc::Rc;
 use doge_compiler as dc;
 use doge_runtime::{DogeResult, Value};
 
+use crate::classes::const_slots;
 use crate::{by_id_mut, cell, Callable, Cell, ClassData, Ctx, Interp, Locals, Template};
 
 impl Interp {
@@ -45,7 +46,7 @@ impl Interp {
                     parent: None,
                     methods: HashMap::new(),
                     fid,
-                    consts: dc::const_names(consts).map(str::to_string).collect(),
+                    consts: const_slots(consts),
                     ctor_fn_id: 0,
                 }));
                 self.scope_of_mut(fid)

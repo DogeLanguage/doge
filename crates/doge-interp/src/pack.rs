@@ -109,16 +109,21 @@ impl Interp {
                     names.merge(resolver.template(template));
                 }
                 let home = self.home(class.fid);
-                for constant in &class.consts {
-                    let key = dc::class_const_key(&class.name, constant);
-                    resolver.name(home, &key, &mut names);
+                let slots = &self.globals(home).names;
+                for (_, slot) in &class.consts {
+                    if let Some(name) = slots.get(*slot as usize) {
+                        resolver.name(home, name, &mut names);
+                    }
                 }
                 names.lists()
             })
             .collect();
         let functions: Vec<Reach> = functions.iter().map(Lists::reach).collect();
         let classes: Vec<Reach> = classes.iter().map(Lists::reach).collect();
-        let shown: Vec<&str> = slots.iter().map(|(_, name, _)| name.as_str()).collect();
+        let shown: Vec<&str> = slots
+            .iter()
+            .map(|(_, name, _)| crate::session::shown_name(name))
+            .collect();
         let values: Vec<Option<Value>> = slots
             .iter()
             .map(|(_, _, value)| Some(value.clone()))

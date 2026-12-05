@@ -25,6 +25,7 @@ const TEST_FILE_PREFIX: &str = "test_";
 const TOP_LEVEL: &str = "(top level)";
 /// The kind a test that called `env.exit` fails with.
 const EXIT_KIND: &str = "Exit";
+const SKIPPED_HEADLINE: &str = "very test. much skip. (warning)";
 
 struct Options {
     filter: Option<String>,
@@ -110,6 +111,7 @@ fn run_file(path: &Path, options: &Options, symbols: &report::Symbols) -> Suite 
         }
     };
     let tests = test_functions(&program);
+    warn_skipped(&program, &shown);
     let wanted: Vec<(String, u32)> = tests
         .iter()
         .filter(|(name, _)| {
@@ -223,5 +225,25 @@ fn failure(err: &DogeError, interp: &Interp) -> Failure {
         message: err.message.clone(),
         report: doge_runtime::uncaught_report(err, interp.sources(), false),
         report_styled: doge_runtime::uncaught_report(err, interp.sources(), styled),
+    }
+}
+
+/// Warns about each top-level function named like a test that takes
+/// parameters: `doge test` cannot call it, so it never runs.
+fn warn_skipped(program: &Program, shown: &str) {
+    for stmt in &program.files[0].script.stmts {
+        if let Stmt::FuncDef {
+            name, params, span, ..
+        } = stmt
+        {
+            if name.starts_with(TEST_PREFIX) && !params.is_empty() {
+                style::eprint_warning(&format!(
+                    "{SKIPPED_HEADLINE}\n\n  {shown}:{}: {name} takes parameters, so doge test \
+                     does not run it\n\nsuch fix: give {name} no parameters, or rename it so its \
+                     name does not start with {TEST_PREFIX}",
+                    span.line
+                ));
+            }
+        }
     }
 }

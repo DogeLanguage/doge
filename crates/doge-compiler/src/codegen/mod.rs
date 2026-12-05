@@ -217,6 +217,12 @@ impl Emit<'_> {
         "&mut DISPATCH.engine(&mut *env)"
     }
 
+    /// Whether evaluating `expr` needs the whole `env`, so an operand read before
+    /// it must own its value: it calls something, or hands a hook the engine.
+    fn takes_env(&self, expr: &Expr) -> bool {
+        contains_call(expr) || (self.hooks && hands_engine(expr))
+    }
+
     fn table(&self) -> &FileTable {
         self.index.file(self.file_id)
     }
@@ -330,5 +336,25 @@ impl Codegen {
             body: info.body.clone(),
             frame: info.frame.clone(),
         }
+    }
+}
+
+/// Whether `expr` holds an operation that gives a `show` or `equals` hook the
+/// engine ([`Emit::engine`]): an interpolation hole, `==`, `!=`, `in`, `not in`.
+fn hands_engine(expr: &Expr) -> bool {
+    match expr {
+        Expr::StrInterp { parts, .. }
+            if parts
+                .iter()
+                .any(|part| matches!(part, InterpPart::Expr(..))) =>
+        {
+            true
+        }
+        Expr::Binary {
+            op: BinOp::Eq | BinOp::NotEq | BinOp::In | BinOp::NotIn,
+            ..
+        } => true,
+        Expr::Lambda { .. } => false,
+        _ => crate::ast::child_exprs(expr).into_iter().any(hands_engine),
     }
 }

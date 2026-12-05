@@ -2,7 +2,7 @@
 //! frame, or of its file's globals.
 
 use doge_compiler as dc;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use doge_runtime::{add, add_assign, not_set, shown_operands, Cell, DogeResult, Value};
 
@@ -86,18 +86,31 @@ impl Globals {
             .filter_map(|((name, slot), _)| Some((name, slot.get()?)))
     }
 
-    /// Take on the slots `globals` numbers beyond the ones here, unset, and
-    /// what each one holds now.
-    pub(crate) fn extend(&mut self, globals: &[dc::GlobalSlot]) {
+    /// Take on the slots `globals` numbers beyond the ones here, unset, and the
+    /// names it gives the ones here. A slot stays block-scoped only while each
+    /// unit that binds it (`declared`) binds it as a loop variable or a caught
+    /// error's name.
+    pub(crate) fn extend(&mut self, globals: &[dc::GlobalSlot], declared: &HashSet<String>) {
+        for (at, (name, global)) in self.names.iter_mut().zip(globals).enumerate() {
+            if *name != global.name {
+                if self.by_name.get(name.as_str()) == Some(&(at as u32)) {
+                    self.by_name.remove(name.as_str());
+                }
+                self.by_name.insert(global.name.clone(), at as u32);
+                name.clone_from(&global.name);
+            }
+        }
+        for (scoped, global) in self.scoped.iter_mut().zip(globals) {
+            if declared.contains(&global.name) {
+                *scoped &= global.scoped;
+            }
+        }
         for global in globals.iter().skip(self.names.len()) {
             self.by_name
                 .insert(global.name.clone(), self.names.len() as u32);
             self.names.push(global.name.clone());
             self.values.push(Slot::Unset);
-            self.scoped.push(false);
-        }
-        for (scoped, global) in self.scoped.iter_mut().zip(globals) {
-            *scoped = global.scoped;
+            self.scoped.push(global.scoped);
         }
     }
 }

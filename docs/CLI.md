@@ -146,12 +146,14 @@ output through both engines (an enforced test).
   `"a" + "b"` shows `"ab"` (quoted and escaped, so it reads back as the same Str);
   a `none` result shows nothing. A statement like `bark x` or `such x = …` prints
   only what it would in a script.
-- **Multi-line input.** A construct that is not finished on one line keeps reading.
-  A `such …:` function or `many …:` object is open until its `wow`, and a blank line
-  inside it is kept; the `wow` that closes it runs it, so the next line is an
-  entry of its own. Once an `if`/`for`/`while`/`pls` block typed over several
-  lines is complete, a **blank line** runs it (until then it may grow an `elif`,
-  `else`, `oh no`, or `anyway`).
+- **Multi-line input.** An entry runs as soon as it is complete, and one that is not
+  finished on its line keeps reading: an open bracket or `"""` string runs once it
+  closes. A `such …:` function or `many …:` object is open until its `wow`, and a blank
+  line inside it is kept; the `wow` that closes it runs it, so the next line is an
+  entry of its own. A complete `if`/`for`/`while`/`pls` block may still grow an
+  `elif`, `else`, `oh no`, or `anyway`, so it runs at a **blank line**, or at the next
+  line that starts at the left edge with anything else; that line is then an entry of
+  its own. Piped input of any length reads in time proportional to its size.
 - **Pasting.** Pasted text arrives as one block and runs as one snippet once it is
   complete, blank lines and all, so a function may call one defined later in the
   paste. A script's closing `wow` ends the pasted snippet and the session goes on.
@@ -167,9 +169,11 @@ output through both engines (an enforced test).
   and `%LOCALAPPDATA%\doge\repl_history` on Windows. `DOGE_HISTORY` names another
   file; set to the empty string, no history is kept.
 - **Session state.** Bindings persist across entries; a later entry may use or
-  redefine an earlier one (`such` variables, functions, and objects can be redefined,
-  but a `so` constant still cannot be reassigned). An object keeps the parent it was
-  defined with, even after that parent's name is reused. `so nerd` makes a stdlib
+  redefine an earlier one (`such` variables, `so` constants, functions, and objects can be redeclared,
+  and the newest declaration wins; a `so` constant, wherever it is declared, still
+  cannot be reassigned). An object keeps the parent and the constants it was defined
+  with, even after its name or its parent's name is reused. A loop variable or caught
+  error name stays inside its block, as in a script. `so nerd` makes a stdlib
   module available, and `so helper` imports `helper.doge` from the current directory
   (or a project dependency, or `so "lib/x.doge"` by path), as a script there would. A
   module loads once per session; importing it again reuses it, and `:reload` loads
@@ -182,7 +186,8 @@ output through both engines (an enforced test).
   entry is a file of its own, `<repl-1>`, `<repl-2>`, …, so an error inside a
   function entered earlier shows that function's line. A failed entry keeps what ran
   before the error and the functions and objects it defines; a variable it would
-  have declared later is not left behind. Warnings print too, except an unused
+  have declared later is not left behind, and neither is an object whose constants
+  never ran. Warnings print too, except an unused
   import (an entry's `so` line is for later entries); they never fail an entry.
 - **Ctrl-C** while a snippet runs stops it (`very interrupt. much stop.`) and the
   prompt returns; `pls`/`oh no` cannot catch it. A snippet waiting (`nap.rest`,
@@ -203,8 +208,9 @@ output through both engines (an enforced test).
   | `:reset` | forget everything and start a fresh session |
   | `:quit` | leave |
 
-  Typing `exit`, `quit`, or `help` alone (when the session has no name of its own
-  by that word) prints which command to use instead.
+  Typing `exit`, `quit`, or `help` alone or called (`exit()`), when the session has no
+  name of its own by that word, prints which command to use instead. A mistyped
+  command suggests the closest one (`:q` and `:relaod` suggest `:quit` and `:reload`).
 - **Leaving.** Type `wow` on its own line, `:quit`, or press Ctrl-D on an empty line.
   The session exits with status 0; a snippet that calls `env.exit(code)` ends the session
   with that code once its output is written and the history saved, and nothing after it
@@ -261,8 +267,8 @@ that would differ.
 `doge test` runs a Doge test suite and reports aggregate pass/fail in doge-flavored
 output. A **test** is a top-level function that takes no arguments and whose name
 starts with `test`; its body asserts with `amaze` ([SYNTAX.md](SYNTAX.md) §7). A
-`test`-prefixed function that takes arguments is treated as an ordinary helper, not a
-test.
+`test`-prefixed function that takes arguments is not run: `doge test` warns about it
+(`very test. much skip.`) so a test never goes missing silently.
 
 ```
 such test_addition:
@@ -275,7 +281,8 @@ wow
   order, skipping hidden entries, `target/` directories, and symbolic links to directories, so a
   link cycle never loops). Several paths may be given.
 - `doge test` with no path searches the project around the current directory (the directory
-  holding `doge.toml`), else the current directory.
+  holding `doge.toml`), else the current directory. Files are shown relative to the current directory,
+  through `..` when the project root lies above it.
 - `--filter <text>` runs only the tests whose name contains `<text>` (case-sensitive); the
   totals count the rest as filtered out, and a filter that matches nothing is an error.
 - `--nocapture` lets every test's output through as it runs. Without it, what a test prints with

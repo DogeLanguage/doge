@@ -1,12 +1,16 @@
-//! How typed, pasted, and piped input becomes entries to run. A line that
-//! leaves a construct open asks for more; a construct entered over several lines
-//! runs at a blank line once it is complete, so an `if` can still grow an `else`,
-//! and a definition runs at the `wow` that closes it, which nothing can follow.
-//! A blank line inside a construct that is still open (a function's body, say)
-//! is kept, so pasted code keeps its blank lines. A block handed over at once
-//! (a paste, or a recalled history entry) runs as soon as it is complete.
+//! How typed, pasted, and piped input becomes entries to run. An entry runs as
+//! soon as it is complete, unless it is a block statement (`if`, `for`, `while`,
+//! `pls`) that a later clause could still extend: that runs at a blank line, or
+//! at the next line at the left edge that is not an `elif`, `else`, `oh no`, or
+//! `anyway` (which then starts an entry of its own). A function or class runs at
+//! the `wow` that closes it, and a blank line inside it is kept, so pasted code
+//! keeps its blank lines. A block handed over at once (a paste, or a recalled
+//! history entry) runs as soon as it is complete.
+//!
+//! Each line is lexed once as it arrives ([`LineLexer`]); the entry is parsed
+//! again only at a line that could finish it, so long input reads in linear time.
 
-use doge_compiler::{parse_repl, ReplParse};
+use doge_compiler::{parse_repl, Lead, LineLexer, LineStart, ReplParse};
 
 /// The keyword that ends a script; alone at the prompt it ends the session.
 const END: &str = "wow";
@@ -24,7 +28,15 @@ pub(super) enum Step {
 #[derive(Default)]
 pub(super) struct Input {
     buffer: String,
-    lines: usize,
+    lexer: LineLexer,
+    /// How the entry's first statement starts.
+    lead: Option<Lead>,
+    /// The entry is a block statement or a definition still open with no
+    /// bracket or string open: it ends at a line that closes it.
+    construct: bool,
+    /// A parse of the entry found a syntax error: it runs, to report it, at the
+    /// next blank line or `wow` at the left edge.
+    broken: bool,
 }
 
 #[derive(PartialEq, Eq)]
@@ -60,56 +72,100 @@ impl Input {
     }
 
     pub(super) fn clear(&mut self) {
-        self.buffer.clear();
-        self.lines = 0;
+        self.take();
     }
 
-    /// One typed or piped line. A syntax error inside a construct of several
-    /// lines is held until the construct ends (a blank line, or a `wow` at the
-    /// left edge), so its remaining lines do not each report an error of their
-    /// own, and its closing `wow` does not end the session.
+    /// One typed or piped line.
     pub(super) fn line(&mut self, line: &str) -> Vec<Step> {
+        if self.pending() {
+            return self.more(line);
+        }
         let trimmed = line.trim();
-        if !self.pending() {
-            if trimmed.is_empty() {
-                return Vec::new();
+        if trimmed.is_empty() {
+            return Vec::new();
+        }
+        if trimmed == END {
+            return vec![Step::Exit];
+        }
+        if trimmed.starts_with(COMMAND_PREFIX) {
+            return vec![Step::Command(trimmed.to_string())];
+        }
+        self.push(line);
+        self.settle()
+    }
+
+    /// A line of an entry already under way.
+    fn more(&mut self, line: &str) -> Vec<Step> {
+        if !self.construct {
+            self.push(line);
+            return self.settle();
+        }
+        let start = self.lexer.push(line);
+        let definition = self.lead == Some(Lead::Declaration);
+        match start {
+            LineStart::Continued | LineStart::Comment => self.append(line),
+            LineStart::Statement { indent, .. } if indent > 0 => self.append(line),
+            LineStart::Blank => {
+                self.append(line);
+                if !definition || self.broken {
+                    return self.run_unless(Status::Incomplete);
+                }
             }
-            if trimmed == END {
-                return vec![Step::Exit];
+            LineStart::Statement { lead, .. } if definition => {
+                self.append(line);
+                match status(&self.buffer) {
+                    Status::Complete => return vec![Step::Run(self.take())],
+                    Status::Error if lead == Lead::End => return vec![Step::Run(self.take())],
+                    Status::Error => self.broken = true,
+                    Status::Incomplete => {}
+                }
             }
-            if trimmed.starts_with(COMMAND_PREFIX) {
-                return vec![Step::Command(trimmed.to_string())];
-            }
-        } else {
-            let before = status(&self.buffer);
-            if before == Status::Complete && is_end(line) {
+            LineStart::Statement {
+                lead: Lead::Clause, ..
+            } => self.append(line),
+            LineStart::Statement {
+                lead: Lead::End, ..
+            } => {
+                if status(&self.buffer) != Status::Complete {
+                    self.append(line);
+                }
                 return vec![Step::Run(self.take())];
             }
-            if before == Status::Complete && line.starts_with(COMMAND_PREFIX) {
-                return vec![Step::Run(self.take()), Step::Command(trimmed.to_string())];
-            }
-            if before == Status::Error {
-                self.push(line);
-                return if trimmed.is_empty() || is_end(line) {
-                    vec![Step::Run(self.take())]
-                } else {
-                    Vec::new()
-                };
+            LineStart::Statement { .. } => {
+                if status(&self.buffer) == Status::Incomplete {
+                    self.append(line);
+                    return self.run_unless(Status::Complete);
+                }
+                let mut steps = vec![Step::Run(self.take())];
+                steps.extend(self.line(line));
+                return steps;
             }
         }
-        let opened = self.pending() && status(&self.buffer) == Status::Incomplete;
-        self.push(line);
-        let ready = match status(&self.buffer) {
-            Status::Incomplete => false,
-            // The `wow` that closes a definition leaves nothing it could grow.
-            Status::Complete if opened && is_end(line) => true,
-            Status::Error | Status::Complete => self.lines == 1 || trimmed.is_empty(),
-        };
-        if ready {
-            vec![Step::Run(self.take())]
-        } else {
-            Vec::new()
+        Vec::new()
+    }
+
+    /// After a line of an entry that is not a construct: runs the entry once
+    /// it is complete (or broken) with nothing left open.
+    fn settle(&mut self) -> Vec<Step> {
+        if self.lexer.is_open() {
+            return Vec::new();
         }
+        match status(&self.buffer) {
+            Status::Incomplete => {
+                self.construct = true;
+                Vec::new()
+            }
+            Status::Complete | Status::Error => vec![Step::Run(self.take())],
+        }
+    }
+
+    /// Runs the entry unless it parses as `waiting`, or is still incomplete.
+    fn run_unless(&mut self, waiting: Status) -> Vec<Step> {
+        let now = status(&self.buffer);
+        if now == waiting || now == Status::Incomplete {
+            return Vec::new();
+        }
+        vec![Step::Run(self.take())]
     }
 
     /// Several lines handed over at once: they run together, as one snippet,
@@ -128,14 +184,20 @@ impl Input {
                     steps.push(Step::Exit);
                     return steps;
                 }
-            } else if is_end(line) && status(&self.buffer) == Status::Complete {
+            } else if is_end(line)
+                && !self.lexer.is_open()
+                && status(&self.buffer) == Status::Complete
+            {
                 steps.push(Step::Run(self.take()));
                 continue;
             }
             self.push(line);
         }
-        if self.pending() && status(&self.buffer) != Status::Incomplete {
-            steps.push(Step::Run(self.take()));
+        if self.pending() {
+            match status(&self.buffer) {
+                Status::Incomplete => self.construct = !self.lexer.is_open(),
+                Status::Complete | Status::Error => steps.push(Step::Run(self.take())),
+            }
         }
         steps
     }
@@ -146,15 +208,26 @@ impl Input {
         (!pending.trim().is_empty()).then_some(pending)
     }
 
+    /// Lex `line` and add it to the entry.
     fn push(&mut self, line: &str) {
+        if let LineStart::Statement { lead, .. } = self.lexer.push(line) {
+            self.lead.get_or_insert(lead);
+        }
+        self.append(line);
+    }
+
+    /// Add an already lexed `line` to the entry.
+    fn append(&mut self, line: &str) {
         self.buffer
             .push_str(line.strip_suffix('\r').unwrap_or(line));
         self.buffer.push('\n');
-        self.lines += 1;
     }
 
     fn take(&mut self) -> String {
-        self.lines = 0;
+        self.lexer = LineLexer::default();
+        self.lead = None;
+        self.construct = false;
+        self.broken = false;
         std::mem::take(&mut self.buffer)
     }
 }
@@ -306,5 +379,57 @@ mod tests {
         assert!(reader.pending());
         assert_eq!(reader.line("wow"), [run("such f:\n    return 1\nwow\n")]);
         assert!(!reader.pending());
+    }
+
+    #[test]
+    fn a_line_at_the_left_edge_after_a_block_runs_it_and_is_an_entry_of_its_own() {
+        assert_eq!(
+            lines("for i in range(2):\n    bark i\n1 + 1\n\"x\"\nsuch y = 3\ny\n"),
+            [
+                run("for i in range(2):\n    bark i\n"),
+                run("1 + 1\n"),
+                run("\"x\"\n"),
+                run("such y = 3\n"),
+                run("y\n")
+            ]
+        );
+        assert_eq!(
+            lines("if true:\n    bark 1 / 0\nbark \"after\"\n"),
+            [run("if true:\n    bark 1 / 0\n"), run("bark \"after\"\n")]
+        );
+        assert_eq!(
+            lines("pls\n    bark 1\noh no e!\n    bark 2\nanyway:\n    bark 3\nsuch f:\n    return 1\nwow\n"),
+            [
+                run("pls\n    bark 1\noh no e!\n    bark 2\nanyway:\n    bark 3\n"),
+                run("such f:\n    return 1\nwow\n")
+            ]
+        );
+    }
+
+    #[test]
+    fn a_bracket_or_long_string_runs_as_soon_as_it_closes() {
+        assert_eq!(
+            lines("[1,\n 2]\n\"s\"\n"),
+            [run("[1,\n 2]\n"), run("\"s\"\n")]
+        );
+        assert_eq!(
+            lines("such s = \"\"\"\nwow\n\nelse\n\"\"\"\nbark s\n"),
+            [
+                run("such s = \"\"\"\nwow\n\nelse\n\"\"\"\n"),
+                run("bark s\n")
+            ]
+        );
+        assert_eq!(
+            lines("if [1,\n2]:\n    bark 1\n\nbark 2\n"),
+            [run("if [1,\n2]:\n    bark 1\n\n"), run("bark 2\n")]
+        );
+    }
+
+    #[test]
+    fn a_block_whose_body_starts_at_the_left_edge_is_reported_at_once() {
+        assert_eq!(
+            lines("if true:\nbark 1\nbark 2\n"),
+            [run("if true:\nbark 1\n"), run("bark 2\n")]
+        );
     }
 }

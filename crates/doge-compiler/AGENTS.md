@@ -7,8 +7,8 @@ value *means* belongs in `doge-runtime`, not here.
 
 - `keywords.rs`: the single keyword table (`KEYWORDS`, read through `keyword_names`). **Never write a
   second keyword list** (root rule 4).
-- `token.rs`: `TokenKind`, `Token`, `Span` (bytes plus line/column).
-- `lexer/`: `mod` + `scan` + `strings` + `multiline` + `escapes` + `spec`.
+- `token.rs`: `TokenKind`, `Token`, `Span` (bytes, line, col).
+- `lexer/`: `mod` + `scan` + `strings` + `multiline` + `escapes` + `spec` + `lines`.
 - `parser/`: `mod` (`MAX_NESTING`, `parse_repl`) + `stmt` + `imports` + `compound` + `targets` + `expr` +
   `primary` + `scoped` (lambdas, comprehensions) + `foreign` + `recover`.
 - `ast/`: `mod` + `ops` + `params` + `class` + `format` + `dump` + `analysis` (spans, `for_each_child_block`, hoisting) +
@@ -19,8 +19,7 @@ value *means* belongs in `doge-runtime`, not here.
   `walk_ancestry`.
 - `check/`: `mod` + `stmt` + `scopes` + `unknown` (names), `check/flow/` (`mod` + `scope` + `names`:
   definite assignment), `resolve` + `members` + `calls` + `bind` + `errors` + `classes` (against the `ProgramIndex`),
-  `lint`:
-  all user diagnostics.
+  `lint`: all user diagnostics.
 - `session.rs`: `SessionScope`, the REPL top level.
 - `modules/`: `mod` + `loader` + `diag`. The import loader: every import into one `Program`.
 - `manifest.rs`: `doge.toml` (`semver.rs`: versions); `project.rs`: the dependency graph (git

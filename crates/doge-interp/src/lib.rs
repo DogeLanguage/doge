@@ -169,10 +169,11 @@ struct ClassData {
     name: String,
     parent: Option<u32>,
     methods: HashMap<String, Rc<Template>>,
-    /// The file whose globals hold its constants, each as `Class.NAME`.
+    /// The file whose globals hold its constants.
     fid: u32,
-    /// Its own constants' names.
-    consts: Vec<String>,
+    /// Its own constants: each name and the global slot that holds it, which a
+    /// later class of the same name never reuses.
+    consts: Vec<(String, u32)>,
     ctor_fn_id: usize,
 }
 
@@ -345,7 +346,11 @@ impl Interp {
         }
         let module = (unit.home != session::SESSION).then_some(&*unit.path);
         let top_level = self.analyze_file(&unit.stmts, unit.fid, module);
-        self.scope_of_mut(unit.fid).globals.extend(&unit.globals);
+        let declared: std::collections::HashSet<String> =
+            dc::hoisted_names(&unit.stmts).into_iter().collect();
+        self.scope_of_mut(unit.fid)
+            .globals
+            .extend(&unit.globals, &declared);
         self.hoist_functions(&top_level, unit.fid);
     }
 
