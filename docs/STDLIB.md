@@ -92,8 +92,8 @@ is the REPL's next entry.
 
 Lists, Dicts, Sets, Bytes, and Strs carry their own methods, called on the value
 with `.` and no import, like a field access that runs. A method on a value that has
-none, or an unknown method name, is a catchable error (`pls`/`oh no`), as is a
-wrong argument count. A List, Dict, or Set method read without a call
+none, or an unknown method name, is a catchable `AttrError`, and a wrong argument
+count a catchable `TypeError`. A List, Dict, or Set method read without a call
 (`such push = xs.append`) is a bound method: a first-class value that runs the
 method on that same collection ([SYNTAX.md](SYNTAX.md#8-objects)). Bytes and Str
 methods are only ever called directly. A parameter shown as `name = value` is
@@ -117,7 +117,7 @@ bark xs.pop()         # 4
 | `append(item)` | `none` | add `item` to the end |
 | `pop(index = -1)` | the element | remove and return the element at `index`, the last by default; a negative `index` counts from the end. An index past either end, or any `pop` on an empty List, is a catchable `IndexOutOfBounds` |
 | `insert(i, item)` | `none` | insert before index `i`; `i` may be negative (from the end) and `i == len()` appends |
-| `remove(item)` | `none` | remove the first element equal to `item` (not found is a catchable error) |
+| `remove(item)` | `none` | remove the first element equal to `item` (not found is a catchable `ValueError`) |
 | `index_of(item)` / `index_of(item, start)` | `Int` or `none` | index of the first element equal to `item` at or after `start` (default 0), or `none` when absent; see [Searching](#searching) |
 | `contains(item)` | `Bool` | whether any element equals `item` |
 | `sort(key = none, reverse = false)` | `none` | sort in place, stably; see [Sorting](#sorting) |
@@ -139,7 +139,8 @@ misused as an index is a catchable `TypeError`, where `-1` would quietly read th
 last item. `start` (default 0) is where the search begins, and a negative `start`
 counts from the end, like an index. An empty Str or Bytes needle is found at
 `start` itself, unless `start` is past the end. Removing something absent
-(`remove`) is a catchable error, since that is a mistake rather than a question.
+(`remove`) is a catchable `ValueError` on a List and `KeyError` on a Set, since
+that is a mistake rather than a question.
 
 ```doge
 bark [3, 1, 3].index_of(3, 1)        # 2
@@ -495,7 +496,7 @@ bark hunt.find_all("[0-9]+", "1 22 333")       # ["1", "22", "333"]
 bark hunt.groups("(\\w+)@(\\w+)", "doge@shibe") # ["doge@shibe", "doge", "shibe"]
 bark hunt.replace("[0-9]+", "a1b22c", "#")     # a#b#c
 
-# A no-match lookup is `none`, and a bad pattern is catchable.
+# A no-match lookup is `none`, and a bad pattern a catchable `ValueError`.
 bark hunt.find("nope", "text")                 # none
 pls
     hunt.find("[", "text")
@@ -649,7 +650,7 @@ same way (`howl.accept timed out: no client connected within 0.5 seconds`);
 negative, or non-finite `secs` is a `ValueError`, and `set_timeout` on a listener
 a `TypeError`.
 
-For HTTP, only a transport, TLS, or timeout failure is an error: a non-2xx status
+For HTTP, only a transport, TLS, or timeout failure is an error, an `IOError`: a non-2xx status
 comes back as an ordinary `{"status", "body", "headers"}` Dict. A malformed URL (no
 scheme and host, a bad host or port, a scheme other than `http://`/`https://`) is a
 `ValueError`. A request times out after 30 seconds and reads at most 10 MiB of body
@@ -740,14 +741,14 @@ arguments, every top-level variable or module constant some reachable function,
 method, or class names, followed through the functions, classes, and objects those
 values hold in turn. A large global the pup's code never names is not copied, and
 does not slow `zoom` down. When a reachable variable cannot be copied (it holds a
-Pup), `zoom` raises a catchable error naming it, before the pup starts. Code that
+Pup), `zoom` raises a catchable `TypeError` naming it, before the pup starts. Code that
 takes values from another pup (it names `pack`, for `sniff` or `fetch`) may meet any
 function or class, so its snapshot also holds every variable any function or class
 names; one of those that cannot be copied arrives as `none`.
 
 A **Pup** and a **Bowl** are opaque, equal only to the same handle. Sending a pup
 to a pup is a `TypeError`, copying a self-referential value a `ValueError`, and a
-second `fetch` of a pup an error. A pup's error travels back: `fetch` re-raises it
+second `fetch` of a pup a `ValueError`. A pup's error travels back: `fetch` re-raises it
 with its own type, message, and location. The script exits when its top level
 finishes, without waiting for pups, so `fetch` what you need first.
 

@@ -13,7 +13,7 @@ grammar see [GRAMMAR.md](GRAMMAR.md); for builtins and modules see
 | `pls` | statement | `try` (opens its block bare, no `:`) | `pls` |
 | `oh no` | after `pls` block | `catch` (binds the error, or nothing when bare; header ends in `!`, not `:`) | `oh no error!` |
 | `anyway` | after `pls` (or `oh no`) block | `finally` (cleanup that runs on every way out; opens its block bare) | `anyway` |
-| `bonk` | statement | `raise` (raises a catchable error whose message is the value) | `bonk "much fail"` |
+| `bonk` | statement | `raise` (raises an `Error` object as is, any other value as a catchable `Bonk` whose message is that value) | `bonk "much fail"` |
 | `amaze` | statement | `assert` (a no-op when the condition holds, else a catchable `AssertError`) | `amaze age > 0` |
 | `bork` | inside a loop | `break` | `if done: bork` |
 | `bark` | statement | print/output/execute | `bark "much hello"` |
@@ -120,11 +120,8 @@ Braces make a Dict or a Set, decided by the first item: `{k: v, …}` is a Dict 
 is an empty Dict. A Dict key or Set element must be an Int, Str, Bool, or `none`;
 anything else is a catchable `TypeError` when the literal runs.
 
-`<`, `<=`, `>`, `>=` compare two numbers by value, two Strs or two Bytes
-lexicographically, and two Lists in the order `sort` gives them, item by item
-with a prefix first (`[1, 2] < [1, 3]`, `[1] < [1, 0]`). Any other pair, or two
-Lists whose items at one position `sort` could not order together, is a catchable
-`TypeError`.
+`==` and `!=` take any two values; `<`, `<=`, `>`, `>=` order numbers, Strs, Bytes,
+and Lists. Both are spelled out in §3.1.
 
 `*` repeats a Str or List when its other operand is an Int, in either order:
 `"ab" * 3` and `3 * "ab"` are both `"ababab"`, while `[0] * 3` is
@@ -139,12 +136,12 @@ raises a catchable `Overflow` instead of panicking.
 `-2 ** 2` is `-(2 ** 2)`, but its exponent may be a unary expression, so
 `2 ** -1` is `0.5`. `Int ** <non-negative Int>` stays an Int (arbitrary precision,
 so it never wraps); a negative exponent or any Float operand yields a Float, and
-`0 ** <negative>` is a catchable division by zero. An Int to a negative Int power is
+`0 ** <negative>` is a catchable `DivisionByZero`. An Int to a negative Int power is
 the exact value `1 / (base ** n)` rounded once, so `10 ** -400` is `0.0`. A power past the size limit for
 one number (see §3, numeric semantics) is a catchable `Overflow`.
 
 The bitwise operators `& | ^ << >>` and unary `~` work on Ints (anything else is
-a catchable type error), except that `|`, `&`, `^`, and `-` on two Sets are union,
+a catchable `TypeError`), except that `|`, `&`, `^`, and `-` on two Sets are union,
 intersection, symmetric difference, and difference ([STDLIB.md](STDLIB.md#set-methods)). Their precedence follows Python: loosest to
 tightest `|`, `^`, `&`, then the shifts `<< >>`, all sitting between the
 comparisons and `+`/`-`. `>>` is an arithmetic (sign-preserving) shift. Because an
@@ -158,7 +155,7 @@ end: `xs[-1]` is the last element and `"kabosu"[-1]` is `"u"`. A slice
 `xs[start:end:step]` returns a new List (or, for a Str, a new Str), with every
 part optional: `xs[1:3]`, `xs[:2]`, `xs[3:]`, `xs[:]`, `xs[::2]`, and the
 reversing `xs[::-1]` all work. Bounds count from the end when negative and clamp
-when out of range (never an error); a `step` of `0` is a catchable error, and a
+when out of range (never an error); a `step` of `0` is a catchable `ValueError`, and a
 negative `step` walks backward. Slicing is character-based on a Str, matching
 indexing.
 
@@ -308,7 +305,7 @@ its elements (`x` must then be a key type: `1.5 in d` is a catchable `TypeError`
 and a Str tests whether `x` is a substring. `in` does not chain, so write `a in b and b in c`, not
 `a in b in c`. `not` binds looser than membership, so `not x in xs` means
 `not (x in xs)`, the same as `x not in xs`. Any other right-hand type, and a
-non-Str left-hand side of a Str test, is a catchable type error (`pls`/`oh no`).
+non-Str left-hand side of a Str test, is a catchable `TypeError`.
 
 A List or Dict may contain itself (`xs.append(xs)`). Printing marks the spot where
 it loops, `[1, [...]]` or `{"me": {...}}`. Comparing one (`==`, `in`, `List.index_of`,
@@ -325,9 +322,9 @@ bark "kabosu" in ages                 # true, dict membership tests keys
 bark "bos" in "kabosu"                # true, substring
 ```
 
-Numeric semantics: `/` always
-returns a Float, `//` is integer division, Int and Float mix freely with automatic
-promotion. Comparing an Int with a Float (`==`, `<`, …) is exact, never rounded:
+Numeric semantics: `/` on Ints and Floats returns a Float (on a Decimal, a Decimal),
+`//` is integer division, Int and Float mix freely with automatic promotion.
+Comparing an Int with a Float (`==`, `<`, …) is exact, never rounded:
 `2 ** 53 + 1 > 2.0 ** 53` is `true`, though no Float holds that Int. An **Int is
 arbitrary precision**: arithmetic never overflows, it just keeps more digits
 (`2 ** 200`, a 60-digit factorial, and a literal larger than a machine word are all
@@ -417,6 +414,67 @@ follow the same rule: a class, function, or variable of that name shadows the
 class in its scope, with the same warning, while runtime errors still raise the
 built-in class.
 
+### 3.1 Equality and ordering
+
+**Equality.** `==` and `!=` compare any two values and never raise for a type
+mismatch: values of different types are unequal (`1 == "1"`, `true == 1`, and
+`none == false` are all `false`), with one exception, numbers.
+
+- **Numbers** compare by value across Int, Float, and Decimal: `1 == 1.0`,
+  `1 == dec("1")`, and `dec("1.0") == dec("1")` are `true`. Int against Int, Float, or
+  Decimal, and Decimal against Decimal, is exact. A Float against a Decimal compares
+  the Decimal rounded to the nearest Float, so `0.1 == dec("0.1")` is `true`; to
+  compare exactly, make the Float a Decimal first (`dec("0.1")`).
+- **NaN** equals nothing, itself included: `nan == nan`, `[nan] == [nan]`, and
+  `nan in [nan]` are `false`, even for the very same List (`xs == xs` with a NaN in
+  `xs`).
+- **Strs and Bytes** are equal when they hold the same characters or bytes.
+- **Lists** are equal when they have the same length and equal items in the same
+  order (`[1, 2] == [1.0, 2]`); **Dicts** when they hold the same keys with equal
+  values, in any insertion order; **Sets** when they hold the same elements. A
+  Range equals a Range that yields the same Ints, never a List (`range(3) ==
+  [0, 1, 2]` is `false`; compare `list(range(3))`).
+- **Objects** are equal only when they are the same object, unless their class
+  defines the `equals` hook (§8), which then decides `==`, also inside Lists and
+  Dicts and for List `in`, `count`, `index_of`, and `remove`. Errors, functions,
+  classes, bound methods, sockets, pups, and bowls each follow their own identity
+  rule, given where each is described.
+- Comparing Lists or Dicts nested more than 1000 deep (one that contains itself)
+  is a catchable `RecursionLimit`, and an error inside an `equals` hook propagates.
+
+`x in xs`, `List.contains`, `count`, `index_of`, and `remove` use this same `==`.
+A Dict key or Set element is matched the same way, but only Int, Str, Bool, and
+`none` can be one, so `1.0 in {1}` is a catchable `TypeError` (convert with
+`int()`), and `1` and `true` are two different keys.
+
+**Ordering.** `<`, `<=`, `>`, and `>=` order:
+
+- two **numbers** by value, with the same exactness as `==` (a Float against a
+  Decimal goes through the Float); with a NaN on either side the answer is `false`;
+- two **Strs** by Unicode code point, character by character, so `"B" < "a"`
+  (compare `s.lower()` for a case-blind order); two **Bytes** byte by byte;
+- two **Lists** in the order `sort` puts them in, item by item, a shorter List that
+  is a prefix of the other first: `[1, 2] < [1, 3]` and `[1] < [1, 0]`.
+
+Any other pair is a catchable `TypeError` (`cannot compare a Set and a Set`):
+Bools, `none`, Sets, Dicts, Ranges, and objects have no order, and there is no
+ordering hook.
+
+**`<` versus sort order.** `sorted`, `List.sort`, `min`, and `max` need one
+consistent order for the whole List, so they check every key first: all numbers,
+all Strs, all Bytes, or all Lists, else a catchable `TypeError`
+([STDLIB.md](STDLIB.md#sorting)). Two numbers sort exactly as `<` orders them, with
+two differences that keep the order total:
+
+- A NaN sorts after every other number (`sorted([nan, 1, -1])` is `[-1, 1, NaN]`),
+  where `<` with a NaN is `false`. Because List `<` uses the sort order, a NaN
+  inside a List compares after every number: `[1] < [nan]` is `true`, and
+  `[nan] <= [nan]` is `true` though `[nan] == [nan]` is `false`.
+- A Float and a Decimal never sort together (nor sit at one position of two Lists
+  compared with `<`): ordering them through the Float would not agree with the
+  exact order each has against an Int. Convert one with `dec()` or `float()`. `<`
+  on a single Float and Decimal still works.
+
 ## 4. Variables and constants
 
 ```doge
@@ -485,8 +543,8 @@ p, q[0], dog.age = values             # any assignable target: name, item, field
 
 - The right-hand value is unpacked with the same rule a `for` loop iterates
   (§5): a List's elements, a Str's characters, or a Dict's keys. Without a
-  collector the count must match exactly; a mismatch or a non-iterable value is a
-  **catchable runtime error** (`pls`/`oh no`), not a compile error.
+  collector the count must match exactly; a mismatch is a catchable `ValueError`
+  and a value that cannot be walked a catchable `TypeError`, not a compile error.
 - A trailing `many name` collector gathers every surplus value into a List (it
   must be the last target and needs at least one fixed target before it). With a
   collector the value only needs at least as many elements as the fixed targets.
@@ -524,7 +582,7 @@ while hungry:
 
 A `for` loop walks a List's elements, a Str's characters (character-based,
 matching the indexing rules above), or a Dict's keys in insertion order (like
-`d.keys()`); looping over any other value is a catchable runtime error. The
+`d.keys()`); looping over any other value is a catchable `TypeError`. The
 sequence is a snapshot taken when the loop starts, so mutating the value inside
 the body does not change what the loop visits. `while` re-evaluates its condition
 before every pass.
@@ -532,7 +590,7 @@ before every pass.
 A `for` header may name several loop variables (`for k, v in …:`), or a trailing
 `many rest` collector, to destructure each element as it is visited, the same
 unpacking rule as multiple assignment (§4.1). An element that does not match the
-variable count is a catchable runtime error.
+variable count is a catchable `ValueError`.
 
 A loop variable exists only inside its loop: reading it after the loop is an
 unknown name, and two loops may use the same variable name. It needs a name of
@@ -571,7 +629,7 @@ bark [cell for row in grid for cell in row]          # [1, 2, 3]
 - The brackets decide what it builds: `[item for …]` a List, `{key: value for …}`
   a Dict, `{item for …}` a Set. A `for` must directly follow the first item.
 - A `for` clause walks its iterable like a `for` loop (§5: a snapshot, the same
-  destructuring targets, a catchable error for a value it cannot walk). Clauses
+  destructuring targets, a catchable `TypeError` for a value it cannot walk). Clauses
   nest left to right, outermost first, and each `if` filter after a clause keeps
   only the items for which it is truthy. An iterable or a filter is an `or`-level
   expression, so a ternary there needs parentheses; the item may be any expression,
@@ -691,7 +749,7 @@ Scope and calling rules:
 - A nested function is used only where everything it captures is set: calling
   it, or passing it on, before a variable it reads is set is a compile error.
 - Recursion is depth-limited. A call chain more than 1000 calls deep stops with a
-  catchable error rather than exhausting the machine. A closure calling itself
+  catchable `RecursionLimit` rather than exhausting the machine. A closure calling itself
   counts the same way.
 - Values are freed by reference counting, with no garbage collector. A
   recursive nested function holds no reference to itself, so it is freed with
@@ -754,8 +812,8 @@ Functions are values:
   `push(3)` mutates `xs`.
 - Calling by name is checked at compile time: the argument count must match the
   definition. Calling through a variable or expression is checked at run time: a
-  wrong count, or calling something that is not a function, is a catchable error
-  (`pls`/`oh no`).
+  wrong count, or calling something that is not a function, is a catchable
+  `TypeError`.
 - `bark`ing a function prints `<function name>`. Two function values are equal only
   when they come from the same definition over the same captured variables, so
   `greet == greet` is `true` while two counters from a factory are not. A function
@@ -901,8 +959,8 @@ Fields + methods, `self`, `init` constructor, and single inheritance. The rules:
 - The bare class name `Shibe` is a first-class value: a callable that builds an
   instance the same way `Shibe(...)` does, so a class can be stored, passed, and
   put in a collection (the factory pattern). Called through a value the argument
-  count is checked at run time against `init`, a catchable error like any other
-  indirect call. `bark`ing a class prints `<class Shibe>`, and two class values
+  count is checked at run time against `init`, a catchable `TypeError` like any
+  other indirect call. `bark`ing a class prints `<class Shibe>`, and two class values
   are equal when they name the same class (`Shibe == Shibe`, but not `Shibe ==
   Corgi`). A class value is always truthy.
 - `isa(x, Animal)` is `true` when `x` is an object of `Animal` or of a class that
@@ -913,21 +971,22 @@ Fields + methods, `self`, `init` constructor, and single inheritance. The rules:
 - A method read as a value (`such f = kabosu.speak`) is a **bound method**: the
   method captured together with the receiver it was read off, so `f(...)` dispatches
   exactly as `kabosu.speak(...)`, checked at run time against the method's
-  parameters, a catchable error like any indirect call. This holds for object
+  parameters, a catchable `TypeError` like any indirect call. This holds for object
   methods and for List/Dict methods (`such push = xs.append`). A field always wins
   over a method of the same name, since fields are read first: after `box.speak =
   "x"`, `box.speak` is the field `"x"`. Reading a name that is neither a field nor a
-  method is a catchable error. `bark`ing a bound method prints `<method
+  method is a catchable `AttrError`. `bark`ing a bound method prints `<method
   Shibe.speak>` (or `<method List.append>`); two are equal only when they name the
   same method on the very same instance (`kabosu.speak == kabosu.speak`, but not
   `other.speak`). A bound method is always truthy.
 - Fields appear on assignment. `self.name = x` (or `kabosu.name = x` from
   outside) creates the field if it is new. Reading a field that was never set is a
-  catchable error; so is reading or setting a field on a non-object.
+  catchable `AttrError`; reading or setting a field on a non-object is a catchable
+  `TypeError`.
 - Methods dispatch on the receiver's object at run time, and their argument
-  count is checked there too: a wrong count or an unknown method is a catchable
-  error. Calling a method counts against the 1000-call recursion limit, exactly
-  like a function.
+  count is checked there too: a wrong count is a catchable `TypeError` and an
+  unknown method a catchable `AttrError`. Calling a method counts against the
+  1000-call recursion limit, exactly like a function.
 - `self` names the receiver inside a method; it is a local, not a parameter
   you declare.
 - Objects compare by identity (two instances are equal only when they are the

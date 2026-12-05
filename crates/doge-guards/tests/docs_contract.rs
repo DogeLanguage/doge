@@ -10,6 +10,9 @@ use doge_guards::repo::{self, crate_dirs, doc_files, read_rel};
 use doge_guards::rust_src::enum_variants;
 use doge_guards::toml_lite::{self, dependency_name, entries, is_dependency_section};
 
+#[path = "docs_contract/grammar.rs"]
+mod grammar;
+
 const HOME: &str = "crates/doge-guards/tests/docs_contract.rs";
 const STDLIB: &str = "docs/STDLIB.md";
 const SYNTAX: &str = "docs/SYNTAX.md";
