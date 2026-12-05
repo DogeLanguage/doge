@@ -15,7 +15,9 @@ pub(super) const TRIPLE_QUOTE: [char; 3] = ['"'; 3];
 
 impl Lexer {
     /// The opening `"""` at `quotes` (`start` is its `r` when `raw`). Nothing may
-    /// follow it on its line; the content starts on the next one.
+    /// follow it on its line; the content starts on the next one. Text that does
+    /// is reported, and an opening with no `"""` after it on its line still opens
+    /// the string, so its body never reads as code.
     pub(super) fn open_multiline(
         &mut self,
         chars: &[char],
@@ -26,12 +28,13 @@ impl Lexer {
     ) -> usize {
         let after = quotes + TRIPLE_QUOTE.len();
         let text = chars[after..].iter().position(|c| !c.is_whitespace());
+        let open = OpenMultiline {
+            raw,
+            opening: self.span(ln, start, after),
+            first_line: ln as usize,
+        };
         if text.is_none() && !self.in_hole {
-            self.multiline = Some(OpenMultiline {
-                raw,
-                opening: self.span(ln, start, after),
-                first_line: ln as usize,
-            });
+            self.multiline = Some(open);
             return chars.len();
         }
         let text = after + text.unwrap_or_default();
@@ -50,6 +53,11 @@ impl Lexer {
                 let end = close + TRIPLE_QUOTE.len();
                 self.push(TokenKind::Str(text), self.span(ln, start, end));
                 end
+            }
+            None if !self.in_hole => {
+                self.report(diag, true);
+                self.multiline = Some(open);
+                chars.len()
             }
             None => self.cut_string(diag, ln, start, chars.len()),
         }

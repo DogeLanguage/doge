@@ -199,6 +199,7 @@ fixtures! {
     module_unknown_member,
     module_unknown_member_value,
     multiline_crowded,
+    multiline_crowded_open,
     multiline_dangling_backslash,
     multiline_dedent,
     multiline_unterminated,

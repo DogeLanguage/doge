@@ -499,6 +499,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   shape as the compile-time error (`range(n), range(a, b), or range(a, b, step)`).
 - `doge check` is linear in the number of bindings in a scope: 40 000 top-level `such` lines
   took 16 s, a cost that grew with the square of the count.
+- A `"""` with text after it and no closing `"""` on its line reports only E0115: its body
+  lines and the closing `"""` no longer read as code and add made-up indentation and string
+  errors.
 
 ### Security
 
