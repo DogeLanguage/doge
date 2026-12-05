@@ -55,13 +55,12 @@ fn collect_source_files(dir: &Path, out: &mut Vec<PathBuf>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scratch::ScratchDir;
 
-    fn runtime(name: &str, files: &[(&str, &str)]) -> PathBuf {
-        let root =
-            std::env::temp_dir().join(format!("doge-runtime-hash-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+    fn runtime(name: &str, files: &[(&str, &str)]) -> ScratchDir {
+        let root = ScratchDir::new(&format!("runtime-hash-{name}")).expect("create a scratch dir");
         for (rel, content) in files {
-            let path = root.join(rel);
+            let path = root.path().join(rel);
             std::fs::create_dir_all(path.parent().expect("a file has a parent"))
                 .expect("create a scratch runtime dir");
             std::fs::write(path, content).expect("write a scratch runtime file");
@@ -70,10 +69,7 @@ mod tests {
     }
 
     fn digest(name: &str, files: &[(&str, &str)]) -> String {
-        let root = runtime(name, files);
-        let digest = runtime_digest(&root);
-        let _ = std::fs::remove_dir_all(&root);
-        digest
+        runtime_digest(runtime(name, files).path())
     }
 
     const BASE: &[(&str, &str)] = &[

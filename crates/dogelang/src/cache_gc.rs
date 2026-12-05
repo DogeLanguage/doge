@@ -182,13 +182,7 @@ fn human_size(bytes: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn scratch(name: &str) -> PathBuf {
-        let root =
-            std::env::temp_dir().join(format!("doge-cache-gc-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        root
-    }
+    use crate::scratch::ScratchDir;
 
     fn touch(path: &Path, when: SystemTime) {
         std::fs::create_dir_all(path.parent().expect("a parent")).expect("create dirs");
@@ -198,7 +192,8 @@ mod tests {
 
     #[test]
     fn the_sweep_removes_only_entries_unused_for_a_month() {
-        let root = scratch("sweep");
+        let scratch = ScratchDir::new("cache-gc-sweep").expect("create a scratch dir");
+        let root = scratch.path();
         let now = SystemTime::now();
         let old = now - Duration::from_secs(40 * 24 * 60 * 60);
         let (stale, fresh) = ("aaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbb");
@@ -223,7 +218,7 @@ mod tests {
         }
         touch(&release.join("deps").join("libdoge_runtime-77.rlib"), old);
 
-        sweep(&root, now - UNUSED_FOR);
+        sweep(root, now - UNUSED_FOR);
 
         assert!(!root.join(SCRIPTS_DIR).join(stale).exists());
         assert!(!release.join(format!("{SCRIPT_PREFIX}{stale}")).exists());
@@ -241,27 +236,26 @@ mod tests {
             .join("deps")
             .join("libdoge_runtime-77.rlib")
             .exists());
-        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
     fn a_sweep_runs_at_most_once_a_day() {
-        let root = scratch("daily");
+        let scratch = ScratchDir::new("cache-gc-daily").expect("create a scratch dir");
+        let root = scratch.path();
         let entry = root.join(SCRIPTS_DIR).join("cccccccccccccccc");
         touch(&root.join(SWEEP_STAMP), SystemTime::now());
         touch(
             &entry.join(LAST_USED),
             SystemTime::now() - Duration::from_secs(40 * 24 * 60 * 60),
         );
-        collect_if_due(&root);
+        collect_if_due(root);
         assert!(entry.exists(), "the stamp is fresh, so nothing is swept");
         touch(
             &root.join(SWEEP_STAMP),
             SystemTime::now() - Duration::from_secs(2 * 24 * 60 * 60),
         );
-        collect_if_due(&root);
+        collect_if_due(root);
         assert!(!entry.exists(), "a day later the stale entry goes");
-        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
