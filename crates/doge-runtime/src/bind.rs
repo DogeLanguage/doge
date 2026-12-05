@@ -99,9 +99,11 @@ impl Signature<'_> {
         self.rest.is_none().then_some(self.names.len())
     }
 
-    /// The arity error for a call to `label` with `got` arguments.
+    /// The arity error for a call to `label` with `got` arguments, its call
+    /// shape as the hint.
     pub fn arity_error(&self, label: &str, got: usize) -> DogeError {
         DogeError::type_error(arity_phrase(label, self.required, self.max(), got))
+            .with_hint(self.render(label))
     }
 
     /// Binds positional arguments to the parameters in order, any surplus to
@@ -334,7 +336,10 @@ mod tests {
         let (message, hint) = error(&GREET, "greet", ints(&[1, 2, 3]).into());
         assert_eq!(
             (message.as_str(), hint),
-            ("greet takes 1 or 2 arguments, got 3", None)
+            (
+                "greet takes 1 or 2 arguments, got 3",
+                Some("greet(name, mood = …)".to_string())
+            )
         );
         let (message, hint) = error(
             &GREET,

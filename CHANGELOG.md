@@ -522,6 +522,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - Two imports bound to one alias (`so nerd aka n`, then `so fetch aka n`): E0302 points at
   the alias, and the rest of the file reads `n` as the first import, as the error says, instead of
   reporting made-up member errors against the second.
+- A call with the wrong number of arguments that only fails when it runs (through a function
+  value, a method, or a builtin) carries the call shape as `err.hint`, as the compile-time E0401
+  does: `greet(name, mood = …)`.
 
 ### Security
 

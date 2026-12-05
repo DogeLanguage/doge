@@ -217,7 +217,10 @@ impl Checker<'_> {
                     alias,
                     span,
                     ..
-                } => (module.as_str(), alias.as_ref().map_or(*span, |alias| alias.span)),
+                } => (
+                    module.as_str(),
+                    alias.as_ref().map_or(*span, |alias| alias.span),
+                ),
                 _ => continue,
             };
             if seen.contains_key(name) || hoisted.contains(name) {
