@@ -1,7 +1,7 @@
 //! Queries over the tree that several passes share: the expressions a node
 //! holds, the functions a body defines, and the shapes both engines special-case.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use super::{
     for_each_child_block, BinOp, Catch, CompClause, CompKind, Expr, FrameLayout, InterpPart,
@@ -96,15 +96,15 @@ pub(crate) fn comprehension_exprs<'a>(
 
 /// Every name a comprehension's `for` clauses bind, each once, in order.
 pub(crate) fn comprehension_names(clauses: &[CompClause]) -> Vec<String> {
-    let mut out = Vec::new();
+    let mut out = UniqueNames::default();
     for clause in clauses {
         if let CompClause::For(head) = clause {
             for name in head.names() {
-                push_unique(&mut out, name);
+                out.push(name);
             }
         }
     }
-    out
+    out.into_vec()
 }
 
 /// Call `f` with every expression in `stmts`, outermost first: the statements'
@@ -323,9 +323,9 @@ pub fn self_append<'e>(target: &'e Expr, value: &'e Expr) -> Option<(&'e str, &'
 /// order, each once. These become the scope's `Env` fields or hoisted locals.
 /// A nested function's own body is not descended into.
 pub fn hoisted_names(stmts: &[Stmt]) -> Vec<String> {
-    let mut names = Vec::new();
+    let mut names = UniqueNames::default();
     collect_hoisted(stmts, &mut names);
-    names
+    names.into_vec()
 }
 
 /// The top-level hoisted names for `Env` fields: like [`hoisted_names`] but a
@@ -333,39 +333,39 @@ pub fn hoisted_names(stmts: &[Stmt]) -> Vec<String> {
 /// `Env` field, so those direct definitions are skipped (a function nested inside
 /// a top-level `if`/`for` block is still a closure and does get a field).
 pub(crate) fn toplevel_hoisted(stmts: &[Stmt]) -> Vec<String> {
-    let mut names = Vec::new();
+    let mut names = UniqueNames::default();
     for stmt in stmts {
         if matches!(stmt, Stmt::FuncDef { .. } | Stmt::ObjDef { .. }) {
             continue;
         }
         collect_hoisted(std::slice::from_ref(stmt), &mut names);
     }
-    names
+    names.into_vec()
 }
 
-pub(crate) fn collect_hoisted(stmts: &[Stmt], names: &mut Vec<String>) {
+fn collect_hoisted(stmts: &[Stmt], names: &mut UniqueNames) {
     for stmt in stmts {
         match stmt {
             // A nested function binds its name in this scope; its body is its own.
-            Stmt::ConstDecl { name, .. } | Stmt::FuncDef { name, .. } => push_unique(names, name),
+            Stmt::ConstDecl { name, .. } | Stmt::FuncDef { name, .. } => names.push(name),
             Stmt::Decl {
                 names: decl_names,
                 rest,
                 ..
             } => {
                 for name in decl_names {
-                    push_unique(names, name);
+                    names.push(name);
                 }
                 if let Some(rest) = rest {
-                    push_unique(names, rest);
+                    names.push(rest);
                 }
             }
             Stmt::For { vars, rest, .. } => {
                 for var in vars {
-                    push_unique(names, var);
+                    names.push(var);
                 }
                 if let Some(rest) = rest {
-                    push_unique(names, rest);
+                    names.push(rest);
                 }
             }
             Stmt::Try {
@@ -373,7 +373,7 @@ pub(crate) fn collect_hoisted(stmts: &[Stmt], names: &mut Vec<String>) {
                     name: Some(name), ..
                 }),
                 ..
-            } => push_unique(names, name),
+            } => names.push(name),
             _ => {}
         }
         for_each_child_block(stmt, &mut |body| collect_hoisted(body, names));
@@ -420,8 +420,21 @@ pub(crate) fn stmt_bindings(stmt: &Stmt) -> Vec<(&str, Span)> {
     }
 }
 
-pub(crate) fn push_unique(names: &mut Vec<String>, name: &str) {
-    if !names.iter().any(|n| n == name) {
-        names.push(name.to_string());
+/// Names in first-seen order, each once, in time linear in how many are pushed.
+#[derive(Default)]
+pub(crate) struct UniqueNames {
+    order: Vec<String>,
+    seen: HashSet<String>,
+}
+
+impl UniqueNames {
+    pub(crate) fn push(&mut self, name: &str) {
+        if self.seen.insert(name.to_string()) {
+            self.order.push(name.to_string());
+        }
+    }
+
+    pub(crate) fn into_vec(self) -> Vec<String> {
+        self.order
     }
 }

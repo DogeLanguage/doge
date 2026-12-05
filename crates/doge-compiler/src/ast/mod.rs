@@ -14,7 +14,7 @@ mod tests;
 
 pub(crate) use analysis::{
     child_exprs, comprehension_exprs, comprehension_names, contains_call, for_each_stmt_expr,
-    push_unique, stmt_bindings, toplevel_hoisted,
+    stmt_bindings, toplevel_hoisted, UniqueNames,
 };
 pub use analysis::{
     child_funcdefs, for_each_expr, hoisted_names, lambdas, self_append, top_level_uses, FuncDefRef,
