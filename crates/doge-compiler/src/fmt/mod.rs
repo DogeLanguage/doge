@@ -37,10 +37,19 @@ pub(crate) fn format(path: &str, source: &str) -> Result<String, Diagnostics> {
             .map(|c| &c.text)
             .eq(new_comments.iter().map(|c| &c.text));
         if tokens_match && comments_match {
-            return Ok(formatted);
+            return Ok(with_line_endings_of(source, formatted));
         }
     }
     Err(compiler_bug(path).into())
+}
+
+/// A file whose first line ends in CRLF keeps CRLF endings, as rustfmt's
+/// `newline_style = "Auto"` does, so a Windows checkout stays formatted.
+fn with_line_endings_of(source: &str, formatted: String) -> String {
+    match source.find('\n') {
+        Some(newline) if source[..newline].ends_with('\r') => formatted.replace('\n', "\r\n"),
+        _ => formatted,
+    }
 }
 
 /// One physical output line built from code tokens (a logical statement split

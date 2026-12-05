@@ -114,9 +114,10 @@ fn format_file(file: &Path, shown: &str, mode: Mode) -> Result<bool, ()> {
 }
 
 /// Rewrites the file a path names (through a symbolic link, which stays), with
-/// its permissions.
+/// its permissions; a file the user may not write is refused, not replaced.
 fn replace(file: &Path, formatted: &str) -> std::io::Result<()> {
     let target = std::fs::canonicalize(file)?;
+    std::fs::OpenOptions::new().write(true).open(&target)?;
     let permissions = std::fs::metadata(&target)?.permissions();
     crate::atomic_write::write(&target, formatted.as_bytes(), Some(permissions))
 }

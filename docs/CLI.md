@@ -227,7 +227,8 @@ With no path it formats the project around the current directory (the directory 
 prints `such format: <path>` for each file it changed and never touches an already formatted
 one. A file is replaced whole: the new text goes to a temporary file in the same directory, which
 is renamed over the old one with its permissions (through a symbolic link, the target is
-replaced and the link stays).
+replaced and the link stays). A file you may not write is reported, not replaced. Line endings
+are kept: a file whose first line ends in CRLF stays CRLF, any other is written with LF.
 
 - `doge fmt -` formats stdin to stdout (and takes no other path).
 - `--check` writes nothing; it exits 1 and lists every file that needs formatting, for CI.

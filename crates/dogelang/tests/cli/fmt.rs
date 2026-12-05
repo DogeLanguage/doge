@@ -237,3 +237,27 @@ fn fmt_warns_about_a_directory_with_no_doge_files() {
          such fix: check the path; hidden directories and target/ are skipped\n"
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn fmt_refuses_a_read_only_file_and_keeps_crlf_endings() {
+    use std::os::unix::fs::PermissionsExt;
+    let crlf = "bark  1\r\nwow\r\n";
+    let dir = scratch_dir("locked", &[("ro.doge", UNFORMATTED), ("crlf.doge", crlf)]);
+    let ro = dir.join("ro.doge");
+    std::fs::set_permissions(&ro, std::fs::Permissions::from_mode(0o444)).expect("chmod");
+    let output = fmt_in(&dir, &[]);
+    assert_eq!(read(dir.join("crlf.doge")), "bark 1\r\nwow\r\n");
+    if std::fs::OpenOptions::new().write(true).open(&ro).is_ok() {
+        return;
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert_eq!(read(ro), UNFORMATTED);
+    assert!(
+        stderr.starts_with(
+            "very file. much locked.\n\n  doge could not write ro.doge: Permission denied"
+        ),
+        "{stderr}"
+    );
+}

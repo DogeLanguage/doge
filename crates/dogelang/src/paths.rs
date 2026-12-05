@@ -73,7 +73,7 @@ pub fn file_problem(verb: &str, path: &Path, err: &std::io::Error) -> String {
         ),
         ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => (
             "very file. much locked.",
-            "pick a place you may write to, or change its permissions",
+            "change its permissions so you may write there, or pick another path",
         ),
         ErrorKind::IsADirectory => (
             "very folder. much confuse.",
