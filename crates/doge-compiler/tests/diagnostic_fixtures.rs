@@ -134,6 +134,7 @@ fixtures! {
     emoji_caret,
     equals_params,
     error_limit,
+    error_attribute_member,
     error_readonly,
     errors_in_two_files,
     exponent_without_digits,

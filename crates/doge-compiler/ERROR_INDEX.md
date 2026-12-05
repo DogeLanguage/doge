@@ -1201,8 +1201,9 @@ Fix: build an instance: `bonk Timeout()`.
 Headline: `very error. much readonly.`
 
 A method of an `Error` class assigns `self.type`, `self.message`, `self.file`, `self.line`, or
-`self.hint`. Doge keeps those on every `Error`: the message comes from `super.init(message)`, the
-rest from where the error is raised.
+`self.hint`, or the class declares a constant (`so hint = …`) or a method of one of those names.
+Doge keeps those on every `Error`: the message comes from `super.init(message)`, the rest from
+where the error is raised, so `err.hint` would never reach a constant or method of that name.
 
 ```doge
 many Timeout much Error:
@@ -1214,7 +1215,8 @@ bark Timeout().type
 wow
 ```
 
-Fix: pick another field name, such as `self.kind`; set the message with `super.init(message)`.
+Fix: pick another name, such as `self.kind` or `so KIND = …`; set the message with
+`super.init(message)`.
 
 ### E0511: show with parameters
 

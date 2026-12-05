@@ -115,4 +115,26 @@ impl Resolver<'_> {
             )
             .with_hint("pick another field name, such as self.kind"))
     }
+
+    /// A constant or method of an `Error` class named like an attribute doge keeps
+    /// on every Error (E0510): reading `err.hint` would never reach it.
+    pub(super) fn error_attribute_member(
+        &self,
+        class: &Class,
+        (name, what, span): (&str, &str, Span),
+    ) -> Result<(), Diagnostic> {
+        if !ERROR_ATTRIBUTES.contains(&name) || self.index.error_kind(class).is_none() {
+            return Ok(());
+        }
+        Err(self
+            .diag(
+                codes::ERROR_READONLY,
+                span,
+                format!(
+                    "{name} is set by doge on every Error, so {} cannot have a {what} {name}",
+                    class.name
+                ),
+            )
+            .with_hint("pick another name, such as kind"))
+    }
 }

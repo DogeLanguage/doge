@@ -183,6 +183,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Changed
 
+- **Breaking:** an Error class may no longer declare a constant or method named `type`,
+  `message`, `file`, `line`, or `hint` (E0510): `err.hint` always read doge's own attribute and
+  never reached it. Rename it (`so KIND = …`).
 - **Breaking:** a Decimal and a Float compare exactly, as an Int and a Float already did:
   `dec("0.1") == 0.1` is now `false` (the Float is a hair above one tenth) and
   `dec("1e400") == float("inf")` is `false`. To compare in one type, convert first

@@ -859,8 +859,9 @@ oh no err!
   program without running `anyway` (or any `oh no`).
 - Errors are objects. `Error` is a built-in class, and every runtime error kind
   is a built-in class that inherits it. `oh no err!` binds `err` to an instance,
-  whose five attributes doge keeps (assigning one is an `AttrError`, and a compile
-  error as `self.type = …` in an error class's method):
+  whose five attributes doge keeps (assigning one is an `AttrError`; it is a compile
+  error, E0510, as `self.type = …` in an error class's method, and so is an error
+  class's constant or method of one of these names, such as `so hint = …`):
 
   | Attribute | Type | Meaning |
   | --- | --- | --- |
