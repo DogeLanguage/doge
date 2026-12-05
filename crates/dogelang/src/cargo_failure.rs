@@ -4,6 +4,8 @@
 
 use std::path::Path;
 
+use crate::build::Failure;
+
 const ISSUES_URL: &str = "https://github.com/DogeLanguage/doge/issues";
 
 /// What went wrong, judged from cargo's captured output.
@@ -27,18 +29,23 @@ enum Cause {
 /// triple, if any. With `stale_checkout`, the script was built against the
 /// published runtime because the source this doge was built from has changed, so
 /// a failure to compile against it is that mismatch, not a bug.
-pub fn report(output: &str, log: &Path, target: Option<&str>, stale_checkout: bool) -> String {
+pub fn report(output: &str, log: &Path, target: Option<&str>, stale_checkout: bool) -> Failure {
     let log = log.display();
     let cause = match classify(output, target) {
         Cause::GeneratedCode | Cause::RuntimeUnpublished if stale_checkout => Cause::StaleCheckout,
         cause => cause,
     };
-    match cause {
-        Cause::GeneratedCode => format!(
-            "very bug. much sorry.\n\n  \
-             the Rust that doge generated failed to build. this is a doge bug, not your script.\n  \
-             pls report it at {ISSUES_URL} and attach: {log}"
-        ),
+    let report = match cause {
+        Cause::GeneratedCode => {
+            return Failure {
+                report: format!(
+                    "very bug. much sorry.\n\n  \
+                     the Rust that doge generated failed to build. this is a doge bug, not your script.\n  \
+                     pls report it at {ISSUES_URL} and attach: {log}"
+                ),
+                code: crate::EXIT_BUG,
+            }
+        }
         Cause::LinkerMissing => setup(
             "very linker. much missing.",
             &format!("doge links scripts with your system's C linker, which was not found (cargo's output: {log})"),
@@ -100,7 +107,8 @@ pub fn report(output: &str, log: &Path, target: Option<&str>, stale_checkout: bo
             &format!("cargo could not run the Rust compiler (cargo's output: {log})"),
             "check your Rust install with rustup show, and unset RUSTC if it points somewhere odd",
         ),
-    }
+    };
+    report.into()
 }
 
 fn setup(headline: &str, detail: &str, hint: &str) -> String {
@@ -181,9 +189,18 @@ mod tests {
         let output = "error[E0425]: cannot find value `v_x` in this scope\n\
                       error: could not compile `doge_script_0123` (bin) due to 1 previous error\n";
         assert_eq!(classify(output, None), Cause::GeneratedCode);
-        let message = report(output, Path::new("/c/build.log"), None, false);
+        let failure = report(output, Path::new("/c/build.log"), None, false);
+        let message = failure.report;
         assert!(message.starts_with("very bug. much sorry."), "{message}");
         assert!(message.contains("/c/build.log"), "{message}");
+        assert_eq!(failure.code, 101);
+        let setup = report(
+            "error: linker `cc` not found",
+            Path::new("build.log"),
+            None,
+            false,
+        );
+        assert_eq!(setup.code, 1);
     }
 
     #[test]
@@ -259,7 +276,8 @@ mod tests {
             Path::new("build.log"),
             None,
             true,
-        );
+        )
+        .report;
         assert!(
             message.starts_with("very runtime. much stale."),
             "{message}"
@@ -277,7 +295,8 @@ mod tests {
             Path::new("build.log"),
             Some("wasm32-wasip1"),
             false,
-        );
+        )
+        .report;
         assert_eq!(
             message,
             "very target. much missing.\n\n  \

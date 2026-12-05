@@ -42,6 +42,8 @@ use doge_runtime::on_big_stack;
 const EXIT_OK: u8 = 0;
 const EXIT_FAILURE: u8 = 1;
 const EXIT_USAGE: u8 = 2;
+/// A doge bug: a panic, or generated Rust that failed to build.
+const EXIT_BUG: u8 = 101;
 
 const LSP_ERROR_HEADLINE: &str = "very server. much broken.";
 const MISSING_FILE_HEADLINE: &str = "very missing. much file.";
@@ -376,10 +378,11 @@ fn report_problem(problem: Problem, json: bool) -> ExitCode {
     ExitCode::from(EXIT_FAILURE)
 }
 
-fn reported<T>(result: Result<T, String>) -> Result<T, ExitCode> {
-    result.map_err(|report| {
-        style::eprint_report(&report);
-        ExitCode::from(EXIT_FAILURE)
+fn reported<T>(result: Result<T, impl Into<build::Failure>>) -> Result<T, ExitCode> {
+    result.map_err(|failure| {
+        let failure = failure.into();
+        style::eprint_report(&failure.report);
+        ExitCode::from(failure.code)
     })
 }
 

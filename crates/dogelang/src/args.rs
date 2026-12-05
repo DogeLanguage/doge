@@ -332,9 +332,11 @@ fn read_option(
         }
         return Ok((flag, None));
     };
-    let value = match inline {
-        Some(value) => OsString::from(value),
-        None => rest.next().cloned().ok_or_else(|| {
+    let value = inline
+        .map(OsString::from)
+        .or_else(|| rest.next().cloned())
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| {
             UsageError::new(
                 command,
                 format!(
@@ -343,8 +345,7 @@ fn read_option(
                     flag.long
                 ),
             )
-        })?,
-    };
+        })?;
     if !flag.choices.is_empty() {
         let given = value.to_string_lossy();
         if !flag.choices.contains(&given.as_ref()) {
@@ -425,6 +426,17 @@ mod tests {
         assert_eq!(parsed.operands, args(&["a.doge"]));
         let attached = run(&["build", "-oout"]);
         assert_eq!(attached.value(&commands::OUTPUT), Some(OsStr::new("out")));
+    }
+
+    #[test]
+    fn an_empty_value_is_refused() {
+        for list in [
+            &["build", "--target", ""][..],
+            &["build", "--target="],
+            &["build", "-o", ""],
+        ] {
+            assert!(problem(list).contains("needs a value"), "{list:?}");
+        }
     }
 
     #[test]

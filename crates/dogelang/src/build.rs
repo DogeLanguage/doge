@@ -28,8 +28,24 @@ pub struct Request<'a> {
     pub target: Option<&'a str>,
 }
 
+/// A failed build: its report, and the exit code it ends with (101 for a doge
+/// bug, as for a panic).
+pub struct Failure {
+    pub report: String,
+    pub code: u8,
+}
+
+impl From<String> for Failure {
+    fn from(report: String) -> Failure {
+        Failure {
+            report,
+            code: crate::EXIT_FAILURE,
+        }
+    }
+}
+
 /// Every error is a fully rendered, doge-flavored message ready to print.
-pub fn ensure_binary(request: &Request) -> Result<PathBuf, String> {
+pub fn ensure_binary(request: &Request) -> Result<PathBuf, Failure> {
     let source = script_crate::runtime_source();
     let runtime = source.path();
     let manifest_shape = script_crate::cargo_manifest("", runtime, request.features);
@@ -56,7 +72,7 @@ fn build(
     request: &Request,
     runtime: Option<&Path>,
     stale_checkout: bool,
-) -> Result<PathBuf, String> {
+) -> Result<PathBuf, Failure> {
     detect_toolchain()?;
     // Two concurrent `cargo build`s of one cache entry can relink the binary under
     // each other ("os error 2"), so the lock holder builds and late arrivals reuse
@@ -125,7 +141,7 @@ fn compile(
     target: Option<&str>,
     runtime: Option<&Path>,
     stale_checkout: bool,
-) -> Result<(), String> {
+) -> Result<(), Failure> {
     if std::io::stderr().is_terminal() {
         crate::style::eprint_block(&format!("{COMPILING}\n"));
     }
@@ -142,7 +158,7 @@ fn compile(
             rustflags::encoded(&paths.entry_dir, &paths.root, runtime),
         )
         .output()
-        .map_err(|_| RUST_MISSING.to_string())?;
+        .map_err(|_| Failure::from(RUST_MISSING.to_string()))?;
     if output.status.success() {
         return Ok(());
     }

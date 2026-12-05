@@ -43,7 +43,7 @@ The `doge` binary and its build cache. Internals of the compile pipeline it driv
 - **Symbols.** `doge test` marks results with `✓`/`✗` when stdout is a terminal that shows
   Unicode: a Windows console, or elsewhere a locale (the first set of `LC_ALL`, `LC_CTYPE`, `LANG`)
   naming UTF-8. Otherwise, including in pipes and CI logs, it prints `ok`/`FAILED`.
-- **Mistakes.** An unknown command or option, a missing or extra argument, or a bad value is a
+- **Mistakes.** An unknown command or option, a missing or extra argument, or a bad or empty value is a
   usage error: `very usage. much confuse.` on stderr with the command's usage line and, for a near
   miss, a `did you mean` fix (`doge barc` suggests `doge bark`; a `.doge` file suggests `doge bark`).
   A path that is a directory, missing, unreadable, or not UTF-8 is reported as exactly that.
@@ -55,7 +55,7 @@ The `doge` binary and its build cache. Internals of the compile pipeline it driv
 | `0` | success: the script ran cleanly, the check passed, every test passed, nothing needed formatting |
 | `1` | failure: a compile error (or a warning under `check --deny-warnings`), an uncaught runtime error, a failed or missing test, a file `fmt --check`/`--diff` would change, a project, file, or toolchain problem |
 | `2` | usage error: the arguments do not fit the command |
-| `101` | a doge bug (`very bug. much sorry.`) |
+| `101` | a doge bug (`very bug. much sorry.`): a panic, or generated Rust that failed to build |
 | `128 + N` | `doge bark`'s script was killed by signal `N`; `141` when the reader of its output went away |
 | any other | `doge bark` exits with the script's own code (`env.exit(code)`) |
 
