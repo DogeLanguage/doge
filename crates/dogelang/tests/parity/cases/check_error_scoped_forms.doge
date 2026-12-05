@@ -1,0 +1,11 @@
+such xs = [1, 2]
+bark [x for x in xs if y for y in xs]
+bark [z for z in xs]
+bark z
+such f = much a, a: a
+such g much a, b:
+    return a + b
+wow
+bark g(1, 2, 3, many xs)
+bark g(many xs, b = 2)
+wow

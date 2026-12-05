@@ -1,0 +1,67 @@
+# Comprehensions build a List, Dict, or Set from `for` clauses and `if`
+# filters. Their variables exist only inside them.
+
+such xs = [3, -1, 4, -1, 5]
+bark [x * 2 for x in xs if x > 0]
+bark [str(n) for n in range(3)].join(", ")
+
+such ages = {"kabosu": 18, "cheems": 3}
+bark {name: age + 1 for name, age in ages.items()}
+bark {name: len(name) for name in ages}
+bark {len(w) for w in ["much", "wow", "such"]}
+
+# Several clauses nest left to right, outermost first, each with its filters.
+such grid = [[1, 2], [], [3]]
+bark [x for row in grid if row for x in row if x != 2]
+bark [[a, b] for a in range(3) for b in range(a)]
+
+# Targets destructure like a for loop's.
+bark [first + len(rest) for first, many rest in [[1, 2, 3], [10]]]
+
+# A repeated Dict key keeps its first place and its last value; a Set keeps
+# the first of equal elements.
+bark {k: v for k, v in [["a", 1], ["b", 2], ["a", 3]]}
+bark {n % 3 for n in range(7)}
+
+# The variables never leak or touch a name outside.
+such x = "outside"
+bark [x for x in [1, 2]]
+bark x
+
+# The first iterable is evaluated outside the comprehension.
+such word = "wow"
+bark [word * 2 for word in word]
+
+# A lambda made inside keeps that item's own binding.
+such makers = [much: i for i in range(3)]
+bark [make() for make in makers]
+
+such f much k:
+    such ys = [k * y for y in range(4) if y % 2 == 0]
+    return ys
+wow
+bark f(10)
+
+# A comprehension inside a comprehension.
+bark [[cell * 2 for cell in row] for row in [[1, 2], [3]]]
+
+bark [c for c in "doge"]
+bark [b for b in bytes("hi")]
+
+pls
+    bark [n for n in 5]
+oh no err!
+    bark "{err.type}: {err.message}"
+pls
+    bark {[1]: 2 for _ in [0]}
+oh no err!
+    bark "{err.type}: {err.message}"
+pls
+    bark {n / 2 for n in [1]}
+oh no err!
+    bark "{err.type}: {err.message}"
+pls
+    bark [a for a, _b in [[1, 2], [3]]]
+oh no err!
+    bark "{err.type}: {err.message}"
+wow

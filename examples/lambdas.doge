@@ -1,0 +1,69 @@
+# Lambdas: `much params: expression` is a function value with one expression
+# for a body. It captures what it uses, like a nested function.
+
+such double = much x: x * 2
+bark double(21)
+
+such answer = much: 42
+bark answer()
+
+such scale = much x, by = 10: x * by
+bark scale(4)
+bark scale(4, 3)
+
+such count_all = much many items: len(items)
+bark count_all(1, 2, 3)
+
+such pets = [["kabosu", 18], ["cheems", 3], ["walter", 7]]
+pets.sort(much pet: pet[1])
+bark pets
+bark sorted(["much", "wow", "a"], key = much word: len(word))
+bark max([3, -9, 4], key = much n: n * n)
+
+such make_adder much n:
+    return much x: x + n
+wow
+bark make_adder(5)(1)
+
+# A lambda shares the variables it captures, so it sees later changes.
+such total = 1
+such peek = much: total
+total = 2
+bark peek()
+
+# Each pass of a loop binds its variable afresh, and each lambda keeps its own.
+such callbacks = []
+for i in range(3):
+    callbacks.append(much: i * 10)
+bark [f() for f in callbacks]
+
+# The body is greedy: parentheses end it, or call a lambda in place.
+bark (much x: x + 1)(1) * 10
+such pick = much flag: "yes" if flag else "no"
+bark [pick(true), pick(false)]
+
+many Shibe:
+    such init much name:
+        self.name = name
+    wow
+    such greeter:
+        return much greeting: "{greeting}, {self.name}"
+    wow
+wow
+bark Shibe("kabosu").greeter()("wow")
+
+such outer = much a: much b: a + b
+bark outer(1)(2)
+
+bark double
+bark [double == double, double == (much x: x * 2)]
+
+pls
+    double(1, 2)
+oh no err!
+    bark "{err.type}: {err.message}"
+pls
+    (much: 1)(5)
+oh no err!
+    bark err.message
+wow

@@ -1,0 +1,11 @@
+such add much a, b:
+    return a + b
+wow
+
+such sum_of much pair:
+    return add(many pair)
+wow
+
+bark sum_of([1, 2])
+bark sum_of([1, 2, 3])
+wow

@@ -1,0 +1,9 @@
+very error. much broken. (IndexOutOfBounds)
+
+  traceback_argument.doge:6:18 in run
+  6 |     return twice(xs[5])
+    |                  ^^^^^ index 5 is out of bounds for length 1
+
+  from traceback_argument.doge:9:6
+  9 | bark run([1])
+    |      --------

@@ -10,6 +10,11 @@ use crate::{cell, Callable, Ctx, Flow, Interp, Locals, ModuleRef, NativeTarget, 
 
 type EvaluatedArgs = (Vec<Value>, Vec<(String, Value)>);
 
+/// A call reached through its callee and arguments: the outer error is a
+/// failure evaluating them, already located where it happened; the inner result
+/// is the call's own outcome, which [`Interp::eval_call`] locates at the call.
+type Called = DogeResult<DogeResult<Value>>;
+
 impl Interp {
     /// Resolves the callee the same way the compiler does: a known
     /// function/constructor/module member statically, anything else through its value.
@@ -23,16 +28,18 @@ impl Interp {
         cx: Ctx,
     ) -> DogeResult<Value> {
         let called = match callee {
-            dc::Expr::Ident { name, res, .. } => self.call_name((name, *res), (args, kwargs), cx),
+            dc::Expr::Ident { name, res, .. } => {
+                self.call_name((name, *res), (args, kwargs), cx)?
+            }
             dc::Expr::Attr { obj, name, .. } => match self.module_base(obj, cx) {
                 Some((module, base)) => {
                     return self.call_module_member(module, (base, name), (args, kwargs), span, cx)
                 }
-                None => self.call_attr(obj, name, (args, kwargs), cx),
+                None => self.call_attr(obj, name, (args, kwargs), cx)?,
             },
             other => {
                 let value = self.eval(other, cx)?;
-                self.call_with(value, (args, kwargs), cx)
+                self.call_with(value, (args, kwargs), cx)?
             }
         };
         self.at(called, cx, span)
@@ -43,9 +50,12 @@ impl Interp {
         (name, res): (&str, dc::Res),
         (args, kwargs): (&[dc::Expr], &[(String, dc::Expr)]),
         cx: Ctx,
-    ) -> DogeResult<Value> {
+    ) -> Called {
         if res.is_variable() {
-            let value = self.read_name(cx, name, res)?;
+            let value = match self.read_name(cx, name, res) {
+                Ok(value) => value,
+                Err(err) => return Ok(Err(err)),
+            };
             return self.call_with(value, (args, kwargs), cx);
         }
         match self.slot_value(cx, res) {
@@ -61,7 +71,7 @@ impl Interp {
         (name, res): (&str, dc::Res),
         (args, kwargs): (&[dc::Expr], &[(String, dc::Expr)]),
         cx: Ctx,
-    ) -> DogeResult<Value> {
+    ) -> Called {
         let builtin = match res {
             dc::Res::Builtin(at) => self.builtin_ids.get(at as usize).copied(),
             _ => None,
@@ -72,14 +82,14 @@ impl Interp {
         };
         if let (Some(id), dc::Res::Builtin(at)) = (builtin, res) {
             let args = self.eval_builtin_args(at, (args, kwargs), cx)?;
-            self.call_id(id, &[], args, Vec::new(), name)
+            Ok(self.call_id(id, &[], args, Vec::new(), name))
         } else if let Some(class_id) = class {
             let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
-            self.construct(class_id, args, kwargs, name)
+            Ok(self.construct(class_id, args, kwargs, name))
         } else {
-            Err(DogeError::type_error(format!(
+            Ok(Err(DogeError::type_error(format!(
                 "cannot call {name}: it is not a function"
-            )))
+            ))))
         }
     }
 
@@ -89,10 +99,10 @@ impl Interp {
         name: &str,
         (args, kwargs): (&[dc::Expr], &[(String, dc::Expr)]),
         cx: Ctx,
-    ) -> DogeResult<Value> {
+    ) -> Called {
         let recv = self.eval(obj, cx)?;
         let args = self.eval_positional(args, kwargs, cx)?;
-        self.call_method(recv, name, args)
+        Ok(self.call_method(recv, name, args))
     }
 
     /// Calls `value` with the arguments evaluated in order.
@@ -101,9 +111,9 @@ impl Interp {
         value: Value,
         (args, kwargs): (&[dc::Expr], &[(String, dc::Expr)]),
         cx: Ctx,
-    ) -> DogeResult<Value> {
+    ) -> Called {
         let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
-        self.call_value(value, args, kwargs)
+        Ok(self.call_value(value, args, kwargs))
     }
 
     /// Call a top-level function of the entry file by name with no arguments. The

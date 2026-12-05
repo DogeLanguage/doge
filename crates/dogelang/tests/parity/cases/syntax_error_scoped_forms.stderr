@@ -1,0 +1,31 @@
+very inline. much statement. (error E0215)
+
+  syntax_error_scoped_forms.doge:1:21
+  1 | such show = much x: bark x
+    |                     ^^^^ a much function holds one expression, and bark is a statement
+
+such fix: give it a name and a body: such show much x: … wow
+
+very much. much colon. (error E0216)
+
+  syntax_error_scoped_forms.doge:2:22
+  2 | such double = much x x * 2
+    |                      ^ doge expected : after this much function's parameters
+
+such fix: much x: x + 1
+
+very filter. much misplaced. (error E0217)
+
+  syntax_error_scoped_forms.doge:3:18
+  3 | bark [x if x > 0 for x in [1]]
+    |                  ^^^ a comprehension's filter goes after its for clause, not before it
+
+such fix: [x for x in xs if x > 0]
+
+very spread. much lost. (error E0218)
+
+  syntax_error_scoped_forms.doge:4:10
+  4 | bark [0, many [1]]
+    |          ^^^^ many spreads a List into a call's arguments, and this is no call
+
+such fix: join Lists with +: [0] + xs
