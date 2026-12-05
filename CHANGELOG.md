@@ -528,6 +528,8 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - A manifest, project directory, or module doge cannot read, and REPL input it cannot read,
   are reported in plain words with a fix (`it does not exist`, `it is a directory, not a file`,
   `the data is not valid UTF-8 text`), never the operating system's text and `(os error N)`.
+- `doge fmt` keeps an own-line comment inside brackets at the indentation of the lines around it,
+  instead of pulling it back to the indentation of the statement.
 
 ### Security
 

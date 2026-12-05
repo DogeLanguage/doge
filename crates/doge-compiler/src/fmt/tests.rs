@@ -139,3 +139,11 @@ fn a_much_function_s_colon_keeps_its_space_even_in_brackets() {
         "bark [much x: x * 2 for x in xs if x]\nbark f(much: 1, many xs)\nbark xs[much x: x]\nbark xs[1:2]\nwow\n"
     );
 }
+
+#[test]
+fn own_line_comment_inside_brackets_keeps_the_continuation_indentation() {
+    let source = "such d = {\n    \"a\": 1,\n    # note\n    \"b\": [\n        2,\n        # inner\n    ],\n}\nsuch g = much x: (\n    # body\n    x + 1\n)\nwow\n";
+    assert_eq!(fmt(source), source);
+    let deeper = fmt("such xs = [\n    1,\n            # far\n    2,\n]\nwow\n");
+    assert_eq!(deeper, "such xs = [\n    1,\n    # far\n    2,\n]\nwow\n");
+}
