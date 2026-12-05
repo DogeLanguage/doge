@@ -271,7 +271,7 @@ pub fn to_bytes(v: &Value) -> DogeResult {
                     Value::Int(n) => {
                         let byte = n.to_u8().ok_or_else(|| {
                             crate::error::DogeError::value_error(format!(
-                                "bytes needs each Int in 0..=255, got {}",
+                                "bytes needs each Int from 0 to 255, got {}",
                                 brief_int(n)
                             ))
                         })?;
@@ -638,7 +638,7 @@ mod tests {
         let err = to_bytes(&Value::list(vec![Value::int(-huge.clone())])).unwrap_err();
         assert_eq!(
             err.message,
-            format!("bytes needs each Int in 0..=255, got -{short}")
+            format!("bytes needs each Int from 0 to 255, got -{short}")
         );
         let err = range(&Value::int(0), &Value::int(huge), &Value::int(1)).unwrap_err();
         assert_eq!(err.message, format!("range bound {short} is too large"));

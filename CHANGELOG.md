@@ -479,6 +479,7 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   `User-Agent: doge/<version>` instead of the HTTP library's name.
 - `dson.emit(-0.0)` keeps the sign (`-0.0`), as `json.emit` does. STDLIB now says that `json.emit`
   writes a Decimal and `dson.emit` refuses one.
+- `bytes([256])` says `from 0 to 255` instead of a Rust range.
 
 ### Security
 
