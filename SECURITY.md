@@ -17,10 +17,9 @@ Report it privately through
 [GitHub's private vulnerability reporting](https://github.com/DogeLanguage/doge/security/advisories/new).
 Please do not open a public issue, pull request, or discussion for it.
 
-Include the doge version (`cargo install --list` shows it for a crates.io install, the archive
-name for a downloaded binary), your OS and CPU, the smallest `.doge` program or input that shows
-the problem, and what you expected instead. Once a fix is released, the advisory is published
-with credit to you unless you ask otherwise.
+Include the doge version (`doge --version` prints it), your OS and CPU, the smallest `.doge`
+program or input that shows the problem, and what you expected instead. Once a fix is released,
+the advisory is published with credit to you unless you ask otherwise.
 
 ## What counts as a security bug
 

@@ -1,6 +1,7 @@
 # Doge release-notes template
 
-Fill the `<...>` placeholders from the version's `CHANGELOG.md` section, drop unused sections,
+Fill the `<...>` placeholders from the version's `CHANGELOG.md` section (and the extension's from
+`editors/vscode/CHANGELOG.md`), drop unused sections,
 and keep the fixed parts (the doge-speak tagline, the install and verify block, and the
 `compare/vPREV...vX.Y.Z` link). The compare link only resolves once the `vX.Y.Z` tag is pushed.
 
@@ -28,13 +29,17 @@ and keep the fixed parts (the doge-speak tagline, the install and verify block, 
 
 - **<Change>** (#<issue>): <what changed.>
 
+## VS Code extension
+
+- <change from the version's section of editors/vscode/CHANGELOG.md.>
+
 ## Install
 
 Download the archive for your platform below, or:
 
     cargo binstall dogelang        # prebuilt binary
     cargo install --locked dogelang
-    code --install-extension doge-vscode-<version>.vsix   # the VS Code extension
+    code --install-extension doge-vscode-X.Y.Z.vsix   # the VS Code extension
 
 Verify a download:
 

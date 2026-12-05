@@ -9,6 +9,7 @@ repository.workspace = true
 readme.workspace = true
 keywords = ["doge", "language", "runtime", "scripting"]
 categories = ["compilers"]
+exclude = ["AGENTS.md", "CLAUDE.md"]
 
 [lints]
 workspace = true

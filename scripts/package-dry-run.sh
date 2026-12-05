@@ -107,6 +107,11 @@ CARGO_TARGET_DIR="$target" cargo package --workspace --locked ${excludes[@]+"${e
 for name in $published; do
   [[ -f "$target/package/$name-$dryrun.crate" ]] ||
     die "$name was not packaged as $dryrun, so the dry run would have checked against crates.io copies"
+  contents=$(tar -tzf "$target/package/$name-$dryrun.crate")
+  grep -qx "$name-$dryrun/LICENSE" <<<"$contents" ||
+    die "$name's package has no LICENSE; copy the root LICENSE into its crate folder"
+  ! grep -Eq "^$name-$dryrun/(AGENTS|CLAUDE)\.md$" <<<"$contents" ||
+    die "$name's package ships agent instructions; add them to its [package] exclude"
   lock="$target/package/$name-$dryrun/Cargo.lock"
   [[ -f "$lock" ]] || continue
   for internal in $crate_names; do

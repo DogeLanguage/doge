@@ -1,5 +1,6 @@
 **
 !dist/extension.js
+!dist/THIRD-PARTY-LICENSES
 !icons/**
 !syntaxes/**
 !language-configuration.json

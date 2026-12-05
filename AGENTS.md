@@ -95,7 +95,7 @@ Read only the crate relevant to the task; grep before scanning.
 | `crates/dogelang/` | The *user's terminal experience*: the `doge` binary, subcommands, build cache |
 | `crates/doge-guards/` | *Keeping the rules honest*: guard tests over sources, manifests, workflows (not published) |
 | `scripts/` | Dev scripts; `verify.sh` runs what CI runs |
-| `tools/` | Pinned dev tools and their config (jscpd, cargo-about) for CI and `verify.sh` |
+| `tools/` | Pinned dev tools and config: jscpd (CI, `verify.sh`), cargo-about (release workflow) |
 | `examples/` | `.doge` programs that double as integration tests (`.out` sibling asserts stdout) |
 | `docs/` | Authoritative language spec |
 | `editors/`, `brand/` | VS Code integration; logo/brand kit |

@@ -279,7 +279,8 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - Runtime messages use plainer wording and no dashes.
 - Generated programs build against the dependency versions doge was tested with.
 - The minimum supported Rust is 1.86.
-- The `doge` binary is built with integer overflow checks on.
+- The prebuilt `doge` binaries are built with integer overflow checks on. A `cargo install`
+  build keeps Cargo's default (off); programs behave the same under both.
 - Library crates (`doge-runtime`, `doge-compiler`, `doge-interp`, `doge-lsp`) are internal parts
   of the `doge` CLI with no stable API. `doge_interp::run_program` is replaced by `Interp::run`,
   and `Diagnostic.headline` is a `&'static str`. `Interp::error_site` is replaced by
@@ -331,6 +332,11 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   a guard keeps every rule defined and reachable. `docs/SYNTAX.md` gains §3.1, equality and
   ordering (Int, Float, and Decimal mixing, NaN, collections, the `equals` hook, and how `<`
   differs from sort order), and every catchable error in the docs names its kind.
+- The VS Code extension's version follows the doge release it ships with, so each release
+  attaches `doge-vscode-X.Y.Z.vsix` under the doge version (the extension was 0.3.0).
+- `cargo binstall dogelang` on Linux installs the static musl build, which runs on every
+  distribution. The x86_64 glibc archive is built on Ubuntu 22.04 and needs glibc 2.35 or newer
+  (was 2.39).
 
 ### Deprecated
 
@@ -430,6 +436,14 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   argument (or the function value) of that call fails, matching a built program.
 - `doge repl` and `doge test` list the string as a caller frame when a class's `show` hook fails
   while an interpolated string renders it, matching a built program.
+- The Windows `doge.exe` links its C runtime statically, so it runs without the Visual C++
+  Redistributable.
+- Every crate on crates.io carries the Apache-2.0 license text and no longer ships agent
+  instruction files, and the VS Code extension ships the licenses of the npm packages it bundles
+  (`THIRD-PARTY-LICENSES` in the extension).
+- The README on crates.io shows its banner, and its links resolve.
+- `docs/PACKAGING.md` says how to clear the macOS quarantine mark on a binary downloaded with a
+  browser (the binaries are not notarized).
 
 ### Security
 

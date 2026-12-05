@@ -21,6 +21,7 @@ const JSCPD_LOCK: &str = "tools/jscpd/package-lock.json";
 const JSCPD_INSTALL: &str = "npm ci --ignore-scripts --no-audit --no-fund --prefix tools/jscpd";
 const JSCPD_COMMAND: &str = "tools/jscpd/node_modules/.bin/jscpd --config .jscpd/rust.json";
 const CHANGELOG: &str = "CHANGELOG.md";
+const VSCODE_CHANGELOG: &str = "editors/vscode/CHANGELOG.md";
 /// The change types of Keep a Changelog 1.1, the only `###` headings a release section may use.
 const CHANGE_TYPES: &[&str] = &[
     "Added",
@@ -276,16 +277,17 @@ fn ci_runs_the_pinned_duplication_check() {
     );
 }
 
-#[test]
-fn changelog_keeps_an_unreleased_section_and_standard_headings() {
-    let text = read_rel(CHANGELOG).unwrap_or_else(|error| panic!("read {CHANGELOG}: {error}"));
+fn changelog_problems(file: &str) -> Vec<String> {
+    let text = read_rel(file).unwrap_or_else(|error| panic!("read {file}: {error}"));
     let mut problems = Vec::new();
     let releases: Vec<_> = sections(&text)
         .into_iter()
         .filter(|s| s.level == 2)
         .collect();
     if releases.first().map(|section| section.title) != Some("[Unreleased]") {
-        problems.push("the first `##` section must be `## [Unreleased]`".to_string());
+        problems.push(format!(
+            "{file}: the first `##` section must be `## [Unreleased]`"
+        ));
     }
     for release in releases.iter().skip(1) {
         let dated = release
@@ -299,7 +301,7 @@ fn changelog_keeps_an_unreleased_section_and_standard_headings() {
             });
         if !dated {
             problems.push(format!(
-                "line {}: `## {}` must read `## [X.Y.Z] - YYYY-MM-DD`",
+                "{file}:{}: `## {}` must read `## [X.Y.Z] - YYYY-MM-DD`",
                 release.line, release.title
             ));
         }
@@ -307,17 +309,26 @@ fn changelog_keeps_an_unreleased_section_and_standard_headings() {
     for change in sections(&text).into_iter().filter(|s| s.level == 3) {
         if !CHANGE_TYPES.contains(&change.title) {
             problems.push(format!(
-                "line {}: `### {}` is not one of {CHANGE_TYPES:?}; mark a breaking change with \
+                "{file}:{}: `### {}` is not one of {CHANGE_TYPES:?}; mark a breaking change with \
                  a leading **Breaking:** under Changed or Removed",
                 change.line, change.title
             ));
         }
     }
+    problems
+}
+
+#[test]
+fn changelogs_keep_an_unreleased_section_and_standard_headings() {
     fail_unless(
-        problems,
+        [CHANGELOG, VSCODE_CHANGELOG]
+            .into_iter()
+            .flat_map(changelog_problems)
+            .collect(),
         &format!(
-            "{CHANGELOG} follows Keep a Changelog 1.1: user-visible changes go under \
-             `## [Unreleased]` as they merge, and a release renames it to its version and date."
+            "{CHANGELOG} and {VSCODE_CHANGELOG} follow Keep a Changelog 1.1: user-visible changes \
+             go under `## [Unreleased]` as they merge, and a release renames it in both to \
+             `## [X.Y.Z] - YYYY-MM-DD` (the release guard checks for that section)."
         ),
     );
 }
@@ -431,4 +442,256 @@ fn every_profile_unwinds_on_panic() {
          answers with an internal error, which an aborting panic would turn into a dead server; \
          keep every profile unwinding"
     );
+}
+
+const TEST_RELEASE: &str = "scripts/test-release.sh";
+const VSCODE_MANIFEST: &str = "editors/vscode/package.json";
+const VSCODE_LOCK: &str = "editors/vscode/package-lock.json";
+const LICENSE: &str = "LICENSE";
+const AGENT_FILES: &[&str] = &["AGENTS.md", "CLAUDE.md"];
+const FUZZ_LOCK: &str = "fuzz/Cargo.lock";
+const PR_TEMPLATE: &str = ".github/pull_request_template.md";
+const CONTRIBUTING: &str = "CONTRIBUTING.md";
+const CARGO_DENY_TOOL: &str = "cargo-deny@";
+const REPO_BLOB: &str = "https://github.com/DogeLanguage/doge/blob/main/";
+/// Cargo's release-profile defaults, which a crates.io `cargo install` builds with.
+const CARGO_RELEASE_DEFAULTS: &[(&str, &str)] = &[
+    ("overflow-checks", "false"),
+    ("debug-assertions", "false"),
+    ("opt-level", "3"),
+    ("lto", "false"),
+    ("codegen-units", "16"),
+    ("debug", "false"),
+    ("strip", "\"none\""),
+    ("incremental", "false"),
+    ("panic", "\"unwind\""),
+];
+
+fn workspace_version() -> String {
+    toml_lite::get(&workspace_manifest(), "workspace.package", "version")
+        .expect("[workspace.package] sets version")
+}
+
+fn read_or_panic(rel: &str) -> String {
+    read_rel(rel).unwrap_or_else(|error| panic!("read {rel}: {error}"))
+}
+
+#[test]
+fn release_tests_build_like_cargo_install() {
+    let script = read_or_panic(TEST_RELEASE);
+    let mut problems = Vec::new();
+    for entry in entries(&workspace_manifest())
+        .iter()
+        .filter(|entry| entry.section == "profile.release")
+    {
+        match CARGO_RELEASE_DEFAULTS
+            .iter()
+            .find(|(key, _)| *key == entry.key)
+        {
+            None => problems.push(format!(
+                "[profile.release] {} has no Cargo default in CARGO_RELEASE_DEFAULTS ({HOME})",
+                entry.key
+            )),
+            Some((key, default)) => {
+                let reset = format!("profile.release.{key}={default}");
+                if !script.contains(&reset) {
+                    problems.push(format!("{TEST_RELEASE} must pass `--config {reset}`"));
+                }
+            }
+        }
+    }
+    fail_unless(
+        problems,
+        "crates.io drops the workspace [profile.release], so `cargo install dogelang` builds with \
+         Cargo's defaults; the optimized stage tests that build by resetting every setting the \
+         workspace profile changes.",
+    );
+}
+
+/// The `"version"` values of a package.json or the root package of a package-lock.json.
+fn npm_versions(text: &str, count: usize) -> Vec<String> {
+    text.split("\"version\": \"")
+        .skip(1)
+        .take(count)
+        .filter_map(|rest| rest.split('"').next())
+        .map(str::to_string)
+        .collect()
+}
+
+#[test]
+fn vscode_extension_version_follows_the_workspace() {
+    let version = workspace_version();
+    let manifest = npm_versions(&read_or_panic(VSCODE_MANIFEST), 1);
+    let lock = npm_versions(&read_or_panic(VSCODE_LOCK), 2);
+    assert!(
+        manifest == [version.clone()] && lock == [version.clone(), version.clone()],
+        "{VSCODE_MANIFEST} ({manifest:?}) and the root package of {VSCODE_LOCK} ({lock:?}) must \
+         carry the workspace version {version}: the extension ships with each doge release under \
+         its version. Run `npm version {version} --no-git-tag-version` in editors/vscode."
+    );
+}
+
+fn public_crate_dirs() -> Vec<(String, std::path::PathBuf)> {
+    doge_guards::repo::crate_dirs()
+        .expect("list crates/*")
+        .into_iter()
+        .filter_map(|dir| {
+            let manifest = doge_guards::repo::read(&dir.join("Cargo.toml")).ok()?;
+            let public =
+                toml_lite::get(&manifest, "package", "publish").as_deref() != Some("false");
+            public.then_some((manifest, dir))
+        })
+        .collect()
+}
+
+#[test]
+fn public_crates_ship_the_license_and_no_agent_files() {
+    let license = read_or_panic(LICENSE);
+    let mut problems = Vec::new();
+    for (manifest, dir) in public_crate_dirs() {
+        let name = doge_guards::repo::rel(&dir);
+        if doge_guards::repo::read(&dir.join(LICENSE)).ok().as_deref() != Some(license.as_str()) {
+            problems.push(format!(
+                "{name}/{LICENSE} must be a copy of the root {LICENSE} (Apache-2.0 §4(a): every \
+                 copy carries the license); `cp {LICENSE} {name}/`"
+            ));
+        }
+        let exclude = toml_lite::get(&manifest, "package", "exclude").unwrap_or_default();
+        for agent in AGENT_FILES {
+            if dir.join(agent).exists() && !exclude.contains(&format!("\"{agent}\"")) {
+                problems.push(format!(
+                    "{name}/Cargo.toml must list \"{agent}\" in `[package] exclude`: agent \
+                     instructions do not belong on crates.io"
+                ));
+            }
+        }
+    }
+    fail_unless(
+        problems,
+        "Every published crate carries the license text and nothing else extra.",
+    );
+}
+
+#[test]
+fn crates_io_readme_links_are_absolute() {
+    let readme = toml_lite::get(&workspace_manifest(), "workspace.package", "readme")
+        .expect("[workspace.package] sets readme");
+    let text = read_or_panic(&readme);
+    let mut problems: Vec<String> = doge_guards::md::links(&text)
+        .into_iter()
+        .filter(|(_, target)| !target.contains("://") && !target.starts_with('#'))
+        .map(|(line, target)| format!("{readme}:{line}: link `{target}`"))
+        .collect();
+    for (index, line) in text.lines().enumerate() {
+        for src in line.split("src=\"").skip(1) {
+            if !src.starts_with("https://") {
+                problems.push(format!("{readme}:{}: image `{src}`", index + 1));
+            }
+        }
+    }
+    fail_unless(
+        problems,
+        &format!(
+            "Every published crate shows {readme} on crates.io, which resolves a relative link \
+             against the crate's folder; link `{REPO_BLOB}<path>` and embed images from \
+             `https://raw.githubusercontent.com/DogeLanguage/doge/main/<path>`."
+        ),
+    );
+}
+
+/// Every `(name, version)` a Cargo.lock pins.
+fn locked_packages(text: &str) -> BTreeSet<(String, String)> {
+    let mut found = BTreeSet::new();
+    let mut name = None;
+    for line in text.lines() {
+        if let Some(value) = line.strip_prefix("name = ") {
+            name = Some(value.trim_matches('"').to_string());
+        } else if let Some(value) = line.strip_prefix("version = ") {
+            if let Some(name) = name.take() {
+                found.insert((name, value.trim_matches('"').to_string()));
+            }
+        }
+    }
+    found
+}
+
+/// The semver-compatible series a version belongs to: `1.2.3` → `1`, `0.4.3` → `0.4`.
+fn compatible_series(version: &str) -> String {
+    let parts: Vec<&str> = version.split(['.', '-', '+']).take(3).collect();
+    match parts.as_slice() {
+        ["0", "0", patch] => format!("0.0.{patch}"),
+        ["0", minor, ..] => format!("0.{minor}"),
+        [major, ..] => (*major).to_string(),
+        [] => String::new(),
+    }
+}
+
+/// A fuzz-only dependency may pull a series of a crate the shipped build never uses; within a
+/// series the shipped build does use, the fuzzers must test the exact version it ships.
+#[test]
+fn fuzz_lockfile_pins_the_shipped_versions() {
+    let shipped = locked_packages(&read_or_panic("Cargo.lock"));
+    let shipped_series: BTreeSet<(String, String)> = shipped
+        .iter()
+        .map(|(name, version)| (name.clone(), compatible_series(version)))
+        .collect();
+    let drifted: Vec<String> = locked_packages(&read_or_panic(FUZZ_LOCK))
+        .into_iter()
+        .filter(|(name, version)| {
+            shipped_series.contains(&(name.clone(), compatible_series(version)))
+        })
+        .filter(|package| !shipped.contains(package))
+        .map(|(name, version)| format!("{name} {version}"))
+        .collect();
+    assert!(
+        drifted.is_empty(),
+        "{FUZZ_LOCK} pins {drifted:?}, versions Cargo.lock does not ship, so the fuzzers test \
+         other code than users run. Sync it: `cp Cargo.lock fuzz/Cargo.lock && cargo +<fuzz \
+         nightly> update --workspace --manifest-path fuzz/Cargo.toml`."
+    );
+}
+
+#[test]
+fn compatible_series_follows_cargo_semver() {
+    assert_eq!(compatible_series("1.2.3"), "1");
+    assert_eq!(compatible_series("0.4.3"), "0.4");
+    assert_eq!(compatible_series("0.0.7"), "0.0.7");
+    assert_eq!(compatible_series("0.2.0-rc.1"), "0.2");
+}
+
+#[test]
+fn pr_template_lists_every_verify_stage() {
+    let script = read_or_panic(VERIFY);
+    let stages = script
+        .lines()
+        .find_map(|line| line.strip_prefix("STAGES="))
+        .map(|list| list.trim_matches('"').replace(' ', ", "))
+        .unwrap_or_else(|| panic!("{VERIFY} sets no STAGES"));
+    let template = read_or_panic(PR_TEMPLATE);
+    assert!(
+        template.contains(&format!("`{VERIFY}` passes ({stages})")),
+        "{PR_TEMPLATE} must list the {VERIFY} stages as `{VERIFY}` passes ({stages})."
+    );
+}
+
+#[test]
+fn contributing_installs_the_cargo_deny_ci_runs() {
+    let pinned: Vec<String> = steps_using(&workflow(CI), "taiki-e/install-action")
+        .into_iter()
+        .filter_map(|(_, step)| step_input(step, "tool"))
+        .filter(|tool| tool.starts_with(CARGO_DENY_TOOL))
+        .map(str::to_string)
+        .collect();
+    assert_eq!(
+        pinned.len(),
+        1,
+        "{CI} must install exactly one {CARGO_DENY_TOOL}X.Y.Z"
+    );
+    let install = format!("cargo install --locked {}", pinned[0]);
+    for doc in [CONTRIBUTING, VERIFY] {
+        assert!(
+            read_or_panic(doc).contains(&install),
+            "{doc} must tell contributors to run `{install}`, the cargo-deny CI runs"
+        );
+    }
 }

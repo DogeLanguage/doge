@@ -21,7 +21,7 @@ rules and crate map before your first change.
 - Node.js 22, for the duplication check and the VS Code extension tests.
 - Optional, for the checks CI runs that `scripts/verify.sh` skips without them:
   [cargo-deny](https://github.com/EmbarkStudios/cargo-deny)
-  (`cargo install --locked cargo-deny`), Docker or Podman (actionlint and zizmor on the
+  (`cargo install --locked cargo-deny@0.22.2`), Docker or Podman (actionlint and zizmor on the
   workflows), and for the fuzz stage the nightly in `fuzz/rust-toolchain.toml` plus
   [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz) (`scripts/fuzz.sh --help` has both commands).
 - Longer runs CI does nightly: `scripts/fuzz.sh` (default 60 s per target),
@@ -53,16 +53,25 @@ Maintainers only. A release is an annotated tag `vX.Y.Z` on `main`; the
 [release workflow](.github/workflows/release.yml) does everything else.
 
 1. On a branch: set `version` in `[workspace.package]` and the internal `[workspace.dependencies]`
-   in `Cargo.toml`, rename `## [Unreleased]` in `CHANGELOG.md` to `## [X.Y.Z] - YYYY-MM-DD` above
-   a fresh empty `## [Unreleased]`, and update the compare links at the bottom. Merge it.
+   in `Cargo.toml`, and the VS Code extension's version with
+   `npm version X.Y.Z --no-git-tag-version` in `editors/vscode` (a guard keeps the two equal).
+   In both `CHANGELOG.md` and `editors/vscode/CHANGELOG.md`, rename `## [Unreleased]` to
+   `## [X.Y.Z] - YYYY-MM-DD` above a fresh empty `## [Unreleased]` (when the extension has no
+   changes, its section says so in one line), and update the compare links at the bottom of
+   `CHANGELOG.md`. Merge it.
 2. Tag the merge commit on `main` and push the tag:
    `git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z`.
-3. The workflow checks the tag, runs CI, drafts the GitHub release, builds and attests every
-   target, publishes the crates to crates.io (skipping any already there), uploads the archives and
-   `SHA256SUMS`, and publishes the release. The `publish to crates.io` job waits for approval if
-   the `release` environment requires it.
-4. Fill in [.github/release-notes-template.md](.github/release-notes-template.md) from the
-   changelog section and paste it into the release.
+3. The workflow checks the tag against both versions and both changelogs, runs CI, drafts the
+   GitHub release, builds, smoke-tests, and attests every target and the extension, publishes
+   the crates to crates.io (skipping any already there), uploads the archives and `SHA256SUMS`,
+   and publishes the release. The `publish to crates.io` job waits for approval in the
+   `release` environment.
+4. Fill in [.github/release-notes-template.md](.github/release-notes-template.md) from both
+   changelog sections and paste it into the release.
+
+The same workflow rehearses a release without a tag: on a pull request that touches what it
+builds, weekly, and from the Actions tab (Run workflow). A rehearsal builds and smoke-tests every
+archive and the extension and skips creating, attesting, and publishing.
 
 If a run fails, see the recovery rules in [AGENTS.md](AGENTS.md#releases): rerun failed jobs for
 a transient failure; re-tag the same version only while none of its crates is on crates.io,
@@ -70,20 +79,47 @@ otherwise release the next patch version.
 
 ### One-time setup
 
-The release workflow publishes with crates.io
-[trusted publishing](https://crates.io/docs/trusted-publishing): no long-lived token is stored.
+Repository settings the workflows rely on but cannot set themselves. The release workflow
+publishes with crates.io [trusted publishing](https://crates.io/docs/trusted-publishing), so no
+long-lived token is stored.
 
-1. **Repository environment:** in Settings, Environments, create `release`. Optionally add
-   yourself as a required reviewer so every crates.io publish waits for a click, and limit its
-   deployment tags to `v*`.
-2. **crates.io:** for each of `doge-runtime`, `doge-compiler`, `doge-interp`, `doge-lsp`, and
-   `dogelang`, open the crate's Settings, Trusted Publishing, and add a GitHub publisher with
-   owner `DogeLanguage`, repository `doge`, workflow filename `release.yml`, and environment
-   `release`. A new crate must be published once by hand with a token before this is possible.
+1. **Release environment:** Settings, Environments, New environment `release`. Under Deployment
+   protection rules, tick Required reviewers and add yourself; under Deployment branches and
+   tags, choose Selected branches and tags and add the tag rule `v*`.
+2. **crates.io trusted publishing:** for each of `doge-runtime`, `doge-compiler`, `doge-interp`,
+   `doge-lsp`, and `dogelang`, open the crate on crates.io, Settings, Trusted Publishing, Add,
+   GitHub, with owner `DogeLanguage`, repository `doge`, workflow filename `release.yml`, and
+   environment `release`. Fill in the environment, never leave it blank: the `build` and
+   `vscode` jobs also hold `id-token: write` (for attestations) while running third-party build
+   scripts, and a publisher without an environment would accept their tokens too. A new crate
+   must be published once by hand with a token before this is possible.
 3. **Old token:** after the first release through trusted publishing, delete the
-   `CARGO_REGISTRY_TOKEN` repository secret and revoke the token on crates.io.
-4. **Security:** in Settings, Security, enable private vulnerability reporting (SECURITY.md
-   relies on it), Dependabot alerts, and Dependabot security updates.
-5. **Branch protection** for `main`: require a pull request, require the `CI` check (the
-   aggregate job), and block force pushes and deletion. A tag ruleset that limits creating `v*`
-   tags to maintainers keeps releases with them.
+   `CARGO_REGISTRY_TOKEN` secret (Settings, Secrets and variables, Actions) and revoke the token
+   on crates.io (Account Settings, API Tokens).
+4. **Security:** Settings, Advanced Security (Code security): enable Private vulnerability
+   reporting (SECURITY.md relies on it), Dependabot alerts, and Dependabot security updates.
+   The alerts are the only advisory watch between pull requests, since `cargo deny` runs on
+   pull requests and pushes only.
+5. **Rulesets:** Settings, Rules, Rulesets. A branch ruleset on the default branch: Require a
+   pull request before merging, Require status checks to pass with the `CI` check (the
+   aggregate job), Block force pushes, and Restrict deletions. A tag ruleset on `v*`: Restrict
+   creations, Restrict updates, and Restrict deletions, with only maintainers (the Repository
+   admin role) in the bypass list.
+6. **Actions:** Settings, Actions, General. Workflow permissions: Read repository contents and
+   packages permissions, and untick Allow GitHub Actions to create and approve pull requests.
+   Fork pull request workflows from outside collaborators: Require approval for all external
+   contributors. Optionally tick Require actions to be pinned to a full-length commit SHA and
+   allow only `actions/*`, `github/codeql-action`, `dtolnay/rust-toolchain`,
+   `Swatinem/rust-cache`, `taiki-e/install-action`, `rust-lang/crates-io-auth-action`, and
+   `ossf/scorecard-action`.
+7. **Code scanning:** keep CodeQL default setup off (Settings, Advanced Security, CodeQL
+   analysis): with it on, GitHub rejects the upload of the advanced `codeql.yml` workflow.
+8. **Releases:** Settings, General, Releases: enable Immutable releases. It fits the draft,
+   upload, then publish flow and freezes a release's assets and tag once it is published.
+9. **Visibility:** keep the repository public. Build attestations on the free plan, the
+   `ubuntu-24.04-arm` runner, and Scorecard's published results depend on it.
+10. **Optional, macOS notarization:** with an Apple Developer ID Application certificate and a
+    notarization app-specific password, the macOS binaries can be signed and notarized so
+    Gatekeeper accepts a browser download; store the certificate and credentials as `release`
+    environment secrets and add the signing steps to the `build` job. Until then
+    `docs/PACKAGING.md` documents clearing the quarantine mark.

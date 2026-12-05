@@ -18,6 +18,8 @@ const HOME: &str = "crates/doge-guards/tests/docs_hygiene.rs";
 const STDLIB: &str = "docs/STDLIB.md";
 const DOCS_INDEX: &str = "docs/README.md";
 const README: &str = "README.md";
+/// The root of a repository file on GitHub: such a link is checked like a relative one.
+const REPO_BLOB: &str = "https://github.com/DogeLanguage/doge/blob/main/";
 const ERRORS_MD: &str = "docs/ERRORS.md";
 const CLI: &str = "docs/CLI.md";
 const SKILL: &str = ".agents/skills/writing-doge/SKILL.md";
@@ -221,12 +223,16 @@ fn paths_exist() {
             }
         }
         for (line, target) in links(&text) {
-            if target.contains("://") || target.starts_with("mailto:") {
+            let in_repo = target.strip_prefix(REPO_BLOB);
+            if in_repo.is_none() && (target.contains("://") || target.starts_with("mailto:")) {
                 continue;
             }
-            let (file, anchor) = target.split_once('#').unwrap_or((&target, ""));
+            let path = in_repo.unwrap_or(&target);
+            let (file, anchor) = path.split_once('#').unwrap_or((path, ""));
             let file = if file.is_empty() {
                 doc.clone()
+            } else if in_repo.is_some() {
+                file.to_string()
             } else {
                 resolve(&doc, file)
             };
@@ -576,13 +582,13 @@ fn docs_index() {
     };
     let readme: Vec<String> = doc_rows(README)
         .iter()
-        .map(|row| row.replace("](docs/", "]("))
+        .map(|row| row.replace(&format!("]({REPO_BLOB}docs/"), "]("))
         .collect();
     assert_eq!(
         readme,
         doc_rows(DOCS_INDEX),
         "{DOCS_INDEX} owns the docs index; the {README} `## Documentation` table repeats its rows \
-         word for word, links prefixed with `docs/`. Edit {DOCS_INDEX}, then copy its rows."
+         word for word, links prefixed with `{REPO_BLOB}docs/`. Edit {DOCS_INDEX}, then copy its rows."
     );
 }
 

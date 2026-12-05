@@ -27,8 +27,7 @@ body:
     attributes:
       label: doge version
       description: >-
-        `cargo install --list` shows it for a crates.io install; for a downloaded binary, the
-        archive name. A crash report prints it on its first log line.
+        `doge --version` prints it. A crash report also prints it on its first log line.
       placeholder: 0.3.6
     validations:
       required: true
