@@ -11,9 +11,13 @@ mod params;
 mod tests;
 
 pub(crate) use analysis::{
-    child_exprs, contains_call, for_each_stmt_expr, push_unique, stmt_bindings, toplevel_hoisted,
+    child_exprs, comprehension_exprs, comprehension_names, contains_call, for_each_stmt_expr,
+    push_unique, stmt_bindings, toplevel_hoisted,
 };
-pub use analysis::{child_funcdefs, hoisted_names, self_append, top_level_uses, FuncDefRef};
+pub use analysis::{
+    child_funcdefs, for_each_expr, hoisted_names, lambdas, self_append, top_level_uses, FuncDefRef,
+    LambdaRef,
+};
 pub use binding::{FrameLayout, Res};
 pub use dump::dump;
 pub use ops::{BinOp, UnOp};
@@ -222,7 +226,7 @@ pub enum Expr {
     },
     /// `f(a, b, key = c)`: keyword arguments are `(name, value)` pairs in source
     /// order, accepted only where the callee is known at compile time
-    /// (docs/SYNTAX.md §6).
+    /// (docs/SYNTAX.md §6). A positional argument may be an [`Expr::Spread`].
     Call {
         callee: Box<Expr>,
         args: Vec<Expr>,
@@ -265,6 +269,79 @@ pub enum Expr {
         parts: Vec<InterpPart>,
         span: Span,
     },
+    /// `much x, y: body`: a function value whose body is one expression. Like a
+    /// nested function, it runs in a frame of its own that captures what it
+    /// uses from around it.
+    Lambda {
+        params: Params,
+        body: Box<Expr>,
+        span: Span,
+        frame: Box<FrameLayout>,
+    },
+    /// `[e for x in xs if c]`, `{k: v for …}`, `{e for …}`: a List, Dict, or Set
+    /// built by one or more `for` clauses and their `if` filters. The first
+    /// clause's iterable is evaluated around the comprehension; everything else
+    /// runs in a frame of its own, which binds the clauses' variables afresh for
+    /// each item.
+    Comprehension {
+        kind: CompKind,
+        clauses: Vec<CompClause>,
+        span: Span,
+        frame: Box<FrameLayout>,
+    },
+    /// `many xs` as a call's positional argument: the List's items become
+    /// arguments. The parser makes one nowhere else.
+    Spread {
+        expr: Box<Expr>,
+        span: Span,
+    },
+}
+
+/// What a comprehension builds, from the expressions it evaluates per item.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CompKind {
+    List(Box<Expr>),
+    Set(Box<Expr>),
+    Dict { key: Box<Expr>, value: Box<Expr> },
+}
+
+/// One clause of a comprehension, in source order: the first is always a `for`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CompClause {
+    For(CompFor),
+    If(Expr),
+}
+
+/// `for vars in iter` inside a comprehension, with the `for` statement's target
+/// rules: leading names, then an optional `many rest` collector.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CompFor {
+    pub vars: Vec<String>,
+    pub rest: Option<String>,
+    pub iter: Expr,
+    /// From `for` through the iterable: where an unpacking failure is located.
+    pub span: Span,
+    /// Where each variable is written: `vars` in order, then `rest`.
+    pub var_spans: Vec<Span>,
+    /// Where each variable is bound, in the same order.
+    pub slots: Vec<Res>,
+}
+
+impl CompKind {
+    /// The expressions evaluated for each item, in evaluation order.
+    pub fn exprs(&self) -> Vec<&Expr> {
+        match self {
+            CompKind::List(item) | CompKind::Set(item) => vec![item],
+            CompKind::Dict { key, value } => vec![key, value],
+        }
+    }
+}
+
+impl CompFor {
+    /// Every name the clause binds, in order: `vars`, then `rest`.
+    pub fn names(&self) -> impl Iterator<Item = &String> {
+        self.vars.iter().chain(&self.rest)
+    }
 }
 
 /// One piece of a string-interpolation expression (`"a {b} c"`): literal text or
@@ -342,7 +419,10 @@ impl Expr {
             | Expr::Ternary { span, .. }
             | Expr::Attr { span, .. }
             | Expr::SuperCall { span, .. }
-            | Expr::StrInterp { span, .. } => *span,
+            | Expr::StrInterp { span, .. }
+            | Expr::Lambda { span, .. }
+            | Expr::Comprehension { span, .. }
+            | Expr::Spread { span, .. } => *span,
         }
     }
 }

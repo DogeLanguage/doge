@@ -227,6 +227,11 @@ impl Checker<'_> {
     /// Every parameter name in a header, including the trailing `many rest`, is
     /// distinct. A repeat would silently shadow the earlier binding.
     pub(super) fn check_duplicate_params(&mut self, params: &Params) {
+        let found = self.param_clashes(params);
+        self.diags.extend(found);
+    }
+
+    fn param_clashes(&self, params: &Params) -> Vec<Diagnostic> {
         let mut seen: HashMap<&str, Span> = HashMap::new();
         let mut found = Vec::new();
         for param in &params.params {
@@ -250,7 +255,7 @@ impl Checker<'_> {
                 }
             }
         }
-        self.diags.extend(found);
+        found
     }
 
     /// A nested-function name is a fixed binding: it may not repeat, clash with a
@@ -310,12 +315,28 @@ impl Checker<'_> {
     }
 
     /// The first name in `expr`, in evaluation order, the resolver found
-    /// undeclared where it is used.
+    /// undeclared where it is used, or a lambda's or comprehension's names that
+    /// clash.
     pub(super) fn check_expr(&self, expr: &Expr) -> Result<(), Diagnostic> {
-        if let Expr::Ident { name, span, .. } = expr {
-            if let Some(unknown) = self.unknown_at(*span) {
-                return Err(self.unknown_name(name, *span, unknown));
+        match expr {
+            Expr::Ident { name, span, .. } => {
+                if let Some(unknown) = self.unknown_at(*span) {
+                    return Err(self.unknown_name(name, *span, unknown));
+                }
             }
+            Expr::Lambda { params, .. } => {
+                if let Some(clash) = self.param_clashes(params).into_iter().next() {
+                    return Err(clash);
+                }
+            }
+            Expr::Comprehension { clauses, .. } => {
+                for clause in clauses {
+                    if let CompClause::For(head) = clause {
+                        self.check_distinct_targets(&head.vars, head.rest.as_deref(), head.span)?;
+                    }
+                }
+            }
+            _ => {}
         }
         crate::ast::child_exprs(expr)
             .into_iter()

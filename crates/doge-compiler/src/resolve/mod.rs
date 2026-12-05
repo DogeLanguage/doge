@@ -21,6 +21,7 @@ use crate::token::Span;
 
 mod frame;
 mod lookup;
+
 #[cfg(test)]
 mod tests;
 mod walk;
@@ -75,7 +76,8 @@ pub(crate) struct Unknown {
 
 /// One name a file binds: where, the function it belongs to (`None` for the
 /// top level), whether it is a variable rather than a definition, and, for a
-/// loop variable or a caught error's name, the block it lives in.
+/// loop variable, a caught error's name, or a comprehension's variable, the
+/// block it lives in.
 #[derive(Debug, Clone)]
 pub(crate) struct Declaration {
     pub(crate) name: String,
@@ -85,11 +87,13 @@ pub(crate) struct Declaration {
     pub(crate) scoped: Option<Block>,
 }
 
-/// The block a loop variable or a caught error's name lives in.
+/// The block a loop variable, a caught error's name, or a comprehension's
+/// variable lives in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Block {
     Loop,
     Handler,
+    Comprehension,
 }
 
 /// The names each function's own frame binds that something reads or uses, by

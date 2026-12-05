@@ -272,30 +272,7 @@ impl Codegen {
         out: &mut String,
     ) {
         let pad = "    ".repeat(level);
-        let id = emit
-            .analysis
-            .fn_info
-            .get(&(emit.file_id, span))
-            .and_then(|i| i.fn_id)
-            .expect("compiler bug: nested function without an id");
-        emit.materialized.borrow_mut().insert(id);
-        let caps: Vec<String> = frame
-            .captures
-            .iter()
-            .map(|(c, at)| match at {
-                Res::GlobalCell(_) => {
-                    let field = field_name(emit.file_id, c);
-                    let read = format!("global_cell(&env.{field}, \"{}\")", escape_str(c));
-                    self.fail(emit, read, span)
-                }
-                _ => format!("{NAME_PREFIX}{c}.clone()"),
-            })
-            .collect();
-        let value = format!(
-            "Value::function({id}u32, \"{}\", vec![{}])",
-            escape_str(name),
-            caps.join(", ")
-        );
+        let value = self.closure_value((name, frame), span, emit);
         out.push_str(&format!(
             "{pad}{}\n",
             self.emit_bind(emit, (name, frame.binds, Bind::Declare), &value)
@@ -304,9 +281,9 @@ impl Codegen {
 
     /// The next number from the per-file counter that names labels and
     /// temporaries.
-    pub(super) fn next_label(&self, emit: &mut Emit) -> u32 {
-        let label = emit.counter;
-        emit.counter += 1;
+    pub(super) fn next_label(&self, emit: &Emit) -> u32 {
+        let label = emit.counter.get();
+        emit.counter.set(label + 1);
         label
     }
 

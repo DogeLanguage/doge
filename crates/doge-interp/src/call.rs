@@ -158,7 +158,13 @@ impl Interp {
         positional_only(kwargs)?;
         let mut out = Vec::with_capacity(args.len());
         for arg in args {
-            out.push(self.eval(arg, cx)?);
+            match arg {
+                dc::Expr::Spread { expr, span } => {
+                    let value = self.eval(expr, cx)?;
+                    self.at(doge_runtime::spread_into(&mut out, value), cx, *span)?;
+                }
+                _ => out.push(self.eval(arg, cx)?),
+            }
         }
         Ok(out)
     }

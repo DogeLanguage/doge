@@ -2,15 +2,17 @@
 //! strings) and call arguments: the leaves the operator levels in `expr` build on.
 
 use super::*;
+use crate::ast::CompKind;
 
 /// A call's parsed arguments: positional expressions, then `(name, value)`
 /// keyword arguments in source order.
 type CallArgs = (Vec<Expr>, Vec<(String, Expr)>);
 
 impl Parser<'_> {
-    /// Call arguments after the consumed `(`: positional arguments, then any
-    /// keyword arguments `name = value`. A positional argument may not follow a
-    /// keyword one, and a keyword name may not repeat (docs/GRAMMAR.md).
+    /// Call arguments after the consumed `(`: positional arguments, each maybe a
+    /// `many xs` spread, then any keyword arguments `name = value`. A positional
+    /// argument may not follow a keyword one, and a keyword name may not repeat
+    /// (docs/GRAMMAR.md).
     pub(super) fn parse_call_args(&mut self) -> Result<CallArgs, Diagnostic> {
         let mut args = Vec::new();
         let mut kwargs: Vec<(String, Expr)> = Vec::new();
@@ -38,16 +40,32 @@ impl Parser<'_> {
                 kwargs.push((name, value));
                 kwarg_spans.push(span);
             } else {
+                let spread = self.is(&TokenKind::Many);
                 if !kwargs.is_empty() {
+                    let what = if spread {
+                        "a many spread"
+                    } else {
+                        "a positional argument"
+                    };
                     return Err(self
                         .diag(
                             codes::KEYWORD_ORDER,
                             self.current_span(),
-                            "a positional argument cannot follow a keyword argument",
+                            format!("{what} cannot follow a keyword argument"),
                         )
                         .with_hint("put positional arguments before keyword ones"));
                 }
-                args.push(self.parse_expr()?);
+                args.push(if spread {
+                    let start = self.current_span();
+                    self.advance();
+                    let expr = self.parse_expr()?;
+                    Expr::Spread {
+                        span: start.to(expr.span()),
+                        expr: Box::new(expr),
+                    }
+                } else {
+                    self.parse_expr()?
+                });
             }
             if self.is(&TokenKind::Comma) {
                 self.advance();
@@ -169,6 +187,8 @@ impl Parser<'_> {
                 })
             }
             TokenKind::Super => self.parse_super(span),
+            TokenKind::Much => self.parse_lambda(span),
+            TokenKind::Many => Err(self.spread_lost(span)),
             TokenKind::LParen => {
                 self.advance();
                 let inner = self.parse_expr()?;
@@ -183,6 +203,7 @@ impl Parser<'_> {
         }
     }
 
+    /// `[a, b]`, or a comprehension when a `for` follows the first item.
     pub(super) fn parse_list(&mut self, span: Span) -> Result<Expr, Diagnostic> {
         self.eat(TokenKind::LBracket)?;
         let mut items = Vec::new();
@@ -190,7 +211,12 @@ impl Parser<'_> {
             if self.is(&TokenKind::RBracket) {
                 break;
             }
-            items.push(self.parse_expr()?);
+            let item = self.parse_expr()?;
+            if items.is_empty() && self.is(&TokenKind::For) {
+                let kind = CompKind::List(Box::new(item));
+                return self.parse_comprehension(kind, span, TokenKind::RBracket);
+            }
+            items.push(item);
             if self.is(&TokenKind::Comma) {
                 self.advance();
             } else {
@@ -203,7 +229,8 @@ impl Parser<'_> {
     }
 
     /// `{}` is an empty Dict. Otherwise the token after the first item decides:
-    /// `:` makes a Dict, anything else a Set, and every later item must agree.
+    /// `:` makes a Dict, anything else a Set, and every later item must agree. A
+    /// `for` after the first item makes it a comprehension.
     pub(super) fn parse_dict(&mut self, span: Span) -> Result<Expr, Diagnostic> {
         self.eat(TokenKind::LBrace)?;
         if self.is(&TokenKind::RBrace) {
@@ -223,6 +250,13 @@ impl Parser<'_> {
         loop {
             self.eat(TokenKind::Colon)?;
             let value = self.parse_expr()?;
+            if entries.is_empty() && self.is(&TokenKind::For) {
+                let kind = CompKind::Dict {
+                    key: Box::new(key),
+                    value: Box::new(value),
+                };
+                return self.parse_comprehension(kind, span, TokenKind::RBrace);
+            }
             entries.push((key, value));
             if !self.is(&TokenKind::Comma) {
                 break;
@@ -242,6 +276,10 @@ impl Parser<'_> {
     }
 
     fn parse_set(&mut self, first: Expr, span: Span) -> Result<Expr, Diagnostic> {
+        if self.is(&TokenKind::For) {
+            let kind = CompKind::Set(Box::new(first));
+            return self.parse_comprehension(kind, span, TokenKind::RBrace);
+        }
         let mut items = vec![first];
         while self.is(&TokenKind::Comma) {
             self.advance();

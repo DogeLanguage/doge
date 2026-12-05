@@ -152,7 +152,7 @@ impl Walk<'_> {
         self.record(name, span, variable, None);
     }
 
-    fn record(&mut self, name: &str, span: Span, variable: bool, scoped: Option<Block>) {
+    pub(super) fn record(&mut self, name: &str, span: Span, variable: bool, scoped: Option<Block>) {
         self.names.declarations.push(Declaration {
             name: name.to_string(),
             span,

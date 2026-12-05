@@ -2,8 +2,8 @@
 //! clashing bindings, and constants.
 
 use super::super::*;
-use super::{Binder, Flow, Scope, State};
-use crate::ast::{child_exprs, FrameLayout, Res};
+use super::{Binder, Flow, Inner, Scope, State};
+use crate::ast::{child_exprs, comprehension_names, FrameLayout, Res};
 
 impl Flow<'_, '_> {
     /// A loop variable or error name may not reuse a name its scope binds
@@ -183,19 +183,74 @@ impl Flow<'_, '_> {
         kind && scope.own.contains(name)
     }
 
-    /// Every name `expr` reads.
+    /// Every name `expr` reads. A lambda captures the scope's names where it is
+    /// made, so they must be set there; a comprehension reads them as it runs.
     pub(super) fn expr(&mut self, expr: &Expr, state: &State) {
-        if let Expr::Ident { name, span, res } = expr {
-            self.read(name, *span, *res, state);
-        }
-        for child in child_exprs(expr) {
-            self.expr(child, state);
+        match expr {
+            Expr::Ident { name, span, res } => self.read(name, *span, *res, state),
+            Expr::Lambda {
+                params,
+                body,
+                frame,
+                ..
+            } => {
+                let bound = params.binding_names();
+                self.inner.push(Inner {
+                    set: bound.iter().cloned().collect(),
+                    bound,
+                    captures: frame.captures.clone(),
+                    deferred: true,
+                });
+                self.expr(body, state);
+                self.inner.pop();
+            }
+            Expr::Comprehension {
+                kind,
+                clauses,
+                frame,
+                ..
+            } => {
+                if let Some(CompClause::For(head)) = clauses.first() {
+                    self.expr(&head.iter, state);
+                }
+                self.inner.push(Inner {
+                    bound: comprehension_names(clauses),
+                    set: HashSet::new(),
+                    captures: frame.captures.clone(),
+                    deferred: false,
+                });
+                for (at, clause) in clauses.iter().enumerate() {
+                    match clause {
+                        CompClause::For(head) => {
+                            if at > 0 {
+                                self.expr(&head.iter, state);
+                            }
+                            if let Some(inner) = self.inner.last_mut() {
+                                inner.set.extend(head.names().cloned());
+                            }
+                        }
+                        CompClause::If(cond) => self.expr(cond, state),
+                    }
+                }
+                for item in kind.exprs() {
+                    self.expr(item, state);
+                }
+                self.inner.pop();
+            }
+            _ => {
+                for child in child_exprs(expr) {
+                    self.expr(child, state);
+                }
+            }
         }
     }
 
     /// A read of `name` at `span`: set on every path here, and for a nested
     /// function, everything it captures from this scope.
     pub(super) fn read(&mut self, name: &str, span: Span, res: Res, state: &State) {
+        let Some(res) = self.through_inner(name, span, res) else {
+            return;
+        };
         if !state.live || !self.owns(name, res) || self.checker.unknown_at(span).is_some() {
             return;
         }
@@ -225,6 +280,53 @@ impl Flow<'_, '_> {
             }
             self.found
                 .push(diag.with_hint(format!("use {name} only after {captured} is set")));
+        }
+    }
+
+    /// What a read of `name`, resolved to `res` inside the lambdas and
+    /// comprehensions around the walk, reads from the scope being checked: the
+    /// name through what the outermost captures, or the name itself where only
+    /// comprehensions are around. `None` when it reads nothing of the scope now:
+    /// a name one of them binds (reported if a later clause sets it), or a
+    /// global a lambda reads when it is called.
+    fn through_inner(&mut self, name: &str, span: Span, res: Res) -> Option<Res> {
+        if let Some(inner) = self
+            .inner
+            .iter()
+            .rev()
+            .find(|i| i.bound.iter().any(|b| b == name))
+        {
+            if !inner.set.contains(name) && self.checker.unknown_at(span).is_none() {
+                let diag = self
+                    .checker
+                    .diag(
+                        codes::NOT_SET,
+                        span,
+                        format!(
+                            "{name} is not set yet here: the for clause that sets it comes later"
+                        ),
+                    )
+                    .with_hint(format!(
+                        "move the for clause that binds {name} before this use"
+                    ));
+                self.found.push(diag);
+            }
+            return None;
+        }
+        let Some(outermost) = self.inner.first() else {
+            return Some(res);
+        };
+        if let Some((_, at)) = outermost
+            .captures
+            .iter()
+            .find(|(captured, _)| captured == name)
+        {
+            return Some(*at);
+        }
+        if self.inner.iter().any(|inner| inner.deferred) {
+            None
+        } else {
+            Some(res)
         }
     }
 

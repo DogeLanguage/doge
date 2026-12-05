@@ -22,7 +22,7 @@ impl Codegen {
             uses_attr_read: Cell::new(false),
             uses_pup_entry: Cell::new(false),
             materialized: RefCell::new(HashSet::new()),
-            counter: 0,
+            counter: Cell::new(0),
             try_stack: Vec::new(),
             loop_stack: Vec::new(),
             func_label: String::new(),

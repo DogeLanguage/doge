@@ -88,6 +88,22 @@ pub fn function_arity_error(name: &str, min: usize, max: Option<usize>, got: usi
     DogeError::type_error(arity_phrase(name, min, max, got))
 }
 
+/// `many value` among a call's arguments: the List's items join `args`, and
+/// anything else is a catchable `TypeError`.
+pub fn spread_into(args: &mut Vec<Value>, value: Value) -> DogeResult<()> {
+    match value {
+        Value::List(items) => {
+            args.extend(items.borrow().iter().cloned());
+            Ok(())
+        }
+        other => Err(crate::args::needs(
+            "many",
+            "a List to spread into the arguments",
+            &other,
+        )),
+    }
+}
+
 /// Binds `required` parameters, then one optional per `defaults` entry, then a
 /// variadic List when `variadic`. A default is evaluated only when its parameter
 /// gets no argument, and fresh each call.

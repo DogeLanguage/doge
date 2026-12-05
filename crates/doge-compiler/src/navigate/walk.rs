@@ -1,9 +1,11 @@
 //! The resolving half of the binder: every use in a body, as the resolver
 //! bound it.
 
-use super::bind::{At, Binder};
-use super::Target;
-use crate::ast::{Expr, FuncDefRef, InterpPart, Res, Stmt};
+use super::bind::{slot, At, Binder};
+use super::{SymbolKind, Target};
+use crate::ast::{
+    CompClause, CompKind, Expr, FrameLayout, FuncDefRef, InterpPart, Params, Res, Stmt,
+};
 use crate::token::Span;
 
 impl<'p> Binder<'p> {
@@ -118,7 +120,7 @@ impl<'p> Binder<'p> {
         }
     }
 
-    fn walk_expr(&mut self, at: At, expr: &Expr) {
+    fn walk_expr(&mut self, at: At, expr: &'p Expr) {
         match expr {
             Expr::Ident { name, span, res } => self.walk_name(at, name, *span, *res, false),
             Expr::Attr { obj, name, span } => {
@@ -214,11 +216,96 @@ impl<'p> Binder<'p> {
                 self.walk_expr(at, then);
                 self.walk_expr(at, otherwise);
             }
+            Expr::Lambda {
+                params,
+                body,
+                span,
+                frame,
+            } => {
+                let inner = self.enter(at, frame);
+                self.declare_lambda_params(inner, params, *span, frame);
+                self.walk_expr(inner, body);
+                self.stack.pop();
+            }
+            Expr::Comprehension {
+                kind,
+                clauses,
+                frame,
+                ..
+            } => self.walk_comprehension(at, (kind, clauses), frame),
+            Expr::Spread { expr, .. } => self.walk_expr(at, expr),
             Expr::Int { .. }
             | Expr::Float { .. }
             | Expr::Str { .. }
             | Expr::Bool { .. }
             | Expr::None { .. } => {}
         }
+    }
+
+    /// A frame of its own for a lambda or comprehension written at `at`, whose
+    /// names the walk binds through `layout` until it pops it.
+    fn enter(&mut self, at: At, layout: &'p FrameLayout) -> At {
+        let frame = self.new_frame(Some(at.frame));
+        self.stack.push((frame, layout));
+        At { frame, ..at }
+    }
+
+    /// A lambda's parameters, each a symbol of the lambda's frame.
+    fn declare_lambda_params(&mut self, at: At, params: &Params, span: Span, layout: &FrameLayout) {
+        let mut named: Vec<(String, Span)> = params
+            .params
+            .iter()
+            .map(|param| (param.name.clone(), param.span))
+            .collect();
+        if let Some(rest) = &params.vararg {
+            if let Some(rest_at) = self.tokens[at.file as usize].name_from(span.start, rest) {
+                named.push((rest.clone(), rest_at));
+            }
+        }
+        for ((name, name_at), res) in named.into_iter().zip(&layout.params) {
+            let binding = slot(at.frame, *res);
+            self.bind(
+                at.file,
+                binding,
+                Some(at.frame),
+                &name,
+                name_at,
+                SymbolKind::Parameter,
+            );
+        }
+    }
+
+    /// A comprehension: its first iterable where it is written, the rest in its
+    /// own frame, where each `for` clause binds its variables.
+    fn walk_comprehension(
+        &mut self,
+        at: At,
+        (kind, clauses): (&'p CompKind, &'p [CompClause]),
+        layout: &'p FrameLayout,
+    ) {
+        if let Some(CompClause::For(head)) = clauses.first() {
+            self.walk_expr(at, &head.iter);
+        }
+        let inner = self.enter(at, layout);
+        for (index, clause) in clauses.iter().enumerate() {
+            match clause {
+                CompClause::For(head) => {
+                    if index > 0 {
+                        self.walk_expr(inner, &head.iter);
+                    }
+                    let bound = head.names().zip(&head.var_spans).zip(&head.slots);
+                    for ((name, name_at), res) in bound {
+                        let binding = slot(inner.frame, *res);
+                        let kind = SymbolKind::Variable;
+                        self.bind(at.file, binding, Some(inner.frame), name, *name_at, kind);
+                    }
+                }
+                CompClause::If(cond) => self.walk_expr(inner, cond),
+            }
+        }
+        for item in kind.exprs() {
+            self.walk_expr(inner, item);
+        }
+        self.stack.pop();
     }
 }

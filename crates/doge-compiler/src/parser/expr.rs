@@ -36,6 +36,15 @@ impl Parser<'_> {
         if self.is(&TokenKind::If) {
             self.advance();
             let cond = self.parse_or()?;
+            if self.is(&TokenKind::For) {
+                return Err(self
+                    .diag(
+                        codes::FILTER_MISPLACED,
+                        self.current_span(),
+                        "a comprehension's filter goes after its for clause, not before it",
+                    )
+                    .with_hint("[x for x in xs if x > 0]"));
+            }
             self.eat(TokenKind::Else).map_err(|_| {
                 self.diag(
                     codes::HALF_TERNARY,

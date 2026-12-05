@@ -1,6 +1,8 @@
 pub(super) use std::collections::{HashMap, HashSet};
 
-pub(super) use crate::ast::{for_each_child_block, Expr, InterpPart, Params, Script, Stmt};
+pub(super) use crate::ast::{
+    for_each_child_block, CompClause, Expr, InterpPart, Params, Script, Stmt,
+};
 pub(super) use crate::diagnostics::{codes, Code, Diagnostic, Diagnostics};
 pub(super) use crate::modules::Program;
 pub(super) use crate::token::Span;

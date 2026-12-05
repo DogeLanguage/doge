@@ -112,6 +112,13 @@ impl Checker<'_> {
                     "oh no block",
                     "such failure = none before pls",
                 ),
+                Some(Block::Comprehension) => {
+                    return Some((
+                        gone.span,
+                        format!("{name} exists only inside this comprehension"),
+                        "a comprehension's variables exist only in its item and the clauses after them: to keep a value, use a for loop".to_string(),
+                    ))
+                }
                 _ => ("loop variable", "loop", "such last = none before the loop"),
             };
             return Some((

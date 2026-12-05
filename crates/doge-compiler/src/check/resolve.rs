@@ -19,12 +19,35 @@ pub(super) struct Resolver<'a> {
     pub(super) warnings: RefCell<Vec<Diagnostic>>,
 }
 
-/// Where a use sits: the nested functions the innermost body defines, and the
-/// class whose method body this directly is.
+/// Where a use sits: the nested functions the innermost body defines, the
+/// class whose method body this directly is, and, inside a method, the lambda
+/// or comprehension that hides its class from `super`.
 #[derive(Default)]
 pub(super) struct Scope<'s> {
     pub(super) nested: HashMap<&'s str, &'s Params>,
     pub(super) class: Option<u32>,
+    pub(super) hidden_by: Option<&'static str>,
+}
+
+impl<'s> Scope<'s> {
+    /// The scope of a lambda or comprehension (`what`) written here, which binds
+    /// `bound` itself.
+    fn enter(&self, bound: &[String], what: &'static str) -> Scope<'s> {
+        Scope {
+            nested: self
+                .nested
+                .iter()
+                .filter(|(name, _)| !bound.iter().any(|b| b == *name))
+                .map(|(name, params)| (*name, *params))
+                .collect(),
+            class: None,
+            hidden_by: if self.class.is_some() {
+                Some(what)
+            } else {
+                self.hidden_by
+            },
+        }
+    }
 }
 
 /// What a module name refers to.
@@ -69,6 +92,7 @@ impl Resolver<'_> {
                 .map(|def| (def.name, def.params))
                 .collect(),
             class,
+            hidden_by: None,
         };
         self.stmts(body, &scope, out);
     }
@@ -292,6 +316,19 @@ impl Resolver<'_> {
                 }
                 Ok(())
             }
+            Expr::Lambda { params, body, .. } => {
+                let inner = scope.enter(&params.binding_names(), "a much function");
+                self.expr(body, &inner)
+            }
+            Expr::Comprehension { kind, clauses, .. } => {
+                let names = crate::ast::comprehension_names(clauses);
+                let inner = scope.enter(&names, "a comprehension");
+                for (at, part) in crate::ast::comprehension_exprs(kind, clauses).enumerate() {
+                    self.expr(part, if at == 0 { scope } else { &inner })?;
+                }
+                Ok(())
+            }
+            Expr::Spread { expr, .. } => self.expr(expr, scope),
         }
     }
 

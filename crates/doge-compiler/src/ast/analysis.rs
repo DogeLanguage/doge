@@ -3,18 +3,29 @@
 
 use std::collections::BTreeSet;
 
-use super::{for_each_child_block, BinOp, Expr, FrameLayout, InterpPart, Params, Res, Span, Stmt};
+use super::{
+    for_each_child_block, BinOp, CompClause, CompKind, Expr, FrameLayout, InterpPart, Params, Res,
+    Span, Stmt,
+};
 
 /// Whether evaluating `expr` calls anything: a function, method, constructor,
-/// or `super` method, any of which can run user code.
+/// or `super` method, any of which can run user code. Making a lambda runs
+/// none of its body.
 pub fn contains_call(expr: &Expr) -> bool {
-    matches!(expr, Expr::Call { .. } | Expr::SuperCall { .. })
-        || child_exprs(expr).into_iter().any(contains_call)
+    match expr {
+        Expr::Call { .. } | Expr::SuperCall { .. } => true,
+        Expr::Lambda { .. } => false,
+        _ => child_exprs(expr).into_iter().any(contains_call),
+    }
 }
 
-/// The expressions directly inside `expr`, in evaluation order.
+/// The expressions directly inside `expr`, in evaluation order. A lambda's body
+/// is one of them, though it runs only when the lambda is called.
 pub(crate) fn child_exprs(expr: &Expr) -> Vec<&Expr> {
     match expr {
+        Expr::Lambda { body, .. } => vec![body],
+        Expr::Comprehension { kind, clauses, .. } => comprehension_exprs(kind, clauses).collect(),
+        Expr::Spread { expr, .. } => vec![expr],
         Expr::List { items, .. } | Expr::Set { items, .. } => items.iter().collect(),
         Expr::Dict { entries, .. } => entries.iter().flat_map(|(k, v)| [k, v]).collect(),
         Expr::Binary { lhs, rhs, .. } => vec![lhs, rhs],
@@ -63,6 +74,102 @@ pub(crate) fn child_exprs(expr: &Expr) -> Vec<&Expr> {
         | Expr::Bool { .. }
         | Expr::None { .. } => Vec::new(),
     }
+}
+
+/// A comprehension's expressions in evaluation order: each clause's iterable or
+/// filter, then what it builds from each item.
+pub(crate) fn comprehension_exprs<'a>(
+    kind: &'a CompKind,
+    clauses: &'a [CompClause],
+) -> impl Iterator<Item = &'a Expr> {
+    clauses
+        .iter()
+        .map(|clause| match clause {
+            CompClause::For(head) => &head.iter,
+            CompClause::If(cond) => cond,
+        })
+        .chain(kind.exprs())
+}
+
+/// Every name a comprehension's `for` clauses bind, each once, in order.
+pub(crate) fn comprehension_names(clauses: &[CompClause]) -> Vec<String> {
+    let mut out = Vec::new();
+    for clause in clauses {
+        if let CompClause::For(head) = clause {
+            for name in head.names() {
+                push_unique(&mut out, name);
+            }
+        }
+    }
+    out
+}
+
+/// Call `f` with every expression in `stmts`, outermost first: the statements'
+/// own, those in their blocks and in every function and method body, and the
+/// expressions inside each, lambda bodies and comprehensions included.
+pub fn for_each_expr<'a>(stmts: &'a [Stmt], f: &mut impl FnMut(&'a Expr)) {
+    fn visit<'a>(expr: &'a Expr, f: &mut impl FnMut(&'a Expr)) {
+        f(expr);
+        for child in child_exprs(expr) {
+            visit(child, f);
+        }
+    }
+    for stmt in stmts {
+        for_each_stmt_expr(stmt, &mut |expr| visit(expr, f));
+        for_each_child_block(stmt, &mut |block| for_each_expr(block, f));
+        match stmt {
+            Stmt::FuncDef { body, .. } => for_each_expr(body, f),
+            Stmt::ObjDef { methods, .. } => for_each_expr(methods, f),
+            _ => {}
+        }
+    }
+}
+
+/// A borrowed view of one `much params: body` lambda.
+#[derive(Clone, Copy)]
+pub struct LambdaRef<'a> {
+    pub params: &'a Params,
+    pub body: &'a Expr,
+    pub span: Span,
+    pub frame: &'a FrameLayout,
+}
+
+impl LambdaRef<'_> {
+    /// The name its function values show and its stack frames carry:
+    /// `much (line 4)`.
+    pub fn label(&self) -> String {
+        format!("much (line {})", self.span.line)
+    }
+
+    /// Its body as a function body: one `return` of the expression.
+    pub fn body_stmts(&self) -> Vec<Stmt> {
+        vec![Stmt::Return {
+            expr: Some(self.body.clone()),
+            span: self.body.span(),
+        }]
+    }
+}
+
+/// Every lambda in `stmts`, at any depth, outermost first.
+pub fn lambdas(stmts: &[Stmt]) -> Vec<LambdaRef<'_>> {
+    let mut out = Vec::new();
+    for_each_expr(stmts, &mut |expr| {
+        if let Expr::Lambda {
+            params,
+            body,
+            span,
+            frame,
+        } = expr
+        {
+            out.push(LambdaRef {
+                params,
+                body,
+                span: *span,
+                frame,
+            });
+        }
+    });
+    out
 }
 
 /// Every name a function body, nested functions included, uses from its file's

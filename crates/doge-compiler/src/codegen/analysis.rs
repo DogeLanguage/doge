@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use crate::ast::{child_funcdefs, FrameLayout, FuncDefRef, Params, Stmt};
+use crate::ast::{child_funcdefs, lambdas, FrameLayout, FuncDefRef, LambdaRef, Params, Stmt};
 use crate::builtins::BUILTINS;
 use crate::modules::{Program, ProgramFile};
 use crate::token::Span;
@@ -11,7 +11,8 @@ use crate::token::Span;
 pub(super) enum FnKind {
     /// A direct top-level `such name:`: a static `f_`/`b_` pair, never captures.
     TopLevel,
-    /// A nested `such name:`: a `c_`/`cb_` pair that may capture enclosing cells.
+    /// A nested `such name:` or a lambda: a `c_`/`cb_` pair that may capture
+    /// enclosing cells.
     Closure,
     /// An object method: an `mf_`/`mb_` pair, no first-class value, no captures.
     Method,
@@ -118,17 +119,7 @@ impl Analyzer {
                     .insert((file_id, def.name.to_string()), id);
                 Some(id)
             }
-            FnKind::Closure => {
-                let id = self.next_id;
-                self.next_id += 1;
-                self.registry.push(ArmSpec::Closure {
-                    name: def.name.to_string(),
-                    id,
-                    params: def.params.clone(),
-                    captures: def.frame.captures.len(),
-                });
-                Some(id)
-            }
+            FnKind::Closure => Some(self.closure_arm(def.name, def.params, def.frame)),
         };
 
         for child in child_funcdefs(def.body) {
@@ -148,8 +139,41 @@ impl Analyzer {
         );
     }
 
+    /// The next id, for a closure's arm.
+    fn closure_arm(&mut self, name: &str, params: &Params, frame: &FrameLayout) -> u32 {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.registry.push(ArmSpec::Closure {
+            name: name.to_string(),
+            id,
+            params: params.clone(),
+            captures: frame.captures.len(),
+        });
+        id
+    }
+
+    /// Record a lambda in file `file_id`: a closure whose body returns its
+    /// expression.
+    fn analyze_lambda(&mut self, file_id: u32, lambda: LambdaRef) {
+        let name = lambda.label();
+        let id = self.closure_arm(&name, lambda.params, lambda.frame);
+        self.fn_info.insert(
+            (file_id, lambda.span),
+            FnInfo {
+                file_id,
+                fn_id: Some(id),
+                name,
+                params: lambda.params.binding_names(),
+                body: lambda.body_stmts(),
+                frame: lambda.frame.clone(),
+                kind: FnKind::Closure,
+            },
+        );
+    }
+
     /// Analyze every function in one file: its top-level functions, its object
-    /// methods, and the closures nested directly in its top-level blocks.
+    /// methods, the closures nested directly in its top-level blocks, and its
+    /// lambdas.
     fn analyze_file(&mut self, file: &ProgramFile) {
         let file_id = file.file_id;
         for def in file.script.stmts.iter().filter_map(FuncDefRef::of) {
@@ -172,6 +196,9 @@ impl Analyzer {
                     self.analyze(file_id, def, FnKind::Closure);
                 }
             }
+        }
+        for lambda in lambdas(&file.script.stmts) {
+            self.analyze_lambda(file_id, lambda);
         }
     }
 }

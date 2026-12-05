@@ -8,6 +8,7 @@ mod expr;
 mod foreign;
 mod primary;
 mod recover;
+mod scoped;
 mod stmt;
 
 pub(crate) use stmt::is_ident;

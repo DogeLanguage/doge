@@ -12,6 +12,10 @@ impl Codegen {
         span: Span,
         emit: &Emit,
     ) -> String {
+        if spreads(args) {
+            positional_only(kwargs);
+            return self.spread_call(callee, args, span, emit);
+        }
         match callee {
             Expr::Ident { name, res, .. } => {
                 self.named_call((name, *res), (args, kwargs), span, emit)
@@ -109,12 +113,61 @@ impl Codegen {
         span: Span,
         emit: &Emit,
     ) -> String {
+        self.value_call(callee_val, &self.arg_values(args, emit), span, emit)
+    }
+
+    /// [`Codegen::indirect_call`] with the arguments' `Vec<Value>` already built.
+    fn value_call(&self, callee_val: &str, args: &str, span: Span, emit: &Emit) -> String {
         emit.uses_call_value.set(true);
-        let call = format!(
-            "call_value({callee_val}, {}, &mut *env)",
-            self.arg_values(args, emit)
-        );
-        self.fail(emit, call, span)
+        self.fail(
+            emit,
+            format!("call_value({callee_val}, {args}, &mut *env)"),
+            span,
+        )
+    }
+
+    /// A call with a `many` spread among its arguments binds them when it runs:
+    /// a method through `call_method`, any other callee through its value.
+    fn spread_call(&self, callee: &Expr, args: &[Expr], span: Span, emit: &Emit) -> String {
+        if let Expr::Attr { obj, name, .. } = callee {
+            if emit.import(obj).is_none() {
+                emit.uses_method_call.set(true);
+                let recv = self.expr(obj, emit);
+                let call = format!(
+                    "call_method({recv}, \"{}\", {}, &mut *env)",
+                    escape_str(name),
+                    self.spread_values(args, emit)
+                );
+                return self.fail(emit, call, span);
+            }
+        }
+        let callee_val = self.expr(callee, emit);
+        self.value_call(&callee_val, &self.spread_values(args, emit), span, emit)
+    }
+
+    /// The `Vec<Value>` of a call's arguments, each spread's List items in its
+    /// place. A spread of anything but a List fails at the spread.
+    fn spread_values(&self, args: &[Expr], emit: &Emit) -> String {
+        let mut out = format!("{{ let mut __args = Vec::with_capacity({}); ", args.len());
+        for arg in args {
+            match arg {
+                Expr::Spread { expr, span } => {
+                    let value = self.expr(expr, emit);
+                    let spread = self.fail(
+                        emit,
+                        "spread_into(&mut __args, __spread)".to_string(),
+                        *span,
+                    );
+                    out.push_str(&format!("let __spread = {value}; {spread}; "));
+                }
+                _ => out.push_str(&format!(
+                    "let __arg = {}; __args.push(__arg); ",
+                    self.expr(arg, emit)
+                )),
+            }
+        }
+        out.push_str("__args }");
+        out
     }
 
     /// A constructor call `n_<id>(args…, &mut *env)` for `class`, resolving
@@ -213,11 +266,18 @@ impl Codegen {
             .index
             .resolve_method(parent, method)
             .expect("compiler bug: the checker rejects super to a method no parent defines");
+        let receiver = self.resolve_read(emit, "self", emit.self_res, Span::default());
+        if spreads(args) {
+            emit.uses_method_call.set(true);
+            let call = format!(
+                "{}({receiver}, {}, &mut *env)",
+                method_arm(def.id, method),
+                self.spread_values(args, emit)
+            );
+            return self.fail(emit, call, span);
+        }
         let (prelude, mut parts) = self.resolve_args(params, (args, &[]), span, emit);
-        parts.insert(
-            0,
-            self.resolve_read(emit, "self", emit.self_res, Span::default()),
-        );
+        parts.insert(0, receiver);
         let target = format!("{METHOD_PREFIX}{}_{method}", def.id);
         self.finish_call(emit, &prelude, parts, &target, span)
     }
@@ -416,6 +476,11 @@ impl Codegen {
             format!("{{ {prelude}{call} }}")
         }
     }
+}
+
+/// Whether a `many` spread passes some of a call's arguments.
+fn spreads(args: &[Expr]) -> bool {
+    args.iter().any(|arg| matches!(arg, Expr::Spread { .. }))
 }
 
 /// Keyword arguments only reach a callee known at compile time; the checker

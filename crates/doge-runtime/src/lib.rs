@@ -34,6 +34,7 @@ mod display;
 mod entry;
 mod error;
 mod functions;
+mod gather;
 mod interrupt;
 mod methods;
 pub mod natives;
@@ -62,9 +63,10 @@ pub use error::{
 };
 pub use functions::{
     bind_positional, callee_function, cell_get, cell_set, function_arity_error, global_cell,
-    global_cell_get, global_cell_set, global_get, global_ref, new_cell, not_set, Dispatch,
-    DispatchEngine, Engine, FunctionArm, Lineage, Method, MethodArm,
+    global_cell_get, global_cell_set, global_get, global_ref, new_cell, not_set, spread_into,
+    Dispatch, DispatchEngine, Engine, FunctionArm, Lineage, Method, MethodArm,
 };
+pub use gather::{GatherDict, GatherSet};
 pub use interrupt::{check_interrupt, interrupt, interrupted, stopping, take_interrupt};
 pub use methods::{builtin_method, has_builtin_method, DEPRECATIONS, METHOD_TABLES};
 pub use natives::{call_native, EngineFn, NativeFn};

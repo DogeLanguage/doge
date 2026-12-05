@@ -20,6 +20,23 @@ pub(super) struct CallSite<'s> {
     pub(super) span: Span,
 }
 
+impl CallSite<'_> {
+    /// Whether a `many` spread passes some of the arguments.
+    pub(super) fn spreads(&self) -> bool {
+        self.args
+            .iter()
+            .any(|arg| matches!(arg, Expr::Spread { .. }))
+    }
+
+    /// How many arguments are written without a spread.
+    pub(super) fn fixed(&self) -> usize {
+        self.args
+            .iter()
+            .filter(|arg| !matches!(arg, Expr::Spread { .. }))
+            .count()
+    }
+}
+
 const DYNAMIC_CALLEE_HINT: &str = "call this by a known function name to use keyword arguments";
 
 /// Why a call through a value cannot take keyword arguments. The interpreter
@@ -34,6 +51,15 @@ impl Resolver<'_> {
         site: CallSite<'s>,
         scope: &Scope<'s>,
     ) -> Result<(), Diagnostic> {
+        if site.spreads() && !site.kwargs.is_empty() {
+            return Err(self
+                .diag(
+                    codes::KEYWORD_DYNAMIC,
+                    site.span,
+                    "a call with a many spread binds its arguments when it runs, so it takes no keyword arguments",
+                )
+                .with_hint("pass these arguments by position too"));
+        }
         match callee {
             Expr::Ident { name, res, .. } => self.call_name(name, *res, site, scope),
             Expr::Attr { obj, name, .. } => {
@@ -85,7 +111,7 @@ impl Resolver<'_> {
         };
         if let Some(builtin) = builtin {
             self.bind_builtin(builtin, site, scope)?;
-            if builtin.name == "isa" {
+            if builtin.name == "isa" && !site.spreads() {
                 return self.isa_class(site);
             }
             return Ok(());
@@ -125,17 +151,23 @@ impl Resolver<'_> {
             }
             return Err(self.unknown_member(module_name, member, module, site.span));
         };
-        let got = site.args.len();
         let max = func.max_arity();
-        if got < func.arity || got > max {
-            let takes = arity_phrase(func.arity, Some(max));
-            return Err(self
-                .diag(
-                    codes::ARITY,
-                    site.span,
-                    format!("{module_name}.{member} takes {takes}, got {got}"),
-                )
-                .with_hint(func.hint));
+        let label = format!("{module_name}.{member}");
+        if site.spreads() {
+            let takes = || arity_phrase(func.arity, Some(max));
+            self.spread_arity(&label, Some(max), &takes, func.hint, site)?;
+        } else {
+            let got = site.args.len();
+            if got < func.arity || got > max {
+                let takes = arity_phrase(func.arity, Some(max));
+                return Err(self
+                    .diag(
+                        codes::ARITY,
+                        site.span,
+                        format!("{label} takes {takes}, got {got}"),
+                    )
+                    .with_hint(func.hint));
+            }
         }
         if let Some(successor) = func.successor {
             self.deprecated_call(module_name, member, successor, site);
@@ -176,7 +208,7 @@ impl Resolver<'_> {
             site.span,
             format!("{module_name}.{member} is deprecated and will be removed in the next release"),
         );
-        let fix = if rewrite.contains('\n') {
+        let fix = if rewrite.contains('\n') || site.spreads() {
             match successor {
                 Successor::In => "test it with in: needle in text".to_string(),
                 Successor::Method(method) | Successor::MethodExcept(method, _) => {
@@ -191,9 +223,10 @@ impl Resolver<'_> {
         };
         let diag = match successor {
             Successor::MethodExcept(_, note) => diag.with_hint(format!("{fix}, but {note}")),
-            Successor::Method(_) | Successor::In | Successor::Builtin(_) => {
+            Successor::Method(_) | Successor::In | Successor::Builtin(_) if !site.spreads() => {
                 diag.with_suggestion(self.lines, site.span, rewrite, fix)
             }
+            Successor::Method(_) | Successor::In | Successor::Builtin(_) => diag.with_hint(fix),
         };
         self.warnings.borrow_mut().push(diag);
     }
@@ -308,6 +341,15 @@ impl Resolver<'_> {
         scope: &Scope<'s>,
     ) -> Result<(), Diagnostic> {
         let Some(class) = scope.class.and_then(|id| self.index.class(id)) else {
+            if let Some(what) = scope.hidden_by {
+                return Err(self
+                    .diag(
+                        codes::SUPER_OUTSIDE_METHOD,
+                        span,
+                        format!("super works in the method's own body, not inside {what}"),
+                    )
+                    .with_hint("call super in the method itself and use its result here"));
+            }
             return Err(self
                 .diag(
                     codes::SUPER_OUTSIDE_METHOD,
