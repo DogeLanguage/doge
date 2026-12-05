@@ -94,6 +94,7 @@ impl Interp {
         }
     }
 
+    #[inline(never)]
     fn call_attr(
         &mut self,
         obj: &dc::Expr,

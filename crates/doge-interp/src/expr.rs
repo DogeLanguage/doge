@@ -287,6 +287,7 @@ impl Interp {
         }
     }
 
+    #[inline(never)]
     fn eval_attr(
         &mut self,
         obj: &dc::Expr,
