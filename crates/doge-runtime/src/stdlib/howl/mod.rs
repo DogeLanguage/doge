@@ -16,6 +16,8 @@ use crate::value::{SocketData, SocketState, Value};
 use wait::{accept_until, read_some, write_sliced};
 
 #[cfg(feature = "http")]
+mod failure;
+#[cfg(feature = "http")]
 mod http;
 #[cfg(not(feature = "http"))]
 #[path = "no_http.rs"]

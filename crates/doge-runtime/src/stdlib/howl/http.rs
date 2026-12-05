@@ -1,9 +1,12 @@
 use std::cell::RefCell;
 use std::io::{self, Read};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use ureq::ErrorKind;
+use ureq::tls::TlsConfig;
+use ureq::{http, Agent, AsSendBody, Body};
+use url::Url;
 
 use crate::args::{byte_count, needs, seconds_arg, str_arg};
 use crate::display::{brief, Quoted};
@@ -12,6 +15,7 @@ use crate::interrupt::{deadline_after, off_thread};
 use crate::ordered_map::OrderedMap;
 use crate::value::Value;
 
+use super::failure::{body_too_large, connection_problem, failure, problem};
 use super::proxy::{proxy_for, PROXY_HINT};
 use super::redirect::{Hop, MAX_REDIRECTS};
 
@@ -41,10 +45,10 @@ const HEADER_NAME_HINT: &str =
     "a header name is letters, digits, and !#$%&'*+-.^_`|~, with no spaces or colons";
 
 /// How long a request may take, how much body it reads, and in which type.
-struct Limits {
-    timeout: Duration,
+pub(super) struct Limits {
+    pub(super) timeout: Duration,
     /// The timeout as the script wrote it, for messages.
-    timeout_shown: String,
+    pub(super) timeout_shown: String,
     max_bytes: usize,
     bytes: bool,
 }
@@ -210,21 +214,57 @@ fn check_header(name: &str, value: &str) -> DogeResult<()> {
     }
 }
 
-/// Validates the URL scheme and the proxy before ureq sees them.
-fn new_request(method: &str, url: &str, timeout: Duration) -> DogeResult<ureq::Request> {
-    let proxy = proxy_for(url, &|name| std::env::var(name).ok())?;
-    Ok(agent(proxy.as_deref())?
-        .request(method, url)
-        .timeout(timeout))
+/// The URL a request goes to, checked before ureq sees it: a full http:// or
+/// https:// URL, else a `ValueError` in plain words. `shown` names it in one.
+fn checked_url(url: &str, shown: &str) -> DogeResult<Url> {
+    let full = url.contains("://");
+    let not_full = || {
+        DogeError::value_error(format!(
+            "{} is not a full URL: it needs a scheme and host, like https://example.com",
+            Quoted(url)
+        ))
+    };
+    let parsed = match Url::parse(url) {
+        Ok(parsed) => parsed,
+        Err(_) if !full => return Err(not_full()),
+        Err(reason) => {
+            return Err(DogeError::value_error(format!(
+                "cannot fetch {shown}: the URL is not valid ({reason})"
+            )))
+        }
+    };
+    match parsed.scheme() {
+        "http" | "https" => Ok(parsed),
+        _ if !full => Err(not_full()),
+        _ => Err(DogeError::value_error(format!(
+            "cannot fetch {shown}: howl speaks only http:// and https://"
+        ))),
+    }
+}
+
+/// The head of `hop`'s request to `url`, its payload riding along until the
+/// thread that sends it.
+fn new_request(hop: &Hop, url: &Url, shown: &str) -> DogeResult<http::Request<Payload>> {
+    let mut request = http::Request::builder()
+        .method(hop.method.as_str())
+        .uri(url.as_str());
+    for (name, value) in &hop.headers {
+        request = request.header(name, value);
+    }
+    request
+        .body(hop.payload.clone())
+        .map_err(|_| DogeError::value_error(format!("cannot fetch {shown}: the URL is not valid")))
 }
 
 thread_local! {
     /// One agent per proxy setting, kept for the thread's life so connections
     /// are reused across requests (keep-alive).
-    static AGENTS: RefCell<Vec<(Option<String>, ureq::Agent)>> = const { RefCell::new(Vec::new()) };
+    static AGENTS: RefCell<Vec<(Option<String>, Agent)>> = const { RefCell::new(Vec::new()) };
 }
 
-fn agent(proxy: Option<&str>) -> DogeResult<ureq::Agent> {
+/// Redirects are followed by [`Hop::follow`], so the agent follows none, and a
+/// non-2xx status is a reply like any other.
+fn agent(proxy: Option<&str>) -> DogeResult<Agent> {
     let known = AGENTS.with(|agents| {
         agents
             .borrow()
@@ -235,21 +275,29 @@ fn agent(proxy: Option<&str>) -> DogeResult<ureq::Agent> {
     if let Some(agent) = known {
         return Ok(agent);
     }
-    let mut builder = ureq::AgentBuilder::new()
-        .try_proxy_from_env(false)
-        .redirects(0)
-        .user_agent(USER_AGENT);
-    if let Some(proxy) = proxy {
-        let parsed = ureq::Proxy::new(proxy).map_err(|_| {
-            DogeError::value_error(format!(
-                "howl cannot use the proxy {} from the environment",
-                Quoted(proxy)
-            ))
-            .with_hint(PROXY_HINT)
-        })?;
-        builder = builder.proxy(parsed);
-    }
-    let agent = builder.build();
+    let parsed = proxy
+        .map(|proxy| {
+            ureq::Proxy::new(proxy).map_err(|_| {
+                DogeError::value_error(format!(
+                    "howl cannot use the proxy {} from the environment",
+                    Quoted(proxy)
+                ))
+                .with_hint(PROXY_HINT)
+            })
+        })
+        .transpose()?;
+    let tls = TlsConfig::builder()
+        .unversioned_rustls_crypto_provider(ring_provider())
+        .build();
+    let config = Agent::config_builder()
+        .proxy(parsed)
+        .max_redirects(0)
+        .max_redirects_will_error(false)
+        .http_status_as_error(false)
+        .user_agent(USER_AGENT)
+        .tls_config(tls)
+        .build();
+    let agent = Agent::new_with_config(config);
     AGENTS.with(|agents| {
         agents
             .borrow_mut()
@@ -258,14 +306,26 @@ fn agent(proxy: Option<&str>) -> DogeResult<ureq::Agent> {
     Ok(agent)
 }
 
+/// rustls's pure-Rust `ring` crypto, as howl has always used. rustls deprecates
+/// it for lacking post-quantum key exchange, but its alternative, aws-lc-rs, is a
+/// C library built with cmake, which every script importing `howl` would need.
+#[expect(
+    deprecated,
+    reason = "ring keeps the howl build pure Rust; aws-lc-rs needs a C toolchain and cmake"
+)]
+fn ring_provider() -> Arc<rustls::crypto::CryptoProvider> {
+    Arc::new(rustls::crypto::ring::default_provider())
+}
+
 /// A response read whole on the thread that sent its request. Header names
 /// are lowercase, each with every value it was sent with.
 struct Reply {
     status: u16,
     headers: Vec<(String, Vec<String>)>,
     /// At most one byte past the cap, so a body over it shows.
-    body: io::Result<Vec<u8>>,
+    body: Result<Vec<u8>, ureq::Error>,
 }
+
 /// What a request sends after its head.
 #[derive(Clone)]
 pub(super) enum Payload {
@@ -297,18 +357,17 @@ fn fetch(mut hop: Hop, limits: &Limits) -> DogeResult {
                 connection_problem(&timed_out, limits)
             )));
         }
-        let mut request = new_request(&hop.method, &hop.url, left)?;
-        for (name, value) in &hop.headers {
-            request = request.set(name, value);
-        }
-        let base = request.request_url().ok();
-        let reply = send(request, hop.payload.clone(), &shown, limits)?;
+        let url = checked_url(&hop.url, &shown)?;
+        let proxy = proxy_for(&hop.url, &|name| std::env::var(name).ok())?;
+        let agent = agent(proxy.as_deref())?;
+        let request = new_request(&hop, &url, &shown)?;
+        let reply = send(agent, request, left, &shown, limits)?;
         let location = reply
             .headers
             .iter()
             .find(|(name, _)| name == "location")
             .and_then(|(_, values)| values.first());
-        match hop.follow(reply.status, location.map(String::as_str), base, &shown)? {
+        match hop.follow(reply.status, location.map(String::as_str), &url, &shown)? {
             Some(next) => hop = next,
             None => return response_dict(&shown, reply, limits),
         }
@@ -319,17 +378,18 @@ fn fetch(mut hop: Hop, limits: &Limits) -> DogeResult {
 }
 
 /// Sends `request` and reads its reply on a thread of its own, so an interrupt
-/// stops the wait at once; the thread finishes within the request's timeout.
+/// stops the wait at once; the thread finishes within `timeout`.
 fn send(
-    request: ureq::Request,
-    payload: Payload,
+    agent: Agent,
+    request: http::Request<Payload>,
+    timeout: Duration,
     shown: &str,
     limits: &Limits,
 ) -> DogeResult<Reply> {
     let max_bytes = limits.max_bytes;
-    match off_thread(move || exchange(request, payload, max_bytes))? {
+    match off_thread(move || exchange(&agent, request, timeout, max_bytes))? {
         Ok(Ok(reply)) => Ok(reply),
-        Ok(Err(transport)) => Err(transport_error(shown, &transport, limits)),
+        Ok(Err(err)) => Err(failure(shown, &err, limits)),
         Err(err) => Err(DogeError::io_error(format!(
             "cannot fetch {shown}: {}",
             os_problem(&err)
@@ -338,109 +398,58 @@ fn send(
 }
 
 fn exchange(
-    request: ureq::Request,
-    payload: Payload,
+    agent: &Agent,
+    request: http::Request<Payload>,
+    timeout: Duration,
     max_bytes: usize,
-) -> Result<Reply, Box<ureq::Transport>> {
-    let sent = match payload {
-        Payload::Empty => request.call(),
-        Payload::Text(text) => request.send_string(&text),
-        Payload::Raw(bytes) => request.send_bytes(&bytes),
-    };
-    let response = match sent {
-        Ok(response) | Err(ureq::Error::Status(_, response)) => response,
-        Err(ureq::Error::Transport(transport)) => return Err(Box::new(transport)),
-    };
-    let status = response.status();
-    let mut headers: Vec<(String, Vec<String>)> = Vec::new();
-    for name in response.headers_names() {
-        if headers.iter().all(|(seen, _)| *seen != name) {
-            let values = response
-                .all(&name)
-                .into_iter()
-                .map(str::to_string)
-                .collect();
-            headers.push((name, values));
-        }
-    }
-    let mut body = Vec::new();
-    let read = response
+) -> Result<Reply, ureq::Error> {
+    let (head, payload) = request.into_parts();
+    let response = match payload {
+        Payload::Empty => run(agent, head, (), timeout),
+        Payload::Text(text) => run(agent, head, text, timeout),
+        Payload::Raw(bytes) => run(agent, head, bytes, timeout),
+    }?;
+    let (head, body) = response.into_parts();
+    let headers = head
+        .headers
+        .keys()
+        .map(|name| {
+            let values = head.headers.get_all(name);
+            let values = values.iter().map(|value| header_text(value.as_bytes()));
+            (name.as_str().to_string(), values.collect())
+        })
+        .collect();
+    let mut bytes = Vec::new();
+    let read = body
         .into_reader()
         .take((max_bytes as u64).saturating_add(1))
-        .read_to_end(&mut body);
+        .read_to_end(&mut bytes);
     Ok(Reply {
-        status,
+        status: head.status.as_u16(),
         headers,
-        body: read.map(|_| body),
+        body: read.map(|_| bytes).map_err(ureq::Error::from),
     })
 }
 
-fn transport_error(url: &str, transport: &ureq::Transport, limits: &Limits) -> DogeError {
-    let source = std::error::Error::source(transport);
-    let io_source = source.and_then(|e| e.downcast_ref::<io::Error>());
-    let problem = match transport.kind() {
-        ErrorKind::InvalidUrl if !url.contains("://") => {
-            return DogeError::value_error(format!(
-                "{} is not a full URL: it needs a scheme and host, like https://example.com",
-                Quoted(url)
-            ));
-        }
-        ErrorKind::InvalidUrl => match source {
-            Some(reason) => format!("the URL is not valid ({reason})"),
-            None => "the URL is not valid".to_string(),
-        },
-        ErrorKind::UnknownScheme => "howl speaks only http:// and https://".to_string(),
-        ErrorKind::Dns => super::HOST_NOT_FOUND.to_string(),
-        ErrorKind::ConnectionFailed => match io_source {
-            Some(err) => format!("could not connect: {}", connection_problem(err, limits)),
-            None => "could not connect".to_string(),
-        },
-        ErrorKind::ProxyConnect => "could not connect through the proxy".to_string(),
-        ErrorKind::ProxyUnauthorized => "the proxy refused its credentials".to_string(),
-        ErrorKind::InvalidProxyUrl => "the proxy setting is not a valid URL".to_string(),
-        ErrorKind::TooManyRedirects => "the server redirected too many times".to_string(),
-        ErrorKind::BadStatus | ErrorKind::BadHeader => {
-            "the server's reply is not valid HTTP".to_string()
-        }
-        ErrorKind::Io => match io_source {
-            Some(err) => connection_problem(err, limits),
-            None => "the connection failed".to_string(),
-        },
-        _ => "the request failed".to_string(),
-    };
-    let message = format!("cannot fetch {url}: {problem}");
-    match transport.kind() {
-        ErrorKind::InvalidUrl | ErrorKind::UnknownScheme | ErrorKind::InvalidProxyUrl => {
-            DogeError::value_error(message)
-        }
-        _ => DogeError::io_error(message),
-    }
+fn run<S: AsSendBody>(
+    agent: &Agent,
+    head: http::request::Parts,
+    body: S,
+    timeout: Duration,
+) -> Result<http::Response<Body>, ureq::Error> {
+    let request = agent
+        .configure_request(http::Request::from_parts(head, body))
+        .timeout_global(Some(timeout))
+        .build();
+    agent.run(request)
 }
 
-/// The operating system's own words when it gave the error; otherwise a fixed
-/// phrase, because other errors (TLS among them) can carry Rust type names.
-fn connection_problem(err: &io::Error, limits: &Limits) -> String {
-    if err.raw_os_error().is_some() {
-        return os_problem(err);
-    }
-    match err.kind() {
-        io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock => {
-            let unit = if limits.timeout == Duration::from_secs(1) {
-                "second"
-            } else {
-                "seconds"
-            };
-            format!(
-                "the server did not answer within {} {unit}",
-                limits.timeout_shown
-            )
-        }
-        io::ErrorKind::InvalidData => "the secure (TLS) connection could not be set up".to_string(),
-        io::ErrorKind::UnexpectedEof
-        | io::ErrorKind::ConnectionReset
-        | io::ErrorKind::ConnectionAborted
-        | io::ErrorKind::BrokenPipe => "the connection was cut off".to_string(),
-        _ => "the connection failed".to_string(),
+/// A header value as text: UTF-8 when it is, else Latin-1, the encoding RFC
+/// 9110 §5.5 leaves for bytes outside ASCII, so no byte is lost.
+fn header_text(bytes: &[u8]) -> String {
+    match std::str::from_utf8(bytes) {
+        Ok(text) => text.to_string(),
+        Err(_) => bytes.iter().copied().map(char::from).collect(),
     }
 }
 
@@ -463,7 +472,7 @@ fn response_dict(url: &str, reply: Reply, limits: &Limits) -> DogeResult {
     };
     let body = reply
         .body
-        .map_err(|err| unreadable(connection_problem(&err, limits)))?;
+        .map_err(|err| unreadable(problem(&err, limits)))?;
     if body.len() > limits.max_bytes {
         return Err(unreadable(body_too_large(limits.max_bytes))
             .with_hint("raise the limit with {\"max_bytes\": n} in howl.request"));
@@ -480,52 +489,52 @@ fn response_dict(url: &str, reply: Reply, limits: &Limits) -> DogeResult {
     Ok(Value::dict(entries))
 }
 
-fn body_too_large(max_bytes: usize) -> String {
-    const MIB: usize = 1024 * 1024;
-    let size = if max_bytes % MIB == 0 {
-        format!("{} MiB", max_bytes / MIB)
-    } else {
-        format!("{max_bytes} bytes")
-    };
-    format!("the body is larger than {size}, the most howl reads")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// Reads one request head from `stream`.
+    fn head_from(stream: &mut std::net::TcpStream) -> String {
+        let mut head = Vec::new();
+        let mut byte = [0u8; 1];
+        while !head.ends_with(b"\r\n\r\n") {
+            assert_eq!(stream.read(&mut byte).unwrap(), 1, "the client hung up");
+            head.push(byte[0]);
+        }
+        String::from_utf8_lossy(&head).into_owned()
+    }
+
     #[test]
-    fn a_proxied_request_goes_to_the_proxy_in_absolute_form() {
+    fn a_proxied_request_tunnels_through_the_proxy() {
         use std::io::Write;
         let proxy = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = proxy.local_addr().unwrap().port();
         let server = std::thread::spawn(move || {
             let (mut stream, _) = proxy.accept().unwrap();
-            let mut head = Vec::new();
-            let mut buf = [0u8; 512];
-            while !head.windows(4).any(|w| w == b"\r\n\r\n") {
-                let n = stream.read(&mut buf).unwrap();
-                head.extend_from_slice(&buf[..n]);
-            }
+            let connect = head_from(&mut stream);
+            stream
+                .write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
+                .unwrap();
+            let tunneled = head_from(&mut stream);
             stream
                 .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 7\r\n\r\nproxied")
                 .unwrap();
-            String::from_utf8_lossy(&head).into_owned()
+            (connect, tunneled)
         });
         let url = "http://example.invalid/much";
         let limits = Limits::default();
-        let request = agent(Some(&format!("http://127.0.0.1:{port}")))
-            .unwrap()
-            .request("GET", url)
-            .timeout(limits.timeout);
-        let result = send(request, Payload::Empty, url, &limits)
+        let agent = agent(Some(&format!("http://127.0.0.1:{port}"))).unwrap();
+        let hop = Hop::new("GET", url, Vec::new(), Payload::Empty);
+        let request = new_request(&hop, &checked_url(url, url).unwrap(), url).unwrap();
+        let result = send(agent, request, limits.timeout, url, &limits)
             .and_then(|reply| response_dict(url, reply, &limits))
             .unwrap();
-        let head = server.join().unwrap();
+        let (connect, tunneled) = server.join().unwrap();
         assert!(
-            head.starts_with("GET http://example.invalid/much HTTP/1.1\r\n"),
-            "{head}"
+            connect.starts_with("CONNECT example.invalid:80 HTTP/1.1\r\n"),
+            "{connect}"
         );
+        assert!(tunneled.starts_with("GET /much HTTP/1.1\r\n"), "{tunneled}");
         let Value::Dict(entries) = result else {
             panic!("expected a Dict")
         };

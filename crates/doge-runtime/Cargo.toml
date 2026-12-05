@@ -18,7 +18,7 @@ workspace = true
 default = ["http"]
 # `howl.get`/`post`/`request`. Generated scripts turn it on only when they import
 # `howl`, so every other script skips ureq and its TLS stack, most of a cold build.
-http = ["dep:ureq"]
+http = ["dep:ureq", "dep:url", "dep:rustls"]
 
 [dependencies]
 # Regex engine for the `hunt` module. A correct regex engine is large and
@@ -34,7 +34,18 @@ regex-syntax = "0.8"
 # HTTP(S) client for the `howl` module. TLS cannot be hand-rolled, so `howl.get`/
 # `howl.post` need a real HTTP stack; ureq is blocking/synchronous, matching the
 # runtime's no-async design, and rustls keeps it pure-Rust with bundled roots.
-ureq = { version = "2", default-features = false, features = ["tls"], optional = true }
+# Major 3, the maintained line: unlike 2 it gives a response header's raw bytes,
+# so a non-ASCII value keeps its text instead of vanishing.
+ureq = { version = "3", default-features = false, features = [
+    "rustls-no-provider",
+    "rustls-webpki-roots",
+], optional = true }
+# Named only to hand ureq rustls's pure-Rust `ring` crypto provider: ureq 3's own
+# `rustls` feature brings aws-lc-rs, a C library built with cmake.
+rustls = { version = "0.23", default-features = false, features = ["ring"], optional = true }
+# WHATWG URL parsing for `howl`: checks a URL before ureq sees it, and resolves a
+# redirect's relative `Location` against the URL that answered (RFC 3986).
+url = { version = "2", optional = true }
 # Arbitrary-precision numerics: `num-bigint` backs the `Int` value type (overflow
 # just grows instead of wrapping) and `bigdecimal` backs the exact base-10 `Decimal`
 # type (money/crypto). Both are pure-Rust and correctness-sensitive; hand-rolling a

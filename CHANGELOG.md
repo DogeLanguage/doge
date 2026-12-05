@@ -490,6 +490,11 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - Zero padding in a format spec no longer applies to NaN or infinity: `"{x:08.2f}"` of NaN is
   `     NaN`.
 - `gib` on a line that is not UTF-8 text names the first bad byte, as `env.slurp` does.
+- An HTTP response header with bytes outside ASCII keeps its text (UTF-8 when valid, else
+  Latin-1) instead of reading as `""`; a reply that is not valid HTTP (a control character in
+  a header, an unknown HTTP version) is an `IOError` instead of being half-read. howl now runs
+  on ureq 3 (still pure-Rust rustls with ring): request header names go out in lower case,
+  and an `http://` request through a proxy uses a `CONNECT` tunnel, as `https://` always did.
 
 ### Security
 

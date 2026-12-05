@@ -54,16 +54,13 @@ impl Hop {
         self,
         status: u16,
         location: Option<&str>,
-        base: Option<ureq::RequestUrl>,
+        base: &url::Url,
         shown: &str,
     ) -> DogeResult<Option<Hop>> {
-        let (Some(location), Some(base), true) =
-            (location, base, REDIRECT_STATUSES.contains(&status))
-        else {
+        let (Some(location), true) = (location, REDIRECT_STATUSES.contains(&status)) else {
             return Ok(None);
         };
-        let from = base.as_url();
-        let next = from.join(location).map_err(|_| {
+        let next = base.join(location).map_err(|_| {
             DogeError::io_error(format!(
                 "cannot fetch {shown}: the server redirected to {}, which is not a valid URL",
                 Quoted(location)
@@ -74,7 +71,7 @@ impl Hop {
                 "cannot fetch {shown}: the server redirected to {next}, and howl speaks only http:// and https://"
             )));
         }
-        let same_origin = next.origin() == from.origin();
+        let same_origin = next.origin() == base.origin();
         Ok(Some(self.redirected(status, next.to_string(), same_origin)))
     }
 

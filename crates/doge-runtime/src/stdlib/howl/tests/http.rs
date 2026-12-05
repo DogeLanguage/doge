@@ -139,8 +139,11 @@ fn http_request_sends_method_headers_and_body() {
     let request = handle.join().unwrap();
 
     assert!(request.starts_with("POST /invoices HTTP/1.1\r\n"));
-    assert!(request.contains("Authorization: Bearer secret\r\n"));
-    assert!(request.contains("Content-Type: application/json\r\n"));
+    assert_eq!(header_of(&request, "authorization"), Some("Bearer secret"));
+    assert_eq!(
+        header_of(&request, "content-type"),
+        Some("application/json")
+    );
     assert!(request.ends_with("{\"much\":\"json\"}"));
 
     match result {
@@ -591,4 +594,40 @@ fn redirects_stop_past_the_limit_and_at_a_scheme_howl_does_not_speak() {
             format!("cannot fetch {url}: the server redirected to ftp://127.0.0.1/, and howl speaks only http:// and https://")
         )
     );
+}
+
+#[test]
+fn a_non_ascii_header_value_reads_as_utf_8_or_else_latin_1() {
+    let response = b"HTTP/1.1 200 OK\r\nX-Utf8: caf\xc3\xa9 \xe2\x9c\x93\r\nX-Latin1: caf\xe9\r\nX-Plain: wow\r\nContent-Length: 0\r\n\r\n";
+    let (port, handle) = scripted_server(vec![response.to_vec()]);
+    let result = howl_get(&Value::str(format!("http://127.0.0.1:{port}/"))).unwrap();
+    handle.join().unwrap();
+    let (_, header) = response_parts(result);
+    assert_eq!(header("x-utf8"), "café ✓");
+    assert_eq!(header("x-latin1"), "café");
+    assert_eq!(header("x-plain"), "wow");
+}
+
+#[test]
+fn a_reply_that_is_not_valid_http_is_an_io_error_not_a_crash() {
+    for response in [
+        &b"HTTP/1.1 200 OK\r\nX-Bad: a\x01b\r\nContent-Length: 0\r\n\r\n"[..],
+        &b"HTTP/1.2 200 OK\r\nContent-Length: 0\r\n\r\n"[..],
+        &b"HTTP/1.1 2000 OK\r\nContent-Length: 0\r\n\r\n"[..],
+        &b"HTTP/1.1 200 OK\r\nX\xffBad: a\r\nContent-Length: 0\r\n\r\n"[..],
+    ] {
+        let (port, handle) = scripted_server(vec![response.to_vec()]);
+        let url = format!("http://127.0.0.1:{port}/");
+        let err = howl_get(&Value::str(url.as_str())).unwrap_err();
+        handle.join().unwrap();
+        assert_eq!(
+            (err.kind, err.message),
+            (
+                ErrorKind::IOError,
+                format!("cannot fetch {url}: the server's reply is not valid HTTP")
+            ),
+            "{}",
+            String::from_utf8_lossy(response)
+        );
+    }
 }

@@ -664,9 +664,12 @@ scheme and host, a bad host or port, a scheme other than `http://`/`https://`) i
 `ValueError`. A request times out after 30 seconds and reads at most 10 MiB of body
 (text, invalid UTF-8 becoming `U+FFFD`), both changeable in `opts`. Header keys are
 lowercased; a repeated header is one entry joined with `, ` (RFC 9110 §5.3), except
-`set-cookie`, always a List with one Str per cookie; a header value holding a byte outside
-visible ASCII reads as an empty Str. Requests on one pup reuse connections and send
-`User-Agent: doge/<version>` unless their headers name one.
+`set-cookie`, always a List with one Str per cookie. A header value with bytes outside ASCII
+reads as UTF-8 when it is valid UTF-8, else as Latin-1 (ISO-8859-1, as RFC 9110 §5.5
+allows), so no byte is lost: `caf\xc3\xa9` and `caf\xe9` both read `café`. A reply that
+is not valid HTTP, such as a header holding a control character, is an `IOError`.
+Requests on one pup reuse connections and send `User-Agent: doge/<version>` unless their
+headers name one; header names go out in lower case, which HTTP treats the same.
 
 A redirect (status 301, 302, 303, 307, or 308 with a `Location`) is followed, up to 20 in a
 row (one more is an `IOError`), within the one timeout; the Dict is the final response. As the
@@ -683,7 +686,8 @@ The proxy variables are honoured as curl and Python read them:
 client could set it), skipping loopback and hosts in `no_proxy`/`NO_PROXY` (`*`,
 `example.com` and its subdomains, `.example.com` subdomains only, IPs,
 `10.0.0.0/8` blocks, an optional `:port`). A proxy that is not `http://` is a
-`ValueError`.
+`ValueError`. Every request goes through the proxy in a `CONNECT` tunnel, an `http://` one
+too, so the proxy must allow `CONNECT` to the target's port (80 for `http://`).
 
 `howl.get`/`howl.post` are a plain GET and a `text/plain` POST; `howl.request` is
 the general form:

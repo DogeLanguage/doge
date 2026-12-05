@@ -22,8 +22,8 @@ Generated Rust is thin glue over this crate (root rule 5).
 - `methods/`: `mod` (dispatch, `METHOD_TABLES`) + `list` + `dict` + `set` + `bytes` + `str` + `sort`.
 - `codec.rs`: base64, hex.
 - `stdlib/`: `mod` + one `stdlib/<module>.rs` per [stdlib module](../../docs/STDLIB.md#modules),
-  + `serialize` (JSON, DSON share it). Directories: `stdlib/howl/` (`mod` raw TCP, `wait` its
-  sliced blocking calls, `http` HTTP(S) and `redirect` (`http` feature), `proxy`, `no_http` its
+  + `serialize` (JSON, DSON share it). Directories: `stdlib/howl/` (`mod` raw TCP, `wait`
+  sliced blocking, `http` feature: `http`, `redirect`, `failure`, `proxy`; `no_http` its
   stand-in, `tests/{mod,http}`) and `stdlib/dson/` (`mod` API, emitter; `parse`, `tests`).
 - `natives.rs`: builtin and stdlib wrappers; `call_native` binds their arguments.
   `pack.rs`: the concurrency boundary: a `Send` `Packed` mirror, deep copies. `zoom.rs`:
