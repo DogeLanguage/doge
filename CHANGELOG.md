@@ -346,6 +346,8 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Fixed
 
+- In the REPL, a line typed right after the `wow` that closes a function or class is an entry
+  of its own and its value is echoed, instead of joining the definition's entry.
 - `range(0, step = 2)` passed the checker and then crashed the compiler; `range` takes its
   arguments by position only, so it is a compile error (E0407).
 - Ctrl-C in `doge repl` stops a pup waiting in `gib` or `env.slurp` at once, and `env.slurp()` on

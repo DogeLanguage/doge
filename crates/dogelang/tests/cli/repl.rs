@@ -419,3 +419,12 @@ fn the_echo_shows_an_object_through_its_hook_and_constants_persist() {
     );
     assert_eq!(code, Some(1));
 }
+
+#[test]
+fn a_line_right_after_a_definition_is_an_entry_of_its_own() {
+    let (stdout, stderr, code) =
+        repl("many Q:\n    so K = 2\nwow\nQ.K\nsuch f:\n    return 3\nwow\nf()\n");
+    assert_eq!(stdout, "2\n3\n");
+    assert_eq!(stderr, "");
+    assert_eq!(code, Some(0));
+}
