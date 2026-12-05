@@ -79,7 +79,7 @@ Every flag and detail is in [CLI.md](docs/CLI.md). The `examples/` folder tours 
 | Document | Contents |
 |---|---|
 | [SYNTAX.md](docs/SYNTAX.md) | Keywords, literals, variables, control flow, functions, error handling, objects, imports |
-| [GRAMMAR.md](docs/GRAMMAR.md) | Grammar sketch (EBNF) and disambiguation rules |
+| [GRAMMAR.md](docs/GRAMMAR.md) | The complete grammar in EBNF: lexical structure, syntax, and disambiguation |
 | [STDLIB.md](docs/STDLIB.md) | Builtins, collection methods, and stdlib modules |
 | [ERRORS.md](docs/ERRORS.md) | Diagnostic and runtime error message style |
 | [CLI.md](docs/CLI.md) | The `doge` binary: its commands and the build cache |

@@ -10,7 +10,7 @@ File extension: `.doge`
 | Document | Contents |
 |---|---|
 | [SYNTAX.md](SYNTAX.md) | Keywords, literals, variables, control flow, functions, error handling, objects, imports |
-| [GRAMMAR.md](GRAMMAR.md) | Grammar sketch (EBNF) and disambiguation rules |
+| [GRAMMAR.md](GRAMMAR.md) | The complete grammar in EBNF: lexical structure, syntax, and disambiguation |
 | [STDLIB.md](STDLIB.md) | Builtins, collection methods, and stdlib modules |
 | [ERRORS.md](ERRORS.md) | Diagnostic and runtime error message style |
 | [CLI.md](CLI.md) | The `doge` binary: its commands and the build cache |
