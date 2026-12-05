@@ -334,7 +334,7 @@ fn transport_error(url: &str, transport: &ureq::Transport, limits: &Limits) -> D
             None => "the URL is not valid".to_string(),
         },
         ErrorKind::UnknownScheme => "howl speaks only http:// and https://".to_string(),
-        ErrorKind::Dns => "the host name could not be found".to_string(),
+        ErrorKind::Dns => super::HOST_NOT_FOUND.to_string(),
         ErrorKind::ConnectionFailed => match io_source {
             Some(err) => format!("could not connect: {}", connection_problem(err, limits)),
             None => "could not connect".to_string(),

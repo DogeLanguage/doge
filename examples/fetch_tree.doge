@@ -33,6 +33,12 @@ pls
 oh no err!
     bark err.type
 
+# Only a file copies; a directory is refused by name.
+pls
+    fetch.copy("den/pups", "den/litter")
+oh no err!
+    bark err.message
+
 # Clean up the whole tree.
 fetch.remove_dir("den")
 bark fetch.exists("den")

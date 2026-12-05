@@ -466,6 +466,10 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - Output to a file or pipe is written out before every wait (`nap.rest`, `chase.run`, sockets, HTTP,
   `fetch`) and at a line end once a tenth of a second has passed, so a program stopped by Ctrl-C or
   a signal keeps what it printed instead of losing up to 64 KiB of finished lines.
+- `howl.connect` and `howl.listen` with a host name that does not resolve say `the host name could
+  not be found`, as HTTP requests do, instead of `the operating system refused`; an I/O failure the
+  operating system did not report no longer claims it refused.
+- `fetch.copy` of a directory says `<path> is a directory, not a file`.
 
 ### Security
 

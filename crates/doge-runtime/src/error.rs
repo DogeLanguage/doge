@@ -338,7 +338,9 @@ pub fn os_problem(err: &io::Error) -> String {
         | io::ErrorKind::ConnectionAborted => "the connection was cut off",
         io::ErrorKind::Unsupported => "this system does not support it",
         io::ErrorKind::OutOfMemory => "there is not enough memory",
-        _ => "the operating system refused",
+        io::ErrorKind::InvalidInput => "the request does not apply to it",
+        io::ErrorKind::Interrupted => "it was interrupted",
+        _ => "it failed",
     }
     .to_string()
 }
@@ -410,5 +412,7 @@ mod tests {
             "stream did not contain valid UTF-8",
         );
         assert_eq!(os_problem(&custom), "the data is not valid UTF-8 text");
+        let unknown = io::Error::other("failed to lookup address information");
+        assert_eq!(os_problem(&unknown), "it failed");
     }
 }
