@@ -20,7 +20,7 @@ with the exact fix. No language behaviour here; never published.
   parity, jscpd pin and limits, `CHANGELOG.md`, panic=unwind.
 - `tests/workflows.rs`: workflow hardening, toolchain and cargo-fuzz pins, release publish plan.
 - `tests/docs_contract.rs`: docs and editor files against the code: stdlib modules, builtins,
-  methods, keywords, CLI commands and options, value types, error kinds, dependencies, arity wording.
+  methods, keywords, grammar, CLI commands/options, value types, error kinds, dependencies, arity wording.
 - `tests/docs_hygiene.rs`: crate layouts, paths and links, lists outside their owner doc, history
   phrasing, examples that run and cover the language, the docs index, bug-report URLs.
 - `tests/hover_docs.rs`: `stdlib_docs.tsv` (hover text) from STDLIB.md.
@@ -36,7 +36,7 @@ with the exact fix. No language behaviour here; never published.
 
 - **Allowlists only shrink.** Fix the offender; never add an entry or raise a ceiling, limit, or counter
   without the owner's approval. A stale entry fails too: remove or lower it.
-- **Failure messages name the fix** and the file that owns it; ratchets print the full regenerated
+- **Failure messages name the fix** and the file that owns it; ratchets print the regenerated
   constant so re-seeding is a paste.
 - Allowlists are sorted, one entry per line, keyed by path (and message), never by line number.
 - Std only, no dependencies; file reading, deterministic (sort everything), Windows-safe (strip

@@ -9,7 +9,7 @@ Errors are doge-flavored but always carry real information. A compile error, fro
 ```
 very unknown. much name. (error E0301)
 
-  examples/hello.doge:2:17
+  hello.doge:2:17
   2 | bark "hello " + nmae
     |                 ^^^^ doge does not know the name nmae
 
@@ -31,7 +31,7 @@ as a quick fix):
 ```
 very foreign. much syntax. (error E0213)
 
-  examples/check.doge:2:11
+  check.doge:2:11
   2 | if x == 1 && x < 5:
     |           ^^ doge writes && as and
 
@@ -50,7 +50,9 @@ counting the rest (`doge check --format json` lists every one).
 
 A warning (a `W` code) marks code that runs but is almost certainly a mistake: code after a
 `return`/`bork`/`continue`/`bonk` that can never run, an import nothing uses, or a function's
-local variable nothing reads (a name starting with `_` is exempt). A warning also marks a call
+local variable nothing reads (a name starting with `_` is exempt), a binding that shadows a
+builtin or a built-in class (which it then hides in its scope), or a `bonk` of an object whose
+class does not inherit `Error` (it raises a plain `Bonk`). A warning also marks a call
 to a deprecated module member, which still runs but will be removed, with the call rewritten in
 its replacement form. Warnings print to stderr from
 `doge check`, `bark`, `build`, `test`, and the REPL, never change what the program prints, and
@@ -64,7 +66,7 @@ program prints the warning to stderr the first time the call runs, with the code
 a `such fix:` line naming the replacement, after anything it already printed.
 
 An uncaught runtime error reads like a compile error, identical from a built binary and the
-interpreter (`doge test`, the REPL, `DOGE_INTERP=1`). The headline names its kind, the one
+interpreter (`doge test` and the REPL). The headline names its kind, the one
 `err.type` reads when it is caught and `doge explain` looks up. The location is
 `path:line:column` of the expression that failed, in the function it is in, with the message after
 the caret. Below it, most recent first, come the calls that led there, each with the line that

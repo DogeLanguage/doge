@@ -1,0 +1,11 @@
+such share much treats, pups:
+    return treats // pups
+wow
+
+such feed_all much counts:
+    for n in counts:
+        bark share(12, n)
+wow
+
+feed_all([3, 0])
+wow

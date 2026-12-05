@@ -20,6 +20,7 @@ const DOCS_INDEX: &str = "docs/README.md";
 const README: &str = "README.md";
 const ERRORS_MD: &str = "docs/ERRORS.md";
 const CLI: &str = "docs/CLI.md";
+const SKILL: &str = ".agents/skills/writing-doge/SKILL.md";
 const SKILL_STDLIB: &str = ".agents/skills/writing-doge/references/stdlib.md";
 const SYNTAX: &str = "docs/SYNTAX.md";
 const RESERVED_SECTION: &str = "1.3 ";
@@ -269,6 +270,7 @@ fn backticked_words(line: &str) -> BTreeSet<String> {
 fn lists_live_in_owner_docs() {
     let modules = names(doge_compiler::MODULES.iter().map(|m| m.name));
     let builtins = names(doge_compiler::BUILTINS.iter().map(|b| b.name));
+    let error_kinds = names(doge_compiler::BUILTIN_CLASSES.iter().copied());
     let stdlib_owners = [STDLIB, SKILL_STDLIB];
     let lists = [
         (
@@ -288,6 +290,12 @@ fn lists_live_in_owner_docs() {
             &doge_guards::cli::command_names(),
             &[CLI][..],
             "docs/CLI.md#commands",
+        ),
+        (
+            "error kinds",
+            &error_kinds,
+            &[STDLIB, SKILL][..],
+            "docs/STDLIB.md#error-classes",
         ),
     ];
     let mut problems = Vec::new();
