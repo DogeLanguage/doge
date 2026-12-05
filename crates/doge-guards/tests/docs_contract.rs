@@ -10,8 +10,12 @@ use doge_guards::repo::{self, crate_dirs, doc_files, read_rel};
 use doge_guards::rust_src::enum_variants;
 use doge_guards::toml_lite::{self, dependency_name, entries, is_dependency_section};
 
+#[path = "docs_contract/arity.rs"]
+mod arity;
 #[path = "docs_contract/grammar.rs"]
 mod grammar;
+#[path = "docs_contract/lists.rs"]
+mod lists;
 
 const HOME: &str = "crates/doge-guards/tests/docs_contract.rs";
 const STDLIB: &str = "docs/STDLIB.md";
@@ -551,13 +555,15 @@ fn value_variants() {
 #[test]
 fn error_kinds() {
     let kinds = names(enum_variants(&read(ERROR_RS), "ErrorKind"));
-    let syntax = read(SYNTAX);
-    let handling = required_section(&syntax, SYNTAX, 2, "7. ");
-    let row = table_rows(&handling.body)
-        .into_iter()
-        .find(|row| row[0] == "`err.type`")
-        .unwrap_or_default();
-    let in_syntax = names(backticked(row.get(2).map_or("", String::as_str)));
+    let stdlib = read(STDLIB);
+    let classes = required_section(&stdlib, STDLIB, 4, "Error classes");
+    let in_stdlib = names(
+        backticked_tokens(&body_text(&classes))
+            .into_iter()
+            .map(|(_, token)| token)
+            .filter(|token| token.starts_with(|c: char| c.is_ascii_uppercase()))
+            .filter(|token| token.chars().all(|c| c.is_ascii_alphanumeric())),
+    );
     let skill = read(SKILL);
     let bullet: Vec<&str> = skill
         .lines()
@@ -573,7 +579,7 @@ fn error_kinds() {
             .filter(|token| token.starts_with(|c: char| c.is_ascii_uppercase())),
     );
     let mut problems = Vec::new();
-    problems.extend(set_diff("SYNTAX §7 `err.type` row", &in_syntax, &kinds));
+    problems.extend(set_diff("STDLIB `Error classes`", &in_stdlib, &kinds));
     problems.extend(set_diff(
         "writing-doge `Errors are structured` line",
         &in_skill,
@@ -582,8 +588,8 @@ fn error_kinds() {
     fail_unless(
         problems,
         &format!(
-            "The error categories are `ErrorKind` in {ERROR_RS}: {SYNTAX} §7 and the \
-             writing-doge skill name exactly those."
+            "The error categories are `ErrorKind` in {ERROR_RS}: {STDLIB} `#### Error classes` \
+             and the writing-doge skill name exactly those."
         ),
     );
 }
@@ -675,126 +681,5 @@ fn deps_table() {
              exactly its `[dependencies]`/`[build-dependencies]` (dev-dependencies excluded), \
              internal and third-party in their own columns (`none` when empty)."
         ),
-    );
-}
-
-/// The arity wording the owner chose: `2 arguments`, `1 or 2 arguments`, `1 to 3 arguments`.
-fn owner_arity(min: usize, max: usize) -> String {
-    match max - min {
-        0 if min == 1 => "1 argument".to_string(),
-        0 => format!("{min} arguments"),
-        1 => format!("{min} or {max} arguments"),
-        _ => format!("{min} to {max} arguments"),
-    }
-}
-
-fn compile_error(source: &str) -> Option<String> {
-    let diags = doge_compiler::load("parity.doge", source).map_or_else(
-        |diags| diags,
-        |program| doge_compiler::check_program(&program),
-    );
-    let error =
-        |diag: &&doge_compiler::Diagnostic| diag.severity() == doge_compiler::Severity::Error;
-    diags.iter().find(error).map(|diag| diag.message.clone())
-}
-
-fn args(count: usize) -> String {
-    vec!["1"; count].join(", ")
-}
-
-#[test]
-fn arity_wording_parity() {
-    let mut problems = Vec::new();
-    for (min, max) in [
-        (0usize, 0usize),
-        (1, 1),
-        (2, 2),
-        (0, 1),
-        (1, 2),
-        (1, 3),
-        (0, 2),
-    ] {
-        let mut params: Vec<String> = (0..min).map(|i| format!("p{i}")).collect();
-        params.extend((min..max).map(|i| format!("p{i} = 0")));
-        let header = if params.is_empty() {
-            "such f:".to_string()
-        } else {
-            format!("such f much {}:", params.join(", "))
-        };
-        for got in [min.checked_sub(1), Some(max + 1)].into_iter().flatten() {
-            let expected = format!("f takes {}, got {got}", owner_arity(min, max));
-            let source = format!("{header}\n    return 0\nwow\nf({})\nwow\n", args(got));
-            let compiled = compile_error(&source).unwrap_or_default();
-            let runtime = doge_runtime::function_arity_error("f", min, Some(max), got).message;
-            for (engine, said) in [("compiler", compiled), ("runtime", runtime)] {
-                if said != expected {
-                    problems.push(format!("{engine}: {said:?}, expected {expected:?}"));
-                }
-            }
-        }
-    }
-    for min in 0..=3usize {
-        for max in [None, Some(min), Some(min + 1), Some(min + 2)] {
-            for got in 0..=5 {
-                let compiler = format!(
-                    "f takes {}, got {got}",
-                    doge_compiler::arity_phrase(min, max)
-                );
-                let runtime = doge_runtime::function_arity_error("f", min, max, got).message;
-                if compiler != runtime {
-                    problems.push(format!("compiler {compiler:?} != runtime {runtime:?}"));
-                }
-            }
-        }
-    }
-    for min in 1..=2usize {
-        let required: Vec<String> = (0..min).map(|i| format!("p{i}")).collect();
-        let source = format!(
-            "such f much {}, many rest:\n    return 0\nwow\nf({})\nwow\n",
-            required.join(", "),
-            args(min - 1)
-        );
-        let noun = if min == 1 { "argument" } else { "arguments" };
-        let expected = format!("f takes at least {min} {noun}, got {}", min - 1);
-        let said = compile_error(&source).unwrap_or_default();
-        if said != expected {
-            problems.push(format!("compiler: {said:?}, expected {expected:?}"));
-        }
-    }
-    let bounded = doge_compiler::BUILTINS
-        .iter()
-        .filter(|builtin| builtin.shape != doge_compiler::BuiltinShape::Variadic);
-    for builtin in bounded {
-        let (min, max) = builtin.arity_range();
-        let source = format!("{}({})\nwow\n", builtin.name, args(max + 1));
-        let expected = format!(
-            "{} takes {}, got {}",
-            builtin.name,
-            owner_arity(min, max),
-            max + 1
-        );
-        let said = compile_error(&source).unwrap_or_default();
-        if said != expected {
-            problems.push(format!("compiler: {said:?}, expected {expected:?}"));
-        }
-    }
-    for module in doge_compiler::MODULES {
-        for func in module.funcs {
-            let (min, max) = func.arity_range();
-            let call = format!("{}.{}", module.name, func.name);
-            let source = format!("so {}\n{call}({})\nwow\n", module.name, args(max + 1));
-            let expected = format!("{call} takes {}, got {}", owner_arity(min, max), max + 1);
-            let said = compile_error(&source).unwrap_or_default();
-            if said != expected {
-                problems.push(format!("compiler: {said:?}, expected {expected:?}"));
-            }
-        }
-    }
-    fail_unless(
-        problems,
-        "Arity errors read the same in the checker and the runtime: `takes 2 arguments` when \
-         exact, `takes 1 or 2 arguments` when one is optional, `takes 1 to 3 arguments` for a \
-         wider range, `takes at least 1 argument` for a variadic. Word them through \
-         `doge_compiler::arity_phrase` and the runtime's `arity_phrase`, kept equal.",
     );
 }

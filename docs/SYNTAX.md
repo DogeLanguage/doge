@@ -861,7 +861,7 @@ oh no err!
 
   | Attribute | Type | Meaning |
   | --- | --- | --- |
-  | `err.type` | `Str` | its class name: a user error class's own, or a built-in kind, one of `Error`, `TypeError`, `DivisionByZero`, `Overflow`, `IndexOutOfBounds`, `KeyError`, `ValueError`, `IOError`, `AttrError`, `Bonk`, `AssertError`, `RecursionLimit`, `NameError` |
+  | `err.type` | `Str` | its class name: a user error class's own, or one of the built-in kinds ([STDLIB.md](STDLIB.md#error-classes)), such as `TypeError` or `KeyError` |
   | `err.message` | `Str` | the plain-English message: what went wrong, without the fix hint the uncaught report adds |
   | `err.file` | `Str` or `none` | the script it was first raised in: its path inside the project (a dependency's under `<name>-<version>/`), or as given outside any project; `none` until it is raised |
   | `err.line` | `Int` or `none` | the line it was first raised at; `none` until it is raised |

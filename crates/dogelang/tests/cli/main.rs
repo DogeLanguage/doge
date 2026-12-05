@@ -10,6 +10,7 @@ mod common;
 mod deps;
 mod diagnostics;
 mod errors;
+mod errors_doc;
 mod fmt;
 mod lsp;
 mod modules;
