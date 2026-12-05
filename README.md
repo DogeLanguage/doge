@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="brand/assets/doge-banner.png" alt="doge, such language, much wow" width="720">
+  <img src="https://raw.githubusercontent.com/DogeLanguage/doge/main/brand/assets/doge-banner.png" alt="doge, such language, much wow" width="720">
 </p>
 
 <p align="center">
@@ -50,8 +50,8 @@ download a prebuilt `doge` for Linux, macOS, or Windows from the
 cargo install --locked dogelang
 ```
 
-The first run pays the Rust compile time; after that the binary comes from the [build cache](docs/CLI.md#build-cache), so an unchanged script runs instantly.
-[PACKAGING.md](docs/PACKAGING.md#installing-the-compiler) lists the platforms and shows how to
+The first run pays the Rust compile time; after that the binary comes from the [build cache](https://github.com/DogeLanguage/doge/blob/main/docs/CLI.md#build-cache), so an unchanged script runs instantly.
+[PACKAGING.md](https://github.com/DogeLanguage/doge/blob/main/docs/PACKAGING.md#installing-the-compiler) lists the platforms and shows how to
 verify a download.
 
 ## Usage
@@ -72,27 +72,29 @@ verify a download.
 | `doge repl` (or bare `doge`) | interactive interpreter, evaluate Doge with no build |
 | `doge help [command]` | help for `doge` or a command (also `--help`) |
 
-Every flag and detail is in [CLI.md](docs/CLI.md). To learn the language, follow the [tutorial](docs/TUTORIAL.md) or read [`examples/tour.doge`](examples/tour.doge), the language in one commented file.
+Every flag and detail is in [CLI.md](https://github.com/DogeLanguage/doge/blob/main/docs/CLI.md).
+To learn the language, follow the [tutorial](https://github.com/DogeLanguage/doge/blob/main/docs/TUTORIAL.md) or read
+[`examples/tour.doge`](https://github.com/DogeLanguage/doge/blob/main/examples/tour.doge), the language in one commented file.
 
 ## Documentation
 
 | Document | Contents |
 |---|---|
-| [TUTORIAL.md](docs/TUTORIAL.md) | A first path through Doge, from install to a small tested program |
-| [HOWTO.md](docs/HOWTO.md) | Short recipes: files, JSON, HTTP, commands, errors, sorting, tests, builds, dependencies, pups |
-| [SYNTAX.md](docs/SYNTAX.md) | Keywords, literals, variables, control flow, functions, error handling, objects, imports |
-| [GRAMMAR.md](docs/GRAMMAR.md) | The complete grammar in EBNF: lexical structure, syntax, and disambiguation |
-| [STDLIB.md](docs/STDLIB.md) | Builtins, collection methods, and stdlib modules |
-| [ERRORS.md](docs/ERRORS.md) | Diagnostic and runtime error message style |
-| [CLI.md](docs/CLI.md) | The `doge` binary: its commands and the build cache |
-| [PACKAGING.md](docs/PACKAGING.md) | Projects, the `doge.toml` manifest, dependencies, install, and sharing |
-| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Where each concern lives in the compiler and runtime, and the rules that keep it there |
+| [TUTORIAL.md](https://github.com/DogeLanguage/doge/blob/main/docs/TUTORIAL.md) | A first path through Doge, from install to a small tested program |
+| [HOWTO.md](https://github.com/DogeLanguage/doge/blob/main/docs/HOWTO.md) | Short recipes: files, JSON, HTTP, commands, errors, sorting, tests, builds, dependencies, pups |
+| [SYNTAX.md](https://github.com/DogeLanguage/doge/blob/main/docs/SYNTAX.md) | Keywords, literals, variables, control flow, functions, error handling, objects, imports |
+| [GRAMMAR.md](https://github.com/DogeLanguage/doge/blob/main/docs/GRAMMAR.md) | The complete grammar in EBNF: lexical structure, syntax, and disambiguation |
+| [STDLIB.md](https://github.com/DogeLanguage/doge/blob/main/docs/STDLIB.md) | Builtins, collection methods, and stdlib modules |
+| [ERRORS.md](https://github.com/DogeLanguage/doge/blob/main/docs/ERRORS.md) | Diagnostic and runtime error message style |
+| [CLI.md](https://github.com/DogeLanguage/doge/blob/main/docs/CLI.md) | The `doge` binary: its commands and the build cache |
+| [PACKAGING.md](https://github.com/DogeLanguage/doge/blob/main/docs/PACKAGING.md) | Projects, the `doge.toml` manifest, dependencies, install, and sharing |
+| [ARCHITECTURE.md](https://github.com/DogeLanguage/doge/blob/main/docs/ARCHITECTURE.md) | Where each concern lives in the compiler and runtime, and the rules that keep it there |
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md), and the [changelog](CHANGELOG.md) for what changed in each
-release. Report security problems privately as [SECURITY.md](SECURITY.md) describes.
+See [CONTRIBUTING.md](https://github.com/DogeLanguage/doge/blob/main/CONTRIBUTING.md), and the [changelog](https://github.com/DogeLanguage/doge/blob/main/CHANGELOG.md) for what changed in each
+release. Report security problems privately as [SECURITY.md](https://github.com/DogeLanguage/doge/blob/main/SECURITY.md) describes.
 
 ## License
 
-Apache 2.0, see [LICENSE](LICENSE).
+Apache 2.0, see [LICENSE](https://github.com/DogeLanguage/doge/blob/main/LICENSE).

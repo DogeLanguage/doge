@@ -39,7 +39,8 @@ and the parity corpus; the runtime parsers from fuzz/seeds/<target>/. New inputs
 collect in fuzz/corpus/<target>/ (gitignored). A crash is saved as
 fuzz/artifacts/<target>/crash-*; replay it with
   cargo +$(toolchain) fuzz run <target> fuzz/artifacts/<target>/crash-<hash>
-Exits 1 if any target crashed, 2 if the toolchain or cargo-fuzz is missing.
+Exits 1 if any target crashed, 2 if the toolchain or cargo-fuzz is missing or
+fuzz/Cargo.lock is stale.
 EOF
 }
 
@@ -88,6 +89,13 @@ seeds() {
       ;;
   esac
 }
+
+# cargo fuzz has no --locked: resolve once with it, so a stale fuzz/Cargo.lock fails here instead
+# of being silently re-resolved to versions the shipped Cargo.lock does not pin.
+if ! cargo "+$nightly" metadata --locked --format-version 1 --manifest-path fuzz/Cargo.toml >/dev/null; then
+  echo "fuzz: fuzz/Cargo.lock is out of date; sync it with Cargo.lock (cargo test -p doge-guards --test workspace says how)" >&2
+  exit 2
+fi
 
 crashed=()
 for target in "${selected[@]}"; do

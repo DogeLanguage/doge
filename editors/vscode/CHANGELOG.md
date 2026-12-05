@@ -20,8 +20,14 @@ with `doge`; its changes are in the [Doge changelog](https://github.com/DogeLang
 - `{` `}` bracket pairs, indentation after a line ending in `:` (and after `pls` and
   `oh no err!`), outdenting `wow`, `else:`, `elif …:`, and `oh no err!`, and folding by indentation.
 - A Marketplace icon, this changelog, and the license; the extension is bundled into one file.
+- `THIRD-PARTY-LICENSES`, the licenses of the npm packages bundled into the extension.
 
-## [0.3.0]
+### Changed
+
+- The extension version is the doge version it ships with: it jumps from 0.3.0 to the next doge
+  release and moves with doge from then on.
+
+## [0.3.0] - 2026-07-14
 
 ### Added
 

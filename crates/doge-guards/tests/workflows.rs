@@ -497,3 +497,247 @@ fn hardening_flags_tags_tokens_caches_and_missing_timeouts() {
     }
     assert_eq!(problems.len(), 6, "{problems:#?}");
 }
+
+const ATTEST_ACTION: &str = "actions/attest-build-provenance";
+const BUILD_JOB: &str = "build";
+const PUBLISH_RELEASE_JOB: &str = "publish";
+const GUARD_JOB: &str = "guard";
+const TAG_ONLY: &str = "github.event_name == 'push'";
+const REHEARSAL: &str = "github.event_name != 'push'";
+const PACKAGING: &str = "docs/PACKAGING.md";
+const DOGELANG_MANIFEST: &str = "crates/dogelang/Cargo.toml";
+const GNU_TARGET: &str = "x86_64-unknown-linux-gnu";
+const MUSL_TARGET: &str = "x86_64-unknown-linux-musl";
+/// The glibc each pinned Ubuntu runner image ships: a gnu binary needs the one it was built on.
+const UBUNTU_GLIBC: &[(&str, &str)] = &[("ubuntu-22.04", "2.35"), ("ubuntu-24.04", "2.39")];
+/// What the release guard job reads before anything is built (runbook step 1).
+const RELEASE_GUARD_READS: &[&str] = &[
+    "Cargo.toml",
+    "CHANGELOG.md",
+    "editors/vscode/CHANGELOG.md",
+    "editors/vscode/package.json",
+];
+
+fn job_if(job: &Yaml) -> &str {
+    job.str_at("if").unwrap_or_default()
+}
+
+/// The runner labels a job can run on: `runs-on`, plus every `os` of its matrix.
+fn runner_labels(job: &Yaml) -> Vec<String> {
+    let mut labels = job.get("runs-on").map(Yaml::strings).unwrap_or_default();
+    if let Some(matrix) = job.get("strategy").and_then(|s| s.get("matrix")) {
+        labels.extend(matrix.get("os").map(Yaml::strings).unwrap_or_default());
+        for entry in matrix.get("include").map(Yaml::items).unwrap_or_default() {
+            labels.extend(entry.get("os").map(Yaml::strings).unwrap_or_default());
+        }
+    }
+    labels
+}
+
+fn matrix_entries(job: &Yaml) -> &[Yaml] {
+    job.get("strategy")
+        .and_then(|s| s.get("matrix"))
+        .and_then(|m| m.get("include"))
+        .map(Yaml::items)
+        .unwrap_or_default()
+}
+
+#[test]
+fn jobs_that_run_on_windows_default_to_bash() {
+    let mut problems = Vec::new();
+    for file in workflow_files().expect("list workflows") {
+        let workflow = workflow(&file);
+        for (id, job) in workflow.get("jobs").map(Yaml::entries).unwrap_or_default() {
+            let windows = runner_labels(job)
+                .iter()
+                .any(|label| label.starts_with("windows"));
+            let shell = job
+                .get("defaults")
+                .and_then(|d| d.get("run"))
+                .and_then(|r| r.str_at("shell"));
+            if windows && shell != Some("bash") {
+                problems.push(format!(
+                    "{file} `{id}` runs on Windows without `defaults: run: shell: bash`"
+                ));
+            }
+        }
+    }
+    fail_unless(
+        problems,
+        "A Windows runner runs `run:` steps in PowerShell, where `$TARGET` is an empty PowerShell \
+         variable, not the job's env var. Set `defaults: run: shell: bash` (Git Bash is on every \
+         Windows runner) and give a PowerShell step its own `shell: pwsh`.",
+    );
+}
+
+#[test]
+fn release_is_rehearsed_before_a_tag() {
+    let release = workflow(RELEASE);
+    let mut problems = Vec::new();
+    let triggers = release.get("on");
+    let trigger = |name: &str| triggers.and_then(|on| on.get(name));
+    let rehearsed_paths = trigger("pull_request")
+        .and_then(|pr| pr.get("paths"))
+        .map(Yaml::strings)
+        .unwrap_or_default();
+    if !rehearsed_paths.iter().any(|path| path == RELEASE) {
+        problems.push(format!(
+            "`on: pull_request: paths:` must list {RELEASE}, so a change to the pipeline is built \
+             before a tag"
+        ));
+    }
+    for name in ["workflow_dispatch", "schedule"] {
+        if trigger(name).is_none() {
+            problems.push(format!(
+                "`on:` must include `{name}` to rehearse on demand and weekly"
+            ));
+        }
+    }
+    let jobs = release.get("jobs").map(Yaml::entries).unwrap_or_default();
+    let tag_only: BTreeSet<&str> = jobs
+        .iter()
+        .filter(|(_, job)| job_if(job).contains(TAG_ONLY))
+        .map(|(id, _)| id.as_str())
+        .collect();
+    for (id, job) in jobs {
+        let writes = job
+            .get("permissions")
+            .and_then(|p| p.str_at("contents"))
+            .is_some_and(|access| access.starts_with("write"));
+        let publishes = writes || job.get("environment").is_some();
+        let condition = job_if(job);
+        if publishes && !tag_only.contains(id.as_str()) {
+            problems.push(format!(
+                "`{id}` creates or publishes, so it needs `if: {TAG_ONLY}`"
+            ));
+        }
+        let waits_on_tag_only = job
+            .get("needs")
+            .map(Yaml::strings)
+            .unwrap_or_default()
+            .iter()
+            .any(|need| tag_only.contains(need.as_str()));
+        if !tag_only.contains(id.as_str())
+            && waits_on_tag_only
+            && !(condition.contains("!cancelled()") && condition.contains(REHEARSAL))
+        {
+            problems.push(format!(
+                "`{id}` needs a tag-only job, so a rehearsal skips it; give it \
+                 `if: ${{{{ !cancelled() && ({REHEARSAL} || needs.<job>.result == 'success') }}}}`"
+            ));
+        }
+    }
+    for (id, step) in steps_using(&release, ATTEST_ACTION) {
+        if !step.str_at("if").is_some_and(|c| c.contains(TAG_ONLY)) {
+            problems.push(format!(
+                "`{id}`: the `{ATTEST_ACTION}` step needs `if: {TAG_ONLY}`; a rehearsal attests nothing"
+            ));
+        }
+    }
+    if !job_script(workflow_job(&release, BUILD_JOB, RELEASE)).contains("--version") {
+        problems.push(format!(
+            "`{BUILD_JOB}` must smoke-test the built binary (`doge --version`, `doge test`) before \
+             packaging it"
+        ));
+    }
+    let publish_needs = |id: &str| -> BTreeSet<String> {
+        workflow_job(&release, id, RELEASE)
+            .get("needs")
+            .map(Yaml::strings)
+            .unwrap_or_default()
+            .into_iter()
+            .collect()
+    };
+    let crates_io = publish_needs(PUBLISH_JOB);
+    for need in publish_needs(PUBLISH_RELEASE_JOB) {
+        if need != PUBLISH_JOB && !crates_io.contains(&need) {
+            problems.push(format!(
+                "`{PUBLISH_JOB}` must need `{need}`: crates.io is irreversible, so it runs after \
+                 every job that can still fail"
+            ));
+        }
+    }
+    let guard = job_script(workflow_job(&release, GUARD_JOB, RELEASE));
+    for file in RELEASE_GUARD_READS {
+        if !guard.contains(file) {
+            problems.push(format!(
+                "`{GUARD_JOB}` must check {file} against the tag (version, or the `## [X.Y.Z] - \
+                 YYYY-MM-DD` changelog section)"
+            ));
+        }
+    }
+    fail_unless(
+        problems,
+        &format!(
+            "{RELEASE} releases on a `v*` tag and rehearses everywhere else: every job that can \
+             break the release runs on pull requests, while creating, attesting, and publishing \
+             happen only for the tag."
+        ),
+    );
+}
+
+#[test]
+fn release_binaries_run_on_the_platforms_the_docs_promise() {
+    let release = workflow(RELEASE);
+    let build = workflow_job(&release, BUILD_JOB, RELEASE);
+    let packaging = read_rel(PACKAGING).unwrap_or_else(|error| panic!("read {PACKAGING}: {error}"));
+    let mut problems = Vec::new();
+    for entry in matrix_entries(build) {
+        let target = entry.str_at("target").unwrap_or_default();
+        let os = entry.str_at("os").unwrap_or_default();
+        if target.ends_with("-windows-msvc")
+            && !entry
+                .str_at("rustflags")
+                .is_some_and(|flags| flags.contains("target-feature=+crt-static"))
+        {
+            problems.push(format!(
+                "{target} must set `rustflags: -C target-feature=+crt-static`, or doge.exe needs \
+                 the Visual C++ Redistributable"
+            ));
+        }
+        if target.ends_with("-linux-gnu") {
+            match UBUNTU_GLIBC.iter().find(|(image, _)| *image == os) {
+                None => problems.push(format!(
+                    "{target} builds on `{os}`; pin an Ubuntu image from UBUNTU_GLIBC so the glibc \
+                     floor is known"
+                )),
+                Some((_, glibc)) if !packaging.contains(&format!("glibc {glibc} or newer")) => {
+                    problems.push(format!(
+                        "{target} builds on {os}, so {PACKAGING} must say `glibc {glibc} or newer`"
+                    ))
+                }
+                Some(_) => {}
+            }
+        }
+    }
+    let rustflags_wired = build
+        .get("steps")
+        .map(Yaml::items)
+        .unwrap_or_default()
+        .iter()
+        .any(|step| {
+            step.get("env").and_then(|env| env.str_at("RUSTFLAGS"))
+                == Some("${{ matrix.rustflags }}")
+        });
+    if !rustflags_wired {
+        problems.push("the Build step must pass `RUSTFLAGS: ${{ matrix.rustflags }}`".to_string());
+    }
+    let manifest = read_rel(DOGELANG_MANIFEST)
+        .unwrap_or_else(|error| panic!("read {DOGELANG_MANIFEST}: {error}"));
+    let override_url = toml_lite::get(
+        &manifest,
+        &format!("package.metadata.binstall.overrides.{GNU_TARGET}"),
+        "pkg-url",
+    )
+    .unwrap_or_default();
+    if !override_url.contains(MUSL_TARGET) {
+        problems.push(format!(
+            "{DOGELANG_MANIFEST} must point `cargo binstall` on {GNU_TARGET} at the static \
+             {MUSL_TARGET} archive: binstall does not check the host's glibc version"
+        ));
+    }
+    fail_unless(
+        problems,
+        &format!("The release archives must run where {PACKAGING} says they do."),
+    );
+}

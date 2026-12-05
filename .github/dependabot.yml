@@ -8,7 +8,9 @@ updates:
     cooldown:
       default-days: 7
   - package-ecosystem: cargo
-    directory: /
+    # Both lockfiles in one grouped pull request: the fuzzers must test the versions that ship
+    # (guarded by doge-guards `fuzz_lockfile_pins_the_shipped_versions`).
+    directories: ["/", "/fuzz"]
     schedule:
       interval: weekly
     cooldown:

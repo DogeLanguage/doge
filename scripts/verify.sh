@@ -19,7 +19,7 @@ Runs every check CI runs, in order, and stops at the first failure:
           --document-private-items
   test    cargo test --workspace --locked
   optimized scripts/test-release.sh (the engine suites against a --release build of
-          doge, as users run it: debug assertions off, optimised stack frames)
+          doge made like `cargo install`: debug assertions and overflow checks off)
   fuzz    scripts/fuzz.sh 30 (every fuzz target for 30 s on the nightly
           fuzz/rust-toolchain.toml pins; skipped without that nightly or cargo-fuzz)
   deps    cargo deny --locked check (advisories, licenses, bans, sources per deny.toml;
@@ -29,7 +29,8 @@ Runs every check CI runs, in order, and stops at the first failure:
   msrv    rustc -V and cargo test --workspace --locked on Rust <rust-version>
           (rust-version from Cargo.toml, selected with RUSTUP_TOOLCHAIN so the script
           builds the tests run use it too; CARGO_TARGET_DIR=target/msrv)
-  vscode  in editors/vscode: npm ci --ignore-scripts, node --test, vsce package; then
+  vscode  in editors/vscode: npm ci --ignore-scripts, node --test, vsce package (and
+          check it ships dist/THIRD-PARTY-LICENSES); then
           cargo build -p dogelang and the VS Code smoke test under xvfb-run (skipped
           without xvfb-run)
 
@@ -179,6 +180,7 @@ vscode_checks() {
     run vscode npm ci --ignore-scripts --no-audit --no-fund
     run vscode node --test
     run vscode node_modules/.bin/vsce package --no-dependencies --out doge-vscode.vsix
+    run vscode bash -c "unzip -l doge-vscode.vsix | grep -F extension/dist/THIRD-PARTY-LICENSES"
   )
   if ! command -v xvfb-run >/dev/null; then
     warnings+="vscode: smoke test skipped, install xvfb-run (xvfb) to run it (CI runs it)"$'\n'
