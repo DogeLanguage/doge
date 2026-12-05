@@ -100,7 +100,8 @@ impl Lint<'_> {
     }
 
     /// Each name a scope binds that is also a builtin's, once per scope: the
-    /// binding hides the builtin in that whole scope.
+    /// binding hides the builtin in that whole scope. A loop variable, a caught
+    /// error's name, and a comprehension variable hide it only in their block.
     fn shadowed_builtins(&mut self) {
         let mut seen = HashSet::new();
         for decl in &self.names.declarations {
@@ -112,11 +113,17 @@ impl Lint<'_> {
             } else {
                 continue;
             };
-            if !seen.insert((decl.owner.map(|owner| owner.start), name.as_str())) {
+            let scope_start = match decl.scoped {
+                Some(_) => Some(decl.span.start),
+                None => decl.owner.map(|owner| owner.start),
+            };
+            if !seen.insert((scope_start, name.as_str())) {
                 continue;
             }
             let scope = match (decl.scoped, decl.owner) {
                 (Some(Block::Comprehension), _) => "this comprehension",
+                (Some(Block::Loop), _) => "this loop",
+                (Some(Block::Handler), _) => "this handler",
                 (_, Some(_)) => "this function",
                 (_, None) => "this file",
             };

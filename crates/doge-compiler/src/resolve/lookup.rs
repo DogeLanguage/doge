@@ -30,20 +30,31 @@ impl Walk<'_> {
         if !self.in_scope(name, write) {
             self.unknown(span);
         }
-        let res = match self.frames.last().and_then(|frame| frame.res(name)) {
-            Some(found) => found,
-            None => self.global(name, write),
+        let outside = self.outside_block(name);
+        let res = match self.frames.last() {
+            Some(frame) if !(outside && frame.block_only(name)) => frame.res(name),
+            _ => None,
         };
+        let res = res.unwrap_or_else(|| self.global(name, write, outside));
         self.note(name, res, read);
         res
     }
 
+    /// Whether `name` is a builtin's or a built-in class's, used outside the
+    /// loop or handler that binds it: there the builtin is in reach again.
+    pub(super) fn outside_block(&self, name: &str) -> bool {
+        let builtin = is_builtin(name) || BUILTIN_CLASSES.contains(&name);
+        builtin && !self.flow.declared.contains(name)
+    }
+
     /// A name no function frame binds, as the file's top level means it: a
     /// top-level function, a global variable, an object, a module, or else a
-    /// builtin. A write never means a builtin.
-    fn global(&self, name: &str, write: bool) -> Res {
+    /// builtin. A write never means a builtin, and a builtin's name used
+    /// `outside` the top-level loop or handler binding it means the builtin.
+    fn global(&self, name: &str, write: bool, outside: bool) -> Res {
         let table = self.index.file(self.file_id);
-        if let Some(res) = self.globals.res(name) {
+        let in_reach = !(outside && self.globals.block_only(name));
+        if let Some(res) = self.globals.res(name).filter(|_| in_reach) {
             return match res {
                 Res::Function(slot) if !table.funcs.contains_key(name) => Res::Global(slot),
                 other => other,

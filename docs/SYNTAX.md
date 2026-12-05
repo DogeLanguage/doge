@@ -408,8 +408,12 @@ import; the list and their exact behaviour are in
 builtin's name, and then means the binding in its whole scope: after a top-level
 `such len = 3`, `len` is that variable everywhere in the file (functions
 included), and a parameter named `range` is the parameter throughout its
-function. Shadowing a builtin is a warning (`very shadow. much builtin.`), since
-the builtin is out of reach there. The built-in classes (`Error`, `KeyError`, …)
+function. A loop variable, a caught error's name, and a comprehension variable
+are in scope only inside their loop, handler, or comprehension, so only there
+do they hide the builtin: `max` before and after `for max in xs:` is the
+builtin, as it is in a function written outside the loop. Shadowing a builtin
+is a warning (`very shadow. much builtin.`), since the builtin is out of reach
+there. The built-in classes (`Error`, `KeyError`, …)
 follow the same rule: a class, function, or variable of that name shadows the
 class in its scope, with the same warning, while runtime errors still raise the
 built-in class.

@@ -433,6 +433,10 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - Reassigning a top-level loop variable, loop-body `such`, or caught name that a lambda captures
   (`i = -i`, `i = f()`, `i *= 3`) no longer fails to build when the new value reads the name or
   calls a function.
+- A loop variable or caught error's name that takes a builtin's name (`for max in xs:`,
+  `oh no type!`) hides the builtin only inside its loop or handler: before and after the block,
+  and in functions written outside it, the builtin works again. W0303 now says "in this loop" or
+  "in this handler".
 
 ### Security
 

@@ -1,0 +1,26 @@
+# A builtin-named loop variable or caught name hides the builtin only in its block.
+such count_items much xs:
+    such n = len(xs)
+    for len in [10, 20]:
+        bark len
+    such size = much: len(xs)
+    return [n, len(xs), size()]
+wow
+
+amaze count_items(["a", "b", "c"]) == [3, 3, 3]
+
+for max in [7]:
+    bark max
+amaze max([1, 9]) == 9
+
+pls
+    bonk "much fail"
+oh no sum!
+    bark sum.message
+amaze sum([1, 2]) == 3
+
+such later:
+    return [max([3, 4]), sum([5, 6])]
+wow
+amaze later() == [4, 11]
+wow

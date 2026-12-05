@@ -19,6 +19,9 @@ pub(super) struct Frame {
     slots: HashMap<String, (Res, bool)>,
     /// The names that are cells here, which a nested function may capture.
     cells: HashSet<String>,
+    /// The names the frame binds only as a loop variable or a caught error's
+    /// name, which exist only inside their loop or handler.
+    block_only: HashSet<String>,
     pub(super) layout: FrameLayout,
 }
 
@@ -53,6 +56,7 @@ impl Frame {
             span,
             slots: HashMap::new(),
             cells,
+            block_only: body.block_only(&own),
             layout: FrameLayout::default(),
         };
         for (name, at) in captures {
@@ -102,6 +106,12 @@ impl Frame {
         self.slots.get(name).map(|(res, _)| *res)
     }
 
+    /// Whether the frame binds `name` only as a loop variable or a caught
+    /// error's name.
+    pub(super) fn block_only(&self, name: &str) -> bool {
+        self.block_only.contains(name)
+    }
+
     /// Whether the frame binds `name` itself rather than capturing it.
     pub(super) fn owns(&self, name: &str) -> bool {
         self.slots.get(name).is_some_and(|(_, own)| *own)
@@ -142,6 +152,19 @@ impl<'a> Body<'a> {
             Body::Expr(_) => Vec::new(),
             Body::Comprehension(_, clauses) => comprehension_names(clauses),
         }
+    }
+
+    /// The names the frame binds only as a loop variable or a caught error's
+    /// name, never with `such`, `so`, a definition, or one of `own`.
+    fn block_only(self, own: &[String]) -> HashSet<String> {
+        let Body::Stmts(stmts) = self else {
+            return HashSet::new();
+        };
+        let plain = super::plain_names(stmts);
+        hoisted_names(stmts)
+            .into_iter()
+            .filter(|name| !plain.contains(name) && !own.contains(name))
+            .collect()
     }
 
     fn funcdefs(self) -> Vec<FuncDefRef<'a>> {

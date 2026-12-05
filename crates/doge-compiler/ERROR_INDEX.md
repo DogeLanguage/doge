@@ -880,9 +880,11 @@ it is unused on purpose.
 
 Headline: `very shadow. much builtin.`
 
-A warning: a variable, constant, parameter, function, object, loop variable, or import takes the
-name of a builtin, which then means the binding in the whole scope (the whole file for a top-level
-name, the whole function for a local).
+A warning: a variable, constant, parameter, function, object, loop variable, caught error's name,
+or import takes the name of a builtin, which then means the binding in the whole scope (the whole
+file for a top-level name, the whole function for a local). A loop variable, a caught error's
+name, and a comprehension variable hide the builtin only inside their loop, handler, or
+comprehension.
 
 ```doge
 such len = 3
