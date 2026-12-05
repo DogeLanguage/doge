@@ -498,3 +498,15 @@ fn lines_after_a_finished_block_are_entries_of_their_own() {
     assert!(stderr.contains("DivisionByZero"), "{stderr}");
     assert_eq!(code, Some(1));
 }
+
+#[test]
+fn a_zoom_that_cannot_copy_a_class_constant_names_it_as_written() {
+    let input = "so pack\nsuch idle:\n    return 1\nwow\nmany H:\n    so P = pack.zoom(idle, [])\n    such get:\n        return self.P\n    wow\nwow\n\
+                 such ask much h:\n    return h.get()\nwow\npls\n    pack.fetch(pack.zoom(ask, [H()]))\noh no e!\n    bark e.message\n\n";
+    let (stdout, stderr, _) = repl(input);
+    assert_eq!(
+        stdout,
+        "pack.zoom cannot copy the global H.P into the pup: cannot send a Pup to another pup\n",
+        "{stderr}"
+    );
+}

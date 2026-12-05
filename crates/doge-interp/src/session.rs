@@ -17,6 +17,10 @@ use crate::{
 /// The session's shared top level.
 const SESSION: u32 = 0;
 
+/// Joins a class constant's name to its class's id in the session's slot names;
+/// no name a program writes holds it.
+const CLASS_ID_MARK: char = '#';
+
 /// A REPL snippet ready to run: parsed, checked against
 /// [`Interp::session_scope`], with the modules it imports loaded by
 /// [`dc::load_snippet_modules`].
@@ -317,7 +321,10 @@ impl Interp {
             }
             for (constant, slot) in &class.consts {
                 if let Some(name) = names.get_mut(*slot as usize) {
-                    *name = format!("{}#{class_id}", dc::class_const_key(&class.name, constant));
+                    *name = format!(
+                        "{}{CLASS_ID_MARK}{class_id}",
+                        dc::class_const_key(&class.name, constant)
+                    );
                 }
             }
         }
@@ -412,4 +419,11 @@ fn bindings(stmt: &dc::Stmt, consts: &mut Vec<String>, plain: &mut Vec<String>) 
             bindings(stmt, consts, plain);
         }
     });
+}
+
+/// The global slot `slot` as a message names it: a class constant without the
+/// class id the session's slot name carries.
+pub(crate) fn shown_name(slot: &str) -> &str {
+    slot.split_once(CLASS_ID_MARK)
+        .map_or(slot, |(name, _)| name)
 }

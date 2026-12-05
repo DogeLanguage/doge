@@ -120,7 +120,10 @@ impl Interp {
             .collect();
         let functions: Vec<Reach> = functions.iter().map(Lists::reach).collect();
         let classes: Vec<Reach> = classes.iter().map(Lists::reach).collect();
-        let shown: Vec<&str> = slots.iter().map(|(_, name, _)| name.as_str()).collect();
+        let shown: Vec<&str> = slots
+            .iter()
+            .map(|(_, name, _)| crate::session::shown_name(name))
+            .collect();
         let values: Vec<Option<Value>> = slots
             .iter()
             .map(|(_, _, value)| Some(value.clone()))
