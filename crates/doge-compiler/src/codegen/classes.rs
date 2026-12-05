@@ -43,13 +43,14 @@ impl Codegen {
     }
 
     /// `obj.name` read where some class has a constant `name`: a field, then the
-    /// constant of the object's class, then a bound method.
+    /// constant of the object's class, then a bound method; a class value's
+    /// constant.
     pub(super) fn member_read(&self, obj: &Expr, name: &str, span: Span, emit: &Emit) -> String {
         emit.uses_attr_read.set(true);
         emit.uses_class_consts.set(true);
         let name = escape_str(name);
         let call = format!(
-            "attr_get_member({}, \"{name}\", &class_has_method, &|id| class_const(&*env, id, \"{name}\"))",
+            "attr_get_member({}, \"{name}\", &class_has_method, &ClassConsts {{ class_of: &|ctor| DISPATCH.class_of(ctor), read: &|id| class_const(&*env, id, \"{name}\") }})",
             self.operand(obj, emit, false)
         );
         self.fail(emit, call, span)
@@ -95,11 +96,27 @@ impl Codegen {
         } else {
             format!("matches!((class_id, name), {})", names.join(" | "))
         };
-        format!(
+        let mut out = format!(
             "\nfn class_const(env: &Env, class_id: u32, name: &str) -> Option<DogeResult<Value>> {{\n    match (class_id, name) {{\n{reads}        _ => None,\n    }}\n}}\n\nfn class_has_const(class_id: u32, name: &str) -> bool {{\n    {names}\n}}\n"
-        )
+        );
+        if emit.uses_member_call.get() {
+            out.push_str(CALL_MEMBER);
+        }
+        out
     }
 }
+
+/// `recv.name(args)` where some class has a constant `name`: a class value's
+/// constant is called through its value, anything else gets the method.
+const CALL_MEMBER: &str = "
+fn call_member(recv: Value, name: &str, args: impl Into<CallArgs>, env: &mut Env) -> DogeResult<Value> {
+    let consts = ClassConsts { class_of: &|ctor| DISPATCH.class_of(ctor), read: &|id| class_const(&*env, id, name) };
+    match consts.of_class(&recv) {
+        Some(callee) => DISPATCH.call_value(callee?, args.into(), env),
+        None => DISPATCH.call_method(recv, name, args.into(), env),
+    }
+}
+";
 
 /// Whether some class of the program has a constant `name`, so reading or
 /// setting `obj.name` must consult the class tables.

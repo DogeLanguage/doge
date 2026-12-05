@@ -103,7 +103,11 @@ impl Interp {
     ) -> Called {
         let recv = self.eval(obj, cx)?;
         let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
-        Ok(self.call_method(recv, name, args, kwargs))
+        match self.class_value_const(&recv, name) {
+            Some(Ok(callee)) => Ok(self.call_value(callee, args, kwargs)),
+            Some(Err(err)) => Ok(Err(err)),
+            None => Ok(self.call_method(recv, name, args, kwargs)),
+        }
     }
 
     /// Calls `value` with the arguments evaluated in order.

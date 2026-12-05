@@ -25,6 +25,7 @@ impl Codegen {
             }),
             uses_attr_read: Cell::new(false),
             uses_class_consts: Cell::new(false),
+            uses_member_call: Cell::new(false),
             uses_builtin_classes: Cell::new(false),
             builtin_ctors: RefCell::new(HashSet::new()),
             uses_pup_entry: Cell::new(false),

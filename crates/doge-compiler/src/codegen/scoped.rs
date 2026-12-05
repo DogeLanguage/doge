@@ -30,9 +30,16 @@ impl Codegen {
         emit: &Emit,
     ) -> String {
         emit.uses_method_call.set(true);
+        let target = if any_class_const(emit.index, name) {
+            emit.uses_class_consts.set(true);
+            emit.uses_member_call.set(true);
+            "call_member"
+        } else {
+            "call_method"
+        };
         let recv = self.expr(obj, emit);
         let call = format!(
-            "call_method({recv}, \"{}\", {}, &mut *env)",
+            "{target}({recv}, \"{}\", {}, &mut *env)",
             escape_str(name),
             self.call_args(arguments, emit)
         );

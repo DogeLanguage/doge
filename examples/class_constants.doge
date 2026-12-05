@@ -27,6 +27,12 @@ bark cube.SIDES
 bark isa(cube, shapes.Shape)
 bark Cube(5).area()
 
+# a class held in a variable offers its constants too
+such kinds = [shapes.Shape, Square, Cube]
+bark [kind.KIND for kind in kinds]
+such made = Square
+bark made.SCALE(2).area()
+
 # a constant is bound once: assigning it through an instance is an AttrError
 pls
     cube.SIDES = 6

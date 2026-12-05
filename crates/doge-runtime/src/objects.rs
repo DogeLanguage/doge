@@ -32,18 +32,44 @@ pub fn attr_get_or_bind(
     name: &str,
     class_has_method: &dyn Fn(u32, &str) -> bool,
 ) -> DogeResult {
-    attr_get_member(obj, name, class_has_method, &|_| None)
+    let consts = ClassConsts {
+        class_of: &|_| None,
+        read: &|_| None,
+    };
+    attr_get_member(obj, name, class_has_method, &consts)
+}
+
+/// How an engine reads a class's constants: the class id a class value's
+/// constructor `fn_id` belongs to, and the constant `name` (fixed by the read)
+/// an instance of a class id reads, its own or an inherited one.
+pub struct ClassConsts<'a> {
+    pub class_of: &'a dyn Fn(u32) -> Option<u32>,
+    pub read: &'a dyn Fn(u32) -> Option<DogeResult>,
+}
+
+impl ClassConsts<'_> {
+    /// The constant a class value (`such c = Point`, then `c.ORIGIN`) offers.
+    pub fn of_class(&self, class: &Value) -> Option<DogeResult> {
+        match class {
+            Value::Class(class) => (self.read)((self.class_of)(class.fn_id)?),
+            _ => None,
+        }
+    }
 }
 
 /// [`attr_get_or_bind`] for a name some class has a constant of: a field
-/// first, then the constant `class_const` reads for the object's class (its
-/// own or an inherited one), then a method.
+/// first, then the constant the object's class reads (its own or an inherited
+/// one), then a method. A class value reads its constant too.
 pub fn attr_get_member(
     obj: &Value,
     name: &str,
     class_has_method: &dyn Fn(u32, &str) -> bool,
-    class_const: &dyn Fn(u32) -> Option<DogeResult>,
+    consts: &ClassConsts,
 ) -> DogeResult {
+    if let Some(value) = consts.of_class(obj) {
+        return value;
+    }
+    let class_const = consts.read;
     match obj {
         Value::Object(o) => {
             let data = o.borrow();

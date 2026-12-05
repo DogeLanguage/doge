@@ -85,7 +85,7 @@ pub use methods::{builtin_method, has_builtin_method, BuiltinMethod, DEPRECATION
 pub use natives::{call_native, EngineFn, NativeFn};
 pub use objects::{
     attr_get, attr_get_member, attr_get_or_bind, attr_set, attr_set_member, method_arity_error,
-    no_such_method, object_class_id,
+    no_such_method, object_class_id, ClassConsts,
 };
 #[cfg(test)]
 pub(crate) use ops::values_equal;

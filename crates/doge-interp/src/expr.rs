@@ -5,7 +5,7 @@ use doge_compiler as dc;
 use doge_runtime::{
     add, attr_get_member, bitand, bitnot, bitor, bitxor, div, eq, floordiv, format_value, ge, gt,
     in_, index_get, interp, le, lt, mul, ne, neg, not_, not_in, not_set, pow, rem, shl, shr,
-    slice_get, sub, DogeError, DogeResult, FormatSpec, Value,
+    slice_get, sub, ClassConsts, DogeError, DogeResult, FormatSpec, Value,
 };
 
 use crate::Interp;
@@ -306,11 +306,15 @@ impl Interp {
         }
         let recv = self.eval(obj, cx)?;
         // A bare `obj.name` read binds a method when there is no such field.
+        let consts = ClassConsts {
+            class_of: &|ctor| self.class_of_ctor(ctor),
+            read: &|cid| self.class_const(cid, name),
+        };
         let read = attr_get_member(
             &recv,
             name,
             &|cid, n| self.method_of(cid, n).is_some(),
-            &|cid| self.class_const(cid, name),
+            &consts,
         );
         self.at(read, cx, span)
     }

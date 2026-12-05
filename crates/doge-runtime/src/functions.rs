@@ -309,6 +309,12 @@ impl<E> Dispatch<E> {
         self.method(class_id, name).is_some()
     }
 
+    /// The id of the class whose value carries the constructor `ctor`.
+    pub fn class_of(&self, ctor: u32) -> Option<u32> {
+        let at = self.lineage.iter().position(|link| link.ctor == ctor)?;
+        u32::try_from(at).ok()
+    }
+
     /// A non-object receiver goes to [`builtin_method`], which calls a function
     /// argument back through [`Dispatch::call_value`].
     pub fn call_method(&self, recv: Value, name: &str, args: CallArgs, env: &mut E) -> DogeResult {

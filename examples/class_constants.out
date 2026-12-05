@@ -7,4 +7,6 @@ square with 4 sides of 2
 4
 true
 25
+["shape", "square", "square"]
+16
 AttrError: SIDES is a constant of Cube and cannot be assigned

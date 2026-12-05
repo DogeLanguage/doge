@@ -116,6 +116,9 @@ struct Emit<'a> {
     /// Set once an `obj.name` read or write of a class constant's name is
     /// compiled, so `class_const` and `class_has_const` are emitted.
     uses_class_consts: Cell<bool>,
+    /// Set once a method call of a class constant's name is compiled, so
+    /// `call_member` is emitted.
+    uses_member_call: Cell<bool>,
     /// Set once the program constructs a built-in error class or defines a class
     /// inheriting one, so their constructors and `Error.init` are emitted.
     uses_builtin_classes: Cell<bool>,

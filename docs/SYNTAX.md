@@ -967,13 +967,14 @@ bark Point.ORIGIN                 # origin
   `many` line is reached in the main script or a REPL entry (a function that reads
   one before that is a catchable `NameError`). The initializer sees the file's top
   level, not the class's other constants: write `Point.ORIGIN`. Read a constant as
-  `Point.ORIGIN`, `self.ORIGIN`, any instance's `p.ORIGIN`, or a module's
-  `shapes.Square.SIDES`. A subclass inherits its parent's constants and may define
+  `Point.ORIGIN`, `self.ORIGIN`, any instance's `p.ORIGIN`, a module's
+  `shapes.Square.SIDES`, or a class held in a variable (`such c = Point`, then
+  `c.ORIGIN`). A subclass inherits its parent's constants and may define
   its own of the same name, which its instances then read. `Point.NAME` naming no
   constant is a compile error, and so is assigning `self.ORIGIN = …` or
   `Point.ORIGIN = …`; assigning one through any other instance is a catchable
   `AttrError`. A constant holding a function is called through the class,
-  `Point.MAKE(1)`. Within one class chain a name is either a method or a constant,
+  `Point.MAKE(1)` or `c.MAKE(1)`. Within one class chain a name is either a method or a constant,
   never both. A mutable class-level variable (`such x = …` in a class body) does
   not exist; give each instance a field instead.
 - **Display hook `show`.** A method named `show`, taking no parameters, decides how

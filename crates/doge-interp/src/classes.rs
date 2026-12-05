@@ -4,7 +4,7 @@
 use doge_compiler as dc;
 use doge_runtime::{DogeResult, Value};
 
-use crate::{Ctx, Interp, ModuleRef};
+use crate::{Callable, Ctx, Interp, ModuleRef};
 
 impl Interp {
     /// The class `obj` names statically: `Shibe`, or a module's `util.Shibe`.
@@ -38,6 +38,23 @@ impl Interp {
                     .ok_or_else(|| doge_runtime::not_set(&key)),
             )
         })
+    }
+
+    /// The constant `name` a class value offers (`such c = Point`, then
+    /// `c.ORIGIN`), `None` for any other value or a class without one.
+    pub(crate) fn class_value_const(&self, recv: &Value, name: &str) -> Option<DogeResult<Value>> {
+        let Value::Class(class) = recv else {
+            return None;
+        };
+        self.class_const(self.class_of_ctor(class.fn_id)?, name)
+    }
+
+    /// The id of the class whose value carries the constructor `ctor`.
+    pub(crate) fn class_of_ctor(&self, ctor: u32) -> Option<u32> {
+        match self.callables.get(ctor as usize)?.as_ref() {
+            Callable::Ctor(class_id) => Some(*class_id),
+            _ => None,
+        }
     }
 
     /// Bind the constants of the class `stmt` defines, in order.
