@@ -93,6 +93,7 @@ pub fn locate<P: AsRef<Path> + ?Sized>(explicit: Option<&P>) -> Result<Located, 
         }
         None => {
             let root = current_root()?;
+            doge_compiler::entry_script(&root, &doge_compiler::read_manifest(&root)?)?;
             resolve_at(&root, None, &Refresh::Nothing).map(|(located, _)| located)
         }
     }

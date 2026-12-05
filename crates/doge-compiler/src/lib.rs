@@ -53,7 +53,8 @@ pub use navigate::{
 };
 pub use parser::{parse_repl, ReplParse, FRONT_END_STACK_BYTES, MAX_NESTING};
 pub use project::{
-    discover_root, read_manifest, resolve_project, DependencyMap, FetchError, ResolvedPackage,
+    discover_root, entry_script, read_manifest, resolve_project, DependencyMap, FetchError,
+    ResolvedPackage,
 };
 pub use resolve::{resolve_snippet, FileNames, GlobalSlot};
 pub use session::{ClassInfo, FuncInfo, ModuleInfo, SessionScope};

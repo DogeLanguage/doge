@@ -117,3 +117,39 @@ fn an_object_defined_in_a_module_is_importable() {
     let stdout = String::from_utf8(output.stdout).expect("utf-8 stdout");
     assert_eq!(stdout, "1\n", "utils.Shibe().woof() should print 1");
 }
+
+#[test]
+fn a_missing_project_entry_is_reported_at_its_manifest_line() {
+    let project = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("missing-entry");
+    let _ = std::fs::remove_dir_all(&project);
+    std::fs::create_dir_all(project.join("sub")).expect("create the project");
+    std::fs::write(
+        project.join("doge.toml"),
+        "[package]\nname = \"p\"\nentry = \"app.doge\"\n",
+    )
+    .expect("write the manifest");
+    for command in ["check", "bark"] {
+        let output = doge()
+            .arg(command)
+            .current_dir(project.join("sub"))
+            .output()
+            .expect("the doge binary should run");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(1), "{stderr}");
+        assert!(
+            stderr.starts_with("very manifest. much confuse. (error E0701)"),
+            "{stderr}"
+        );
+        assert!(stderr.contains("doge.toml:3:1"), "{stderr}");
+        assert!(
+            stderr.contains("the project's entry app.doge does not exist"),
+            "{stderr}"
+        );
+        assert!(
+            stderr.contains(
+                "such fix: fix [package].entry, which is relative to the project root, or create app.doge"
+            ),
+            "{stderr}"
+        );
+    }
+}
