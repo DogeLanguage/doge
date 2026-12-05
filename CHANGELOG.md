@@ -369,4 +369,5 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - Updated `rustls`, `rustls-webpki`, `webpki-roots`, and `url` past RUSTSEC-2026-0285,
   RUSTSEC-2026-0346, RUSTSEC-2026-0348, RUSTSEC-2026-0349, RUSTSEC-2026-0381, RUSTSEC-2026-0382,
   and RUSTSEC-2026-0592 (TLS handshake and certificate checks used by `howl`).
+
 [Unreleased]: https://github.com/DogeLanguage/doge/compare/v0.3.6...HEAD
