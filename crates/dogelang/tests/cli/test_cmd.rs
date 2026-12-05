@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use crate::common::{cli_fixtures_dir, doge, examples_dir};
+use crate::common::{cli_fixtures_dir, doge, examples_dir, native};
 
 #[test]
 fn test_runs_a_file_and_ignores_non_test_functions() {
@@ -476,13 +476,13 @@ fn paths_climb_from_a_subdirectory_and_a_test_with_parameters_is_flagged() {
     let (code, stdout, stderr) = test_in(&dir.join("sub"), &[]);
     assert_eq!(code, Some(0), "{stdout}{stderr}");
     assert!(
-        stdout.contains("such test: ../test_root.doge\n"),
+        stdout.contains(&format!("such test: {}\n", native("../test_root.doge"))),
         "{stdout}"
     );
     assert!(
-        stderr.contains(
+        stderr.contains(&native(
             "../test_root.doge:5: test_takes takes parameters, so doge test does not run it"
-        ),
+        )),
         "{stderr}"
     );
     let (code, _, stderr) = test_in(&dir, &["--filter", "zzz", "test_root.doge"]);

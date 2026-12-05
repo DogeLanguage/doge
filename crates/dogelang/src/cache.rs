@@ -367,6 +367,7 @@ mod tests {
         assert_eq!(root, Ok(cwd.join("relcache")));
     }
 
+    #[cfg(unix)]
     #[test]
     fn each_platform_uses_its_own_cache_directory() {
         let without_override = &ALL[1..];

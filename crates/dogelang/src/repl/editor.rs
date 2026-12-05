@@ -215,12 +215,14 @@ impl Helper for DogeHelper {}
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     const VARS: &[(&str, &str)] = &[
         ("XDG_STATE_HOME", "/xdg"),
         ("HOME", "/home/user"),
         ("LOCALAPPDATA", "/local"),
     ];
 
+    #[cfg(unix)]
     fn path_with(platform: Platform, vars: &[(&str, &str)]) -> Option<PathBuf> {
         history_path_from(platform, |var| {
             vars.iter()
@@ -229,6 +231,7 @@ mod tests {
         })
     }
 
+    #[cfg(unix)]
     #[test]
     fn history_lives_in_each_platforms_state_directory() {
         let at = |path: &str| Some(PathBuf::from(path));

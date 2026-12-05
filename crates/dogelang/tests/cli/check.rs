@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::process::Output;
 
-use crate::common::{doge, examples_dir, fixtures_dir};
+use crate::common::{doge, examples_dir, fixtures_dir, native};
 
 #[test]
 fn check_on_a_good_program_prints_nothing() {
@@ -155,9 +155,13 @@ fn check_takes_many_paths_and_reports_every_file_once() {
         "an error in b/bad.doge fails the run: {stderr}"
     );
     assert!(stdout.is_empty(), "{stdout}");
-    assert!(stderr.contains("a/warn.doge:2:10"), "{stderr}");
-    assert!(stderr.contains("b/bad.doge:1:6"), "{stderr}");
-    assert_eq!(stderr.matches("b/helper.doge:2:10").count(), 1, "{stderr}");
+    assert!(stderr.contains(&native("a/warn.doge:2:10")), "{stderr}");
+    assert!(stderr.contains(&native("b/bad.doge:1:6")), "{stderr}");
+    assert_eq!(
+        stderr.matches(&native("b/helper.doge:2:10")).count(),
+        1,
+        "{stderr}"
+    );
     assert!(!stderr.contains("skipped"), "{stderr}");
     assert!(
         stderr.contains("unused is never used\n\nsuch fix: use it, or name it _unused to show it is unused\n  2 |     such _unused = 1\n    |          ~~~~~~~\n\nvery"),
@@ -187,7 +191,7 @@ fn check_json_covers_every_file() {
     let lines: Vec<&str> = stdout.lines().collect();
     assert_eq!(lines.len(), 3, "{stdout}");
     for file in ["a/warn.doge", "b/bad.doge", "b/helper.doge"] {
-        let line = format!("\"file\":\"{file}\"");
+        let line = format!("\"file\":\"{}\"", native(file).replace('\\', "\\\\"));
         assert_eq!(
             lines.iter().filter(|l| l.contains(&line)).count(),
             1,

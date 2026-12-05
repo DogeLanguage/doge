@@ -41,3 +41,7 @@ pub fn cli_fixtures_dir() -> PathBuf {
 pub fn module_fixtures_dir() -> PathBuf {
     cli_fixtures_dir().join("modules")
 }
+
+pub fn native(path: &str) -> String {
+    path.replace('/', std::path::MAIN_SEPARATOR_STR)
+}

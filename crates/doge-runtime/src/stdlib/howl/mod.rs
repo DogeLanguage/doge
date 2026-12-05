@@ -125,6 +125,9 @@ const NO_ADDRESS: &str = "the host name has no address";
 /// The addresses `host` names. A lookup fails without an operating-system
 /// error code, so its problem is named here rather than by [`os_problem`].
 fn resolve(host: &str, port: u16) -> Result<Vec<SocketAddr>, String> {
+    if host.is_empty() {
+        return Err(HOST_NOT_FOUND.to_string());
+    }
     let addrs: Vec<SocketAddr> = (host, port)
         .to_socket_addrs()
         .map_err(|_| HOST_NOT_FOUND.to_string())?

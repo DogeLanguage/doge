@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use crate::common::doge;
+use crate::common::{doge, native};
 
 /// A scratch file under the target tmp dir, seeded with `content`. `doge fmt`
 /// rewrites in place, so tests must point it at throwaway files, never at a
@@ -148,7 +148,10 @@ fn fmt_check_lists_every_file_and_diff_prints_a_unified_diff() {
     assert_eq!(output.status.code(), Some(1));
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        stderr.contains("2 files need formatting:\n    a.doge\n    b/c.doge\n"),
+        stderr.contains(&format!(
+            "2 files need formatting:\n    a.doge\n    {}\n",
+            native("b/c.doge")
+        )),
         "{stderr}"
     );
 

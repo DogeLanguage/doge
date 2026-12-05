@@ -250,11 +250,12 @@ mod tests {
         assert_eq!(shown(&cwd.join("x/y.doge")), PathBuf::from("x/y.doge"));
         assert_eq!(shown(Path::new("./a.doge")), PathBuf::from("a.doge"));
         assert_eq!(shown(&cwd), PathBuf::from("."));
+        let root = cwd.ancestors().last().expect("a path has a root");
         assert_eq!(
-            climb(Path::new("/a/b/t.doge"), Path::new("/a/b/c/d")),
+            climb(&root.join("a/b/t.doge"), &root.join("a/b/c/d")),
             Some(PathBuf::from("../../t.doge"))
         );
-        assert_eq!(climb(Path::new("/x/t.doge"), Path::new("/a/b")), None);
-        assert_eq!(climb(Path::new("t.doge"), Path::new("/a")), None);
+        assert_eq!(climb(&root.join("x/t.doge"), &root.join("a/b")), None);
+        assert_eq!(climb(Path::new("t.doge"), &root.join("a")), None);
     }
 }
