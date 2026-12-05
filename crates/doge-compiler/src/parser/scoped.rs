@@ -91,7 +91,7 @@ impl Parser<'_> {
                 | TokenKind::RBrace
         );
         let returns = matches!(self.peek(), TokenKind::Return);
-        (returns && value && next.span.line == word.line).then(|| Span {
+        (returns && value && next.span.line == word.line).then_some(Span {
             end: next.span.start,
             end_col: next.span.col,
             ..word
