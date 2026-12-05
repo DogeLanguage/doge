@@ -1,0 +1,7 @@
+# Input that is not UTF-8 text is a catchable IOError.
+so env
+pls
+    bark env.slurp()
+oh no err!
+    bark err.type + ": " + err.message
+wow

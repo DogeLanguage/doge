@@ -6,10 +6,13 @@ rust-version.workspace = true
 description = "Tree-walking interpreter for the Doge programming language (powers `doge repl`)."
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 readme.workspace = true
 keywords = ["doge", "language", "interpreter", "repl"]
 categories = ["compilers"]
+exclude = ["AGENTS.md", "CLAUDE.md"]
+
+[lints]
+workspace = true
 
 [dependencies]
 doge-compiler.workspace = true

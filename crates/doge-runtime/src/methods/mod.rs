@@ -1,23 +1,46 @@
-//! Built-in method dispatch for collection values — the counterpart of
-//! [`crate::objects`] for `many` instances. A method call on a non-`Object`
-//! receiver (`xs.append(1)`, `d.keys()`) routes here; the generated `call_method`
-//! dispatcher handles `Object` receivers itself and forwards everything else.
-//!
-//! Behaviour lives here, not in codegen (generated Rust is thin glue): each
-//! method mutates or reads the value's shared cell and returns a `Value`, and
-//! every failure is a catchable [`DogeError`], never a panic.
+//! A method call on a non-`Object` receiver (`xs.append(1)`, `d.keys()`) routes
+//! here; [`crate::Dispatch`] runs `Object` receivers' methods itself.
 
-use std::rc::Rc;
-
-use bigdecimal::ToPrimitive;
-
-use crate::error::{DogeError, DogeResult};
-use crate::objects::method_arity_error;
+use crate::bind::{CallArgs, Signature};
+use crate::error::DogeResult;
+use crate::functions::Engine;
+use crate::report::Deprecation;
 use crate::value::Value;
+
+/// One collection method: its parameters, the first `required` of them taken by
+/// position only and the rest optional, by position or by name.
+pub struct BuiltinMethod {
+    pub name: &'static str,
+    pub params: &'static [&'static str],
+    pub required: usize,
+}
+
+impl BuiltinMethod {
+    pub const fn signature(&self) -> Signature<'static> {
+        Signature::native(self.params, self.required)
+    }
+}
+
+const fn count(names: &[&str]) -> usize {
+    names.len()
+}
+
+/// `methods![pop(; index), insert(index, item)]`: a parameter after `;` is
+/// optional.
+macro_rules! methods {
+    ($($name:ident($($param:ident),* $(; $($opt:ident),*)?)),* $(,)?) => {
+        &[$(BuiltinMethod {
+            name: stringify!($name),
+            params: &[$(stringify!($param),)* $($(stringify!($opt),)*)?],
+            required: super::count(&[$(stringify!($param)),*]),
+        }),*]
+    };
+}
 
 mod bytes;
 mod dict;
 mod list;
+mod set;
 mod sort;
 mod str;
 #[cfg(test)]
@@ -25,117 +48,80 @@ mod tests;
 
 use bytes::bytes_method;
 use dict::dict_method;
+pub(crate) use dict::no_such_key;
 use list::list_method;
+use set::set_method;
+pub(crate) use sort::{extreme, list_order, sort_values};
 use str::str_method;
+pub(crate) use str::{char_index_of, join, replace, split};
 
-/// Dispatch a method call on a List or Dict. `recv` is the receiver, `name` the
-/// method, `args` the already-evaluated arguments. A non-collection receiver, an
-/// unknown method, or a wrong argument count is a catchable error. `call` calls a
-/// function value through the engine's own call path, which the runtime cannot
-/// reach by itself — `List.sort` uses it to call its key function.
+/// A search's result: the position, or `none` when absent.
+fn found_at(position: Option<usize>) -> Value {
+    position.map_or(Value::None, Value::int)
+}
+
+/// `engine` calls a function value through the engine's own call path, which
+/// the runtime cannot reach by itself: `List.sort` calls its key function, and
+/// a search compares with an object's `equals`.
 pub fn builtin_method(
     recv: &Value,
     name: &str,
-    args: Vec<Value>,
-    call: &mut dyn FnMut(Value, Vec<Value>) -> DogeResult,
+    args: CallArgs,
+    engine: &mut dyn Engine,
 ) -> DogeResult {
+    let args = match method(recv, name) {
+        Some(method) if !args.keywords.is_empty() => method
+            .signature()
+            .bind(&format!("{}.{name}", recv.type_name()), args)?
+            .into_positional(),
+        _ => args.positional,
+    };
     match recv {
-        Value::List(_) => list_method(recv, name, args, call),
-        Value::Dict(_) => dict_method(recv, name, args),
-        Value::Bytes(_) => bytes_method(recv, name, args),
-        Value::Str(_) => str_method(recv, name, args),
-        // The dispatcher routes objects to its own class match, never here; this
+        Value::List(items) => list_method(items, name, args, engine),
+        Value::Dict(entries) => dict_method(entries, name, args),
+        Value::Set(elements) => set_method(elements, name, args),
+        Value::Bytes(bytes) => bytes_method(bytes, name, args),
+        Value::Str(text) => str_method(text, name, args),
+        // Both engines route objects to their own class methods, never here; this
         // defensive branch names the class rather than claiming "no methods".
         Value::Object(_) => Err(crate::objects::no_such_method(recv, name)),
-        // No other value has methods at all. Listed by variant rather than a
-        // wildcard, so a new Value variant with methods forces a decision here.
+        // Listed by variant rather than a wildcard, so a new Value variant forces
+        // a decision here.
         Value::Int(_)
         | Value::Float(_)
         | Value::Decimal(_)
         | Value::Bool(_)
         | Value::None
+        | Value::Range(_)
         | Value::Function(_)
         | Value::Class(_)
         | Value::BoundMethod(_)
-        | Value::Error(_)
         | Value::Socket(_)
         | Value::Pup(_)
         | Value::Bowl(_) => Err(crate::objects::no_methods_error(recv)),
     }
 }
 
-/// Whether a List or Dict has a built-in method named `name` — the gate a bound
-/// method read (`such f = xs.append`) checks before capturing the receiver. The
-/// method-name sets live beside each collection's dispatch (`list::LIST_METHODS`,
-/// `dict::DICT_METHODS`), so binding and dispatch never disagree.
+/// Every runtime deprecation, so a guard can check each code is registered.
+pub const DEPRECATIONS: &[&Deprecation] = &[&dict::DICT_REMOVE];
+
+/// Keyed by the user-facing type name. Each table lives beside its type's
+/// dispatch, so binding, dispatch, and the docs guard all read the same names.
+pub const METHOD_TABLES: &[(&str, &[BuiltinMethod])] = &[
+    ("List", list::LIST_METHODS),
+    ("Dict", dict::DICT_METHODS),
+    ("Set", set::SET_METHODS),
+    ("Bytes", bytes::BYTES_METHODS),
+    ("Str", str::STR_METHODS),
+];
+
 pub fn has_builtin_method(recv: &Value, name: &str) -> bool {
-    match recv {
-        Value::List(_) => list::LIST_METHODS.contains(&name),
-        Value::Dict(_) => dict::DICT_METHODS.contains(&name),
-        Value::Bytes(_) => bytes::BYTES_METHODS.contains(&name),
-        Value::Str(_) => str::STR_METHODS.contains(&name),
-        _ => false,
-    }
+    method(recv, name).is_some()
 }
 
-/// The arity gate every method runs first: reuses the object-method wording so a
-/// List/Dict arity error reads exactly like `Shibe.speak takes 1 argument, got 0`.
-pub(super) fn check_arity(
-    class: &str,
-    method: &str,
-    expected: usize,
-    got: usize,
-) -> DogeResult<()> {
-    if got == expected {
-        Ok(())
-    } else {
-        Err(method_arity_error(
-            class,
-            method,
-            expected,
-            Some(expected),
-            got,
-        ))
-    }
-}
-
-/// Take an argument that must be an Int, or raise the standard type error naming
-/// the method and what it got. `what` is the argument's role, e.g. `List.insert
-/// needs an Int index`.
-pub(super) fn expect_int(value: Value, what: &str) -> DogeResult<i64> {
-    match value {
-        // The argument is a machine index/count; a value past the i64 range can
-        // never be a valid one, so it is a catchable error rather than a panic.
-        Value::Int(n) => n
-            .to_i64()
-            .ok_or_else(|| DogeError::value_error(format!("{what}, but {n} is too large"))),
-        other => Err(DogeError::type_error(format!(
-            "{what}, got {}",
-            other.describe()
-        ))),
-    }
-}
-
-/// Take an argument that must be a Str, or raise the standard type error naming
-/// the method and what it got.
-pub(super) fn expect_str(value: Value, what: &str) -> DogeResult<Rc<str>> {
-    match value {
-        Value::Str(s) => Ok(s),
-        other => Err(DogeError::type_error(format!(
-            "{what}, got {}",
-            other.describe()
-        ))),
-    }
-}
-
-/// Take an argument that must be a Bytes, or raise the standard type error
-/// naming the method and what it got.
-pub(super) fn expect_bytes(value: Value, what: &str) -> DogeResult<Rc<[u8]>> {
-    match value {
-        Value::Bytes(b) => Ok(b),
-        other => Err(DogeError::type_error(format!(
-            "{what}, got {}",
-            other.describe()
-        ))),
-    }
+fn method(recv: &Value, name: &str) -> Option<&'static BuiltinMethod> {
+    let (_, methods) = METHOD_TABLES
+        .iter()
+        .find(|(type_name, _)| *type_name == recv.type_name())?;
+    methods.iter().find(|method| method.name == name)
 }

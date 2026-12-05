@@ -1,0 +1,57 @@
+# such copy. much reach.
+so pack
+
+such scale = 10
+such greeting = "much wow"
+such idle much n:
+    return n
+wow
+such stray = pack.zoom(idle, [1])
+
+such times much n:
+    return n * scale
+wow
+
+such worker much n:
+    return times(n) + 1
+wow
+
+bark pack.fetch(pack.zoom(worker, [4]))
+
+many Shibe:
+    such speak:
+        return greeting
+    wow
+wow
+
+such chat much dog:
+    return dog.speak()
+wow
+
+bark pack.fetch(pack.zoom(chat, [Shibe()]))
+
+such apply much f, x:
+    return f(x)
+wow
+
+bark pack.fetch(pack.zoom(apply, [times, 3]))
+
+such peek:
+    return stray
+wow
+
+pls
+    pack.zoom(peek, [])
+oh no err!
+    bark err.type + ": " + err.message
+
+such jobs = pack.bowl()
+such drain much bowl:
+    return pack.sniff(bowl) * scale
+wow
+such taker = pack.zoom(drain, [jobs])
+pack.drop(jobs, 5)
+bark pack.fetch(taker)
+
+bark pack.fetch(stray)
+wow

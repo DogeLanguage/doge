@@ -21,3 +21,30 @@ cannot pop from an empty List
 a List has no method flop
 an Int has no methods
 AttrError
+5
+7
+8
+[6]
+[6, 1, 2, "a", "b", "k", 9]
+14
+2
+0
+14
+[]
+["a", "bb", "ccc", "dd"]
+["dd", "ccc", "bb", "a"]
+["a", "dd", "bb", "ccc"]
+["ccc", "dd", "bb", "a"]
+true
+true
+true
+true
+true
+TypeError: cannot compare these Lists: they hold an Int and a Str at position [0]
+IndexOutOfBounds: index 100 is out of bounds for length 14
+IndexOutOfBounds: cannot pop from an empty List
+TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got an Int
+TypeError: List.sort needs a Bool for reverse, got a Str
+IndexOutOfBounds: index 1180591620717411303424 is out of bounds for length 1
+IndexOutOfBounds: index -1180591620717411303424 is out of bounds for length 1
+none 1 none

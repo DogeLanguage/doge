@@ -1,0 +1,11 @@
+such shout much x:
+    return "HI"
+wow
+such len = shout
+bark len("abc")
+such xs = [len]
+bark xs
+such range = 7
+for i in [range]:
+    bark i
+wow

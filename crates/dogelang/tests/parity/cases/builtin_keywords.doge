@@ -1,0 +1,20 @@
+# Builtins take keywords for their optional parameters, in any order, and
+# evaluate their arguments in the order written.
+such trace much label, value:
+    bark label
+    return value
+wow
+such neg much x:
+    return -x
+wow
+bark sorted(trace("items", [3, 1, 2]), reverse = trace("reverse", true), key = trace("key", neg))
+bark enumerate("ab", start = 10)
+bark min([3, 1, 2], key = neg)
+bark max(["bb", "a"], key = len)
+bark int("ff", base = 16)
+such f = isa
+pls
+    bark f(1, 2)
+oh no err!
+    bark err.type + ": " + err.message
+wow

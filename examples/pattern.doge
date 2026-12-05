@@ -1,27 +1,45 @@
 so hunt
 
-# test — does the pattern match anywhere?
+# test: does the pattern match anywhere?
 bark hunt.test("^woof", "woof woof")
 bark hunt.test("^woof", "much bark")
 
-# find — the first matching substring, or none.
+# find: the first matching substring, or none.
 bark hunt.find("[0-9]+", "order 42 now")
 bark hunt.find("[0-9]+", "no digits here")
 
-# find_all — every match, in order.
+# find_all: every match, in order.
 bark hunt.find_all("[0-9]+", "1 and 22 and 333")
 
-# groups — the whole match then each capture group.
+# groups: the whole match then each capture group.
 bark hunt.groups("(\\w+)@(\\w+)", "doge@shibe")
 bark hunt.groups("(\\w+)@(\\w+)", "no at sign")
 
-# replace — swap every match, with $n backrefs.
+# replace: swap every match, with $n backrefs.
 bark hunt.replace("[0-9]+", "a1b22c", "#")
 bark hunt.replace("(\\w+)@(\\w+)", "doge@shibe", "$2.$1")
 
-# An invalid pattern is catchable, never a crash.
+# An invalid pattern is catchable, never a crash, and says what to fix.
 pls
     hunt.find("[", "text")
 oh no err!
     bark err.type
+pls
+    hunt.test("ab(cd", "text")
+oh no err!
+    bark err.message
+
+# $1x names a group called 1x; braces end the group number, and $$ is a $.
+bark hunt.replace("(\\w+)", "doge", "$\{1}x costs $$5")
+pls
+    hunt.replace("(\\w+)", "doge", "$1x")
+oh no err!
+    bark err.message
+
+# A pattern used in a loop is compiled once, then reused.
+such hits = 0
+for word in ["wow", "much", "wow", "such"]:
+    if hunt.test("^w", word):
+        hits += 1
+bark hits
 wow

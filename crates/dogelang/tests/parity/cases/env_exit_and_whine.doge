@@ -1,0 +1,12 @@
+# env.whine writes to stderr; env.exit ends the run with its code, and pls
+# cannot catch it.
+so env
+bark "before"
+env.whine("much sad")
+env.whine([1, "two"])
+pls
+    env.exit(3)
+oh no err!
+    bark "caught"
+bark "never"
+wow

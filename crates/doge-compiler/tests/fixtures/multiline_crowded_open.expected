@@ -1,0 +1,7 @@
+very multiline. much crowded. (error E0115)
+
+  tests/fixtures/multiline_crowded_open.doge:1:14
+  1 | such s = """ crowded
+    |              ^^^^^^^ text after an opening """ is not allowed
+
+such fix: start the text on the next line, and close the string with """ on a line of its own

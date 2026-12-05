@@ -1,0 +1,34 @@
+4.0
+3.141592653589793
+3
+true
+10.0
+3.0
+true
+true
+1.0
+inf
+0.0
+1.0
+true
+true
+true
+true
+true
+true
+true
+true
+true
+true
+false
+false
+2.68
+2.68
+1200
+-1300.0
+ValueError: nerd.log needs a number above 0, got 0
+ValueError: nerd.log needs a number above 0, got -1
+nerd.asin needs a number from -1 to 1, got 2
+nerd.sin needs a finite number, got inf
+nerd.log needs a base above 0 and not 1, got 1
+true

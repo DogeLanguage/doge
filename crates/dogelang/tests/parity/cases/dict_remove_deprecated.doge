@@ -1,0 +1,6 @@
+such d = {"a": 1, "b": 2, 3: "c"}
+bark "before"
+bark d.remove("a")
+bark d.remove(3)
+bark d
+wow

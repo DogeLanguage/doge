@@ -1,0 +1,17 @@
+[package]
+name = "doge-guards"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Guard tests that keep the Doge repo's rules, docs, and CI mechanically honest."
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+doge-compiler.workspace = true
+doge-runtime.workspace = true

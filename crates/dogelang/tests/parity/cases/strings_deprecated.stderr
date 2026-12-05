@@ -1,0 +1,86 @@
+very old. much deprecated. (warning W0602)
+
+  strings_deprecated.doge:4:6
+  4 | bark strings.beeg(name)
+    |      ^^^^^^^^^^^^^^^^^^ strings.beeg is deprecated and will be removed in the next release
+
+such fix: write name.upper()
+  4 | bark name.upper()
+    |      ~~~~~~~~~~~~
+
+very old. much deprecated. (warning W0602)
+
+  strings_deprecated.doge:5:6
+  5 | bark strings.smoll(name)
+    |      ^^^^^^^^^^^^^^^^^^^ strings.smoll is deprecated and will be removed in the next release
+
+such fix: write name.lower()
+  5 | bark name.lower()
+    |      ~~~~~~~~~~~~
+
+very old. much deprecated. (warning W0602)
+
+  strings_deprecated.doge:6:6
+  6 | bark strings.trim(name)
+    |      ^^^^^^^^^^^^^^^^^^ strings.trim is deprecated and will be removed in the next release
+
+such fix: write name.trim()
+  6 | bark name.trim()
+    |      ~~~~~~~~~~~
+
+very old. much deprecated. (warning W0602)
+
+  strings_deprecated.doge:7:6
+  7 | bark strings.split("a,,b", ",")
+    |      ^^^^^^^^^^^^^^^^^^^^^^^^^^ strings.split is deprecated and will be removed in the next release
+
+such fix: write "a,,b".split(",")
+  7 | bark "a,,b".split(",")
+    |      ~~~~~~~~~~~~~~~~~
+
+very old. much deprecated. (warning W0602)
+
+  strings_deprecated.doge:8:6
+  8 | bark strings.join(["much", "wow"], " ")
+    |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ strings.join is deprecated and will be removed in the next release
+
+such fix: write ["much", "wow"].join(" ")
+  8 | bark ["much", "wow"].join(" ")
+    |      ~~~~~~~~~~~~~~~~~~~~~~~~~
+
+very old. much deprecated. (warning W0602)
+
+  strings_deprecated.doge:9:6
+  9 | bark strings.contains(name, "bos")
+    |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ strings.contains is deprecated and will be removed in the next release
+
+such fix: write "bos" in name
+  9 | bark "bos" in name
+    |      ~~~~~~~~~~~~~
+
+very old. much deprecated. (warning W0602)
+
+  strings_deprecated.doge:10:6
+  10 | bark strings.index(name, "bos")
+     |      ^^^^^^^^^^^^^^^^^^^^^^^^^^ strings.index is deprecated and will be removed in the next release
+
+such fix: write name.index_of("bos"), but index_of gives none, not -1, when the text is absent
+
+very old. much deprecated. (warning W0602)
+
+  strings_deprecated.doge:11:6
+  11 | bark strings.index(name, "cat")
+     |      ^^^^^^^^^^^^^^^^^^^^^^^^^^ strings.index is deprecated and will be removed in the next release
+
+such fix: write name.index_of("cat"), but index_of gives none, not -1, when the text is absent
+
+very old. much deprecated. (warning W0602)
+
+  strings_deprecated.doge:12:6
+  12 | bark strings.replace(name, "K", "k")
+     |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ strings.replace is deprecated and will be removed in the next release
+
+such fix: write name.replace("K", "k")
+  12 | bark name.replace("K", "k")
+     |      ~~~~~~~~~~~~~~~~~~~~~~
+

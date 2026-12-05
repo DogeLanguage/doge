@@ -1,0 +1,11 @@
+# Building a Str by appending and by joining a List.
+such s = ""
+for i in range(30000):
+    s += str(i)
+bark len(s)
+
+such parts = []
+for i in range(200000):
+    parts.append(str(i % 10))
+bark len(parts.join(","))
+wow

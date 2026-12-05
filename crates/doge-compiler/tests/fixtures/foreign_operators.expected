@@ -1,0 +1,65 @@
+very foreign. much syntax. (error E0213)
+
+  tests/fixtures/foreign_operators.doge:2:11
+  2 | if x == 1 && x !== 2 || !x:
+    |           ^^ doge writes && as and
+
+such fix: write and
+  2 | if x == 1 and x !== 2 || !x:
+    |           ~~~
+
+very foreign. much syntax. (error E0213)
+
+  tests/fixtures/foreign_operators.doge:2:16
+  2 | if x == 1 && x !== 2 || !x:
+    |                ^^^ doge writes !== as !=
+
+such fix: write !=
+  2 | if x == 1 && x != 2 || !x:
+    |                ~~
+
+very foreign. much syntax. (error E0213)
+
+  tests/fixtures/foreign_operators.doge:2:22
+  2 | if x == 1 && x !== 2 || !x:
+    |                      ^^ doge writes || as or
+
+such fix: write or
+  2 | if x == 1 && x !== 2 or !x:
+    |                      ~~
+
+very foreign. much syntax. (error E0213)
+
+  tests/fixtures/foreign_operators.doge:2:25
+  2 | if x == 1 && x !== 2 || !x:
+    |                         ^ doge writes ! as not
+
+such fix: write not
+  2 | if x == 1 && x !== 2 || not x:
+    |                         ~~~~
+
+very foreign. much syntax. (error E0213)
+
+  tests/fixtures/foreign_operators.doge:3:11
+  3 |     bark x;
+    |           ^ doge ends a statement at the line end, not with ;
+
+such fix: remove the ;
+
+very foreign. much syntax. (error E0213)
+
+  tests/fixtures/foreign_operators.doge:4:8
+  4 | elif x === 3:
+    |        ^^^ doge writes === as ==
+
+such fix: write ==
+  4 | elif x == 3:
+    |        ~~
+
+very foreign. much syntax. (error E0213)
+
+  tests/fixtures/foreign_operators.doge:5:17
+  5 |     bark "three"; bark "again"
+    |                 ^ doge ends a statement at the line end, not with ;
+
+such fix: put each statement on its own line

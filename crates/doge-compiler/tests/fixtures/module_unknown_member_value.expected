@@ -1,0 +1,7 @@
+very module. much unknown. (error E0611)
+
+  tests/fixtures/module_unknown_member_value.doge:2:15
+  2 | such f = nerd.cube
+    |               ^^^^ nerd has no member cube
+
+such fix: nerd has: abs, sqrt, floor, ceil, round, min, max, pow, log, exp, sin, cos, tan, asin, acos, atan, atan2, isnan, isinf, pi, e, inf, nan

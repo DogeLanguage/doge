@@ -3,7 +3,7 @@
 # Binary floats cannot represent 0.1 + 0.2 exactly; an exact Decimal can.
 bark dec("0.1") + dec("0.2")
 
-# Money maths stays exact — a price times a whole quantity, to the cent.
+# Money maths stays exact: a price times a whole quantity, to the cent.
 such price = dec("19.99")
 such qty = 3
 bark price * qty
@@ -17,9 +17,18 @@ bark dec("1") / dec("4")
 # Trailing zeros are preserved on display but do not affect equality.
 bark dec("2.50")
 bark dec("2.50") == dec("2.5")
+bark [dec("0.00"), dec("5.00") * 0]
+
+# Far from 1, a Decimal prints in scientific notation, every digit kept.
+bark [dec("0.0000001"), dec("1.50e-7"), dec("1.5e30"), dec("1e30") + 0]
 
 # dec() from a Float uses the float's shortest form, not binary noise.
 bark dec(0.1)
+
+# A Decimal and a Float compare by their exact values. The Float 0.1 is the
+# binary fraction nearest 0.1, a hair above it; 0.5 is exact in binary.
+bark [dec("0.1") == 0.1, dec("0.1") < 0.1, dec("0.5") == 0.5]
+bark dec("1e400") == float("inf")
 
 # Mixing an exact Decimal with an inexact Float is a catchable type error.
 pls

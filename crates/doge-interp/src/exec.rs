@@ -1,25 +1,15 @@
-//! Statement execution. Each statement runs against a call frame (`frame`) and
-//! the file it belongs to (`fid`); control flow that escapes a statement —
-//! `return`, `bork`, `continue` — bubbles up as a [`Flow`] the caller acts on.
-
 use doge_compiler as dc;
 use doge_runtime::{
     assert_error, bonk_error, error_value, index_set, iter_value, unpack_value, DogeResult, Value,
 };
 
-use crate::{cell, Flow, Interp, Scope};
+use crate::names::Bind;
+use crate::{Ctx, Flow, Interp};
 
 impl Interp {
-    /// Run a block of statements, stopping early if one escapes with a non-`Normal`
-    /// flow (which the caller propagates or acts on).
-    pub(crate) fn exec_stmts(
-        &mut self,
-        stmts: &[dc::Stmt],
-        frame: &Scope,
-        fid: u32,
-    ) -> DogeResult<Flow> {
+    pub(crate) fn exec_stmts(&mut self, stmts: &[dc::Stmt], cx: Ctx) -> DogeResult<Flow> {
         for stmt in stmts {
-            match self.exec_stmt(stmt, frame, fid)? {
+            match self.exec_stmt(stmt, cx)? {
                 Flow::Normal => {}
                 escaped => return Ok(escaped),
             }
@@ -27,26 +17,15 @@ impl Interp {
         Ok(Flow::Normal)
     }
 
-    pub(crate) fn exec_stmt(
-        &mut self,
-        stmt: &dc::Stmt,
-        frame: &Scope,
-        fid: u32,
-    ) -> DogeResult<Flow> {
-        self.mark(fid, stmt.span());
+    /// Every arm that holds values across a nested evaluation is its own
+    /// function, so the frame each nested block repeats stays small.
+    pub(crate) fn exec_stmt(&mut self, stmt: &dc::Stmt, cx: Ctx) -> DogeResult<Flow> {
+        let whole = stmt;
         match stmt {
             dc::Stmt::Decl {
-                names, rest, expr, ..
-            } => {
-                let value = self.eval(expr, frame, fid)?;
-                self.bind_destructure(names, rest.as_deref(), value, frame, fid)?;
-                Ok(Flow::Normal)
-            }
-            dc::Stmt::ConstDecl { name, expr, .. } => {
-                let value = self.eval(expr, frame, fid)?;
-                self.bind_name(frame, name, value);
-                Ok(Flow::Normal)
-            }
+                names, expr, slots, ..
+            } => self.exec_decl((names.len(), slots), expr, whole, cx),
+            dc::Stmt::ConstDecl { expr, slot, .. } => self.exec_const(*slot, expr, cx),
             // Imports are resolved during integration; nothing to run.
             dc::Stmt::Import { .. } => Ok(Flow::Normal),
             dc::Stmt::Assign {
@@ -56,118 +35,114 @@ impl Interp {
                 op,
                 ..
             } => {
-                self.exec_assign(targets, rest.as_ref(), expr, *op, frame, fid)?;
+                self.exec_assign(targets, rest.as_ref(), (expr, *op), whole, cx)?;
                 Ok(Flow::Normal)
             }
-            dc::Stmt::Bark { expr, .. } => {
-                let value = self.eval(expr, frame, fid)?;
-                doge_runtime::bark(&value);
-                Ok(Flow::Normal)
-            }
+            dc::Stmt::Bark { expr, .. } => self.exec_bark(expr, whole, cx),
             dc::Stmt::If {
                 branches,
                 else_body,
                 ..
-            } => {
-                for (cond, body) in branches {
-                    if self.eval(cond, frame, fid)?.truthy() {
-                        return self.exec_stmts(body, frame, fid);
-                    }
-                }
-                if let Some(body) = else_body {
-                    return self.exec_stmts(body, frame, fid);
-                }
-                Ok(Flow::Normal)
-            }
+            } => self.exec_if(branches, else_body.as_deref(), cx),
             dc::Stmt::For {
                 vars,
-                rest,
                 iter,
                 body,
+                slots,
+                fresh,
                 ..
-            } => self.exec_for(vars, rest.as_deref(), iter, body, frame, fid),
-            dc::Stmt::While { cond, body, .. } => {
-                loop {
-                    self.mark(fid, cond.span());
-                    if !self.eval(cond, frame, fid)?.truthy() {
-                        break;
-                    }
-                    match self.exec_stmts(body, frame, fid)? {
-                        Flow::Normal | Flow::Continue => {}
-                        Flow::Break => break,
-                        ret @ Flow::Return(_) => return Ok(ret),
-                    }
-                }
-                Ok(Flow::Normal)
-            }
+            } => self.exec_for((vars.len(), slots), iter, (body, fresh), whole, cx),
+            dc::Stmt::While {
+                cond, body, fresh, ..
+            } => self.exec_while(cond, (body, fresh), cx),
             dc::Stmt::FuncDef { name, span, .. } => {
-                let value = self.make_function(*span, name, frame, fid);
-                self.bind_name(frame, name, value);
+                let made = self.make_function(name, cx);
+                let (value, binds) = self.at(made, cx, *span)?;
+                self.bind(cx, (binds, Bind::Declare), value);
                 Ok(Flow::Normal)
             }
-            // Classes are registered during analysis; only top-level object
-            // definitions are supported, matching the compiler.
+            // Registered during analysis; the compiler supports only top-level objects.
             dc::Stmt::ObjDef { .. } => Ok(Flow::Normal),
             dc::Stmt::Try {
                 body,
-                err_name,
-                handler,
+                catch,
+                cleanup,
                 ..
-            } => match self.exec_stmts(body, frame, fid) {
-                Ok(flow) => Ok(flow),
-                Err(err) => {
-                    let value = error_value(&err, &self.cur_path(), self.cur_line);
-                    self.bind_name(frame, err_name, value);
-                    self.exec_stmts(handler, frame, fid)
-                }
-            },
-            dc::Stmt::Return { expr, .. } => {
-                let value = match expr {
-                    Some(expr) => self.eval(expr, frame, fid)?,
-                    None => Value::None,
-                };
-                Ok(Flow::Return(value))
-            }
-            dc::Stmt::Bonk { expr, .. } => {
-                let value = self.eval(expr, frame, fid)?;
-                Err(bonk_error(&value))
-            }
+            } => self.exec_try(body, catch.as_ref(), cleanup.as_deref(), cx),
+            dc::Stmt::Return { expr, .. } => self.exec_return(expr.as_ref(), cx),
+            dc::Stmt::Bonk { expr, .. } => self.exec_bonk(expr, whole, cx),
             dc::Stmt::Amaze { cond, message, .. } => {
-                if self.eval(cond, frame, fid)?.truthy() {
-                    return Ok(Flow::Normal);
-                }
-                // The message is evaluated only on failure, mirroring the compiler.
-                let message = match message {
-                    Some(message) => Some(self.eval(message, frame, fid)?),
-                    None => None,
-                };
-                Err(assert_error(message.as_ref()))
+                self.exec_amaze(cond, message.as_ref(), whole, cx)
             }
             dc::Stmt::Bork { .. } => Ok(Flow::Break),
             dc::Stmt::Continue { .. } => Ok(Flow::Continue),
             dc::Stmt::ExprStmt { expr } => {
-                self.eval(expr, frame, fid)?;
+                self.eval(expr, cx)?;
                 Ok(Flow::Normal)
             }
         }
     }
 
-    /// A `for` loop: snapshot the iterable, then bind each element (destructuring
-    /// when the header names several targets) and run the body, honoring `bork`
-    /// and `continue`.
-    fn exec_for(
+    #[inline(never)]
+    fn exec_decl(
         &mut self,
-        vars: &[String],
-        rest: Option<&str>,
-        iter: &dc::Expr,
-        body: &[dc::Stmt],
-        frame: &Scope,
-        fid: u32,
+        targets: (usize, &[dc::Res]),
+        expr: &dc::Expr,
+        whole: &dc::Stmt,
+        cx: Ctx,
     ) -> DogeResult<Flow> {
-        let iterable = self.eval(iter, frame, fid)?;
-        for item in iter_value(&iterable)? {
-            self.bind_destructure(vars, rest, item, frame, fid)?;
-            match self.exec_stmts(body, frame, fid)? {
+        let value = self.eval(expr, cx)?;
+        let bound = self.bind_destructure(targets, value, Bind::Declare, cx);
+        self.at_stmt(bound, cx, whole)?;
+        Ok(Flow::Normal)
+    }
+
+    #[inline(never)]
+    fn exec_const(&mut self, slot: dc::Res, expr: &dc::Expr, cx: Ctx) -> DogeResult<Flow> {
+        let value = self.eval(expr, cx)?;
+        self.bind(cx, (slot, Bind::Declare), value);
+        Ok(Flow::Normal)
+    }
+
+    #[inline(never)]
+    fn exec_bark(&mut self, expr: &dc::Expr, whole: &dc::Stmt, cx: Ctx) -> DogeResult<Flow> {
+        let value = self.eval(expr, cx)?;
+        let barked = doge_runtime::bark(&value, self);
+        self.at_stmt(barked, cx, whole)?;
+        Ok(Flow::Normal)
+    }
+
+    fn exec_if(
+        &mut self,
+        branches: &[(dc::Expr, Vec<dc::Stmt>)],
+        else_body: Option<&[dc::Stmt]>,
+        cx: Ctx,
+    ) -> DogeResult<Flow> {
+        for (cond, body) in branches {
+            if self.eval(cond, cx)?.truthy() {
+                return self.exec_stmts(body, cx);
+            }
+        }
+        match else_body {
+            Some(body) => self.exec_stmts(body, cx),
+            None => Ok(Flow::Normal),
+        }
+    }
+
+    #[inline(never)]
+    fn exec_while(
+        &mut self,
+        cond: &dc::Expr,
+        (body, fresh): (&[dc::Stmt], &[(String, dc::Res)]),
+        cx: Ctx,
+    ) -> DogeResult<Flow> {
+        loop {
+            self.at(doge_runtime::check_interrupt(), cx, cond.span())?;
+            if !self.eval(cond, cx)?.truthy() {
+                break;
+            }
+            self.renew(cx, fresh);
+            match self.exec_stmts(body, cx)? {
                 Flow::Normal | Flow::Continue => {}
                 Flow::Break => break,
                 ret @ Flow::Return(_) => return Ok(ret),
@@ -176,145 +151,255 @@ impl Interp {
         Ok(Flow::Normal)
     }
 
-    /// Bind `value` to one or more names. A single name with no collector binds
-    /// directly; anything else unpacks the value across the names plus an optional
-    /// trailing `many` collector, exactly like the compiler's destructuring.
-    fn bind_destructure(
+    #[inline(never)]
+    /// `pls`: an error from the body runs the handler, unless the program is
+    /// stopping. The `anyway` block runs after either way out (but not while
+    /// stopping), then the pending outcome resumes; an error inside the cleanup
+    /// replaces it.
+    fn exec_try(
         &mut self,
-        names: &[String],
-        rest: Option<&str>,
+        body: &[dc::Stmt],
+        catch: Option<&dc::Catch>,
+        cleanup: Option<&[dc::Stmt]>,
+        cx: Ctx,
+    ) -> DogeResult<Flow> {
+        let outcome = match (self.exec_stmts(body, cx), catch) {
+            (Err(err), Some(catch)) if !doge_runtime::stopping() => {
+                if catch.name.is_some() {
+                    let value = error_value(&err, &self.sources);
+                    self.bind(cx, (catch.slot, Bind::Fresh), value);
+                }
+                self.exec_stmts(&catch.body, cx)
+            }
+            (outcome, _) => outcome,
+        };
+        match cleanup {
+            Some(cleanup) if !doge_runtime::stopping() => {
+                self.exec_stmts(cleanup, cx)?;
+                outcome
+            }
+            _ => outcome,
+        }
+    }
+
+    fn exec_return(&mut self, expr: Option<&dc::Expr>, cx: Ctx) -> DogeResult<Flow> {
+        let value = match expr {
+            Some(expr) => self.eval(expr, cx)?,
+            None => Value::None,
+        };
+        Ok(Flow::Return(value))
+    }
+
+    #[inline(never)]
+    fn exec_bonk(&mut self, expr: &dc::Expr, whole: &dc::Stmt, cx: Ctx) -> DogeResult<Flow> {
+        let value = self.eval(expr, cx)?;
+        let error = bonk_error(&value, self);
+        Err(self.locate(error, cx, whole.error_span()))
+    }
+
+    #[inline(never)]
+    fn exec_amaze(
+        &mut self,
+        cond: &dc::Expr,
+        message: Option<&dc::Expr>,
+        whole: &dc::Stmt,
+        cx: Ctx,
+    ) -> DogeResult<Flow> {
+        if self.eval(cond, cx)?.truthy() {
+            return Ok(Flow::Normal);
+        }
+        // The message is evaluated only on failure, mirroring the compiler.
+        let message = match message {
+            Some(message) => Some(self.eval(message, cx)?),
+            None => None,
+        };
+        let error = assert_error(message.as_ref(), self);
+        Err(self.locate(error, cx, whole.error_span()))
+    }
+
+    /// `head` is the `for … in …` line an unpacking failure underlines.
+    #[inline(never)]
+    fn exec_for(
+        &mut self,
+        targets: (usize, &[dc::Res]),
+        iter: &dc::Expr,
+        (body, fresh): (&[dc::Stmt], &[(String, dc::Res)]),
+        head: &dc::Stmt,
+        cx: Ctx,
+    ) -> DogeResult<Flow> {
+        let iterable = self.eval(iter, cx)?;
+        for item in self.at(iter_value(iterable), cx, iter.span())? {
+            self.at_stmt(doge_runtime::check_interrupt(), cx, head)?;
+            self.renew(cx, fresh);
+            let bound = self.bind_destructure(targets, item, Bind::Fresh, cx);
+            self.at_stmt(bound, cx, head)?;
+            match self.exec_stmts(body, cx)? {
+                Flow::Normal | Flow::Continue => {}
+                Flow::Break => break,
+                ret @ Flow::Return(_) => return Ok(ret),
+            }
+        }
+        Ok(Flow::Normal)
+    }
+
+    /// Bind `value` to the `count` leading targets and an optional trailing
+    /// collector, `slots` holding each one's place in order.
+    pub(crate) fn bind_destructure(
+        &mut self,
+        (count, slots): (usize, &[dc::Res]),
         value: Value,
-        frame: &Scope,
-        fid: u32,
+        bind: Bind,
+        cx: Ctx,
     ) -> DogeResult<()> {
-        if names.len() == 1 && rest.is_none() {
-            self.bind_name(frame, &names[0], value);
+        let rest = slots.len() > count;
+        if let ([slot], false) = (slots, rest) {
+            self.bind(cx, (*slot, bind), value);
             return Ok(());
         }
-        let mut values = unpack_value(&value, names.len(), rest.is_some())?;
-        if let Some(rest) = rest {
-            let collector = values
-                .pop()
-                .expect("unpack_value returns the collector last");
-            self.bind_name(frame, rest, collector);
+        let values = unpack_value(value, count, rest)?;
+        for (slot, value) in slots.iter().zip(values) {
+            self.bind(cx, (*slot, bind), value);
         }
-        for (name, value) in names.iter().zip(values) {
-            self.bind_name(frame, name, value);
-        }
-        let _ = fid;
         Ok(())
     }
 
-    /// Execute an assignment: a plain, augmented, or destructuring store into one
-    /// or more targets (`name`, `xs[i]`, `x.field`).
+    /// `whole` is the statement, where an unpacking or operator failure is
+    /// located; storing into an item or field fails at its target. Every
+    /// target's object and index evaluate first, left to right, then the right
+    /// side, then the stores, left to right.
+    #[inline(never)]
     fn exec_assign(
         &mut self,
         targets: &[dc::Expr],
         rest: Option<&dc::Expr>,
-        expr: &dc::Expr,
-        op: Option<dc::BinOp>,
-        frame: &Scope,
-        fid: u32,
+        (expr, op): (&dc::Expr, Option<dc::BinOp>),
+        whole: &dc::Stmt,
+        cx: Ctx,
     ) -> DogeResult<()> {
         if let Some(op) = op {
-            // Augmented assignment is single-target (parser-guaranteed).
-            return self.exec_augmented(&targets[0], op, expr, frame, fid);
+            #[expect(
+                clippy::unreachable,
+                reason = "the parser gives an augmented assignment exactly one target"
+            )]
+            let [target] = targets
+            else {
+                unreachable!("compiler bug: an augmented assignment has one target")
+            };
+            return self.exec_augmented(target, (op, expr), whole, cx);
         }
-        let value = self.eval(expr, frame, fid)?;
-        if targets.len() == 1 && rest.is_none() {
-            return self.assign_target(&targets[0], value, frame, fid);
+        if let ([target @ dc::Expr::Ident { res, .. }], None) = (targets, rest) {
+            if let Some((name, tail)) = dc::self_append(target, expr) {
+                let old = self.read_name(cx, name, *res)?;
+                let tail = self.eval(tail, cx)?;
+                let appended = self.append_to(cx, *res, old, &tail);
+                return self.at_stmt(appended, cx, whole);
+            }
         }
-        let mut values = unpack_value(&value, targets.len(), rest.is_some())?;
-        if let Some(rest) = rest {
-            let collector = values
-                .pop()
-                .expect("unpack_value returns the collector last");
-            self.assign_target(rest, collector, frame, fid)?;
+        let places = targets
+            .iter()
+            .chain(rest)
+            .map(|target| self.place(target, cx))
+            .collect::<DogeResult<Vec<_>>>()?;
+        let value = self.eval(expr, cx)?;
+        if let [place] = places.as_slice() {
+            return self.store_place(place, value, cx);
         }
-        for (target, value) in targets.iter().zip(values) {
-            self.assign_target(target, value, frame, fid)?;
+        let unpacked = unpack_value(value, targets.len(), rest.is_some());
+        let values = self.at_stmt(unpacked, cx, whole)?;
+        for (place, value) in places.iter().zip(values) {
+            self.store_place(place, value, cx)?;
         }
         Ok(())
     }
 
-    /// `target op= rhs`: read the target once, combine it with the right-hand side,
-    /// and store the result back. Index/field receivers are evaluated once.
+    /// `target op= rhs`, left to right: the target's object and index, its
+    /// current value, then `rhs`. Reading and storing fail at the target, the
+    /// operator at the `whole` statement.
     fn exec_augmented(
         &mut self,
         target: &dc::Expr,
-        op: dc::BinOp,
-        rhs: &dc::Expr,
-        frame: &Scope,
-        fid: u32,
+        (op, rhs): (dc::BinOp, &dc::Expr),
+        whole: &dc::Stmt,
+        cx: Ctx,
     ) -> DogeResult<()> {
-        let rhs = self.eval(rhs, frame, fid)?;
-        match target {
-            dc::Expr::Ident { name, .. } => {
-                let current = self.read_name(frame, fid, name)?;
-                let updated = self.binop(op, current, rhs)?;
-                self.store_name(frame, fid, name, updated);
+        let place = self.place(target, cx)?;
+        let current = match &place {
+            Place::Name { name, res } => self.read_name(cx, name, *res)?,
+            Place::Item { recv, idx, at } => {
+                self.at(doge_runtime::index_get(recv, idx), cx, *at)?
+            }
+            Place::Field { recv, name, at } => {
+                self.at(doge_runtime::attr_get(recv, name), cx, *at)?
+            }
+        };
+        let rhs = self.eval(rhs, cx)?;
+        if let (Place::Name { res, .. }, dc::BinOp::Add) = (&place, op) {
+            let appended = self.append_to(cx, *res, current, &rhs);
+            return self.at_stmt(appended, cx, whole);
+        }
+        let updated = self.binop(op, &current, &rhs);
+        let updated = self.at_stmt(updated, cx, whole)?;
+        self.store_place(&place, updated, cx)
+    }
+
+    /// Evaluate what `target` writes to: a name, or an item's or field's object
+    /// (and index).
+    fn place<'t>(&mut self, target: &'t dc::Expr, cx: Ctx) -> DogeResult<Place<'t>> {
+        Ok(match target {
+            dc::Expr::Index { obj, index, .. } => {
+                let recv = self.eval(obj, cx)?;
+                let idx = self.eval(index, cx)?;
+                Place::Item {
+                    recv,
+                    idx,
+                    at: target.span(),
+                }
+            }
+            dc::Expr::Attr { obj, name, .. } => Place::Field {
+                recv: self.eval(obj, cx)?,
+                name,
+                at: target.span(),
+            },
+            dc::Expr::Ident { name, res, .. } => Place::Name { name, res: *res },
+            #[expect(
+                clippy::unreachable,
+                reason = "the parser accepts only a name, an item or a field as a target"
+            )]
+            _ => unreachable!("compiler bug: the parser guarantees a valid assign target"),
+        })
+    }
+
+    fn store_place(&mut self, place: &Place, value: Value, cx: Ctx) -> DogeResult<()> {
+        match place {
+            Place::Name { res, .. } => {
+                self.store(cx, *res, value);
                 Ok(())
             }
-            dc::Expr::Index { obj, index, .. } => {
-                let recv = self.eval(obj, frame, fid)?;
-                let idx = self.eval(index, frame, fid)?;
-                let current = doge_runtime::index_get(&recv, &idx)?;
-                let updated = self.binop(op, current, rhs)?;
-                index_set(&recv, &idx, updated)
+            Place::Item { recv, idx, at } => self.at(index_set(recv, idx, value), cx, *at),
+            Place::Field { recv, name, at } => {
+                let set = doge_runtime::attr_set_member(recv, name, value, &|cid, n| {
+                    self.class_const(cid, n).is_some()
+                });
+                self.at(set, cx, *at)
             }
-            dc::Expr::Attr { obj, name, .. } => {
-                let recv = self.eval(obj, frame, fid)?;
-                let current = doge_runtime::attr_get(&recv, name)?;
-                let updated = self.binop(op, current, rhs)?;
-                doge_runtime::attr_set(&recv, name, updated)
-            }
-            // The parser guarantees a valid augmented target.
-            _ => Ok(()),
         }
     }
+}
 
-    /// Store `value` into an assignment target (`name`, `xs[i]`, or `x.field`).
-    fn assign_target(
-        &mut self,
-        target: &dc::Expr,
-        value: Value,
-        frame: &Scope,
-        fid: u32,
-    ) -> DogeResult<()> {
-        match target {
-            dc::Expr::Ident { name, .. } => {
-                self.store_name(frame, fid, name, value);
-                Ok(())
-            }
-            dc::Expr::Index { obj, index, .. } => {
-                let recv = self.eval(obj, frame, fid)?;
-                let idx = self.eval(index, frame, fid)?;
-                index_set(&recv, &idx, value)
-            }
-            dc::Expr::Attr { obj, name, .. } => {
-                let recv = self.eval(obj, frame, fid)?;
-                doge_runtime::attr_set(&recv, name, value)
-            }
-            _ => Ok(()),
-        }
-    }
-
-    /// Declare or overwrite `name` in `frame`, reusing its existing cell so a
-    /// closure that captured it keeps seeing updates.
-    pub(crate) fn bind_name(&self, frame: &Scope, name: &str, value: Value) {
-        if let Some(existing) = frame.borrow().get(name) {
-            *existing.borrow_mut() = value;
-            return;
-        }
-        frame.borrow_mut().insert(name.to_string(), cell(value));
-    }
-
-    /// Reassign an already-declared `name`, updating whichever scope holds it.
-    fn store_name(&self, frame: &Scope, fid: u32, name: &str, value: Value) {
-        if let Some(existing) = self.lookup(frame, fid, name) {
-            *existing.borrow_mut() = value;
-        } else {
-            frame.borrow_mut().insert(name.to_string(), cell(value));
-        }
-    }
+/// An assignment target with its object (and index) already evaluated.
+enum Place<'t> {
+    Name {
+        name: &'t str,
+        res: dc::Res,
+    },
+    Item {
+        recv: Value,
+        idx: Value,
+        at: dc::Span,
+    },
+    Field {
+        recv: Value,
+        name: &'t str,
+        at: dc::Span,
+    },
 }

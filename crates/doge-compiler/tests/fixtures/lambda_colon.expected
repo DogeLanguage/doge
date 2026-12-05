@@ -1,0 +1,7 @@
+very much. much colon. (error E0216)
+
+  tests/fixtures/lambda_colon.doge:1:22
+  1 | such double = much x x * 2
+    |                      ^ doge expected : after this much function's parameters
+
+such fix: much x: x + 1

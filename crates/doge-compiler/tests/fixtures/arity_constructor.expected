@@ -1,0 +1,7 @@
+very args. much wrong. (error E0401)
+
+  tests/fixtures/arity_constructor.doge:6:10
+  6 | such s = Shibe("kabosu")
+    |          ^^^^^^^^^^^^^^^ Shibe takes 2 arguments, got 1
+
+such fix: Shibe(name, age)

@@ -1,0 +1,7 @@
+very anyway. much colon. (error E0222)
+
+  tests/fixtures/anyway_colon.doge:3:7
+  3 | anyway:
+    |       ^ anyway opens its block bare, like pls
+
+such fix: drop the :

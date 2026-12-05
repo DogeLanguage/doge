@@ -1,0 +1,7 @@
+very keyword. much unknown. (error E0407)
+
+  tests/fixtures/kwargs_vararg.doge:4:22
+  4 | bark party("kabosu", guests = 1)
+    |                      ^^^^^^ guests is the many parameter and cannot be given by keyword
+
+such fix: party(host, many guests)

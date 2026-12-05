@@ -1,0 +1,29 @@
+such g = 1
+if true:
+    such inner = 2
+for i in range(3):
+    such loopvar = i
+such f:
+    g = g + 1
+    return [g, inner, loopvar]
+wow
+bark f()
+such make:
+    such n = 0
+    such inc:
+        n += 1
+        return n
+    wow
+    return inc
+wow
+such c = make()
+c()
+bark c()
+such fs = []
+for k in range(3):
+    such h:
+        return k
+    wow
+    fs.append(h)
+bark [fs[0](), fs[2]()]
+wow

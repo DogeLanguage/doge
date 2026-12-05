@@ -1,1 +1,7 @@
-very hole. much open.
+very hole. much open. (error E0110)
+
+  tests/fixtures/interp_unclosed_hole.doge:1:12
+  1 | bark "oops {1 + 2"
+    |            ^^^^^^^ this {…} interpolation never closes
+
+such fix: add a closing } on this line

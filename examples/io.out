@@ -5,3 +5,9 @@ much wow
 true
 false
 IOError
+new
+["data.txt"]
+cannot read io_scratch_dir/data.txt: it is not valid UTF-8 text (byte 2 is not part of a character)
+b"ok\xff"
+ValueError: fetch.read: the path contains a NUL character (\0), which the operating system cannot take
+ValueError: env.get needs a variable name that is not empty and has no =, got ""

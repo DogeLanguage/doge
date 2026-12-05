@@ -1,25 +1,80 @@
-//! Turning a project's `doge.toml` into a [`DependencyMap`] the module loader can
-//! resolve `so <alias>` imports against. Path dependencies are resolved from disk
-//! here; git dependencies are handed to a caller-supplied `git_dir` closure (only
-//! `dogelang` shells out to git and touches the cache — this crate stays free of
-//! network and cache concerns). Resolution follows the dependency graph
-//! transitively, keying each package by its canonical root directory so a file's
-//! owning package (and thus which dependencies it can see) is unambiguous.
+//! Path dependencies resolve from disk; git dependencies go through the caller's
+//! `git_dir` closure, so this crate stays free of network and cache concerns.
+//! Packages are keyed by canonical root directory so a file's owning package (and
+//! thus which dependencies it can see) is unambiguous.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use crate::diagnostics::{source_line, split_source_lines, Diagnostic};
+use crate::diagnostics::{codes, line_span, split_source_lines, Code, Diagnostic};
 use crate::manifest::{self, Dependency, DependencySource, GitRev, Manifest, MANIFEST_NAME};
+use crate::token::Span;
 
-/// Every package in a resolved project: canonical package-root directory → the
-/// aliases that package declares → the canonical entry `.doge` file each binds.
-/// The loader finds a file's owning package by walking its canonical ancestors to
-/// the nearest directory present as a key here.
-pub type DependencyMap = HashMap<PathBuf, HashMap<String, PathBuf>>;
+/// Every package in a resolved project, by canonical package-root directory. The
+/// loader finds a file's owning package by walking its canonical ancestors to the
+/// nearest directory present here.
+#[derive(Debug, Clone, Default)]
+pub struct DependencyMap {
+    packages: HashMap<PathBuf, ResolvedPackage>,
+}
 
-const MANIFEST_HEADLINE: &str = "very manifest. much confuse.";
-const RESOLVE_HEADLINE: &str = "very dependency. much missing.";
+/// One package of a resolved project.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ResolvedPackage {
+    /// The aliases the package declares → the canonical entry `.doge` file each binds.
+    pub aliases: HashMap<String, PathBuf>,
+    /// Reached only through a git dependency (directly, or as a path dependency of a
+    /// git package): its files' warnings are not shown, as cargo caps the lints of a
+    /// dependency that is not local. Errors in it still are.
+    pub from_git: bool,
+    /// What its files' paths start with in a runtime error report (and so in a
+    /// built binary): nothing for the project itself, `<name>-<version>` for a
+    /// dependency, so no build machine's directories show.
+    pub shown_as: String,
+}
+
+impl DependencyMap {
+    pub fn new() -> DependencyMap {
+        DependencyMap::default()
+    }
+
+    pub fn insert(&mut self, root: PathBuf, package: ResolvedPackage) {
+        self.packages.insert(root, package);
+    }
+
+    /// The package whose canonical root is `root`.
+    pub fn package(&self, root: &Path) -> Option<&ResolvedPackage> {
+        self.packages.get(root)
+    }
+
+    /// The root of the package that owns the canonical directory `home`: the
+    /// nearest ancestor (or `home` itself) in the map. `None` outside every
+    /// package (a bare script with no project).
+    pub(crate) fn owner_root(&self, home: &Path) -> Option<PathBuf> {
+        home.ancestors()
+            .find(|candidate| self.packages.contains_key(*candidate))
+            .map(Path::to_path_buf)
+    }
+}
+
+/// Why a `git_dir` closure could not provide a git dependency, reported at the
+/// dependency's line in `doge.toml` under `code`. A plain `String` converts as
+/// an unresolved dependency with a hint to fetch with `doge bark`.
+pub struct FetchError {
+    pub code: Code,
+    pub message: String,
+    pub hint: String,
+}
+
+impl From<String> for FetchError {
+    fn from(message: String) -> FetchError {
+        FetchError {
+            code: codes::DEPENDENCY_UNRESOLVED,
+            message,
+            hint: "run doge bark to fetch dependencies".to_string(),
+        }
+    }
+}
 
 /// The nearest ancestor of `start` (inclusive) that holds a `doge.toml`, or
 /// `None` when `start` is not inside any project.
@@ -35,19 +90,22 @@ pub fn discover_root(start: &Path) -> Option<PathBuf> {
     None
 }
 
-/// Read and parse the `doge.toml` at `root`.
 pub fn read_manifest(root: &Path) -> Result<Manifest, Diagnostic> {
     let path = root.join(MANIFEST_NAME);
     let source = std::fs::read_to_string(&path).map_err(|err| {
+        let (cause, fix) = crate::diagnostics::read_problem(&path, &err);
+        let fix = match err.kind() {
+            std::io::ErrorKind::NotFound => "every project has a doge.toml at its root",
+            _ => fix,
+        };
         Diagnostic::new(
+            codes::MANIFEST_INVALID,
             path.to_string_lossy(),
-            1,
-            1,
+            Span::default(),
             "",
-            format!("doge could not read the manifest: {err}"),
+            format!("doge could not read the manifest: {cause}"),
         )
-        .with_headline(MANIFEST_HEADLINE)
-        .with_hint("every project has a doge.toml at its root")
+        .with_hint(fix)
     })?;
     manifest::parse(&path.to_string_lossy(), &source)
 }
@@ -55,41 +113,93 @@ pub fn read_manifest(root: &Path) -> Result<Manifest, Diagnostic> {
 /// Resolve `root`'s dependency graph into a [`DependencyMap`]. `git_dir` turns a
 /// git source into a local package directory (fetching or reading a cache); a
 /// path dependency is resolved relative to the package declaring it.
-pub fn resolve_project<F>(root: &Path, git_dir: &mut F) -> Result<DependencyMap, Diagnostic>
+pub fn resolve_project<F, E>(root: &Path, git_dir: &mut F) -> Result<DependencyMap, Diagnostic>
 where
-    F: FnMut(&str, &GitRev) -> Result<PathBuf, String>,
+    F: FnMut(&str, &GitRev) -> Result<PathBuf, E>,
+    E: Into<FetchError>,
 {
-    let mut map = DependencyMap::new();
+    let mut graph = Graph::default();
     let root_manifest = read_manifest(root)?;
-    resolve_package(root, &root_manifest, &mut map, git_dir)?;
-    Ok(map)
+    let root = resolve_package(root, &root_manifest, &mut graph, git_dir)?;
+    Ok(graph.into_map(&root))
 }
 
-/// Resolve one package's dependencies into `map` and recurse into each. `manifest`
-/// is the already-parsed manifest for `pkg`.
-fn resolve_package<F>(
+/// The packages found so far, with the path-dependency edges between them.
+#[derive(Default)]
+struct Graph {
+    packages: HashMap<PathBuf, HashMap<String, PathBuf>>,
+    /// Each package's `<name>-<version>`, by canonical root.
+    labels: HashMap<PathBuf, String>,
+    /// `(declaring package, path dependency)`, both canonical roots.
+    path_edges: Vec<(PathBuf, PathBuf)>,
+}
+
+impl Graph {
+    /// The map, every package marked `from_git` unless a chain of path
+    /// dependencies leads to it from `root`.
+    fn into_map(self, root: &Path) -> DependencyMap {
+        let mut local = vec![root.to_path_buf()];
+        let mut next = 0;
+        while let Some(package) = local.get(next).cloned() {
+            next += 1;
+            for (from, to) in &self.path_edges {
+                if *from == package && !local.contains(to) {
+                    local.push(to.clone());
+                }
+            }
+        }
+        let mut labels = self.labels;
+        let packages = self
+            .packages
+            .into_iter()
+            .map(|(package, aliases)| {
+                let from_git = !local.contains(&package);
+                let label = labels.remove(&package).unwrap_or_default();
+                let shown_as = if package == root {
+                    String::new()
+                } else {
+                    label
+                };
+                let resolved = ResolvedPackage {
+                    aliases,
+                    from_git,
+                    shown_as,
+                };
+                (package, resolved)
+            })
+            .collect();
+        DependencyMap { packages }
+    }
+}
+
+/// Resolve one package's dependencies into `graph` and recurse into each, giving
+/// the package's canonical root. `manifest` is the already-parsed manifest for `pkg`.
+fn resolve_package<F, E>(
     pkg: &Path,
     manifest: &Manifest,
-    map: &mut DependencyMap,
+    graph: &mut Graph,
     git_dir: &mut F,
-) -> Result<(), Diagnostic>
+) -> Result<PathBuf, Diagnostic>
 where
-    F: FnMut(&str, &GitRev) -> Result<PathBuf, String>,
+    F: FnMut(&str, &GitRev) -> Result<PathBuf, E>,
+    E: Into<FetchError>,
 {
     let canon = std::fs::canonicalize(pkg).map_err(|err| {
+        let (cause, fix) = crate::diagnostics::io_problem(&err);
         Diagnostic::new(
+            codes::DEPENDENCY_UNRESOLVED,
             pkg.to_string_lossy(),
-            1,
-            1,
+            Span::default(),
             "",
-            format!("doge could not open the project directory: {err}"),
+            format!("doge could not open the project directory: {cause}"),
         )
-        .with_headline(RESOLVE_HEADLINE)
-        .with_hint("check the project path")
+        .with_hint(fix)
     })?;
     // Reserve the slot before recursing so a dependency cycle terminates instead
     // of looping; the real entry map replaces it once the deps are resolved.
-    map.insert(canon.clone(), HashMap::new());
+    graph.packages.insert(canon.clone(), HashMap::new());
+    let label = format!("{}-{}", manifest.name, manifest.version);
+    graph.labels.insert(canon.clone(), label);
 
     let manifest_path = pkg.join(MANIFEST_NAME).to_string_lossy().into_owned();
     let mut aliases = HashMap::new();
@@ -112,35 +222,41 @@ where
         aliases.insert(dep.alias.clone(), entry_canon);
 
         if let Ok(dep_canon) = std::fs::canonicalize(&dep_dir) {
-            if !map.contains_key(&dep_canon) {
-                resolve_package(&dep_dir, &dep_manifest, map, git_dir)?;
+            if matches!(dep.source, DependencySource::Path(_)) {
+                graph.path_edges.push((canon.clone(), dep_canon.clone()));
+            }
+            if !graph.packages.contains_key(&dep_canon) {
+                resolve_package(&dep_dir, &dep_manifest, graph, git_dir)?;
             }
         }
     }
 
-    map.insert(canon, aliases);
-    Ok(())
+    graph.packages.insert(canon.clone(), aliases);
+    Ok(canon)
 }
 
 /// The local directory for one dependency: a path source resolved against the
 /// declaring package, or a git source handed to `git_dir`.
-fn dep_directory<F>(
+fn dep_directory<F, E>(
     pkg: &Path,
     manifest_path: &str,
     dep: &Dependency,
     git_dir: &mut F,
 ) -> Result<PathBuf, Diagnostic>
 where
-    F: FnMut(&str, &GitRev) -> Result<PathBuf, String>,
+    F: FnMut(&str, &GitRev) -> Result<PathBuf, E>,
+    E: Into<FetchError>,
 {
     match &dep.source {
         DependencySource::Path(rel) => Ok(pkg.join(rel)),
-        DependencySource::Git { url, rev } => git_dir(url, rev).map_err(|message| {
-            resolve_diag(
+        DependencySource::Git { url, rev } => git_dir(url, rev).map_err(|failure| {
+            let failure = failure.into();
+            manifest_diag(
+                failure.code,
                 manifest_path,
-                dep,
-                &message,
-                "run doge bark to fetch dependencies",
+                Some(dep.line),
+                &failure.message,
+                &failure.hint,
             )
         }),
     }
@@ -165,15 +281,63 @@ fn read_dep_manifest(
     manifest::parse(&path.to_string_lossy(), &source)
 }
 
-/// A dependency-resolution diagnostic anchored at the dependency's line in the
-/// declaring `doge.toml`.
 fn resolve_diag(manifest_path: &str, dep: &Dependency, message: &str, hint: &str) -> Diagnostic {
-    let line = std::fs::read_to_string(manifest_path)
-        .map(|source| source_line(&split_source_lines(&source), dep.line))
-        .unwrap_or_default();
-    Diagnostic::new(manifest_path, dep.line, 1, line, message)
-        .with_headline(RESOLVE_HEADLINE)
-        .with_hint(hint)
+    manifest_diag(
+        codes::DEPENDENCY_UNRESOLVED,
+        manifest_path,
+        Some(dep.line),
+        message,
+        hint,
+    )
+}
+
+/// A diagnostic at `line` of the `doge.toml` at `manifest_path` (a dependency's
+/// declaration, the `entry` key), or on the whole file without one.
+fn manifest_diag(
+    code: Code,
+    manifest_path: &str,
+    line: Option<u32>,
+    message: &str,
+    hint: &str,
+) -> Diagnostic {
+    let source = std::fs::read_to_string(manifest_path).unwrap_or_default();
+    let diag = match line {
+        Some(line) => Diagnostic::at(
+            code,
+            manifest_path,
+            &split_source_lines(&source),
+            line_span(&source, line),
+            message,
+        ),
+        None => Diagnostic::new(code, manifest_path, Span::default(), "", message),
+    };
+    diag.with_hint(hint)
+}
+
+/// The project's entry script, `[package].entry` under `root`, or E0701 at the
+/// `entry` line (on the whole manifest for the default) when nothing is there.
+pub fn entry_script(root: &Path, manifest: &Manifest) -> Result<PathBuf, Diagnostic> {
+    let entry = root.join(&manifest.entry);
+    if entry.exists() {
+        return Ok(entry);
+    }
+    let hint = match manifest.entry_line {
+        Some(_) => format!(
+            "fix [package].entry, which is relative to the project root, or create {}",
+            manifest.entry
+        ),
+        None => format!(
+            "create {}, or set entry = \"…\" under [package]",
+            manifest.entry
+        ),
+    };
+    Err(manifest_diag(
+        codes::MANIFEST_INVALID,
+        &root.join(MANIFEST_NAME).to_string_lossy(),
+        manifest.entry_line,
+        &format!("the project's entry {} does not exist", manifest.entry),
+        &hint,
+    ))
 }
 
 #[cfg(test)]
@@ -208,6 +372,10 @@ mod tests {
         std::fs::canonicalize(path).expect("path should exist")
     }
 
+    fn package<'m>(map: &'m DependencyMap, root: &Path) -> &'m ResolvedPackage {
+        map.package(&canon(root)).expect("a resolved package")
+    }
+
     #[test]
     fn resolves_a_transitive_path_dependency_graph() {
         let dir = TempDir::new("path-graph");
@@ -231,18 +399,22 @@ mod tests {
         dir.write("app/main.doge", "so greet\nbark greet.hi()\nwow\n");
 
         let app = dir.0.join("app");
-        let map = resolve_project(&app, &mut |_, _| unreachable!("no git deps here"))
-            .expect("should resolve");
+        let map = resolve_project(&app, &mut |_, _| -> Result<PathBuf, String> {
+            unreachable!("no git deps here")
+        })
+        .expect("should resolve");
 
         assert_eq!(
-            map[&canon(&app)]["greet"],
+            package(&map, &app).aliases["greet"],
             canon(&dir.0.join("greet/main.doge"))
         );
         assert_eq!(
-            map[&canon(&dir.0.join("greet"))]["util"],
+            package(&map, &dir.0.join("greet")).aliases["util"],
             canon(&dir.0.join("util/main.doge"))
         );
-        assert!(map[&canon(&dir.0.join("util"))].is_empty());
+        let util = package(&map, &dir.0.join("util"));
+        assert!(util.aliases.is_empty());
+        assert!(!util.from_git, "path dependencies of the project are local");
     }
 
     #[test]
@@ -263,15 +435,48 @@ mod tests {
             calls += 1;
             assert_eq!(url, "https://example.com/cool.git");
             assert_eq!(rev.as_ref_name(), Some("v1"));
-            Ok(vendor.clone())
+            Ok::<_, String>(vendor.clone())
         })
         .expect("should resolve");
 
         assert_eq!(calls, 1, "the git closure runs once for the git dep");
-        assert_eq!(
-            map[&canon(&dir.0.join("app"))]["cool"],
-            canon(&vendor.join("main.doge"))
+        let app = package(&map, &dir.0.join("app"));
+        assert_eq!(app.aliases["cool"], canon(&vendor.join("main.doge")));
+        assert!(!app.from_git);
+        assert!(package(&map, &vendor).from_git);
+    }
+
+    #[test]
+    fn a_path_dependency_of_a_git_package_is_from_git_unless_the_project_also_uses_it() {
+        let dir = TempDir::new("git-origin");
+        dir.write(
+            "vendor/cool/doge.toml",
+            "[package]\nname = \"cool\"\n\n[dependencies]\ninner = { path = \"inner\" }\nshared = { path = \"../../shared\" }\n",
         );
+        dir.write("vendor/cool/main.doge", "so inner\nso shared\nwow\n");
+        dir.write(
+            "vendor/cool/inner/doge.toml",
+            "[package]\nname = \"inner\"\n",
+        );
+        dir.write("vendor/cool/inner/main.doge", "wow\n");
+        dir.write("shared/doge.toml", "[package]\nname = \"shared\"\n");
+        dir.write("shared/main.doge", "wow\n");
+        dir.write(
+            "app/doge.toml",
+            "[package]\nname = \"app\"\n\n[dependencies]\ncool = { git = \"https://example.com/cool.git\", tag = \"v1\" }\nshared = { path = \"../shared\" }\n",
+        );
+        dir.write("app/main.doge", "so cool\nso shared\nwow\n");
+
+        let vendor = dir.0.join("vendor/cool");
+        let map = resolve_project(&dir.0.join("app"), &mut |_, _| {
+            Ok::<_, String>(vendor.clone())
+        })
+        .expect("should resolve");
+
+        assert!(package(&map, &vendor).from_git);
+        assert!(package(&map, &vendor.join("inner")).from_git);
+        assert!(!package(&map, &dir.0.join("shared")).from_git);
+        assert!(!package(&map, &dir.0.join("app")).from_git);
     }
 
     #[test]
@@ -300,9 +505,25 @@ mod tests {
         );
         dir.write("app/main.doge", "so gone\nwow\n");
 
-        let err = resolve_project(&dir.0.join("app"), &mut |_, _| unreachable!())
-            .expect_err("a missing path dep should fail");
-        assert_eq!(err.headline, RESOLVE_HEADLINE);
+        let err = resolve_project(&dir.0.join("app"), &mut |_, _| -> Result<PathBuf, String> {
+            unreachable!()
+        })
+        .expect_err("a missing path dep should fail");
+        assert_eq!(err.code, codes::DEPENDENCY_UNRESOLVED);
         assert!(err.message.contains("no package"));
+    }
+
+    #[test]
+    fn a_missing_manifest_reads_in_plain_words() {
+        let dir = TempDir::new("no-manifest");
+        let err = read_manifest(&dir.0).expect_err("there is no doge.toml");
+        assert_eq!(
+            err.message,
+            "doge could not read the manifest: it does not exist"
+        );
+        assert_eq!(
+            err.hint.as_deref(),
+            Some("every project has a doge.toml at its root")
+        );
     }
 }

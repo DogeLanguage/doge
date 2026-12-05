@@ -1,125 +1,218 @@
-//! Adapt `doge-compiler` diagnostics and completions to LSP types. Language logic
-//! stays in the compiler: diagnostics use `load` + `check_program`, and completion
-//! uses `doge_compiler::complete`.
+//! Positions, ranges, and diagnostics between the compiler's byte offsets and
+//! the protocol's lines and columns, in whichever encoding was negotiated.
 
-use doge_compiler::{Completion, CompletionKind};
+use std::collections::HashMap;
+
+use doge_compiler::{codes, Code, Severity, Span, Suggestion};
 use lsp_types::{
-    CompletionItem, CompletionItemKind, CompletionParams, Diagnostic, DiagnosticSeverity, Position,
-    Range, Url,
+    CodeAction, CodeActionKind, Diagnostic, DiagnosticRelatedInformation, DiagnosticSeverity,
+    DiagnosticTag, Location, NumberOrString, Position, PositionEncodingKind, Range, TextEdit, Url,
+    WorkspaceEdit,
 };
+use serde_json::{json, Value};
 
-use crate::Documents;
-
-/// The diagnostics for `text` (the editor's current buffer for `uri`): zero when
-/// it compiles, or the single front-end error otherwise (the compiler stops at
-/// the first problem, so a failed check yields exactly one).
-pub fn diagnostics_for(uri: &Url, text: &str) -> Vec<Diagnostic> {
-    let path = document_path(uri);
-    let outcome = match load_document(&path, text) {
-        Ok(program) => doge_compiler::check_program(&program),
-        Err(diag) => Err(diag),
-    };
-    match outcome {
-        Ok(()) => Vec::new(),
-        Err(diag) => vec![to_lsp_diagnostic(&path, &diag)],
-    }
+/// What a protocol column counts. UTF-8 when the client offers it, since the
+/// compiler's offsets are bytes; otherwise the protocol's default, UTF-16.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Encoding {
+    Utf8,
+    Utf16,
 }
 
-/// Load `path`'s program, resolving project dependencies when the file lives in a
-/// project. The server never fetches: path dependencies resolve from disk, and a
-/// git dependency that hasn't been fetched yet surfaces as one honest diagnostic
-/// pointing the user at `doge bark` (rather than a false "unknown module").
-#[allow(clippy::result_large_err)]
-fn load_document(
-    path: &str,
-    text: &str,
-) -> Result<doge_compiler::Program, doge_compiler::Diagnostic> {
-    let start = std::path::Path::new(path)
-        .parent()
-        .map(std::path::Path::to_path_buf)
-        .unwrap_or_else(|| std::path::PathBuf::from("."));
-    match doge_compiler::discover_root(&start) {
-        Some(root) => {
-            let mut git = |_url: &str, _rev: &doge_compiler::GitRev| {
-                Err("this git dependency isn't fetched yet".to_string())
-            };
-            let deps = doge_compiler::resolve_project(&root, &mut git)?;
-            doge_compiler::load_program_with_deps(path, text, deps)
+impl Encoding {
+    pub fn negotiate(offered: Option<&[PositionEncodingKind]>) -> Encoding {
+        match offered {
+            Some(kinds) if kinds.contains(&PositionEncodingKind::UTF8) => Encoding::Utf8,
+            _ => Encoding::Utf16,
         }
-        None => doge_compiler::load(path, text),
+    }
+
+    pub fn kind(self) -> PositionEncodingKind {
+        match self {
+            Encoding::Utf8 => PositionEncodingKind::UTF8,
+            Encoding::Utf16 => PositionEncodingKind::UTF16,
+        }
+    }
+
+    fn width(self, c: char) -> u32 {
+        match self {
+            Encoding::Utf8 => c.len_utf8() as u32,
+            Encoding::Utf16 => c.len_utf16() as u32,
+        }
     }
 }
 
-/// The completion items offered at the request's cursor position, from the
-/// buffer the editor last sent us. An unknown document yields nothing.
-pub fn completions_for(docs: &Documents, params: &CompletionParams) -> Vec<CompletionItem> {
-    let uri = &params.text_document_position.text_document.uri;
-    let position = params.text_document_position.position;
-    let Some(text) = docs.text(uri) else {
-        return Vec::new();
-    };
-    let path = document_path(uri);
-    // LSP positions are 0-based; the compiler's spans are 1-based.
-    doge_compiler::complete(&path, text, position.line + 1, position.character + 1)
-        .into_iter()
-        .map(to_completion_item)
-        .collect()
+/// One text, ready to turn byte offsets into positions and back.
+pub struct LineIndex<'t> {
+    text: &'t str,
+    line_starts: Vec<usize>,
+    encoding: Encoding,
 }
 
-/// A filesystem path for `uri` (so imports resolve from disk), falling back to
-/// the raw URI string for a non-file document.
-fn document_path(uri: &Url) -> String {
-    uri.to_file_path()
-        .ok()
-        .and_then(|path| path.to_str().map(str::to_string))
-        .unwrap_or_else(|| uri.to_string())
-}
-
-/// Map one doge [`doge_compiler::Diagnostic`] to an LSP diagnostic, keeping the
-/// meme headline and `such fix` hint so the doge flavor reaches the editor. When
-/// the error is in an imported file rather than the active one, it is anchored at
-/// the top and its real location is named in the message (v1 does not open other
-/// files to place the squiggle).
-fn to_lsp_diagnostic(doc_path: &str, diag: &doge_compiler::Diagnostic) -> Diagnostic {
-    let same_file = diag.path == doc_path;
-    let position = if same_file {
-        Position::new(diag.line.saturating_sub(1), diag.col.saturating_sub(1))
-    } else {
-        Position::new(0, 0)
-    };
-    let end = Position::new(position.line, position.character + 1);
-
-    let mut message = format!("{}\n\n{}", diag.headline, diag.message);
-    if !same_file {
-        message.push_str(&format!("\n\nin {}:{}", diag.path, diag.line));
+impl<'t> LineIndex<'t> {
+    pub fn new(text: &'t str, encoding: Encoding) -> LineIndex<'t> {
+        let line_starts = std::iter::once(0)
+            .chain(text.match_indices('\n').map(|(at, _)| at + 1))
+            .collect();
+        LineIndex {
+            text,
+            line_starts,
+            encoding,
+        }
     }
+
+    pub fn position(&self, offset: u32) -> Position {
+        let mut offset = (offset as usize).min(self.text.len());
+        while !self.text.is_char_boundary(offset) {
+            offset -= 1;
+        }
+        let line = self.line_starts.partition_point(|start| *start <= offset) - 1;
+        let character = self.text[self.line_starts[line]..offset]
+            .chars()
+            .map(|c| self.encoding.width(c))
+            .sum();
+        Position::new(line as u32, character)
+    }
+
+    /// The byte offset of `position`; a column past the end of its line is the
+    /// line's end, and a line past the end of the text is the text's end.
+    pub fn offset(&self, position: Position) -> usize {
+        let Some(&start) = self.line_starts.get(position.line as usize) else {
+            return self.text.len();
+        };
+        let line = self.text[start..].split('\n').next().unwrap_or_default();
+        let mut units = 0;
+        for (at, c) in line.char_indices() {
+            if units >= position.character {
+                return start + at;
+            }
+            units += self.encoding.width(c);
+        }
+        start + line.len()
+    }
+
+    pub fn range(&self, span: Span) -> Range {
+        Range::new(self.position(span.start), self.position(span.end))
+    }
+
+    /// The text `span` covers.
+    pub fn slice(&self, span: Span) -> &'t str {
+        self.text
+            .get(span.start as usize..span.end as usize)
+            .unwrap_or_default()
+    }
+
+    /// The whole text.
+    pub fn full_range(&self) -> Range {
+        Range::new(Position::new(0, 0), self.position(self.text.len() as u32))
+    }
+}
+
+/// Warning codes for code that does nothing, which editors fade out.
+const UNNECESSARY_CODES: &[&str] = &[
+    codes::UNREACHABLE_CODE.id,
+    codes::UNUSED_VARIABLE.id,
+    codes::UNUSED_IMPORT.id,
+];
+
+/// A compiler diagnostic in the protocol's terms, on `uri` whose text is
+/// `index`: the meme headline, the message, and the `such fix` hint, with its
+/// labels as related information. Its machine-applicable fix, if any, goes in
+/// `data` for [`quick_fix`], stamped with `version`, the version of the open
+/// buffer `index` holds.
+pub fn to_lsp_diagnostic(
+    uri: &Url,
+    index: &LineIndex<'_>,
+    diag: &doge_compiler::Diagnostic,
+    version: Option<i32>,
+) -> Diagnostic {
+    let mut message = format!("{}\n\n{}", diag.headline(), diag.message);
     if let Some(hint) = &diag.hint {
         message.push_str(&format!("\n\nsuch fix: {hint}"));
     }
-
+    let related: Vec<DiagnosticRelatedInformation> = diag
+        .labels
+        .iter()
+        .map(|label| DiagnosticRelatedInformation {
+            location: Location::new(uri.clone(), index.range(label.span)),
+            message: label.message.clone(),
+        })
+        .collect();
+    let range = if diag.is_file_level() {
+        Range::new(Position::new(0, 0), Position::new(0, 0))
+    } else {
+        index.range(diag.span)
+    };
     Diagnostic {
-        range: Range::new(position, end),
-        severity: Some(DiagnosticSeverity::ERROR),
+        range,
+        severity: Some(severity(diag.severity())),
+        code: Some(NumberOrString::String(diag.code.id.to_string())),
         source: Some("doge".to_string()),
         message,
+        related_information: (!related.is_empty()).then_some(related),
+        tags: tags(diag.code),
+        data: diag
+            .suggestion
+            .as_ref()
+            .map(|fix| fix_data(index, fix, version)),
         ..Default::default()
     }
 }
 
-fn to_completion_item(completion: Completion) -> CompletionItem {
-    CompletionItem {
-        label: completion.label,
-        kind: Some(to_completion_kind(completion.kind)),
+fn fix_data(index: &LineIndex<'_>, fix: &Suggestion, version: Option<i32>) -> Value {
+    let original = index.slice(fix.span).trim();
+    let replacement = fix.replacement.trim();
+    let title = if replacement.is_empty() {
+        format!("Remove `{original}`")
+    } else if original.is_empty() {
+        format!("Insert `{replacement}`")
+    } else {
+        format!("Replace `{original}` with `{replacement}`")
+    };
+    let edit = TextEdit::new(index.range(fix.span), fix.replacement.clone());
+    json!({ "fix": { "title": title, "edit": edit, "version": version } })
+}
+
+/// The quick fix applying the fix [`to_lsp_diagnostic`] stored on `diag`, a
+/// diagnostic published on `uri`, whose open buffer is at `version`. A fix
+/// computed for another version would edit the wrong text, so there is none.
+/// It is the diagnostic's only fix, so it is the preferred one.
+pub fn quick_fix(uri: &Url, version: i32, diag: &Diagnostic) -> Option<CodeAction> {
+    let fix = diag.data.as_ref()?.get("fix")?;
+    if fix.get("version")?.as_i64()? != i64::from(version) {
+        return None;
+    }
+    let title = fix.get("title")?.as_str()?.to_string();
+    let edit: TextEdit = serde_json::from_value(fix.get("edit")?.clone()).ok()?;
+    Some(CodeAction {
+        title,
+        kind: Some(CodeActionKind::QUICKFIX),
+        diagnostics: Some(vec![diag.clone()]),
+        edit: Some(WorkspaceEdit {
+            changes: Some(HashMap::from([(uri.clone(), vec![edit])])),
+            ..Default::default()
+        }),
+        is_preferred: Some(true),
         ..Default::default()
+    })
+}
+
+fn severity(severity: Severity) -> DiagnosticSeverity {
+    match severity {
+        Severity::Error => DiagnosticSeverity::ERROR,
+        Severity::Warning => DiagnosticSeverity::WARNING,
     }
 }
 
-fn to_completion_kind(kind: CompletionKind) -> CompletionItemKind {
-    match kind {
-        CompletionKind::Keyword => CompletionItemKind::KEYWORD,
-        CompletionKind::Builtin | CompletionKind::Function => CompletionItemKind::FUNCTION,
-        CompletionKind::Variable => CompletionItemKind::VARIABLE,
-        CompletionKind::Module => CompletionItemKind::MODULE,
-        CompletionKind::Member => CompletionItemKind::METHOD,
+/// Editors strike these through.
+const DEPRECATED_CODES: &[&str] = &[codes::DEPRECATED_MEMBER.id];
+
+fn tags(code: Code) -> Option<Vec<DiagnosticTag>> {
+    if UNNECESSARY_CODES.contains(&code.id) {
+        Some(vec![DiagnosticTag::UNNECESSARY])
+    } else if DEPRECATED_CODES.contains(&code.id) {
+        Some(vec![DiagnosticTag::DEPRECATED])
+    } else {
+        None
     }
 }

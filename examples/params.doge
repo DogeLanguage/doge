@@ -9,7 +9,7 @@ bark greet("kabosu")
 bark greet("cheems", "excite")
 bark greet("walter", mood = "sleepy")
 
-# Keyword arguments may reorder — evaluation stays left to right.
+# Keyword arguments may reorder; evaluation stays left to right.
 such describe much subject, verb, object:
     return "{subject} {verb} {object}"
 wow
@@ -51,10 +51,10 @@ many Counter:
     wow
 
     such total much many extra:
-        such sum = self.n
+        such acc = self.n
         for e in extra:
-            such sum = sum + e
-        return sum
+            acc = acc + e
+        return acc
     wow
 wow
 
@@ -62,6 +62,24 @@ such c = Counter(start = 10)
 bark c.bump()
 bark c.bump(5)
 bark c.total(1, 2, 3)
+
+# A default before a variadic fills in when no surplus arrives.
+such tally much first, step = 1, many more:
+    return "{first} {step} {len(more)}"
+wow
+
+bark tally(1)
+bark tally(1, 2, 3, 4)
+
+# A keyword argument may read a name the closure captured.
+such cheer much mood:
+    such shout:
+        return greet("kabosu", mood = mood)
+    wow
+    return shout()
+wow
+
+bark cheer("excite")
 
 # A wrong argument count through a value is a catchable runtime error.
 pls

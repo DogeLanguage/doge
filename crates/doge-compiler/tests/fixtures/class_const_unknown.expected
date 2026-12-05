@@ -1,0 +1,15 @@
+very constant. much unknown. (error E0514)
+
+  tests/fixtures/class_const_unknown.doge:8:6
+  8 | bark Point.ORIGN
+    |      ^^^^^^^^^^^ Point has no constant ORIGN
+
+such fix: did you mean Point.ORIGIN?
+
+very constant. much unknown. (error E0514)
+
+  tests/fixtures/class_const_unknown.doge:9:6
+  9 | bark Point.move
+    |      ^^^^^^^^^^ Point has no constant move
+
+such fix: move is a method: call it on an instance of Point

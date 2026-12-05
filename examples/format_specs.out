@@ -1,0 +1,27 @@
+1234.50
+1,234.50
+    42|
+***doge***
+doge  |  wow|  x  |
+25.7%
++3 -3  3
+007 -0007
+     NaN|    -inf|inf000
+ff FF 10 101 -ff
+dead_beef 1_234_567
+1.50e6 1.5e6 1.2e-4
+2.68 -2.68 1
+2.68 20.0
+3.00 3.0 25%
+0,001,234
+0% 0.0% 0 0e0
+  true|none  |  [1, 2]
+kabosu  |  18|  50.0%
+shibe   |   7|  12.5%
+    [20, 30]|001
+***001***
+TypeError: x formats an Int in hex, got a Float
+TypeError: f formats a number, got a Str
+TypeError: , groups a number's digits, got a Str
+TypeError: a '+' sign in a format spec needs a number, got a Str
+TypeError: the 0 flag pads a number with zeros, got a Str

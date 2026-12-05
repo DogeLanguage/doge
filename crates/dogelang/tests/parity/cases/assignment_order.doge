@@ -1,0 +1,56 @@
+such t much tag, v:
+    bark tag
+    return v
+wow
+
+many Box:
+    such init:
+        self.n = 1
+    wow
+    such add much k:
+        return self.n + k
+    wow
+wow
+
+such xs = [0, 0, 0]
+such d = {}
+xs[t("idx", 1)] = t("rhs", 5)
+t("list", xs)[t("idx2", 2)] += t("rhs2", 3)
+d[t("k", "a")] = t("v", 1)
+such b = Box()
+t("recv", b).n = t("val", 7)
+t("recv2", b).n += t("val2", 1)
+such e = {t("k1", "a"): t("v1", 1), t("k2", "b"): t("v2", 2)}
+such r = t("obj", b).add(t("arg", 1))
+such s = t("l", 1) + t("r", 2)
+such ys = [t("a0", 0)][t("i0", 0)]
+such p, q = t("pair", [1, 2])
+such z = t("s", "abcdef")[t("st", 1):t("en", 3)]
+bark xs
+bark b.n
+such x = 1
+such bump:
+    x = 100
+    return 5
+wow
+x += bump()
+bark x
+such n = 2
+such mul:
+    n = 10
+    return 3
+wow
+n *= mul()
+bark n
+such ys = [1, 2]
+such poke:
+    ys[0] = 50
+    return 1
+wow
+ys[0] += poke()
+bark ys
+such pair = [0, 0]
+t("lst", pair)[t("i", 0)], d[t("k3", "z")] = t("rhs3", [7, 8])
+bark pair
+bark d
+wow

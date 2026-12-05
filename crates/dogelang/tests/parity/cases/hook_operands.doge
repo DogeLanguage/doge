@@ -1,0 +1,25 @@
+# A top-level variable read as an operator's left operand, where the right
+# operand shows a value or compares two (which may run a `show` or `equals`
+# hook), works inside a function as anywhere else.
+
+many Tag:
+    such show:
+        return "tag"
+    wow
+wow
+
+such label = "a"
+such nums = [10, 20, 30]
+such count = 1
+
+such run:
+    bark label + ("<{0}|{[Tag()]}>" + "!")
+    bark nums[1 if "{count}" == "1" else 0]
+    bark nums[0:(2 if "{label}" == "a" else 1)]
+    bark count < (5 if label in ["a"] else 0)
+    count += 1 if "{label}" != "b" else 0
+    return count
+wow
+
+bark run()
+wow

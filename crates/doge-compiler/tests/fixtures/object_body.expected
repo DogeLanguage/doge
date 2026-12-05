@@ -1,0 +1,7 @@
+very object. much confuse. (error E0507)
+
+  tests/fixtures/object_body.doge:2:5
+  2 |     bark 1
+    |     ^^^^ an object body may only hold methods (such …:) and constants (so NAME = …)
+
+such fix: move this out of the object, or make it a method

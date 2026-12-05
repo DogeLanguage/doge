@@ -1,4 +1,4 @@
-# such data. much interchange. — JSON and DSON parse/emit.
+# such data. much interchange. JSON and DSON parse/emit.
 so json
 so dson
 
@@ -6,7 +6,7 @@ so dson
 such config = {"name": "kabosu", "age": 7, "good": true, "tags": ["doge", "shibe"]}
 bark json.emit(config)
 
-# Parse it back and read fields — objects become dicts, arrays become lists.
+# Parse it back and read fields: objects become dicts, arrays become lists.
 such parsed = json.parse(json.emit(config))
 bark parsed["name"]
 bark parsed["tags"][1]
@@ -19,7 +19,7 @@ such rates = json.parse("[\{\"rate\": 0.86215, \"days\": 30}]", {"numbers": "dec
 bark rates[0]["rate"] * 100
 bark rates[0]["days"]
 
-# Round-trip the same value through DSON — doge-speak surface, octal numbers.
+# Round-trip the same value through DSON: doge-speak surface, octal numbers.
 such doc = dson.emit(config)
 bark doc
 bark dson.parse(doc)["age"]
@@ -27,9 +27,39 @@ bark dson.parse(doc)["age"]
 # yes / no / empty are DSON's true / false / null.
 bark dson.parse("so yes and no and empty many")
 
+# A number past the largest Float is a catchable Overflow, never infinity; one
+# too small for a Float reads as zero.
+pls
+    dson.parse("1very77777777777")
+oh no err!
+    bark err.type + ": " + err.message
+pls
+    json.parse("[1e999]")
+oh no err!
+    bark err.type + ": " + err.message
+bark dson.parse("1very-77777777777")
+bark json.parse("1e-999")
+
 # A malformed document is catchable, never a crash.
 pls
     json.parse("[1, 2,")
 oh no err!
     bark "caught {err.type}"
+
+# JSON forbids leading zeros; the offset counts characters, so it indexes the text.
+such zeros = "[\"café\", 007]"
+pls
+    json.parse(zeros)
+oh no err!
+    bark err.message
+    bark zeros[9:12]
+
+# A negative zero keeps its sign in both codecs. A Decimal is JSON's digits as
+# printed; octal cannot write it exactly, so DSON refuses it.
+bark "{json.emit(-0.0)} {dson.emit(-0.0)} {dson.parse(dson.emit(-0.0))}"
+bark json.emit([dec("1.50"), dec("-0.001")])
+pls
+    dson.emit(dec("1.5"))
+oh no err!
+    bark "{err.type}: {err.message}"
 wow

@@ -1,0 +1,43 @@
+["kabosu", "cheems", "walter"]
+KABOSU & CHEEMS & WALTER
+kabosucheemswalter
+["much", "wow", "doge"]
+["a", "", "b"]
+["first", "second", "third"]
+[pad  |  pad]
+true
+true
+false
+5
+none
+4
+6
+2
+none
+5
+no cat in doge
+2
+a b c
+STRASSE
+wöw
+007
+[wow   ]
+[**ab***]
+much
+65 B 🐕
+true
+false
+true
+true
+true
+true
+true
+false
+ValueError: cannot split on an empty Str
+ValueError: cannot count an empty Str
+ValueError: Str.code needs a one-character Str, got 4 characters
+ValueError: Str.pad_start needs a one-character fill, got 2 characters
+TypeError: List.join needs every item to be a Str, but the item at index 1 is an Int
+ValueError: char needs a Unicode character, but 55296 is a surrogate code point
+ValueError: char needs a code point from 0 to 1114111, got -1
+AttrError: a Bytes has no method find

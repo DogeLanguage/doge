@@ -1,0 +1,13 @@
+many Loud:
+    such show:
+        bonk "too loud to show"
+    wow
+wow
+
+such shown much x:
+    return str(x)
+wow
+
+bark shown(1)
+bark shown(Loud())
+wow

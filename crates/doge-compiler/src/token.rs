@@ -1,15 +1,69 @@
 use num_bigint::BigInt;
 
-use crate::ast::BinOp;
+use crate::ast::{BinOp, FormatSpec};
 
-/// A 1-based source position pointing at the first character of a token.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+/// A source range: `start..end` are byte offsets into the file, `line`/`col` the
+/// 1-based position of its first character and `end_line`/`end_col` the position
+/// just past its last one. Columns count characters, not bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct Span {
+    pub start: u32,
+    pub end: u32,
     pub line: u32,
     pub col: u32,
+    pub end_line: u32,
+    pub end_col: u32,
 }
 
-/// A lexed token: its kind plus where it started.
+impl Span {
+    /// A range within one line: `chars` characters (`bytes` bytes) from 1-based
+    /// column `col`, whose first byte is at offset `start`.
+    pub(crate) fn on_line(line: u32, col: usize, start: usize, chars: usize, bytes: usize) -> Span {
+        Span {
+            start: offset(start),
+            end: offset(start + bytes),
+            line,
+            col: offset(col),
+            end_line: line,
+            end_col: offset(col + chars),
+        }
+    }
+
+    /// The empty range at the very end of `source`.
+    pub(crate) fn end_of(source: &str) -> Span {
+        let line = source.matches('\n').count() + 1;
+        let last = source.rsplit('\n').next().unwrap_or_default();
+        let col = last.strip_suffix('\r').unwrap_or(last).chars().count() + 1;
+        Span::on_line(offset(line), col, source.len(), 0, 0)
+    }
+
+    /// The end of `self` that `text` covers, `self` ending with it on its last
+    /// line: the member of an `obj.member` span.
+    pub(crate) fn tail(self, text: &str) -> Span {
+        Span {
+            start: self.end.saturating_sub(offset(text.len())),
+            line: self.end_line,
+            col: self.end_col.saturating_sub(offset(text.chars().count())),
+            ..self
+        }
+    }
+
+    /// From the start of `self` to the end of `last`.
+    pub fn to(self, last: Span) -> Span {
+        Span {
+            end: last.end,
+            end_line: last.end_line,
+            end_col: last.end_col,
+            ..self
+        }
+    }
+}
+
+/// Positions are `u32`: a source file past 4 GiB clamps rather than wraps.
+fn offset(value: usize) -> u32 {
+    u32::try_from(value).unwrap_or(u32::MAX)
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Token {
     pub kind: TokenKind,
@@ -18,17 +72,22 @@ pub struct Token {
 
 /// One piece of an interpolated string literal (`"a {b} c"`): either literal
 /// text or a `{…}` hole already lexed into its own token stream (with real
-/// source spans, so downstream diagnostics point at the right column).
+/// source spans, so downstream diagnostics point at the right column) and its
+/// format spec, if it has one.
 #[derive(Debug, Clone, PartialEq)]
 pub enum StrSegment {
     Lit(String),
-    Hole(Vec<Token>),
+    Hole {
+        tokens: Vec<Token>,
+        spec: Option<FormatSpec>,
+    },
 }
 
-/// Every kind of token Doge source can produce.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TokenKind {
     Pls,
+    Anyway,
+    Aka,
     Bork,
     Bonk,
     Bark,
@@ -38,9 +97,8 @@ pub enum TokenKind {
     Many,
     So,
     Very,
-    /// `super` — call a method inherited from the enclosing class's parent.
     Super,
-    /// The fused `oh no` compound keyword
+    /// The fused `oh no` compound keyword.
     OhNo,
 
     If,
@@ -63,8 +121,7 @@ pub enum TokenKind {
     Amaze,
 
     Ident(String),
-    /// An integer literal at full width: `Int` is arbitrary precision, so a literal
-    /// larger than `i64` must survive to codegen intact.
+    /// Arbitrary precision, so a literal larger than `i64` survives to codegen.
     Int(BigInt),
     Float(f64),
     Str(String),
@@ -116,10 +173,11 @@ impl TokenKind {
     /// to name the token it did not expect.
     pub fn describe(&self) -> String {
         match self {
-            // Keyword tokens carry their spelling in the KEYWORDS table, so the
-            // spelling lives in one place; a new keyword variant makes this match
-            // non-exhaustive until it is added here too.
+            // Spelled through the KEYWORDS table; listing the variants keeps this
+            // match exhaustive, so a new keyword must be added here.
             TokenKind::Pls
+            | TokenKind::Anyway
+            | TokenKind::Aka
             | TokenKind::Bork
             | TokenKind::Bonk
             | TokenKind::Bark
@@ -152,7 +210,7 @@ impl TokenKind {
             TokenKind::OhNo => "oh no".into(),
             TokenKind::Ident(name) => format!("name '{name}'"),
             TokenKind::Int(n) => format!("the number {n}"),
-            TokenKind::Float(f) => format!("the number {f}"),
+            TokenKind::Float(f) => format!("the number {}", float_spelling(*f)),
             TokenKind::Str(_) | TokenKind::StrInterp(_) => "a string".into(),
             TokenKind::Plus => "+".into(),
             TokenKind::Minus => "-".into(),
@@ -193,6 +251,14 @@ impl TokenKind {
     }
 }
 
+/// A Float literal's value as the runtime prints it. A literal is finite and
+/// never negative, and for those Rust's `Debug` gives the same text: the
+/// shortest digits, scientific outside decimal exponents -4 to 15, and `.0` on
+/// a whole number. A test pins it.
+pub(crate) fn float_spelling(value: f64) -> String {
+    format!("{value:?}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -212,6 +278,28 @@ mod tests {
         assert_eq!(keyword_spelling(&TokenKind::OhNo), None);
         assert_eq!(keyword_spelling(&TokenKind::Plus), None);
         assert_eq!(keyword_spelling(&TokenKind::Eof), None);
+    }
+
+    #[test]
+    fn a_float_literal_reads_as_the_runtime_prints_it() {
+        for (value, text) in [
+            (3.0, "3.0"),
+            (0.0, "0.0"),
+            (0.0001, "0.0001"),
+            (0.00001, "1e-5"),
+            (1e15, "1000000000000000.0"),
+            (1e16, "1e16"),
+            (1e300, "1e300"),
+            (2.5e-7, "2.5e-7"),
+            (2f64.powi(60), "1.152921504606847e18"),
+            (f64::from_bits(1), "5e-324"),
+        ] {
+            assert_eq!(float_spelling(value), text);
+            assert_eq!(
+                TokenKind::Float(value).describe(),
+                format!("the number {text}")
+            );
+        }
     }
 
     #[test]

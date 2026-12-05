@@ -1,0 +1,7 @@
+very super. much lost. (error E0503)
+
+  tests/fixtures/super_self_rebound.doge:8:33
+  8 |         such again = much self: super.go()
+    |                                 ^^^^^^^^^^ super calls on the method's self, which a much function hides with its own self
+
+such fix: rename the self that hides the method's

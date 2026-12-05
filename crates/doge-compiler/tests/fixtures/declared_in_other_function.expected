@@ -1,0 +1,9 @@
+very unknown. much name. (error E0301)
+
+  tests/fixtures/declared_in_other_function.doge:6:12
+  2 |     such inner = 1
+    |          ----- inner belongs to another function here
+  6 |     return inner
+    |            ^^^^^ doge does not know the name inner
+
+such fix: a function sees only its own names and the top level: pass it in as an argument

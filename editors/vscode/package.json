@@ -1,39 +1,91 @@
 {
   "name": "doge",
   "displayName": "Doge Language",
-  "description": "Rainbow syntax highlighting, diagnostics, and completion for .doge scripts. such language. much wow.",
-  "version": "0.3.0",
+  "description": "Rainbow syntax highlighting and the Doge language server for .doge scripts: diagnostics, completion, hover, go to definition, references, highlights, rename, outline, and formatting. such language. much wow.",
+  "version": "0.4.0",
   "publisher": "DogeLanguage",
   "license": "Apache-2.0",
-  "engines": {
-    "vscode": "^1.82.0"
+  "icon": "icons/doge.png",
+  "galleryBanner": {
+    "color": "#EBDCBF",
+    "theme": "light"
   },
-  "categories": [
-    "Programming Languages"
-  ],
-  "main": "./src/extension.js",
-  "activationEvents": [
-    "onLanguage:doge"
-  ],
+  "homepage": "https://github.com/DogeLanguage/doge/tree/main/editors/vscode#readme",
+  "bugs": {
+    "url": "https://github.com/DogeLanguage/doge/issues"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/DogeLanguage/doge.git",
     "directory": "editors/vscode"
   },
+  "keywords": [
+    "doge",
+    "language server",
+    "lsp",
+    "syntax highlighting"
+  ],
+  "engines": {
+    "vscode": "^1.82.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Formatters"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onLanguage:doge"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Highlighting works in any workspace. The Doge language server starts once you trust the workspace, since it runs the doge binary and fetches the project's git dependencies.",
+      "restrictedConfigurations": [
+        "doge.serverPath"
+      ]
+    }
+  },
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "bundle": "node esbuild.mjs",
+    "vscode:prepublish": "npm run bundle",
+    "package": "vsce package --no-dependencies",
+    "smoke": "node src/smoke/run.js"
   },
   "dependencies": {
     "vscode-languageclient": "^9.0.1"
   },
+  "devDependencies": {
+    "@vscode/test-electron": "3.1.0",
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2"
+  },
   "contributes": {
+    "commands": [
+      {
+        "command": "doge.restartServer",
+        "title": "Restart Doge language server",
+        "category": "Doge"
+      }
+    ],
     "configuration": {
       "title": "Doge",
       "properties": {
         "doge.serverPath": {
           "type": "string",
           "default": "doge",
-          "description": "Path to the doge executable used for the language server (doge lsp). Defaults to `doge` on your PATH."
+          "scope": "machine-overridable",
+          "markdownDescription": "Path to the `doge` executable that runs the language server (`doge lsp`). Defaults to `doge` on your `PATH`."
+        },
+        "doge.trace.server": {
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "description": "Log the messages between VS Code and the Doge language server to its output channel."
         }
       }
     },
@@ -62,27 +114,67 @@
       }
     ],
     "semanticTokenTypes": [
-      { "id": "dogeRainbow1", "description": "Doge rainbow colour 1" },
-      { "id": "dogeRainbow2", "description": "Doge rainbow colour 2" },
-      { "id": "dogeRainbow3", "description": "Doge rainbow colour 3" },
-      { "id": "dogeRainbow4", "description": "Doge rainbow colour 4" },
-      { "id": "dogeRainbow5", "description": "Doge rainbow colour 5" },
-      { "id": "dogeRainbow6", "description": "Doge rainbow colour 6" },
-      { "id": "dogeRainbow7", "description": "Doge rainbow colour 7" },
-      { "id": "dogeRainbow8", "description": "Doge rainbow colour 8" }
+      {
+        "id": "dogeRainbow1",
+        "description": "Doge rainbow colour 1"
+      },
+      {
+        "id": "dogeRainbow2",
+        "description": "Doge rainbow colour 2"
+      },
+      {
+        "id": "dogeRainbow3",
+        "description": "Doge rainbow colour 3"
+      },
+      {
+        "id": "dogeRainbow4",
+        "description": "Doge rainbow colour 4"
+      },
+      {
+        "id": "dogeRainbow5",
+        "description": "Doge rainbow colour 5"
+      },
+      {
+        "id": "dogeRainbow6",
+        "description": "Doge rainbow colour 6"
+      },
+      {
+        "id": "dogeRainbow7",
+        "description": "Doge rainbow colour 7"
+      },
+      {
+        "id": "dogeRainbow8",
+        "description": "Doge rainbow colour 8"
+      }
     ],
     "semanticTokenScopes": [
       {
         "language": "doge",
         "scopes": {
-          "dogeRainbow1": ["keyword.other.doge"],
-          "dogeRainbow2": ["keyword.other.doge"],
-          "dogeRainbow3": ["keyword.other.doge"],
-          "dogeRainbow4": ["keyword.other.doge"],
-          "dogeRainbow5": ["keyword.other.doge"],
-          "dogeRainbow6": ["keyword.other.doge"],
-          "dogeRainbow7": ["keyword.other.doge"],
-          "dogeRainbow8": ["keyword.other.doge"]
+          "dogeRainbow1": [
+            "keyword.other.doge"
+          ],
+          "dogeRainbow2": [
+            "keyword.other.doge"
+          ],
+          "dogeRainbow3": [
+            "keyword.other.doge"
+          ],
+          "dogeRainbow4": [
+            "keyword.other.doge"
+          ],
+          "dogeRainbow5": [
+            "keyword.other.doge"
+          ],
+          "dogeRainbow6": [
+            "keyword.other.doge"
+          ],
+          "dogeRainbow7": [
+            "keyword.other.doge"
+          ],
+          "dogeRainbow8": [
+            "keyword.other.doge"
+          ]
         }
       }
     ],

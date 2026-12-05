@@ -1,0 +1,63 @@
+very multiline. much crowded. (error E0115)
+
+  strings_syntax_errors.doge:1:9
+  1 | bark """text"""
+    |         ^^^^^^^ text after an opening """ is not allowed
+
+such fix: start the text on the next line, and close the string with """ on a line of its own
+
+very multiline. much dedent. (error E0116)
+
+  strings_syntax_errors.doge:4:3
+  4 |   less
+    |   ^^^^ this line is indented less than the closing """
+
+such fix: indent it at least as far as the closing """
+
+very format. much confuse. (error E0117)
+
+  strings_syntax_errors.doge:6:10
+  6 | bark "{3:q} {3:.2} {3:} {3:>{a}} {3:>70000}"
+    |          ^ q is not a format type doge knows
+
+such fix: types are f e % x X o b, like {price:.2f}
+
+very format. much precision. (error E0119)
+
+  strings_syntax_errors.doge:6:16
+  6 | bark "{3:q} {3:.2} {3:} {3:>{a}} {3:>70000}"
+    |                ^^ .2 needs a type that has decimals (f, e, or %)
+
+such fix: end the spec with one, like .2f
+
+very format. much empty. (error E0120)
+
+  strings_syntax_errors.doge:6:22
+  6 | bark "{3:q} {3:.2} {3:} {3:>{a}} {3:>70000}"
+    |                      ^ this : starts a format spec but nothing follows it
+
+such fix: drop the :, or add a spec like {x:.2f}
+
+very format. much dynamic. (error E0118)
+
+  strings_syntax_errors.doge:6:29
+  6 | bark "{3:q} {3:.2} {3:} {3:>{a}} {3:>70000}"
+    |                             ^^^ a format spec is fixed text, so it cannot hold a {…} hole
+
+such fix: pad with a method instead: str(x).pad_start(w)
+
+very format. much wide. (error E0121)
+
+  strings_syntax_errors.doge:6:38
+  6 | bark "{3:q} {3:.2} {3:} {3:>{a}} {3:>70000}"
+    |                                      ^^^^^ a width of 70000 is more than doge pads to (65535 at most)
+
+such fix: use a width of at most 65535
+
+very string. much unfinished. (error E0105)
+
+  strings_syntax_errors.doge:7:6
+  7 | bark r"open
+    |      ^^^^^^ this raw string never closes
+
+such fix: add a closing " on this line (a raw string cannot hold a ", so write that one as a normal string)

@@ -1,0 +1,7 @@
+very escape. much confuse. (error E0106)
+
+  tests/fixtures/unknown_escape.doge:1:8
+  1 | bark "a\qb"
+    |        ^^ '\q' is not an escape doge knows
+
+such fix: known escapes are \n \t \r \0 \" \\ \{ \} \xNN and \u{…}

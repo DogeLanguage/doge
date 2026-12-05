@@ -1,0 +1,28 @@
+name: Feature request
+description: Suggest a language feature, stdlib member, or CLI improvement.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Language changes (syntax, keywords, semantics) are decided here before any code is
+        written, so describe the problem first and the syntax second.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What you are trying to do, and why it is hard or impossible today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: How it could look in a `.doge` program, or how the CLI could behave.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: Other ways to solve it, including what works today.

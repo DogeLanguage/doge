@@ -18,6 +18,16 @@ function coloursByText(src) {
   return map;
 }
 
+test('`so … aka alias` binds the alias in the import group', () => {
+  const c = coloursByText('so nerd aka n\nso "lib/x.doge" aka x\nbark n.sqrt(x.y)');
+  const group = c.get('so')[0];
+  assert.equal(c.get('nerd')[0], group, 'the module name joins the group');
+  assert.equal(c.get('aka')[0], group, 'aka joins the group');
+  assert.equal(c.get('n')[0], group, 'the alias is bound by the group');
+  assert.equal(c.get('n')[1], group, 'a use of the alias reuses its colour');
+  assert.equal(c.get('x')[0], c.get('so')[1], 'a path import binds its alias');
+});
+
 test('a keyword and its bound name share one colour', () => {
   const c = coloursByText('such age = 7\nwow');
   assert.deepEqual(c.get('such'), c.get('age'));
@@ -48,6 +58,13 @@ test('`oh no err!` fuses the compound keyword with the bound name', () => {
   const ohColour = c.get('oh')[0];
   assert.equal(c.get('no')[0], ohColour, 'oh + no share a colour');
   assert.equal(c.get('err')[0], ohColour, 'the bound name joins the group');
+});
+
+test('a bare `oh no!` and `anyway` are keyword groups of their own', () => {
+  const c = coloursByText('pls\n    x()\noh no!\n    bark 1\nanyway\n    bark 2');
+  assert.equal(c.get('no')[0], c.get('oh')[0], 'oh + no share a colour');
+  assert.ok(c.has('anyway'), 'anyway is coloured');
+  assert.notEqual(c.get('anyway')[0], c.get('oh')[0], 'anyway starts a fresh group');
 });
 
 test('`amaze` is its own group and its asserted name reuses that colour', () => {
@@ -128,7 +145,7 @@ test('a for-loop variable and its body uses share one fresh colour', () => {
 test('a for-loop variable reuses an already-declared name colour', () => {
   const c = coloursByText('such item = 1\nfor item in items:\n    bark item\nwow');
   const declColour = c.get('such')[0];
-  // Every `item` — the declaration, the loop header, and the body use — is the
+  // Every `item` (the declaration, the loop header, and the body use) is the
   // colour the `such` binding first gave it.
   for (const colour of c.get('item')) {
     assert.equal(colour, declColour);
@@ -166,9 +183,28 @@ test('scanLine skips comment tails', () => {
   assert.deepEqual(toks.map((t) => t.text), ['bark', 'x']);
 });
 
+test('a number is one token, so an exponent is never a name', () => {
+  assert.deepEqual(
+    scanLine('bark 1e5 + 2.5E-3 + 6.02e+23 + 7').map((t) => t.text),
+    ['bark', '1e5', '+', '2.5E-3', '+', '6.02e+23', '+', '7'],
+  );
+  assert.deepEqual(
+    scanLine('1.foo 1else 1e+').map((t) => t.text),
+    ['1', '.', 'foo', '1', 'else', '1e', '+'],
+  );
+  assert.deepEqual(
+    scanLine('bark 0xff + 0O17 + 0b1_0 + 1_000.5e1_0 + 0x').map((t) => t.text),
+    ['bark', '0xff', '+', '0O17', '+', '0b1_0', '+', '1_000.5e1_0', '+', '0x'],
+  );
+  const glued = coloursByText('such lives = 1\nbark 9lives + lives\nwow');
+  assert.equal(glued.get('lives').length, 2, 'the malformed 9lives paints no name');
+  const c = coloursByText('such e5 = 1\nbark 1e5 + e5\nwow');
+  assert.equal(c.get('e5').length, 2, 'only the name e5 is painted, not the 1e5 exponent');
+});
+
 test('super is not rainbow-coloured as a name', () => {
   // `super` is a keyword (themed by the TextMate grammar), never a bound name, so
-  // the rainbow tokenizer leaves it — and the method after it — uncoloured.
+  // the rainbow tokenizer leaves it (and the method after it) uncoloured.
   const c = coloursByText(
     'many Corgi much Shibe:\n    such go:\n        return super.speak()\n    wow\nwow\nwow'
   );
@@ -189,8 +225,41 @@ test('a parent class reuses the parent definition colour', () => {
   );
   const shibeDef = c.get('Shibe')[0];
   // The `many Shibe` binding and the `much Shibe` parent use share one colour, so
-  // the class name reads consistently — it is never re-bound as a new name.
+  // the class name reads consistently; it is never re-bound as a new name.
   for (const colour of c.get('Shibe')) {
     assert.equal(colour, shibeDef);
   }
+});
+
+test('raw and multiline strings are skipped like any string', () => {
+  assert.deepEqual(scanLine('bark r"C:\\" + such').map((t) => t.text), ['bark', '+', 'such']);
+  const doc = 'such s = """\n    such wow bark\n    """.upper()\nbark s\nwow';
+  const c = coloursByText(doc);
+  assert.equal(c.get('such').length, 1, 'such inside the multiline string is text');
+  assert.equal(c.get('bark').length, 1, 'bark inside the multiline string is text');
+  assert.equal(c.get('s').length, 2, 'the binding and its use after the string');
+  const raw = coloursByText('such p = r"""\n    bark\n    """\nbark p\nwow');
+  assert.equal(raw.get('bark').length, 1, 'a raw multiline string is text too');
+});
+
+test('a lambda binds its parameters, a variadic one included, in the much group', () => {
+  const c = coloursByText('such f = much x, many rest: x + len(rest)\nwow');
+  const muchColour = c.get('much')[0];
+  assert.equal(c.get('x')[0], muchColour);
+  assert.equal(c.get('rest')[0], muchColour);
+  assert.equal(c.get('x')[1], muchColour, 'a use repaints with the parameter colour');
+});
+
+test('a spread is its own group and leaves the spread List its own colour', () => {
+  const c = coloursByText('such xs = [1]\nf(1, many xs)\nwow');
+  const xsColour = c.get('xs')[0];
+  assert.equal(c.get('xs')[1], xsColour, 'the spread List keeps its declaration colour');
+  assert.notEqual(c.get('many')[0], xsColour);
+});
+
+test('a string ends after its holes, even when a hole holds a string or braces', () => {
+  const words = (line) => scanLine(line).map((t) => t.text);
+  assert.deepEqual(words('bark "{d["such"]} {"wow".upper()} {len({1, 2})}" + x'), ['bark', '+', 'x']);
+  assert.deepEqual(words('bark "\\{ such } wow" + y'), ['bark', '+', 'y']);
+  assert.deepEqual(words('bark r"{" + z'), ['bark', '+', 'z']);
 });

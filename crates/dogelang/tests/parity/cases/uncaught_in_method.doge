@@ -1,0 +1,13 @@
+many Counter:
+    such init:
+        self.n = 0
+    wow
+    such bump much by:
+        self.n += by
+        return self.n
+    wow
+wow
+such c = Counter()
+bark c.bump(1)
+bark c.bump("two")
+wow

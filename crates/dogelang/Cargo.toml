@@ -3,20 +3,69 @@ name = "dogelang"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-description = "The Doge programming language — Python's ease, Rust's engine. Installs the `doge` CLI."
+description = "The Doge programming language: Python's ease, Rust's engine. Installs the `doge` CLI."
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 readme.workspace = true
 keywords = ["doge", "language", "scripting", "cli", "compiler"]
 categories = ["command-line-utilities", "compilers"]
+exclude = ["AGENTS.md", "CLAUDE.md"]
+
+[lints]
+workspace = true
 
 [[bin]]
 name = "doge"
 path = "src/main.rs"
+
+# `cargo binstall dogelang` downloads the release archive for the host instead of compiling.
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/doge-v{ version }-{ target }.tar.gz"
+bin-dir = "doge-v{ version }-{ target }/{ bin }{ binary-ext }"
+pkg-fmt = "tgz"
+
+[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
+pkg-url = "{ repo }/releases/download/v{ version }/doge-v{ version }-{ target }.zip"
+pkg-fmt = "zip"
+
+# binstall tries the gnu archive first on a glibc host without checking the glibc version, so
+# Linux installs take the static musl build, which runs on every distribution.
+[package.metadata.binstall.overrides.x86_64-unknown-linux-gnu]
+pkg-url = "{ repo }/releases/download/v{ version }/doge-v{ version }-x86_64-unknown-linux-musl.tar.gz"
+bin-dir = "doge-v{ version }-x86_64-unknown-linux-musl/{ bin }{ binary-ext }"
+
+[package.metadata.binstall.overrides.aarch64-unknown-linux-gnu]
+pkg-url = "{ repo }/releases/download/v{ version }/doge-v{ version }-aarch64-unknown-linux-musl.tar.gz"
+bin-dir = "doge-v{ version }-aarch64-unknown-linux-musl/{ bin }{ binary-ext }"
 
 [dependencies]
 doge-compiler.workspace = true
 doge-interp.workspace = true
 doge-lsp.workspace = true
 doge-runtime.workspace = true
+# The per-script build lock. An OS advisory lock is released by the kernel when its
+# holder dies, so a crashed build never strands the next one; std's `File::lock`
+# needs Rust 1.89, above the 1.86 MSRV.
+fd-lock = "4"
+# The REPL's line editor: editing, history, completion, and bracketed paste on
+# every platform's terminal. A line editor is a large, terminal-specific job and
+# rustyline is the maintained Rust standard for it; only file history is enabled.
+# 17 is the newest release that builds on the 1.86 MSRV.
+rustyline = { version = "17", default-features = false, features = ["with-file-history"] }
+# Ctrl-C during a REPL evaluation stops the snippet instead of the session. A
+# signal (Windows: console control) handler needs `unsafe`, which doge forbids.
+ctrlc = "3"
+
+[dev-dependencies]
+# Turns each example, parity case, and doc check into its own named test case
+# at run time (filter, --exact, --list, --ignored, nextest) with the standard
+# libtest CLI; std's harness only supports cases known at compile time.
+libtest-mimic = "0.8"
+
+[[test]]
+name = "examples"
+harness = false
+
+[[test]]
+name = "parity"
+harness = false

@@ -1,0 +1,7 @@
+very args. much wrong. (error E0401)
+
+  tests/fixtures/kwargs_too_many.doge:4:6
+  4 | bark greet("kabosu", "cheems", nme = "walter")
+    |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ greet takes 1 argument, got 3
+
+such fix: greet(name)

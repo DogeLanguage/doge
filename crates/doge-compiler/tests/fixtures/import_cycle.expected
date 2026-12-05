@@ -1,0 +1,7 @@
+very loop. much import. (error E0606)
+
+  tests/fixtures/modules/cycle_b.doge:1:1
+  1 | so cycle_a
+    | ^^^^^^^^^^ import cycle: cycle_a → cycle_b → cycle_a
+
+such fix: break the loop: one of these imports has to go

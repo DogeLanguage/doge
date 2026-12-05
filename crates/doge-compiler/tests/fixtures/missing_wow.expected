@@ -1,1 +1,7 @@
-missing wow
+very incomplete. such missing wow. (error E0202)
+
+  tests/fixtures/missing_wow.doge:3:1
+  3 |
+    | ^ expected wow to close this script
+
+such fix: every function, object, and script ends with wow (did the script end early?)

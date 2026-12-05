@@ -1,0 +1,5 @@
+very error. much broken. (TypeError)
+
+  spread_not_a_list.doge:6:7
+  6 | greet(many {"name": "cheems"})
+    |       ^^^^^^^^^^^^^^^^^^^^^^^ many needs a List to spread into the arguments, got a Dict

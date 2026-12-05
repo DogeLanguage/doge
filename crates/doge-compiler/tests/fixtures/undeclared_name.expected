@@ -1,1 +1,7 @@
-very unknown. much name.
+very unknown. much name. (error E0301)
+
+  tests/fixtures/undeclared_name.doge:1:6
+  1 | bark zebra
+    |      ^^^^^ doge does not know the name zebra
+
+such fix: declare it first: such zebra = …

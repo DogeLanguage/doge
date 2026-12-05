@@ -8,3 +8,7 @@ none
 a#b#c
 shibe.doge
 ValueError
+hunt.test: the pattern "ab(cd" is not valid: a group opened with ( is never closed at character 3
+dogex costs $5
+hunt.replace: the replacement refers to group "1x", but the pattern has no such group
+2

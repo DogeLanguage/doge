@@ -1,0 +1,43 @@
+very unknown. much name. (error E0301)
+
+  check_error_scoped_forms.doge:2:24
+  2 | bark [x for x in xs if y for y in xs]
+    |                        ^ doge does not know the name y
+    |                              - y is bound by a later for clause here
+
+such fix: a comprehension runs its for clauses left to right, outermost first: [x for row in rows for x in row]
+
+very unknown. much name. (error E0301)
+
+  check_error_scoped_forms.doge:4:6
+  3 | bark [z for z in xs]
+    |             - z exists only inside this comprehension
+  4 | bark z
+    |      ^ doge does not know the name z
+
+such fix: a comprehension's variables exist only in its item and the clauses after them: to keep a value, use a for loop
+
+very twice. much name. (error E0302)
+
+  check_error_scoped_forms.doge:5:18
+  5 | such f = much a, a: a
+    |                  ^ parameter a is named twice
+    |               - first defined here
+
+such fix: pick a different name
+
+very args. much wrong. (error E0401)
+
+  check_error_scoped_forms.doge:9:6
+  9 | bark g(1, 2, 3, many xs)
+    |      ^^^^^^^^^^^^^^^^^^^ g takes 2 arguments, got at least 3
+
+such fix: g(a, b)
+
+very keyword. much unknown. (error E0407)
+
+  check_error_scoped_forms.doge:10:17
+  10 | bark g(many xs, c = 2)
+     |                 ^ g has no parameter c
+
+such fix: g(a, b)

@@ -1,15 +1,14 @@
 use crate::token::TokenKind;
 
-/// The one keyword table: every bare word that lexes to a keyword token, paired
-/// with the token it produces. The lexer's [`lookup`] and diagnostics'
-/// [`keyword_spelling`] both read this, so a keyword's spelling lives in exactly
-/// one place. The fused `oh no` compound is not here (it is not a bare word).
+/// Every bare word that lexes to a keyword token, with the token it produces.
+/// [`lookup`] and [`keyword_spelling`] both read this, so a keyword's spelling
+/// lives in one place. The fused `oh no` is not a bare word, so it is not here.
 ///
-/// Reserved words (`def`/`class`) are lexed as keywords so the parser can
-/// greet Python muscle memory with a friendly hint instead of a vague
-/// "unexpected identifier".
+/// Reserved words (`def`/`class`) are lexed as keywords so the parser can answer
+/// them with a friendly hint instead of a vague "unexpected identifier".
 pub const KEYWORDS: &[(&str, TokenKind)] = &[
     ("pls", TokenKind::Pls),
+    ("anyway", TokenKind::Anyway),
     ("bork", TokenKind::Bork),
     ("bonk", TokenKind::Bonk),
     ("bark", TokenKind::Bark),
@@ -18,6 +17,7 @@ pub const KEYWORDS: &[(&str, TokenKind)] = &[
     ("much", TokenKind::Much),
     ("many", TokenKind::Many),
     ("so", TokenKind::So),
+    ("aka", TokenKind::Aka),
     ("very", TokenKind::Very),
     ("super", TokenKind::Super),
     ("if", TokenKind::If),
@@ -39,8 +39,12 @@ pub const KEYWORDS: &[(&str, TokenKind)] = &[
     ("amaze", TokenKind::Amaze),
 ];
 
-/// Map a bare word to its keyword [`TokenKind`], or `None` if it is an ordinary
-/// identifier.
+/// Every keyword's bare-word spelling, in table order: the list tools outside the
+/// compiler (the repo guards, editor checks) compare against instead of keeping their own.
+pub fn keyword_names() -> impl Iterator<Item = &'static str> {
+    KEYWORDS.iter().map(|(spelling, _)| *spelling)
+}
+
 pub fn lookup(word: &str) -> Option<TokenKind> {
     KEYWORDS
         .iter()
@@ -74,7 +78,7 @@ mod tests {
     fn unknown_words_are_identifiers() {
         assert!(lookup("kabosu").is_none());
         assert!(lookup("greet").is_none());
-        // `oh` and `no` are NOT keywords on their own — the lexer fuses them.
+        // `oh` and `no` are not keywords on their own; the lexer fuses them.
         assert!(lookup("oh").is_none());
         assert!(lookup("no").is_none());
     }

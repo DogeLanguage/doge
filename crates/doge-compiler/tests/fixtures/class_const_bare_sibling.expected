@@ -1,0 +1,9 @@
+very unknown. much name. (error E0301)
+
+  tests/fixtures/class_const_bare_sibling.doge:3:15
+  3 |     so AREA = SIDE * SIDE
+    |               ^^^^ doge does not know the name SIDE
+
+such fix: a class constant reads another through its class: write Box.SIDE
+  3 |     so AREA = Box.SIDE * SIDE
+    |               ~~~~~~~~

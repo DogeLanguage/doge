@@ -1,0 +1,35 @@
+such mk:
+    such fs = []
+    for k in range(3):
+        such h:
+            return k
+        wow
+        fs.append(h)
+    return fs
+wow
+for f in mk():
+    bark f()
+such outer:
+    such v = none
+    if false:
+        v = 1
+    return v
+wow
+bark outer()
+such report:
+    return "{label} {count}"
+wow
+such label = "seen"
+pls
+    bark report()
+oh no err!
+    bark err.type
+    bark err.message
+such count = 2
+bark report()
+such early:
+    return missing
+wow
+bark early()
+such missing = 1
+wow

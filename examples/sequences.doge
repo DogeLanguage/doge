@@ -1,0 +1,66 @@
+# Builtins over anything a for loop walks: sorted, sum, min, max,
+# enumerate, zip, and list.
+
+such scores = {"kabosu": 18, "cheems": 3, "walter": 11}
+such by_score much name:
+    return scores[name]
+wow
+
+for i, name in enumerate(sorted(scores.keys(), key = by_score, reverse = true), start = 1):
+    bark "{i}. {name}"
+bark sum(scores.values())
+bark max(scores.keys(), key = by_score)
+bark min(scores.values())
+bark sorted("doge")
+bark sorted([3, 1, 2], reverse = true)
+
+# reverse keeps equal elements in their original order.
+such pairs = [[1, "a"], [2, "b"], [1, "c"]]
+such first much pair:
+    return pair[0]
+wow
+bark sorted(pairs, key = first, reverse = true)
+
+# sum starts from 0 and keeps the type + gives.
+bark sum([])
+bark sum(range(1, 101))
+bark sum([1, 2.5])
+bark sum([dec("0.1"), dec("0.2")])
+
+# min and max return the first of equals; a NaN sorts last.
+bark min([2, 1, 1.0])
+bark min([3, 2.5])
+bark max([1, 2, 2.0])
+bark max([1, float("nan")])
+bark min(["b", "a", "c"])
+
+# zip stops at the shortest, so zip(xs, xs[1:]) pairs neighbours.
+such xs = [1, 4, 9, 16]
+bark zip(xs, xs[1:])
+bark zip("ab", [1, 2, 3], range(10))
+bark zip()
+bark list({"a": 1, "b": 2})
+bark list()
+
+# A builtin can be a value too.
+such order = sorted
+bark order([2, 1])
+
+# Mistakes are catchable.
+pls
+    bark sum(["much", "wow"])
+oh no err!
+    bark err.type + ": " + err.message
+pls
+    bark max([])
+oh no err!
+    bark err.type + ": " + err.message
+pls
+    bark sorted([1, "a"])
+oh no err!
+    bark err.type + ": " + err.message
+pls
+    bark min(5)
+oh no err!
+    bark err.type + ": " + err.message
+wow

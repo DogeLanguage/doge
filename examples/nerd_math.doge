@@ -1,0 +1,69 @@
+# much math. very nerd. such radians.
+so nerd
+
+# Transcendental results can differ in the last digit between platforms, so
+# compare them within a tolerance instead of printing every digit.
+such close much a, b:
+    return nerd.abs(a - b) < 1e-12
+wow
+
+# Roots, constants, and rounding half away from zero.
+bark nerd.sqrt(16)
+bark nerd.pi
+bark nerd.round(2.5)
+
+# Logarithms: natural, or in any base. Bases 2 and 10 are exact on their powers,
+# and an Int too large for a Float still has a logarithm.
+bark close(nerd.log(nerd.e), 1.0)
+bark nerd.log(1024, 2)
+bark nerd.log(1000, 10)
+bark close(nerd.log(81, 3), 4.0)
+bark close(nerd.log(10 ** 400, 10), 400.0)
+bark nerd.exp(0)
+bark nerd.exp(1000)
+
+# Trigonometry works in radians.
+bark nerd.sin(0)
+bark nerd.cos(0)
+bark close(nerd.sin(nerd.pi / 6), 0.5)
+bark close(nerd.tan(nerd.pi / 4), 1.0)
+bark close(nerd.asin(1), nerd.pi / 2)
+bark close(nerd.acos(-1), nerd.pi)
+bark close(nerd.atan(1), nerd.pi / 4)
+bark close(nerd.atan2(-1, -1), -3 * nerd.pi / 4)
+
+# inf and nan are ordinary Floats; isnan and isinf ask about any number.
+bark nerd.inf > 10 ** 300
+bark nerd.isnan(nerd.nan)
+bark nerd.isnan(nerd.inf - nerd.inf)
+bark nerd.isinf(-nerd.inf)
+bark nerd.isinf(10 ** 300)
+bark nerd.isnan(dec("1.5"))
+
+# round takes a number of places, keeping the type: a Float rounds the
+# digits bark shows, and negative places round left of the point.
+bark nerd.round(2.675, 2)
+bark nerd.round(dec("2.675"), 2)
+bark nerd.round(1234, -2)
+bark nerd.round(-1250.0, -2)
+
+# A domain error is catchable and names the domain; NaN passes through.
+for bad in [0, -1]:
+    pls
+        nerd.log(bad)
+    oh no err!
+        bark err.type + ": " + err.message
+pls
+    nerd.asin(2)
+oh no err!
+    bark err.message
+pls
+    nerd.sin(nerd.inf)
+oh no err!
+    bark err.message
+pls
+    nerd.log(8, 1)
+oh no err!
+    bark err.message
+bark nerd.isnan(nerd.cos(nerd.nan))
+wow

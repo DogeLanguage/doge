@@ -1,0 +1,7 @@
+very import. much unknown. (error E0601)
+
+  tests/fixtures/import_unknown.doge:1:1
+  1 | so nope
+    | ^^^^^^^ doge has no module named nope
+
+such fix: make nope.doge next to this file, or import a stdlib module (nerd, strings, hunt, fetch, env, howl, json, dson, nap, pack, chase, roll, crypto)

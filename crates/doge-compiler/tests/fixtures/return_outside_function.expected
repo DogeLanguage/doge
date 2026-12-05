@@ -1,0 +1,7 @@
+very return. much lost. (error E0308)
+
+  tests/fixtures/return_outside_function.doge:1:1
+  1 | return 1
+    | ^^^^^^ return only makes sense inside a function
+
+such fix: put this return inside a such …: function

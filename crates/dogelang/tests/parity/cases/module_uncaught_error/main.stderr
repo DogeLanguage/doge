@@ -1,0 +1,21 @@
+very import. much unused. (warning W0601)
+
+  main.doge:1:1
+  1 | so helper
+    | ^^^^^^^^^ helper is imported but never used
+
+such fix: remove the line so helper
+
+very import. much unused. (warning W0601)
+
+  main.doge:2:1
+  2 | so pack
+    | ^^^^^^^ pack is imported but never used
+
+such fix: remove the line so pack
+
+very error. much broken. (ValueError)
+
+  main.doge:6:1
+  6 | int("dog")
+    | ^^^^^^^^^^ cannot turn "dog" into an Int

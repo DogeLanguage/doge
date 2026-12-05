@@ -1,111 +1,182 @@
-//! Doge's tree-walking interpreter. It evaluates a checked AST through
-//! `doge-runtime`, sharing value operations with generated Rust; the examples
-//! parity suite enforces identical behavior without a rustc build.
+//! Doge's tree-walking interpreter: evaluates a checked AST through
+//! `doge-runtime`, so it behaves exactly like the compiled program without a
+//! rustc build. The examples parity suite enforces that.
+//!
+//! This crate is an internal component of the `doge` CLI
+//! ([`dogelang`](https://crates.io/crates/dogelang)), published only so `cargo install dogelang`
+//! can build it. It has no stable API: anything may change in any release.
+
+// jscpd:ignore-start
+// Root rule 2, as in doge-runtime: the guard `no_panic_lints` keeps both lists complete.
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::arithmetic_side_effects,
+        clippy::expect_used,
+        clippy::indexing_slicing,
+        clippy::panic,
+        clippy::print_stderr,
+        clippy::print_stdout,
+        clippy::string_slice,
+        clippy::todo,
+        clippy::unimplemented,
+        clippy::unreachable,
+        clippy::unwrap_used
+    )
+)]
+// jscpd:ignore-end
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use doge_compiler as dc;
-use doge_runtime::{DogeError, DogeResult, ErrorKind, Value};
+use doge_runtime::{DogeError, DogeResult, Frame, SourceTable, Value};
 
 mod analyze;
 mod call;
+mod classes;
 mod exec;
 mod expr;
+mod literals;
+mod names;
+use names::{Globals, Slot};
 mod natives;
+mod objects;
 mod pack;
+mod scoped;
+mod session;
+mod tables;
+use tables::{by_id, by_id_mut};
 #[cfg(test)]
 mod tests;
 
-pub use dc::{ClassInfo, ReplParse, SessionScope};
+pub use dc::{ClassInfo, FuncInfo, ReplParse, SessionScope};
+pub use doge_runtime::{interrupt, take_interrupt};
+pub use session::Snippet;
 
-/// A shared, mutable binding cell — the interpreter's variables and the compiled
-/// runtime's are the same `Rc<RefCell<Value>>`, so closures capture by sharing.
+/// The compiled runtime's own binding cell, so closures capture by sharing
+/// exactly as in compiled code.
 type Cell = doge_runtime::Cell;
 
-/// A lexical scope: names bound in it to their shared cells. A function call gets
-/// a fresh one seeded with its captures and parameters; a file's top level shares
-/// one persistent scope (the REPL session's globals live here).
-type Scope = Rc<RefCell<HashMap<String, Cell>>>;
+/// The path of a REPL session's snippets until a session names them.
+const REPL_PATH: &str = "<repl>";
 
-fn scope() -> Scope {
-    Rc::new(RefCell::new(HashMap::new()))
+/// A running function's names, in the slots the resolver gave them: its plain
+/// values, and its cells (the captured ones first). A file's top level has none.
+#[derive(Default)]
+struct Locals {
+    values: RefCell<Vec<Value>>,
+    cells: RefCell<Vec<Cell>>,
 }
 
 fn cell(value: Value) -> Cell {
     Rc::new(RefCell::new(value))
 }
 
-/// A resolved `so` import: a stdlib module, or a user module by file id.
+/// A resolved `so` import; `User` holds the module's file id.
 #[derive(Clone, Copy)]
 enum ModuleRef {
     Stdlib(&'static dc::Module),
     User(u32),
 }
 
-/// One source file's top-level scope: its persistent globals and its resolved
-/// imports (local name → module).
+/// A home file's top level. Only a home's entry in `Interp::scopes` is used.
+#[derive(Default)]
 struct FileScope {
-    globals: Scope,
+    globals: Globals,
     imports: HashMap<String, ModuleRef>,
+    /// The `fn_id` of each function defined inside a top-level block.
+    block_funcs: HashMap<String, usize>,
+    /// Top-level function name to `fn_id`.
+    funcs: HashMap<String, usize>,
+    /// Class name to `class_id`.
+    class_ids: HashMap<String, u32>,
 }
 
-/// A user-defined function, method, or closure, keyed by a program-wide `fn_id`.
-/// The `capture_names` name each captured cell a closure value carries, in the
-/// same order, so a call can rebuild the closure's captured scope.
+/// What integrating one file or snippet did. A pup replays its session's units
+/// in order, so it rebuilds the very same function and class ids.
+struct Unit {
+    fid: u32,
+    home: u32,
+    path: Arc<str>,
+    stmts: Arc<[dc::Stmt]>,
+    /// The home's globals in slot order once this unit is in.
+    globals: Vec<dc::GlobalSlot>,
+    imports: Vec<(String, ModuleRef)>,
+}
+
+/// `func` is the user function whose body is running, `None` at a file's top level.
+#[derive(Clone, Copy)]
+struct Ctx<'a> {
+    frame: &'a Locals,
+    fid: u32,
+    func: Option<&'a Template>,
+}
+
+impl<'a> Ctx<'a> {
+    fn top(frame: &'a Locals, fid: u32) -> Ctx<'a> {
+        Ctx {
+            frame,
+            fid,
+            func: None,
+        }
+    }
+}
+
+/// A user-defined function, method, or closure.
 struct Template {
-    name: String,
     file_id: u32,
+    /// The name a stack frame shows: `Shibe.speak` for a method.
+    label: Rc<str>,
     params: dc::Params,
     body: Rc<[dc::Stmt]>,
-    capture_names: Vec<String>,
-    /// The class a method belongs to (for `super`); `None` for a plain function.
-    method_class: Option<u32>,
+    /// How a call's frame holds each name.
+    frame: dc::FrameLayout,
+    /// Each function the body defines, to its `fn_id`.
+    nested: HashMap<String, usize>,
+    /// For a method, its class's parent, which `super` resolves against.
+    super_class: Option<u32>,
 }
 
-/// How a builtin/stdlib native is invoked: the exact runtime function it wires to
-/// plus how many arguments it takes.
+/// A builtin or stdlib module function, as the compiler table wires it.
 struct Native {
     name: String,
-    runtime_fn: &'static str,
-    arity: Arity,
+    signature: dc::NativeSignature,
+    target: NativeTarget,
 }
 
-/// A native's accepted argument count: a fixed number, `range`'s one-or-two, or
-/// `gib`'s zero-or-one.
-#[derive(Clone, Copy)]
-enum Arity {
-    Exact(usize),
-    OneOrTwo,
-    ZeroOrOne,
-    /// A required count with one optional trailing argument (`min..=max`); an
-    /// omitted trailing argument is padded with `none` before dispatch.
-    Range(usize, usize),
+enum NativeTarget {
+    Runtime(doge_runtime::NativeFn),
+    /// A builtin that calls back into the interpreter or reads its classes.
+    Engine(doge_runtime::EngineFn),
+    /// The one native that needs the interpreter's whole state.
+    PackZoom,
 }
 
-/// Anything callable through a `fn_id`: a user definition, a runtime native, or a
-/// class constructor (a class name used as a value calls this to build an
-/// instance, carrying the class's `class_id`).
 enum Callable {
     User(Template),
     Native(Native),
+    /// A class name used as a value; holds its `class_id`.
     Ctor(u32),
 }
 
-/// One class, keyed by a program-wide `class_id`: its name, defining file, parent
-/// (for inheritance and `super`), own methods (method name → `fn_id`), and the
-/// `fn_id` of its constructor callable (for materializing the class as a value).
+/// One class, keyed by a program-wide `class_id`. Methods live only here, so no
+/// function value can run one without its receiver.
 struct ClassData {
     name: String,
-    file_id: u32,
     parent: Option<u32>,
-    methods: HashMap<String, usize>,
+    methods: HashMap<String, Rc<Template>>,
+    /// The file whose globals hold its constants.
+    fid: u32,
+    /// Its own constants: each name and the global slot that holds it, which a
+    /// later class of the same name never reuses.
+    consts: Vec<(String, u32)>,
     ctor_fn_id: usize,
 }
 
-/// Non-local control flow bubbling out of statement execution.
 enum Flow {
     Normal,
     Return(Value),
@@ -113,47 +184,41 @@ enum Flow {
     Continue,
 }
 
-/// An interpreter session. Holds the program-wide callable and class tables, one
-/// scope per file, and the mutable run state (recursion depth, current location).
-/// A `doge repl` session reuses one `Interp` across snippets, so bindings persist.
+/// An interpreter session. A `doge repl` session reuses one `Interp` across
+/// snippets, so bindings persist.
 pub struct Interp {
     callables: Vec<Rc<Callable>>,
     classes: Vec<Rc<ClassData>>,
-    file_scopes: Vec<FileScope>,
-    /// Per file: top-level function name → `fn_id`, for hoisting function values.
-    file_funcs: Vec<HashMap<String, usize>>,
-    /// Per file: class name → `class_id`, for resolving constructors.
-    file_class_ids: Vec<HashMap<String, u32>>,
-    /// Builtin name → `fn_id`; stable for the session so function values keep working.
-    builtin_ids: HashMap<String, usize>,
-    /// (module, member) → `fn_id` for stdlib module functions.
+    /// Indexed by file id: the file whose scope holds that file's definitions and
+    /// globals, the file itself or, for a REPL snippet, the session's file 0.
+    home_of: Vec<u32>,
+    /// Indexed by file id, like `files`.
+    scopes: Vec<FileScope>,
+    /// Each builtin's `fn_id`, by its position in the compiler's table. Stable for
+    /// the session, so builtin function values keep working.
+    builtin_ids: Vec<usize>,
     module_fn_ids: HashMap<(String, String), usize>,
-    /// One path per file id, for rendering error locations.
-    file_paths: Vec<Rc<str>>,
+    /// Each lambda's `fn_id` and label, by its file id and where it starts.
+    lambdas: HashMap<(u32, u32), (usize, Rc<str>)>,
+    /// Each file's path and lines, for `err.file` and uncaught reports.
+    sources: SourceTable,
     depth: usize,
-    cur_fid: u32,
-    cur_line: u32,
-    /// The class whose method body is currently running, for `super` resolution.
-    current_method_class: Option<u32>,
-    /// A module constant initializer that failed during integration; surfaced
+    /// Set while a parameter default is evaluated: its failure is located at the
+    /// call that needed it, as in the compiled program.
+    unsited: bool,
+    /// A module constant initializer that failed during integration. It surfaces
     /// when the entry runs, matching the compiled program's initialization order.
     pending_module_error: Option<DogeError>,
     /// Names declared with `so … =` in the entry scope, so the REPL's checker keeps
     /// rejecting reassignment to them across snippets.
     session_consts: Vec<String>,
-    /// The loaded program, shared so a `pack.zoom` pup can rebuild a fresh
-    /// interpreter over the same files on its own thread. `None` in a REPL session
-    /// (which has no whole-program handle), where `pack.zoom` is not yet available.
-    program: Option<Arc<dc::Program>>,
-}
-
-/// Run a whole loaded program to completion: initialize every module, then
-/// execute the entry file's top-level statements. Used to run a `.doge` file
-/// through the interpreter (the parity path beside `doge build`). Takes the
-/// program by `Arc` so a `pack.zoom` pup can rebuild an interpreter over it.
-pub fn run_program(program: Arc<dc::Program>) -> DogeResult<()> {
-    let mut interp = Interp::new();
-    interp.run(program)
+    /// Every unit integrated so far, in order, shared with `pack.zoom` pups.
+    units: Vec<Arc<Unit>>,
+    /// Each user module the session imported, by canonical path, to its file id.
+    module_ids: HashMap<PathBuf, u32>,
+    /// The path each of those modules was read from, by file id, for `:reload`.
+    module_paths: HashMap<u32, String>,
+    literals: literals::Literals,
 }
 
 impl Default for Interp {
@@ -165,31 +230,19 @@ impl Default for Interp {
 impl Interp {
     /// Integrate a loaded program and run its entry file to completion.
     pub fn run(&mut self, program: Arc<dc::Program>) -> DogeResult<()> {
-        self.program = Some(program.clone());
         self.integrate_program(&program);
         self.run_entry(&program)
     }
 
-    /// Integrate a loaded program *without* running its entry body — the setup the
-    /// test runner needs before it drives individual `test`-prefixed functions with
-    /// [`call_entry_function`]. A module constant initializer that failed during
-    /// integration surfaces here, just as it would when the entry runs.
-    pub fn prepare(&mut self, program: Arc<dc::Program>) -> DogeResult<()> {
-        self.program = Some(program.clone());
-        self.integrate_program(&program);
-        if let Some(err) = self.pending_module_error.take() {
-            return Err(err);
-        }
-        // The entry file's own constants aren't in `init_order`, so initialize them
-        // here — tests read them exactly as module constants are read.
-        let entry_consts = program.files[0].script.stmts.clone();
-        self.init_module(&entry_consts, 0)
+    /// The sources an uncaught error's report reads, by file id: every loaded
+    /// file and each REPL snippet.
+    pub fn sources(&self) -> &SourceTable {
+        &self.sources
     }
 
-    /// The file id and line the interpreter last executed — the site of an uncaught
-    /// error, for the caller to render a doge-flavored location.
-    pub fn error_site(&self) -> (usize, u32) {
-        (self.cur_fid as usize, self.cur_line)
+    /// Registers the text of file `file_id` as a compiled program embeds it.
+    fn set_source(&mut self, file_id: u32, path: &str, source: &str) {
+        self.sources.set(file_id, path, dc::report_lines(source));
     }
 
     /// A fresh session with only the runtime natives (builtins + stdlib) registered.
@@ -197,254 +250,187 @@ impl Interp {
         let mut interp = Interp {
             callables: Vec::new(),
             classes: Vec::new(),
-            file_scopes: vec![FileScope {
-                globals: scope(),
-                imports: HashMap::new(),
-            }],
-            file_funcs: vec![HashMap::new()],
-            file_class_ids: vec![HashMap::new()],
-            builtin_ids: HashMap::new(),
+            home_of: Vec::new(),
+            scopes: Vec::new(),
+            builtin_ids: Vec::new(),
             module_fn_ids: HashMap::new(),
-            file_paths: vec![Rc::from("<repl>")],
+            lambdas: HashMap::new(),
+            sources: SourceTable::default(),
             depth: 0,
-            cur_fid: 0,
-            cur_line: 0,
-            current_method_class: None,
+            unsited: false,
             pending_module_error: None,
             session_consts: Vec::new(),
-            program: None,
+            units: Vec::new(),
+            module_ids: HashMap::new(),
+            module_paths: HashMap::new(),
+            literals: literals::Literals::default(),
         };
+        interp.reserve_file(0, REPL_PATH, 0);
         interp.register_natives();
+        interp.add_builtin_classes();
         interp
     }
 
-    fn globals(&self, fid: u32) -> Scope {
-        self.file_scopes[fid as usize].globals.clone()
-    }
-
-    fn import_ref(&self, fid: u32, name: &str) -> Option<ModuleRef> {
-        self.file_scopes[fid as usize].imports.get(name).copied()
-    }
-
-    /// Look up a name in a call frame, then the file's globals.
-    fn lookup(&self, frame: &Scope, fid: u32, name: &str) -> Option<Cell> {
-        if let Some(c) = frame.borrow().get(name) {
-            return Some(c.clone());
+    /// Locates a failure of the operation at `span` in its error's stack, as
+    /// the compiled program's site table does, and points a warning the
+    /// operation raised at it.
+    fn at<T>(&self, result: DogeResult<T>, cx: Ctx, span: dc::Span) -> DogeResult<T> {
+        if doge_runtime::warning_waits() {
+            self.warn_at(cx, span);
         }
-        self.file_scopes[fid as usize]
-            .globals
-            .borrow()
-            .get(name)
-            .cloned()
+        result.map_err(|err| self.locate(err, cx, span))
     }
 
-    /// The class defined as `name` in file `fid`, if any.
-    fn class_id_in(&self, fid: u32, name: &str) -> Option<u32> {
-        self.file_class_ids[fid as usize].get(name).copied()
+    /// [`Self::at`] for a failure of the statement itself, at its
+    /// `error_span`, worked out only when it fails.
+    fn at_stmt<T>(&self, result: DogeResult<T>, cx: Ctx, stmt: &dc::Stmt) -> DogeResult<T> {
+        if doge_runtime::warning_waits() {
+            self.warn_at(cx, stmt.error_span());
+        }
+        result.map_err(|err| self.locate(err, cx, stmt.error_span()))
     }
 
-    /// Track the current source location so an uncaught or caught error reports
-    /// the file and line it was raised at, exactly as the compiled program's
-    /// `cur_file`/`cur_line` do.
-    fn mark(&mut self, fid: u32, span: dc::Span) {
-        self.cur_fid = fid;
-        self.cur_line = span.line;
+    #[cold]
+    fn warn_at(&self, cx: Ctx, span: dc::Span) {
+        if !self.unsited {
+            doge_runtime::warn_at(&self.frame(cx, span), &self.sources);
+        }
     }
 
-    /// The path of the file whose code is currently executing, for error values.
-    fn cur_path(&self) -> Rc<str> {
-        self.file_paths
-            .get(self.cur_fid as usize)
-            .cloned()
-            .unwrap_or_else(|| Rc::from("<repl>"))
+    #[cold]
+    fn locate(&self, err: DogeError, cx: Ctx, span: dc::Span) -> DogeError {
+        if self.unsited {
+            return err;
+        }
+        err.at(self.frame(cx, span))
     }
 
-    /// Fold a loaded program's files into the session: create each file's scope
-    /// and imports, analyze every definition into the callable/class tables, hoist
-    /// top-level functions and classes, and initialize module constants.
+    fn frame(&self, cx: Ctx, span: dc::Span) -> Frame {
+        let func = cx.func.map_or("", |func| &func.label);
+        Frame {
+            file: cx.fid,
+            line: span.line,
+            col: span.col,
+            end_line: span.end_line,
+            end_col: span.end_col,
+            func: func.to_string().into(),
+        }
+    }
+
     fn integrate_program(&mut self, program: &dc::Program) {
-        // File 0 already has a scope (the session's entry/globals); add the rest.
         for file in &program.files {
-            let fid = file.file_id as usize;
-            while self.file_scopes.len() <= fid {
-                self.file_scopes.push(FileScope {
-                    globals: scope(),
-                    imports: HashMap::new(),
-                });
-                self.file_funcs.push(HashMap::new());
-                self.file_class_ids.push(HashMap::new());
-                self.file_paths.push(Rc::from("<repl>"));
-            }
-            self.file_paths[fid] = Rc::from(file.path.as_str());
-            self.resolve_imports(file);
+            self.reserve_file(file.file_id, &file.shown_path, file.file_id);
         }
-        for file in &program.files {
-            self.analyze_file(&file.script.stmts, file.file_id);
-            self.hoist_file(&file.script.stmts, file.file_id);
+        // Dependency order, the entry last: a class's parent in another module is
+        // already there.
+        let order = program.init_order.iter().chain([&0]);
+        for file in order.map(|&fid| by_id(&program.files, fid as usize)) {
+            let imports = resolved_imports(file, |target| target);
+            self.integrate(Unit {
+                fid: file.file_id,
+                home: file.file_id,
+                path: Arc::from(file.shown_path.as_str()),
+                stmts: Arc::from(file.script.stmts.as_slice()),
+                globals: file.names.globals.clone(),
+                imports,
+            });
+            self.set_source(file.file_id, &file.shown_path, &file.source);
         }
-        // Module constants first, in dependency order, so a module that reads
-        // another's constant finds it ready — then the entry runs inline later.
+        // Dependency order, so a module that reads another's constant finds it ready.
         for &fid in &program.init_order {
-            let stmts = program.files[fid as usize].script.stmts.clone();
+            let stmts = by_id(&program.files, fid as usize).script.stmts.clone();
             if let Err(err) = self.init_module(&stmts, fid) {
-                // A module's constant initializer failing is a program error; it
-                // surfaces when the entry runs, matching the compiled init order.
                 self.pending_module_error = Some(err);
                 break;
             }
         }
     }
 
-    /// Resolve one file's `so` imports into its scope's import map.
-    fn resolve_imports(&mut self, file: &dc::ProgramFile) {
-        let fid = file.file_id as usize;
-        for (name, module) in &file.stdlib_imports {
-            self.file_scopes[fid]
-                .imports
-                .insert(name.clone(), ModuleRef::Stdlib(module));
-        }
-        for (name, target) in &file.user_imports {
-            self.file_scopes[fid]
-                .imports
-                .insert(name.clone(), ModuleRef::User(*target));
-        }
+    /// Integrate one unit and remember it for any pup started later.
+    fn integrate(&mut self, unit: Unit) {
+        let unit = Arc::new(unit);
+        self.replay(&unit);
+        self.units.push(unit);
     }
 
-    /// Bind a file's top-level functions to function values and pre-bind its
-    /// hoisted variable names to `none`, mirroring the compiler's `Env` fields.
-    fn hoist_file(&mut self, stmts: &[dc::Stmt], fid: u32) {
-        let globals = self.globals(fid);
-        for name in dc::hoisted_names(stmts) {
-            globals
-                .borrow_mut()
-                .entry(name)
-                .or_insert_with(|| cell(Value::None));
+    /// Registers a unit's imports and definitions and pre-binds its names; runs
+    /// nothing.
+    fn replay(&mut self, unit: &Unit) {
+        self.reserve_file(unit.fid, &unit.path, unit.home);
+        for (name, module) in &unit.imports {
+            self.scope_of_mut(unit.fid)
+                .imports
+                .insert(name.clone(), *module);
         }
-        self.hoist_functions(stmts, &globals, fid);
+        let module = (unit.home != session::SESSION).then_some(&*unit.path);
+        let top_level = self.analyze_file(&unit.stmts, unit.fid, module);
+        let declared: std::collections::HashSet<String> =
+            dc::hoisted_names(&unit.stmts).into_iter().collect();
+        self.scope_of_mut(unit.fid)
+            .globals
+            .extend(&unit.globals, &declared);
+        self.hoist_functions(&top_level, unit.fid);
     }
 
-    /// Run one file's constant initializers in its own scope (a module during
-    /// integration, or the entry file when [`prepare`](Self::prepare) sets up tests).
+    /// Run a module's constant initializers in its own scope during integration.
     fn init_module(&mut self, stmts: &[dc::Stmt], fid: u32) -> DogeResult<()> {
-        let globals = self.globals(fid);
+        let top = Locals::default();
         for stmt in stmts {
-            if matches!(stmt, dc::Stmt::ConstDecl { .. }) {
-                self.exec_stmt(stmt, &globals, fid)?;
+            match stmt {
+                dc::Stmt::ConstDecl { .. } => {
+                    self.exec_stmt(stmt, Ctx::top(&top, fid))?;
+                }
+                dc::Stmt::ObjDef { .. } => self.exec_class_consts(stmt, Ctx::top(&top, fid))?,
+                _ => {}
             }
         }
         Ok(())
     }
 
-    /// Execute the entry file's top-level statements (skipping definitions and
-    /// imports, which are already integrated), returning any uncaught error.
     fn run_entry(&mut self, program: &dc::Program) -> DogeResult<()> {
         if let Some(err) = self.pending_module_error.take() {
             return Err(err);
         }
-        let entry = &program.files[0];
-        let globals = self.globals(0);
+        let entry = by_id(&program.files, 0);
+        let top = Locals::default();
         for stmt in &entry.script.stmts {
-            if matches!(
-                stmt,
-                dc::Stmt::FuncDef { .. } | dc::Stmt::ObjDef { .. } | dc::Stmt::Import { .. }
-            ) {
-                continue;
+            match stmt {
+                dc::Stmt::FuncDef { .. } | dc::Stmt::Import { .. } => continue,
+                dc::Stmt::ObjDef { .. } => {
+                    self.exec_class_consts(stmt, Ctx::top(&top, 0))?;
+                    continue;
+                }
+                _ => {}
             }
-            match self.exec_stmt(stmt, &globals, 0)? {
+            match self.exec_stmt(stmt, Ctx::top(&top, 0))? {
                 Flow::Normal => {}
-                // `return`/`bork`/`continue` at the top level are rejected by the
-                // checker, so reaching here would be a checked-away impossibility.
+                // The checker rejects top-level `return`/`bork`/`continue`.
                 _ => break,
             }
         }
         Ok(())
     }
+}
 
-    /// The session's accumulated top-level scope, for seeding the checker of the
-    /// next snippet. Built from live interpreter state so the checker and runtime
-    /// never disagree about what is in scope.
-    pub fn session_scope(&self) -> SessionScope {
-        let mut globals: Vec<String> = self.file_scopes[0]
-            .globals
-            .borrow()
-            .keys()
-            .cloned()
-            .collect();
-        globals.extend(self.file_scopes[0].imports.keys().cloned());
-        globals.extend(self.file_class_ids[0].keys().cloned());
-        let classes = self.file_class_ids[0]
-            .iter()
-            .map(|(name, id)| {
-                let data = &self.classes[*id as usize];
-                ClassInfo {
-                    name: name.clone(),
-                    parent: data.parent.map(|p| self.classes[p as usize].name.clone()),
-                    methods: data.methods.keys().cloned().collect(),
-                }
-            })
-            .collect();
-        SessionScope {
-            globals,
-            consts: self.session_consts.clone(),
-            classes,
-        }
-    }
+/// A file's `so` imports, with each user module's id mapped through `fid_of`.
+fn resolved_imports(
+    file: &dc::ProgramFile,
+    fid_of: impl Fn(u32) -> u32,
+) -> Vec<(String, ModuleRef)> {
+    let stdlib = file
+        .stdlib_imports
+        .iter()
+        .map(|(name, module)| (name.clone(), ModuleRef::Stdlib(module)));
+    let user = file
+        .user_imports
+        .iter()
+        .map(|(name, target)| (name.clone(), ModuleRef::User(fid_of(*target))));
+    stdlib.chain(user).collect()
+}
 
-    /// Evaluate one checked REPL snippet in the session: integrate its definitions,
-    /// run its statements, and return the value of a trailing bare expression for
-    /// the prompt to echo (`None` when the last statement is not a bare expression).
-    pub fn eval_snippet(&mut self, path: &str, script: &dc::Script) -> DogeResult<Option<Value>> {
-        self.file_paths[0] = Rc::from(path);
-        for stmt in &script.stmts {
-            if let dc::Stmt::Import { module, .. } = stmt {
-                self.register_repl_import(module)?;
-            }
-        }
-        self.analyze_file(&script.stmts, 0);
-        self.hoist_file(&script.stmts, 0);
-
-        let globals = self.globals(0);
-        let count = script.stmts.len();
-        for (i, stmt) in script.stmts.iter().enumerate() {
-            match stmt {
-                dc::Stmt::FuncDef { .. } | dc::Stmt::ObjDef { .. } | dc::Stmt::Import { .. } => {}
-                dc::Stmt::ExprStmt { expr } if i + 1 == count => {
-                    self.mark(0, expr.span());
-                    return Ok(Some(self.eval(expr, &globals, 0)?));
-                }
-                dc::Stmt::ConstDecl { name, .. } => {
-                    self.exec_stmt(stmt, &globals, 0)?;
-                    if !self.session_consts.iter().any(|c| c == name) {
-                        self.session_consts.push(name.clone());
-                    }
-                }
-                _ => {
-                    self.exec_stmt(stmt, &globals, 0)?;
-                }
-            }
-        }
-        Ok(None)
-    }
-
-    /// Register a `so` import encountered in a REPL snippet. Stdlib modules bind
-    /// into the entry scope; user modules are only available when running a file.
-    fn register_repl_import(&mut self, module: &str) -> DogeResult<()> {
-        if self.file_scopes[0].imports.contains_key(module) {
-            return Ok(());
-        }
-        match dc::stdlib_module(module) {
-            Some(m) => {
-                self.file_scopes[0]
-                    .imports
-                    .insert(module.to_string(), ModuleRef::Stdlib(m));
-                Ok(())
-            }
-            None => Err(DogeError::new(
-                ErrorKind::ValueError,
-                format!(
-                    "user modules aren't available in the repl yet — run the file instead (doge bark <script>.doge) to use {module}"
-                ),
-            )),
-        }
+fn func_info(name: &str, template: &Template) -> FuncInfo {
+    FuncInfo {
+        name: name.to_string(),
+        params: template.params.clone(),
     }
 }

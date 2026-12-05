@@ -1,0 +1,8 @@
+many P:
+    so X = P.Y + 1
+    so Y = 1
+    so Z = much: P.W
+    so W = [P.Y * i for i in range(3)]
+wow
+bark P.X
+wow

@@ -1,0 +1,9 @@
+very super. much unknown. (error E0505)
+
+  tests/fixtures/super_did_you_mean.doge:8:22
+  8 |         return super.hii()
+    |                      ^^^ no parent of B has a method hii
+
+such fix: did you mean super.hi(…)?
+  8 |         return super.hi()
+    |                      ~~

@@ -1,0 +1,111 @@
+# such binding. much same. every call form binds its arguments one way.
+
+so doge_utils
+
+# A keyword may skip over a defaulted parameter, which keeps its default.
+such span much start, step = 1, stop = 10:
+    return "{start}..{stop} by {step}"
+wow
+
+bark span(0, stop = 3)
+bark span(stop = 5, start = 1)
+
+# A module's functions and constructors take keyword arguments too.
+bark doge_utils.frame("doge", fill = "*")
+bark doge_utils.Counter(start = 41).bump()
+
+# A default is evaluated only when no argument fills its slot.
+such keyed much table = {1.5: "one"}:
+    return table
+wow
+
+bark keyed({"a": 1})
+such k = keyed
+bark k({"b": 2})
+pls
+    keyed()
+oh no err!
+    bark "direct: {err.message}"
+pls
+    k()
+oh no err!
+    bark "through a value: {err.message}"
+
+# An inherited method binds against the header of the class that defines it.
+many Pup:
+    such init much name, mood = "happy":
+        self.name = name
+        self.mood = mood
+    wow
+
+    such fetch much thing, times = 1, many extras:
+        return "{self.name} fetches {thing} x{times} +{len(extras)}"
+    wow
+
+    such greet much other:
+        return "{self.name} greets {other}"
+    wow
+wow
+
+many Shibe much Pup:
+    such fetch much thing:
+        return "shibe: " + super.fetch(thing, 2, "stick")
+    wow
+
+    such nap:
+        return "{self.name} naps, {self.mood}"
+    wow
+wow
+
+such kabosu = Shibe(name = "kabosu")
+bark kabosu.nap()
+bark kabosu.fetch("ball")
+such cheems = Pup("cheems", "sleepy")
+bark cheems.fetch("bone", 3, "a", "b")
+such fetching = cheems.fetch
+bark fetching("ball")
+pls
+    cheems.fetch()
+oh no err!
+    bark "method: {err.message}"
+pls
+    fetching()
+oh no err!
+    bark "bound method: {err.message}"
+pls
+    kabosu.nap(1)
+oh no err!
+    bark "own method: {err.message}"
+bark kabosu.greet("cheems")
+pls
+    kabosu.greet()
+oh no err!
+    bark "inherited method: {err.message}"
+
+# A constructor called through its class value binds against init.
+such make = Shibe
+bark make("walter").nap()
+pls
+    make()
+oh no err!
+    bark "class value: {err.message}"
+
+# Arguments bind before the call counts toward the recursion limit, so a wrong
+# count deep in a recursion is still an arity error.
+such pair much a, b:
+    return a + b
+wow
+
+such p = pair
+such dive much depth:
+    pls
+        return dive(depth + 1)
+    oh no err!
+        pls
+            p(1)
+        oh no inner!
+            return "{inner.type}: {inner.message}"
+wow
+
+bark dive(0)
+wow

@@ -1,0 +1,26 @@
+{1: "one", true: "yes", none: "nothing", "1": "text one"}
+one
+yes
+nothing
+text one
+true
+false
+[1, true, none, "1"]
+{7: "kabosu again", 42: "cheems"}
+7: kabosu again
+42: cheems
+18
+none
+0
+3
+-1
+{"kabosu": 18}
+{"kabosu": 18}
+{"kabosu": 18, "walter": 11}
+{"a": 10, "b": 2, "c": 3}
+{"name":"kabosu"}
+TypeError: json.emit needs Str keys, got the key 1
+TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Float
+TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Float
+KeyError: no such key: "nobody"
+TypeError: Dict.update needs a Dict, got a List

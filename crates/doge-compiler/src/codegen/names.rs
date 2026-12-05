@@ -1,10 +1,5 @@
-//! Name-mangling, prefixes, and small string helpers shared across codegen.
-
-pub(super) const ARITY_HEADLINE: &str = "very args. much wrong.";
-pub(super) const RUNTIME_ERROR_HEADLINE: &str = "very error. much broken.";
-
-/// Prefix on every generated variable identifier — makes Rust-keyword
-/// collisions impossible. Never appears in anything the user sees.
+/// Prefix on every generated variable identifier, so a user name can never be a
+/// Rust keyword. Never appears in anything the user sees.
 pub(super) const NAME_PREFIX: &str = "v_";
 /// Prefix on a function's outer wrapper (`f_greet`): guards recursion depth.
 pub(super) const FUNC_PREFIX: &str = "f_";
@@ -23,12 +18,22 @@ pub(super) const CTOR_PREFIX: &str = "n_";
 pub(super) const METHOD_PREFIX: &str = "mf_";
 /// Prefix on a method's body (`mb_0_speak`).
 pub(super) const METHOD_BODY_PREFIX: &str = "mb_";
+/// Prefix on a method's dispatch arm (`ma_0_speak`): binds a runtime argument list.
+pub(super) const METHOD_ARM_PREFIX: &str = "ma_";
+/// Prefix on a function value's dispatch arm (`fa_3`), keyed by its `fn_id`.
+pub(super) const FUNCTION_ARM_PREFIX: &str = "fa_";
+/// Prefix on the module holding one function, object, or closure (`u_3`).
+pub(super) const UNIT_PREFIX: &str = "u_";
 
-/// The name-mangling that keeps every file's top-level names in one flat Rust
-/// namespace. The entry (file 0) keeps the original unsuffixed scheme, so
-/// single-file output is byte-identical; a module (file N) carries its id right
-/// after the prefix. A digit can't start a doge identifier, so `f1_x` can never
-/// collide with the entry's `f_` pair for a user name.
+/// The dispatch arm of `method` as defined by class `class_id`.
+pub(super) fn method_arm(class_id: u32, method: &str) -> String {
+    format!("{METHOD_ARM_PREFIX}{class_id}_{method}")
+}
+
+/// Keeps every file's top-level names in one flat Rust namespace: the entry
+/// (file 0) is unsuffixed, a module (file N) carries its id right after the
+/// prefix. A digit can't start a doge identifier, so `f1_x` can never collide
+/// with the entry's `f_` pair for a user name.
 pub(super) fn func_wrapper(file_id: u32, name: &str) -> String {
     if file_id == 0 {
         format!("{FUNC_PREFIX}{name}")
@@ -49,6 +54,11 @@ pub(super) fn func_body(file_id: u32, name: &str) -> String {
 /// `v_<name>` (same as a local, since the entry has no name-mangling), a
 /// module's constants are `g<id>_<name>`.
 pub(super) fn field_name(file_id: u32, name: &str) -> String {
+    if let Some((class, constant)) = name.split_once('.') {
+        // A class constant's global: the class name's length keeps `A_B.C` and
+        // `A.B_C` apart.
+        return format!("k{file_id}_{}{class}_{constant}", class.len());
+    }
     if file_id == 0 {
         format!("{NAME_PREFIX}{name}")
     } else {

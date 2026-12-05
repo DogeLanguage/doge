@@ -1,0 +1,6 @@
+so strings
+such name = "kabosu"
+bark strings.beeg(name)
+if strings.contains(name, "bos"):
+    bark strings.index(name, "bos")
+wow

@@ -1,0 +1,7 @@
+very string. much unfinished. (error E0105)
+
+  tests/fixtures/raw_unterminated.doge:1:6
+  1 | bark r"C:\dogs
+    |      ^^^^^^^^^ this raw string never closes
+
+such fix: add a closing " on this line (a raw string cannot hold a ", so write that one as a normal string)

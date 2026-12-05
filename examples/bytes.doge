@@ -29,14 +29,14 @@ bark greeting + bytes("!")
 bark 104 in greeting
 bark greeting[0:1]
 
-# Sub-sequence search: find the byte offset of a needle (-1 when absent), scan
-# from an offset, test membership, and split on a separator — the primitives a
+# Sub-sequence search: find the byte offset of a needle (none when absent), scan
+# from an offset, test membership, and split on a separator: the primitives a
 # binary-framing parser (a multipart boundary in a raw body) needs.
 such body = bytes("--X--preamble--X--payload")
 such boundary = bytes("--X--")
-bark body.find(boundary)
-bark body.find(boundary, 1)
-bark body.find(bytes("nope"))
+bark body.index_of(boundary)
+bark body.index_of(boundary, 1)
+bark body.index_of(bytes("nope"))
 bark body.contains(bytes("payload"))
 bark len(body.split(boundary))
 bark body.split(boundary)[1].decode()
@@ -54,6 +54,12 @@ pls
     bark bytes([255, 254]).decode()
 oh no err!
     bark err.type
+
+# Each Int must fit in a byte.
+pls
+    bark bytes([1, 256])
+oh no err!
+    bark "{err.type}: {err.message}"
 
 # Decoding malformed base64 is catchable too, never a crash.
 pls

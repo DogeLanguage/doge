@@ -1,0 +1,4 @@
+such xs = [1]
+bark [x for x in xs]
+bark x
+wow

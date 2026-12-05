@@ -1,0 +1,38 @@
+10.0
+1.2676506002282294e30
+0.3333333333333333
+0.0
+0.5
+true
+0.0
+Overflow: cannot / an Int and an Int: the result is past the largest Float (about 1.8e308)
+Overflow: cannot + an Int and a Float: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float
+Overflow: cannot * a Float and an Int: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float
+Overflow: cannot ** a Float and an Int: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float
+Overflow: float needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
+true
+true
+inf
+-inf
+NaN
+NaN
+0.0
+inf
+-inf
+0.0
+false
+true
+false
+true
+false
+false
+false
+false
+[-inf, 1.5, 2, inf, NaN]
+1
+NaN
+ValueError: cannot turn NaN into an Int
+Overflow: cannot turn -inf into an Int: an Int is always finite
+ValueError: nerd.round cannot turn NaN into an Int
+Overflow: nerd.floor cannot turn inf into an Int: an Int is always finite
+DivisionByZero: cannot / by zero

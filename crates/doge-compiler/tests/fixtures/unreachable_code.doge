@@ -1,0 +1,12 @@
+such pick much n:
+    if n > 0:
+        return "up"
+    else:
+        return "down"
+    bark "never"
+wow
+for i in range(3):
+    continue
+    bark i
+bark pick(1)
+wow

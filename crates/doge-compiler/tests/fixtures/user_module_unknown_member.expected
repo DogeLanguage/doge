@@ -1,0 +1,7 @@
+very module. much unknown. (error E0611)
+
+  tests/fixtures/user_module_unknown_member.doge:2:12
+  2 | bark utils.cube(2)
+    |            ^^^^ utils has no member cube
+
+such fix: utils has: square, Shibe, ANSWER

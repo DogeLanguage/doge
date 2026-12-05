@@ -1,0 +1,7 @@
+very super. much lost. (error E0503)
+
+  tests/fixtures/super_outside_method.doge:2:12
+  2 |     return super.go()
+    |            ^^^^^^^^^^ super only works inside a method
+
+such fix: use super inside a method of a class with a parent

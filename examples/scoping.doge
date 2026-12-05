@@ -1,0 +1,79 @@
+# Scopes, definite assignment, and fresh bindings in loops.
+
+so GREETING = "wow"
+
+# Every top-level binding is a global, even one made inside a block.
+if true:
+    such mood = "excite"
+
+such describe:
+    return "{GREETING}, much {mood}"
+wow
+
+bark describe()
+
+# A function may reuse a constant's name for a local of its own.
+such shout much GREETING:
+    return GREETING + "!"
+wow
+
+bark shout("bork")
+
+# A variable set inside a loop is declared before it, then assigned inside.
+such found = none
+for dog in ["walter", "kabosu", "cheems"]:
+    if dog.starts_with("k"):
+        found = dog
+        bork
+bark found
+
+# Each pass binds afresh: a function made in a loop keeps that pass's values.
+such greeters = []
+for name in ["kabosu", "cheems"]:
+    such excited = name + "!"
+    such greet:
+        return "hello {excited}"
+    wow
+    greeters.append(greet)
+for greeter in greeters:
+    bark greeter()
+
+such counters:
+    such made = []
+    such i = 0
+    while i < 3:
+        such start = i * 10
+        such next:
+            start += 1
+            return start
+        wow
+        made.append(next)
+        i += 1
+    return made
+wow
+such made = counters()
+bark [made[0](), made[0](), made[2]()]
+
+# A global read before the top level sets it is a catchable NameError.
+such peek:
+    return later
+wow
+
+pls
+    bark peek()
+oh no err!
+    bark "{err.type}: {err.message}"
+such later = "now set"
+bark peek()
+
+# A nested function calls itself through its own name.
+such countdown much n:
+    such step much k:
+        if k == 0:
+            return ["liftoff"]
+        return [k] + step(k - 1)
+    wow
+    return step(n)
+wow
+bark countdown(3)
+wow

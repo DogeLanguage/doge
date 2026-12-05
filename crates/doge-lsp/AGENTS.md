@@ -1,16 +1,16 @@
 # doge-lsp
 
-**The language server behind `doge lsp`.** Thin glue over `doge-compiler` — no language logic of its own.
+**The language server behind `doge lsp`.** Protocol glue over `doge-compiler`; no language logic.
 
 ## Layout
 
-- `lib.rs` — protocol loop + the open-buffer map.
-- `convert.rs` — `Diagnostic`/`Completion` → `lsp-types`.
+- `lib.rs`: handshake, capabilities, `Dependencies`. `server.rs`: the message loop. `guard.rs`:
+  big stack, panics caught. `analysis.rs`: programs, diagnostics. `deps.rs`: background fetches.
+  `features.rs`: requests. `convert.rs`: positions, quick fixes. `tests/`: `protocol`, `diagnostics`,
+  `features`, `actions`.
 
 ## Rules specific to this crate
 
-- **Reuse, don't reimplement:** diagnostics reuse `load` + `check_program` (identical to `doge check`);
-  completion reuses `doge_compiler::complete`. If you need new analysis, add it in `doge-compiler` and
-  call it here.
-- **The only crate with third-party deps** (`lsp-server`, `lsp-types`) — hand-rolling JSON-RPC would be
-  more code than a focused sync library. A further dep still needs a stated reason (root rule 10).
+- New analysis goes in `doge-compiler`; call it here.
+- Its dependencies and their reasons are in [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md#dependencies);
+  a new one needs a stated reason (root rule 10).

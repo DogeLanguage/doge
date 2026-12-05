@@ -1,7 +1,7 @@
 # such time. much nap. very clock.
 so nap
 
-# The wall clock reads seconds since the Unix epoch — well past zero by now.
+# The wall clock reads seconds since the Unix epoch, well past zero by now.
 bark nap.now() > 0
 
 # The monotonic clock measures elapsed time: rest a little, then check that at
@@ -14,7 +14,7 @@ bark nap.mono() - start >= 0.01
 bark nap.stamp(0)
 bark nap.stamp(946684800)
 
-# Parse one back — numbers mix freely, so compare against an Int of seconds.
+# Parse one back; numbers mix freely, so compare against an Int of seconds.
 bark nap.parse("2000-01-01T00:00:00Z") == 946684800
 
 # Round-trip the other way: parse a string, then stamp it again.
@@ -38,6 +38,19 @@ bark nap.stamp(fall_back, "Europe/Amsterdam")
 bark nap.stamp(winter, "UTC")
 bark nap.offset(winter, "UTC")
 
+# parse reads RFC 3339: a zoned stamp reads back to the same instant, and a
+# fraction of a second is kept.
+bark nap.parse(nap.stamp(summer, "Europe/Amsterdam")) == summer
+bark nap.parse("2026-07-15T08:00:00-04:00") == summer
+bark nap.parse("2000-01-01T00:00:00.25Z")
+bark nap.stamp(nap.parse("1900-01-01T00:00:00+00:19:32"))
+
+# The time zone is required: without one the instant is ambiguous.
+pls
+    nap.parse("2000-01-01T00:00:00")
+oh no err!
+    bark err.message
+
 # An unknown zone name is a catchable ValueError that names the zone.
 pls
     nap.stamp(winter, "Europe/Amsterdm")
@@ -51,7 +64,39 @@ pls
 oh no err!
     bark err.type
 
-# So is a negative sleep — the duration must be finite and not negative.
+# Every field has its fixed width, and the date must exist: 2024 is a leap year,
+# 2023 is not.
+bark nap.stamp(nap.parse("2024-02-29T12:00:00Z"))
+pls
+    nap.parse("2023-02-29T12:00:00Z")
+oh no err!
+    bark err.message
+pls
+    nap.parse("2024-1-5T1:2:3")
+oh no err!
+    bark err.message
+
+# A stamp always parses back, so its year stays within 0000 to 9999: the last
+# second of 9999 works, the next one is a catchable ValueError.
+such last = nap.parse("9999-12-31T23:59:59Z")
+bark nap.stamp(last)
+pls
+    nap.stamp(last + 1)
+oh no err!
+    bark err.type + ": " + err.message
+pls
+    nap.stamp(nap.parse("0000-01-01T00:00:00Z"), "America/New_York")
+oh no err!
+    bark err.type + ": " + err.message
+
+# The time zone rules end at 9999-12-30T22:00:00Z, so a zoned stamp or offset
+# after that is a catchable ValueError too.
+pls
+    nap.offset(last, "UTC")
+oh no err!
+    bark err.type + ": " + err.message
+
+# So is a negative sleep; the duration must be finite and not negative.
 pls
     nap.rest(-1)
 oh no err!

@@ -1,0 +1,11 @@
+many Timeout much Error:
+    so message = "too slow"
+    so hint = "try again"
+    such line:
+        return 5
+    wow
+wow
+many Slow much Timeout:
+    so type = "slow"
+wow
+wow

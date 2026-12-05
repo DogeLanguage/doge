@@ -13,11 +13,12 @@ true
 b"h"
 0
 13
--1
+none
 true
 3
 preamble
 true
 hi!
 ValueError
+ValueError: bytes needs each Int from 0 to 255, got 256
 ValueError

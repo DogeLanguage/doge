@@ -1,0 +1,12 @@
+such xs = [1]
+bark 1, 2
+bark [1 2]
+bark "a" "b"
+bark xs.
+such = 3
+if xs is none:
+    bark 1
+bark xs is not none
+such f = lambda q: q
+bark len(*xs)
+wow

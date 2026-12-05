@@ -3,59 +3,84 @@ use super::*;
 impl Codegen {
     /// The driver that assembles the whole Rust source: gather per-file analysis,
     /// then emit each section (run body, functions, objects, closures, source
-    /// tables, `Env`/`main`, dispatchers) and concatenate them in a fixed order.
-    pub(super) fn program(&self, program: &Program) -> Result<String, Diagnostic> {
-        let tables: Vec<FileTable> = program.files.iter().map(file_table).collect();
+    /// tables, `Env`/`main`, dispatch) and concatenate them in a fixed order.
+    /// Each function, object, and closure is a unit in a module of its own.
+    pub(super) fn program(&self, program: &Program) -> String {
+        let index = ProgramIndex::build(program);
         let analysis = analyze_program(program);
-        let classes = self.collect_classes(program);
-        let env_fields = self.env_fields(program, &tables);
+        let env_fields = self.env_fields(program);
 
         let mut emit = Emit {
-            tables: &tables,
+            index: &index,
             file_id: 0,
-            classes: &classes,
-            current_class: None,
             analysis: &analysis,
             uses_method_call: Cell::new(false),
-            uses_call_function: Cell::new(false),
+            uses_call_value: Cell::new(false),
+            uses_engine: Cell::new(false),
+            hooks: index.classes.iter().any(|class| {
+                let methods = class.methods.iter();
+                methods
+                    .map(|(name, _)| name)
+                    .any(|name| name == "show" || name == "equals")
+            }),
             uses_attr_read: Cell::new(false),
+            uses_class_consts: Cell::new(false),
+            uses_member_call: Cell::new(false),
+            uses_builtin_classes: Cell::new(false),
+            builtin_ctors: RefCell::new(HashSet::new()),
             uses_pup_entry: Cell::new(false),
             materialized: RefCell::new(HashSet::new()),
-            locals: HashMap::new(),
-            local_funcs: HashMap::new(),
-            counter: 0,
+            counter: Cell::new(0),
             try_stack: Vec::new(),
             loop_stack: Vec::new(),
+            cleanup_stack: Vec::new(),
+            func_label: String::new(),
+            sites: RefCell::new(Interned::default()),
+            constants: RefCell::new(Constants::default()),
+            site_mode: Cell::new(SiteMode::Own),
+            chain_head: Cell::new(None),
         };
 
-        let run_body = self.emit_run_body(program, &mut emit)?;
+        let run_body = self.emit_run_body(program, &mut emit);
 
-        let mut funcs_src = String::new();
-        self.emit_toplevel_funcs(program, &mut emit, &mut funcs_src)?;
-        self.emit_objects(program, &classes, &mut emit, &mut funcs_src)?;
-        self.emit_closures(&analysis, &mut emit, &mut funcs_src)?;
+        let mut units = Vec::new();
+        self.emit_toplevel_funcs(program, &mut emit, &mut units);
+        self.emit_objects(program, &mut emit, &mut units);
+        self.emit_closures(&analysis, &mut emit, &mut units);
 
-        // Dispatcher arms emit parameter defaults, which are self-contained
+        // Dispatch arms emit parameter defaults, which are self-contained
         // literals: clear any leftover try/loop context so a fallible default
         // (a dict literal) propagates with `?` rather than a stray break label.
         self.enter_file(&mut emit, 0);
         emit.try_stack.clear();
         emit.loop_stack.clear();
-        // `call_value` and `call_method` reference each other (a bound method, a
-        // `List.sort` key), so whenever either is needed both are emitted.
-        let needs_dispatcher =
-            emit.uses_method_call.get() || emit.uses_call_function.get() || !classes.is_empty();
-        emit.uses_call_function.set(needs_dispatcher);
-        let dispatcher = self.dispatcher(&classes, needs_dispatcher, &emit)?;
-        let fn_dispatcher = self.function_dispatcher(&emit)?;
-        let call_value = self.call_value_fn(&emit);
-        let class_has_method = self.class_has_method_fn(&classes, &emit);
-        let pup_support = self.emit_pup_support(&env_fields, &emit);
+        emit.cleanup_stack.clear();
+        emit.site_mode.set(SiteMode::Unsited);
+        if emit.uses_builtin_classes.get() && emit.hooks {
+            emit.uses_engine.set(true);
+        }
+        let dispatch = self.dispatch(&emit);
+        let pup_support = self.emit_pup_support(program, &env_fields, &emit);
+        if !dispatch.is_empty() || emit.uses_builtin_classes.get() {
+            units.push(self.builtin_classes(&emit));
+        }
 
         let mut out = String::new();
         out.push_str("#![allow(warnings)]\n");
+        out.push_str("#![forbid(unsafe_code)]\n");
         out.push_str("use doge_runtime::*;\n\n");
-        self.emit_source_tables(&mut out);
+        self.emit_source_tables(&emit.sites.borrow(), &mut out);
+        let constants = emit.constants.borrow();
+        emit_pool(
+            &constants.strs,
+            ["STRS", "STR_POOL", "str_const", "Value::str"],
+            &mut out,
+        );
+        emit_pool(
+            &constants.ints,
+            ["INTS", "INT_POOL", "int_const", "Value::int_lit"],
+            &mut out,
+        );
         self.emit_env_and_main(&env_fields, &mut out);
 
         out.push_str("fn run(env: &mut Env) -> DogeResult<()> {\n");
@@ -63,187 +88,122 @@ impl Codegen {
         out.push_str("    Ok(())\n");
         out.push_str("}\n");
 
-        out.push_str(&funcs_src);
-        out.push_str(&dispatcher);
-        out.push_str(&fn_dispatcher);
-        out.push_str(&call_value);
-        out.push_str(&class_has_method);
+        for (at, unit) in units.iter().enumerate() {
+            emit_unit(at, unit, &mut out);
+        }
+        out.push_str(&dispatch);
         out.push_str(&pup_support);
-        Ok(out)
+        out
     }
 
     /// The pup trampoline, emitted only when the program calls `pack.zoom`.
-    /// `snapshot_env` packs every top-level binding (a `pack.zoom` argument's
-    /// counterpart to the compiled `Env`) into a `Packed` snapshot, and `pup_entry`
-    /// rebuilds a fresh `Env` from it on the pup's thread, unpacks the callee and
-    /// its arguments, runs the call through `call_value`, and packs the result home.
-    /// The two share one `env_fields` list, so their field order can never drift.
-    fn emit_pup_support(&self, env_fields: &[String], emit: &Emit) -> String {
+    /// `zoom_globals` lists every top-level binding (the compiled `Env`) and `ZOOM`
+    /// what each function and class names, so `pack.zoom` copies only what the
+    /// pup's code can reach; `pup_entry` rebuilds a fresh `Env` from that copy on
+    /// the pup's thread, unpacks the callee and its arguments, runs the call
+    /// through `DISPATCH`, and packs the result home. They share one `env_fields`
+    /// list, so their field order can never drift.
+    fn emit_pup_support(&self, program: &Program, env_fields: &[EnvField], emit: &Emit) -> String {
         if !emit.uses_pup_entry.get() {
             return String::new();
         }
-        let mut out = String::new();
-
-        out.push_str("\nfn snapshot_env(env: &Env) -> Packed {\n");
-        out.push_str("    Packed::List(vec![\n");
-        for field in env_fields {
-            out.push_str(&format!("        pack_snapshot(&env.{field}),\n"));
-        }
-        out.push_str("    ])\n");
-        out.push_str("}\n");
+        let mut out = emit_zoom_table(program, emit.index, emit.analysis, env_fields);
 
         out.push_str(
-            "\nfn pup_entry(globals: Packed, f: Packed, args: Vec<Packed>) -> Result<Packed, PackedError> {\n",
+            "\nfn pup_entry(globals: Vec<Option<Packed>>, f: Packed, args: Vec<Packed>) -> Result<Packed, PackedError> {\n",
         );
         out.push_str("    let mut globals = unpack_globals(globals).into_iter();\n");
         out.push_str("    let mut env = Env {\n");
-        out.push_str("        cur_line: 0,\n");
-        if self.multifile {
-            out.push_str("        cur_file: 0,\n");
-        }
         out.push_str("        depth: 0,\n");
         for field in env_fields {
-            out.push_str(&format!(
-                "        {field}: globals.next().unwrap_or(Value::None),\n"
-            ));
+            let value = if field.cell {
+                "globals.next().flatten().map(new_cell)"
+            } else {
+                "globals.next().flatten()"
+            };
+            out.push_str(&format!("        {}: {value},\n", field.name));
         }
         out.push_str("    };\n");
         out.push_str("    let callee = unpack_packed(f);\n");
         out.push_str("    let args: Vec<Value> = args.into_iter().map(unpack_packed).collect();\n");
-        out.push_str("    finish_pup(call_value(callee, args, &mut env))\n");
+        out.push_str("    finish_pup(DISPATCH.call_value(callee, args.into(), &mut env))\n");
         out.push_str("}\n");
         out
     }
 
-    /// Every object in the program, across all files, each with a program-wide
-    /// class id (its position in this list). The entry (file 0) is walked first, so
-    /// its ids are unchanged from the single-file case; a module's objects follow.
-    fn collect_classes(&self, program: &Program) -> Vec<Class> {
-        let mut classes: Vec<Class> = Vec::new();
-        // Parent names, parallel to `classes` by class id, resolved once every
-        // class has an id (a parent may be declared after the child in the file).
-        let mut parent_names: Vec<Option<String>> = Vec::new();
-        for file in &program.files {
-            for stmt in &file.script.stmts {
-                if let Stmt::ObjDef {
-                    name,
-                    parent,
-                    methods,
-                    ..
-                } = stmt
-                {
-                    let methods = methods
-                        .iter()
-                        .filter_map(|m| match m {
-                            Stmt::FuncDef { name, params, .. } => {
-                                Some((name.clone(), params.clone()))
-                            }
-                            _ => None,
-                        })
-                        .collect();
-                    classes.push(Class {
-                        file_id: file.file_id,
-                        name: name.clone(),
-                        id: classes.len() as u32,
-                        parent: None,
-                        methods,
-                    });
-                    parent_names.push(parent.clone());
-                }
-            }
-        }
-        // A parent is a class of the same file — the checker guarantees it exists
-        // and the chain is acyclic, so an unresolved name here is a checked program
-        // and simply leaves `parent` as `None`.
-        for id in 0..classes.len() {
-            if let Some(parent) = &parent_names[id] {
-                let file_id = classes[id].file_id;
-                classes[id].parent = classes
-                    .iter()
-                    .find(|c| c.file_id == file_id && &c.name == parent)
-                    .map(|c| c.id);
-            }
-        }
-        classes
-    }
-
-    /// The `Env` fields: the line tracker and recursion depth live in `main`, and
-    /// this adds every file's top-level bound names — the entry's `v_` fields,
-    /// then each module's `g_` constant fields. A direct top-level function/object
-    /// is a static definition, not a field.
-    fn env_fields(&self, program: &Program, tables: &[FileTable]) -> Vec<String> {
-        let entry = &program.files[0];
-        let mut env_fields: Vec<String> = toplevel_hoisted(&entry.script.stmts)
+    /// The `Env` fields beyond the recursion depth: every file's global
+    /// variables, the entry's as `v_` fields and each module's as `g<id>_`. A
+    /// top-level function is a static definition, not a field.
+    fn env_fields(&self, program: &Program) -> Vec<EnvField> {
+        program
+            .files
             .iter()
-            .map(|name| field_name(0, name))
-            .collect();
-        for file in &program.files[1..] {
-            for name in &tables[file.file_id as usize].members {
-                if tables[file.file_id as usize].consts.contains(name) {
-                    env_fields.push(field_name(file.file_id, name));
-                }
-            }
-        }
-        env_fields
+            .flat_map(|file| {
+                file.names
+                    .globals
+                    .iter()
+                    .filter(|global| !global.function)
+                    .map(|global| EnvField {
+                        name: field_name(file.file_id, &global.name),
+                        shown: global.name.clone(),
+                        cell: global.cell,
+                    })
+            })
+            .collect()
     }
 
     /// The body of `run`: first every module's constants in dependency order (so a
     /// module referencing another's constant sees it ready), then the entry's own
     /// top-level statements (skipping definitions and imports).
-    fn emit_run_body(&self, program: &Program, emit: &mut Emit) -> Result<String, Diagnostic> {
+    fn emit_run_body(&self, program: &Program, emit: &mut Emit) -> String {
         let mut run_body = String::new();
         for &fid in &program.init_order {
             self.enter_file(emit, fid);
             for stmt in &program.files[fid as usize].script.stmts {
-                if matches!(stmt, Stmt::ConstDecl { .. }) {
-                    self.stmt(stmt, 1, emit, &mut run_body)?;
+                match stmt {
+                    Stmt::ConstDecl { .. } => self.stmt(stmt, 1, emit, &mut run_body),
+                    Stmt::ObjDef { .. } => self.class_consts(stmt, 1, emit, &mut run_body),
+                    _ => {}
                 }
             }
         }
         self.enter_file(emit, 0);
         for stmt in &program.files[0].script.stmts {
-            if matches!(
-                stmt,
-                Stmt::FuncDef { .. } | Stmt::ObjDef { .. } | Stmt::Import { .. }
-            ) {
-                continue;
+            match stmt {
+                Stmt::FuncDef { .. } | Stmt::Import { .. } => continue,
+                Stmt::ObjDef { .. } => {
+                    self.class_consts(stmt, 1, emit, &mut run_body);
+                    continue;
+                }
+                _ => {}
             }
-            self.stmt(stmt, 1, emit, &mut run_body)?;
+            self.stmt(stmt, 1, emit, &mut run_body);
         }
-        Ok(run_body)
+        run_body
     }
 
     /// Every file's top-level functions, mangled by file id.
-    fn emit_toplevel_funcs(
-        &self,
-        program: &Program,
-        emit: &mut Emit,
-        out: &mut String,
-    ) -> Result<(), Diagnostic> {
+    fn emit_toplevel_funcs(&self, program: &Program, emit: &mut Emit, units: &mut Vec<String>) {
         for file in &program.files {
             self.enter_file(emit, file.file_id);
             for stmt in &file.script.stmts {
                 if let Stmt::FuncDef { span, .. } = stmt {
-                    self.function(*span, emit, out)?;
+                    let mut unit = String::new();
+                    self.function(*span, emit, &mut unit);
+                    units.push(unit);
                 }
             }
         }
-        Ok(())
     }
 
     /// Each object contributes a constructor plus a wrapper/body pair per method,
-    /// mangled by its program-wide class id. Objects from every file are emitted;
-    /// `classes` is in file-then-source order, matching each file's `ObjDef` order.
-    fn emit_objects(
-        &self,
-        program: &Program,
-        classes: &[Class],
-        emit: &mut Emit,
-        out: &mut String,
-    ) -> Result<(), Diagnostic> {
+    /// mangled by its program-wide class id. The index lists classes in
+    /// file-then-source order, matching each file's `ObjDef` order.
+    fn emit_objects(&self, program: &Program, emit: &mut Emit, units: &mut Vec<String>) {
+        let index = emit.index;
         for file in &program.files {
             self.enter_file(emit, file.file_id);
-            let file_classes = classes.iter().filter(|c| c.file_id == file.file_id);
+            let file_classes = index.classes.iter().filter(|c| c.file_id == file.file_id);
             let objdefs = file
                 .script
                 .stmts
@@ -253,27 +213,43 @@ impl Codegen {
                 let Stmt::ObjDef { methods, .. } = stmt else {
                     unreachable!("compiler bug: class list and ObjDef filter disagree")
                 };
-                self.constructor(classes, class, out);
-                emit.current_class = Some(class.id);
+                let mut unit = String::new();
+                if index.error_kind(class).is_some() {
+                    emit.uses_builtin_classes.set(true);
+                }
+                self.constructor(index, class, &mut unit);
                 for method in methods {
                     if let Stmt::FuncDef { span, .. } = method {
-                        self.method(class, *span, emit, out)?;
+                        self.method(class, *span, emit, &mut unit);
                     }
                 }
-                emit.current_class = None;
+                units.push(unit);
             }
         }
-        Ok(())
     }
 
-    /// Every closure — nested functions, at any depth, in any file — emitted as a
+    /// The wrapper of `Error.init`, which the runtime implements, and the
+    /// constructor of each built-in error class the program calls or uses as a
+    /// value.
+    fn builtin_classes(&self, emit: &Emit) -> String {
+        let mut unit = String::new();
+        let materialized = emit.materialized.borrow();
+        for class in emit.index.classes.iter().filter(|c| c.is_builtin()) {
+            let ctor = emit.analysis.ctor_ids[&(class.file_id, class.name.clone())];
+            if emit.builtin_ctors.borrow().contains(&class.id) || materialized.contains(&ctor) {
+                self.constructor(emit.index, class, &mut unit);
+            }
+        }
+        unit.push_str(&format!(
+            "\npub(crate) fn {METHOD_PREFIX}{ERROR_CLASS}_init(recv: Value, message: Value, env: &mut Env) -> DogeResult<Value> {{\n    error_init(&recv, &message, {})\n}}\n",
+            emit.engine()
+        ));
+        unit
+    }
+
+    /// Every closure (nested function, at any depth, in any file) emitted as a
     /// `c_`/`cb_` pair, ordered by id for stable output.
-    fn emit_closures(
-        &self,
-        analysis: &Analysis,
-        emit: &mut Emit,
-        out: &mut String,
-    ) -> Result<(), Diagnostic> {
+    fn emit_closures(&self, analysis: &Analysis, emit: &mut Emit, units: &mut Vec<String>) {
         let mut closures: Vec<&FnInfo> = analysis
             .fn_info
             .values()
@@ -282,8 +258,57 @@ impl Codegen {
         closures.sort_by_key(|info| info.fn_id);
         for info in closures {
             self.enter_file(emit, info.file_id);
-            self.closure(info, emit, out)?;
+            let mut unit = String::new();
+            self.closure(info, emit, &mut unit);
+            units.push(unit);
         }
-        Ok(())
     }
+}
+
+/// One `Env` field: a global, unset (`None`) until a binding sets it, holding
+/// a value or, for a global a top-level loop binds afresh, a cell.
+pub(super) struct EnvField {
+    pub(super) name: String,
+    /// The global's name as a message shows it.
+    pub(super) shown: String,
+    pub(super) cell: bool,
+}
+
+/// One unit in a module of its own, which rustc can optimize on its own thread.
+/// A unit reaches every other item through the crate root's imports.
+fn emit_unit(at: usize, unit: &str, out: &mut String) {
+    out.push_str(&format!("\nmod {UNIT_PREFIX}{at} {{\n    use super::*;\n"));
+    for line in unit.lines() {
+        if !line.is_empty() {
+            out.push_str("    ");
+            out.push_str(line);
+        }
+        out.push('\n');
+    }
+    out.push_str(&format!("}}\nuse {UNIT_PREFIX}{at}::*;\n"));
+}
+
+/// A constant pool: the literals' text in a static table, the values built from
+/// it once per thread on first use, and the accessor every use site calls, which
+/// shares a value instead of building it again.
+fn emit_pool(pool: &Interned, [table, values, accessor, build]: [&str; 4], out: &mut String) {
+    if pool.entries.is_empty() {
+        return;
+    }
+    out.push_str(&format!(
+        "static {table}: [&str; {}] = [\n",
+        pool.entries.len()
+    ));
+    for entry in &pool.entries {
+        out.push_str(&format!("    \"{}\",\n", escape_str(entry)));
+    }
+    out.push_str("];\n");
+    out.push_str("thread_local! {\n");
+    out.push_str(&format!(
+        "    static {values}: Vec<Value> = {table}.iter().map(|text| {build}(text)).collect();\n"
+    ));
+    out.push_str("}\n");
+    out.push_str(&format!(
+        "fn {accessor}(at: usize) -> Value {{\n    {values}.with(|pool| pool[at].clone())\n}}\n\n"
+    ));
 }

@@ -1,0 +1,24 @@
+many Lost much Error:
+    such init much what:
+        super.init("lost {what}")
+        self.what = what
+    wow
+
+    such show:
+        return "Lost({self.what})"
+    wow
+wow
+
+many Broken:
+    such show:
+        return none
+    wow
+wow
+
+bark [Lost("ball")]
+pls
+    bark "{Broken()}"
+oh no err!
+    bark err.message
+bonk Lost("bone")
+wow

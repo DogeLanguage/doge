@@ -1,0 +1,18 @@
+so helpers
+
+bark helpers.SQUARES
+bark helpers.TRIPLE(5)
+bark helpers.TRIPLE(many [2])
+amaze str(helpers.TRIPLE) == "<function much (helpers.doge line 2)>"
+pls
+    helpers.TRIPLE(1, by = 2)
+oh no err!
+    amaze err.message == "much (helpers.doge line 2) has no parameter by"
+bark helpers.apply_all([helpers.TRIPLE, much y: y - 1], 7)
+such answer = helpers.ANSWER
+pls
+    answer()
+oh no err!
+    bark "{err.type}: {err.message}"
+bark helpers.apply_all([much: 0], 1)
+wow

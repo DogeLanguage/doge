@@ -1,0 +1,43 @@
+# such field. much call. very callback.
+
+# `x.name(args)` calls what reading `x.name` gives: a field holding a function,
+# or a class constant read through the object, wins over a method of that name.
+many Button:
+    so DOUBLE = much x: x * 2
+    such init much on_click:
+        self.on_click = on_click
+    wow
+    such click much n:
+        return self.on_click(n)
+    wow
+    such twice much n:
+        return self.DOUBLE(n)
+    wow
+    such speak:
+        return "method"
+    wow
+wow
+
+such b = Button(much n: n + 1)
+bark b.click(1)
+bark b.on_click(10)
+bark (b.on_click)(20)
+bark b.twice(3)
+bark b.DOUBLE(4)
+bark Button.DOUBLE(5)
+
+bark b.speak()
+b.speak = much: "field"
+bark b.speak
+bark b.speak()
+
+b.label = "ok"
+pls
+    b.label()
+oh no err!
+    bark [err.type, err.message]
+pls
+    b.missing()
+oh no err!
+    bark [err.type, err.message]
+wow

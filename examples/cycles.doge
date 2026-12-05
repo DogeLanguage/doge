@@ -1,0 +1,45 @@
+# such loop. much self. very safe.
+
+# A List or Dict can hold itself; printing marks the spot where it loops.
+such xs = [1, 2]
+xs.append(xs)
+bark xs
+bark [xs, xs]
+
+such dog = {"name": "kabosu"}
+dog["me"] = dog
+bark dog
+bark "{dog}"
+
+# Comparing a value that contains itself would never end, so it is a catchable error.
+pls
+    bark xs == xs
+oh no err!
+    bark err.type
+    bark err.message
+
+pls
+    bark xs in [xs]
+oh no err!
+    bark err.type
+
+# Membership only compares what it needs to.
+bark 2 in xs
+bark xs.index_of(2)
+
+# Very deep nesting builds, measures, and frees without a stack overflow.
+such deep = []
+for i in range(100000):
+    deep = [deep]
+bark len(deep)
+pls
+    bark deep == deep
+oh no err!
+    bark err.type
+deep = none
+bark "much freed"
+
+# Nesting within the limit compares as usual.
+such a = [[[1]]]
+bark a == [[[1]]]
+wow

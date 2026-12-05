@@ -1,0 +1,10 @@
+such len = 3
+bark len
+bark len + 1
+such str = "s"
+bark str
+such f:
+    return len
+wow
+bark f()
+wow

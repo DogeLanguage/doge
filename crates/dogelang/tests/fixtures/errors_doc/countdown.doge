@@ -1,0 +1,6 @@
+such countdown much n:
+    return countdown(n - 1)
+wow
+
+countdown(3)
+wow

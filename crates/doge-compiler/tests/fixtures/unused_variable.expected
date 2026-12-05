@@ -1,0 +1,27 @@
+very unused. much lonely. (warning W0302)
+
+  tests/fixtures/unused_variable.doge:3:10
+  3 |     such unused = 1
+    |          ^^^^^^ unused is never used
+
+such fix: use it, or name it _unused to show it is unused
+  3 |     such _unused = 1
+    |          ~~~~~~~
+
+very unused. much lonely. (warning W0302)
+
+  tests/fixtures/unused_variable.doge:5:10
+  5 |     such spare = 0
+    |          ^^^^^ spare is assigned but never read
+
+such fix: read it, or remove spare and its assignments
+
+very unused. much lonely. (warning W0302)
+
+  tests/fixtures/unused_variable.doge:7:9
+  7 |     for x in xs:
+    |         ^ x is never used
+
+such fix: use it, or name it _x to show it is unused
+  7 |     for _x in xs:
+    |         ~~

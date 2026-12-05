@@ -1,38 +1,35 @@
-//! `roll` — random numbers and sampling. A DnD-flavored RNG: `int` rolls a whole
-//! number in an inclusive range, `float` lands in `[0, 1)`, and `choice`/`shuffle`/
-//! `sample` draw from a List. `seed` fixes the sequence for reproducible runs.
-//!
-//! The generator is `xoshiro256**` seeded through `SplitMix64` — both are
-//! public-domain algorithms, so `roll` needs no third-party dependency (like
-//! `nap`'s calendar math). State is thread-local and lazily seeded from the system
-//! clock, so each `pack` pup gets its own independent stream; `roll.seed` reseeds
-//! only the calling thread. Every fallible member returns a catchable `DogeError`.
+//! The generator is `xoshiro256**` seeded through `SplitMix64`, both public
+//! domain. State is thread-local and lazily seeded from the OS random source (the
+//! clock if that fails), so each pup gets its own stream; `roll.seed` reseeds only
+//! the calling thread. Fast and statistically sound, but predictable: secrets
+//! come from `crypto.token`.
 
 use std::cell::RefCell;
+use std::num::NonZeroU64;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::error::{DogeError, DogeResult};
-use crate::stdlib::int_arg;
-use crate::value::Value;
+use num_bigint::{BigInt, BigUint};
 
-/// `2^53`, the number of representable Floats in `[0, 1)` — the divisor that turns
-/// 53 random bits into a uniform Float without ever reaching `1.0`.
+use crate::args::{int_arg, needs};
+use crate::display::brief_int;
+use crate::error::{DogeError, DogeResult};
+use crate::value::{Int, Value};
+
+/// Turns 53 random bits into a uniform Float without ever reaching `1.0`.
 const FLOAT_DIVISOR: f64 = (1u64 << 53) as f64;
 
-/// Bumped once per lazy seed so two threads seeding in the same clock tick still
-/// get distinct streams. Process-global, and the only shared state in the module.
+/// Bumped once per clock-fallback seed so two threads seeding in the same clock
+/// tick still get distinct streams.
 static SEED_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 thread_local! {
-    /// This thread's generator, lazily seeded from the clock on first use and
-    /// replaced wholesale by `roll.seed`.
     static RNG: RefCell<Xoshiro256ss> = RefCell::new(Xoshiro256ss::from_entropy());
 }
 
-/// SplitMix64 — expands a single 64-bit seed into the four well-mixed words
-/// `xoshiro256**` needs, so even a seed of `0` produces a healthy state.
+/// Expands one seed into four well-mixed words, so even a seed of `0` produces a
+/// healthy `xoshiro256**` state.
 struct SplitMix64(u64);
 
 impl SplitMix64 {
@@ -45,13 +42,11 @@ impl SplitMix64 {
     }
 }
 
-/// xoshiro256** — a fast, good-quality generator over four 64-bit words.
 struct Xoshiro256ss {
     s: [u64; 4],
 }
 
 impl Xoshiro256ss {
-    /// Seed the state from a single number via SplitMix64.
     fn from_seed(seed: u64) -> Self {
         let mut sm = SplitMix64(seed);
         Xoshiro256ss {
@@ -59,9 +54,25 @@ impl Xoshiro256ss {
         }
     }
 
-    /// Seed from the system clock, mixed with a per-thread counter so concurrent
-    /// pups never share a stream.
+    /// The whole 256-bit state straight from the OS. An all-zero state would
+    /// stay zero forever, so that (or no OS source) falls back to the clock.
     fn from_entropy() -> Self {
+        let mut bytes = [0u8; 32];
+        if getrandom::getrandom(&mut bytes).is_ok() && bytes.iter().any(|&b| b != 0) {
+            let mut words = bytes.chunks_exact(8).map(|chunk| {
+                chunk
+                    .iter()
+                    .rev()
+                    .fold(0u64, |word, &byte| (word << 8) | u64::from(byte))
+            });
+            return Xoshiro256ss {
+                s: std::array::from_fn(|_| words.next().unwrap_or_default()),
+            };
+        }
+        Xoshiro256ss::from_clock()
+    }
+
+    fn from_clock() -> Self {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_nanos() as u64)
@@ -82,95 +93,126 @@ impl Xoshiro256ss {
         result
     }
 
-    /// A uniform integer in `[0, bound)` with no modulo bias (Lemire's method:
-    /// reject the low zone that would skew the mapping). `bound` is always
-    /// non-zero at the call sites.
-    fn below(&mut self, bound: u64) -> u64 {
+    /// Lemire's method: rejects the low zone that would skew the mapping, so there
+    /// is no modulo bias.
+    fn below(&mut self, bound: NonZeroU64) -> u64 {
+        let wide = u128::from(bound.get());
         let mut x = self.next_u64();
-        let mut m = (x as u128).wrapping_mul(bound as u128);
+        let mut m = (x as u128).wrapping_mul(wide);
         let mut low = m as u64;
-        if low < bound {
-            let threshold = bound.wrapping_neg() % bound;
+        if low < bound.get() {
+            let threshold = bound.get().wrapping_neg() % bound;
             while low < threshold {
                 x = self.next_u64();
-                m = (x as u128).wrapping_mul(bound as u128);
+                m = (x as u128).wrapping_mul(wide);
                 low = m as u64;
             }
         }
         (m >> 64) as u64
     }
 
-    /// A uniform Float in `[0, 1)` from the top 53 bits.
     fn next_float(&mut self) -> f64 {
         (self.next_u64() >> 11) as f64 / FLOAT_DIVISOR
     }
+
+    /// Uniform in `0..=max`: Lemire's method when the range fits a word,
+    /// otherwise rejection sampling over just enough random bits, which accepts
+    /// more than half of the draws.
+    fn up_to_big(&mut self, max: &BigUint) -> BigUint {
+        let small_bound = u64::try_from(max)
+            .ok()
+            .and_then(|max| max.checked_add(1))
+            .and_then(NonZeroU64::new);
+        if let Some(bound) = small_bound {
+            return BigUint::from(self.below(bound));
+        }
+        let bits = max.bits();
+        let words = bits.div_ceil(64) as usize;
+        let unused_top_bits = bits.wrapping_neg() % 64;
+        loop {
+            let mut draws: Vec<u64> = (0..words).map(|_| self.next_u64()).collect();
+            if let Some(top) = draws.last_mut() {
+                *top &= u64::MAX >> unused_top_bits;
+            }
+            let digits = draws
+                .iter()
+                .flat_map(|&draw| [draw as u32, (draw >> 32) as u32])
+                .collect();
+            let candidate = BigUint::new(digits);
+            if candidate <= *max {
+                return candidate;
+            }
+        }
+    }
 }
 
-/// Run `f` against this thread's generator.
+/// An Int of any size, unlike the machine-sized readers in `args`.
+fn whole<'a>(label: &str, v: &'a Value) -> DogeResult<&'a Int> {
+    match v {
+        Value::Int(n) => Ok(n),
+        _ => Err(needs(label, "an Int", v)),
+    }
+}
+
 fn with_rng<T>(f: impl FnOnce(&mut Xoshiro256ss) -> T) -> T {
     RNG.with(|rng| f(&mut rng.borrow_mut()))
 }
 
-/// A List argument as its shared backing vector, or a catchable type error naming
-/// the member. The `roll` counterpart of [`crate::stdlib::str_arg`]/`int_arg`.
 fn list_arg<'a>(fname: &str, v: &'a Value) -> DogeResult<&'a Rc<RefCell<Vec<Value>>>> {
     match v {
         Value::List(items) => Ok(items),
-        _ => Err(DogeError::type_error(format!(
-            "roll.{fname} needs a List, got {}",
-            v.describe()
-        ))),
+        _ => Err(needs(format_args!("roll.{fname}"), "a List", v)),
     }
 }
 
-/// `roll.seed(n)` — reseed this thread's generator so the following draws repeat
-/// exactly on the next run. Returns `none`.
 pub fn roll_seed(n: &Value) -> DogeResult {
-    let seed = int_arg("roll", "seed", n)?;
+    let seed = int_arg("roll.seed", n)?;
     with_rng(|rng| *rng = Xoshiro256ss::from_seed(seed as u64));
     Ok(Value::None)
 }
 
-/// `roll.int(low, high)` — a uniform Int in the inclusive range `[low, high]`. A
-/// `low` above `high` is a catchable `ValueError`, not an empty range.
+/// Inclusive of `high`; the bounds may be Ints of any size. `low` above `high` is
+/// a catchable `ValueError`.
 pub fn roll_int(low: &Value, high: &Value) -> DogeResult {
-    let low = int_arg("roll", "int", low)?;
-    let high = int_arg("roll", "int", high)?;
+    let low = whole("roll.int", low)?;
+    let high = whole("roll.int", high)?;
     if low > high {
+        let (low, high) = (brief_int(low), brief_int(high));
+        let hint = if format!("{low}{high}").contains('…') {
+            "swap the bounds, so the smaller one comes first".to_string()
+        } else {
+            format!("swap the bounds: roll.int({high}, {low})")
+        };
         return Err(DogeError::value_error(format!(
-            "roll.int needs low <= high, but {low} > {high} — swap the bounds"
-        )));
+            "roll.int needs low <= high, but {low} > {high}"
+        ))
+        .with_hint(hint));
     }
-    let span = (high as i128 - low as i128 + 1) as u128;
-    let draw = if span > u64::MAX as u128 {
-        with_rng(|rng| rng.next_u64())
-    } else {
-        with_rng(|rng| rng.below(span as u64))
-    };
-    Ok(Value::int((low as i128 + draw as i128) as i64))
+    let low = low.big();
+    let max = (high.big().as_ref() - low.as_ref()).magnitude().clone();
+    let draw = with_rng(|rng| rng.up_to_big(&max));
+    Ok(Value::int(low.as_ref() + BigInt::from(draw)))
 }
 
-/// `roll.float()` — a uniform Float in `0.0 <= x < 1.0`.
 pub fn roll_float() -> DogeResult {
     Ok(Value::Float(with_rng(|rng| rng.next_float())))
 }
 
-/// `roll.choice(list)` — one random element of a non-empty List. An empty List is
-/// a catchable `ValueError`.
+/// An empty List is a catchable `ValueError`.
 pub fn roll_choice(list: &Value) -> DogeResult {
     let items = list_arg("choice", list)?.borrow();
-    if items.is_empty() {
-        return Err(DogeError::value_error(
-            "roll.choice needs a non-empty List — there is nothing to choose from",
-        ));
-    }
-    let index = with_rng(|rng| rng.below(items.len() as u64)) as usize;
-    Ok(items[index].clone())
+    NonZeroU64::new(items.len() as u64)
+        .and_then(|bound| items.get(with_rng(|rng| rng.below(bound)) as usize))
+        .cloned()
+        .ok_or_else(|| {
+            DogeError::value_error(
+                "roll.choice needs a non-empty List: there is nothing to choose from",
+            )
+        })
 }
 
-/// `roll.shuffle(list)` — a new List holding the same elements in random order.
-/// The argument is left untouched (module functions are pure; only list *methods*
-/// mutate in place).
+/// Returns a new List: module functions are pure, only list methods mutate in
+/// place.
 pub fn roll_shuffle(list: &Value) -> DogeResult {
     let mut items: Vec<Value> = list_arg("shuffle", list)?.borrow().clone();
     let len = items.len();
@@ -178,12 +220,11 @@ pub fn roll_shuffle(list: &Value) -> DogeResult {
     Ok(Value::list(items))
 }
 
-/// `roll.sample(list, k)` — a new List of `k` distinct elements drawn from the
-/// List (by position, so duplicate values may appear if the List holds them). A
-/// `k` below zero or above the List's length is a catchable `ValueError`.
+/// Distinct by position, so duplicate values may appear if the List holds them.
+/// `k` below zero or above the length is a catchable `ValueError`.
 pub fn roll_sample(list: &Value, k: &Value) -> DogeResult {
     let items: Vec<Value> = list_arg("sample", list)?.borrow().clone();
-    let k = int_arg("roll", "sample", k)?;
+    let k = int_arg("roll.sample", k)?;
     if k < 0 || k as u128 > items.len() as u128 {
         return Err(DogeError::value_error(format!(
             "roll.sample needs 0 <= k <= {}, got {k}",
@@ -197,14 +238,19 @@ pub fn roll_sample(list: &Value, k: &Value) -> DogeResult {
     Ok(Value::list(items))
 }
 
-/// Partial Fisher–Yates: shuffle the first `count` positions of `items` into a
-/// uniformly random selection, drawing each from the unshuffled remainder. With
-/// `count == items.len()` this is a full shuffle.
+/// Partial Fisher-Yates over the first `count` positions; with
+/// `count == items.len()` it is a full shuffle.
 fn fisher_yates(rng: &mut Xoshiro256ss, items: &mut [Value], count: usize) {
-    let len = items.len();
-    for i in 0..count.min(len) {
-        let j = i + rng.below((len - i) as u64) as usize;
-        items.swap(i, j);
+    let mut rest = items;
+    for _ in 0..count {
+        let Some(bound) = NonZeroU64::new(rest.len() as u64) else {
+            break;
+        };
+        rest.swap(0, rng.below(bound) as usize);
+        let Some((_, tail)) = std::mem::take(&mut rest).split_first_mut() else {
+            break;
+        };
+        rest = tail;
     }
 }
 
@@ -261,6 +307,68 @@ mod tests {
     }
 
     #[test]
+    fn int_takes_bounds_of_any_size() {
+        let huge = BigInt::from(10).pow(40);
+        seed(3);
+        for _ in 0..200 {
+            let n = match roll_int(&Value::int(-huge.clone()), &Value::int(huge.clone())).unwrap() {
+                Value::Int(n) => n.to_bigint(),
+                other => panic!("expected an Int, got {other:?}"),
+            };
+            assert!(-huge.clone() <= n && n <= huge, "{n}");
+        }
+        let near = &huge + 1u32;
+        let picks: Vec<String> = (0..64)
+            .map(|_| {
+                roll_int(&Value::int(huge.clone()), &Value::int(near.clone()))
+                    .unwrap()
+                    .to_string()
+            })
+            .collect();
+        assert!(picks.contains(&huge.to_string()) && picks.contains(&near.to_string()));
+    }
+
+    #[test]
+    fn a_full_i64_span_draws_one_word_as_before() {
+        seed(9);
+        let first = roll_int(&Value::int(i64::MIN), &Value::int(i64::MAX)).unwrap();
+        seed(9);
+        let word = with_rng(|rng| rng.next_u64()) as i64;
+        assert_eq!(
+            first.to_string(),
+            (BigInt::from(i64::MIN) + BigInt::from(word as u64)).to_string()
+        );
+    }
+
+    #[test]
+    fn up_to_big_is_uniform_enough_over_a_two_word_bound() {
+        let bound = BigUint::from(3u32) << 64u32;
+        let mut rng = Xoshiro256ss::from_seed(1);
+        let mut thirds = [0u32; 3];
+        for _ in 0..3000 {
+            let draw = rng.up_to_big(&(&bound - 1u32));
+            assert!(draw < bound);
+            let third = (draw >> 64u32)
+                .to_u64_digits()
+                .first()
+                .copied()
+                .unwrap_or(0);
+            thirds[third as usize] += 1;
+        }
+        assert!(
+            thirds.iter().all(|&n| (800..1200).contains(&n)),
+            "{thirds:?}"
+        );
+    }
+
+    #[test]
+    fn entropy_seeding_gives_distinct_streams() {
+        let mut a = Xoshiro256ss::from_entropy();
+        let mut b = Xoshiro256ss::from_entropy();
+        assert_ne!(a.next_u64(), b.next_u64());
+    }
+
+    #[test]
     fn int_low_above_high_is_value_error() {
         assert_eq!(
             roll_int(&Value::int(5), &Value::int(1)).unwrap_err().kind,
@@ -299,10 +407,8 @@ mod tests {
         seed(2024);
         let list = Value::list((0..8).map(Value::int).collect());
         let shuffled = as_list(roll_shuffle(&list).unwrap());
-        // The source List is unchanged (module functions are pure).
         let after: Vec<i64> = as_list(list).into_iter().map(as_int).collect();
         assert_eq!(after, (0..8).collect::<Vec<_>>());
-        // Same multiset, just reordered.
         let mut got: Vec<i64> = shuffled.into_iter().map(as_int).collect();
         got.sort_unstable();
         assert_eq!(got, (0..8).collect::<Vec<_>>());

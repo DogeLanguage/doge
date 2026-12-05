@@ -1,8 +1,6 @@
-//! `List.sort`, with or without a key function. Sorting runs on a snapshot of the
-//! elements: keys are computed first (the key function is user code and may touch
-//! the list), every key is validated so the comparator is a total order, then the
-//! (key, element) pairs are stably sorted and written back. A broken order could
-//! make std's sort panic, which the runtime never does.
+//! Sorting runs on a snapshot: keys are computed first (the key function is user
+//! code and may touch the list), then every key is validated so the comparator is
+//! a total order, because a broken order could make std's sort panic.
 
 use std::cell::RefCell;
 use std::cmp::Ordering;
@@ -10,12 +8,16 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use crate::error::{DogeError, DogeResult};
-use crate::ops::order;
+use crate::ops::{is_nan, nested_too_deep, order, NESTING_LIMIT};
 use crate::value::Value;
 
-/// How deep List keys may nest. A List that contains itself would otherwise make
-/// validation recurse forever.
-const MAX_KEY_DEPTH: usize = 128;
+/// Why a column of keys cannot be sorted.
+enum Unsortable {
+    /// What was wrong, e.g. `an Int and a Str at position [1]`.
+    Mixed(String),
+    /// Lists nested past [`NESTING_LIMIT`], as a List that contains itself is.
+    TooDeep,
+}
 
 #[derive(Clone, Copy, PartialEq)]
 enum SortClass {
@@ -25,23 +27,80 @@ enum SortClass {
     List,
 }
 
-/// Sort `items` in place by `key` (each element itself when `None`), calling a key
-/// function through `call`.
+/// `reverse` sorts descending and keeps equal elements in their original order,
+/// unlike sorting and then reversing.
 pub(super) fn sort_list(
     items: &Rc<RefCell<Vec<Value>>>,
     key: Option<Value>,
+    reverse: bool,
     call: &mut dyn FnMut(Value, Vec<Value>) -> DogeResult,
 ) -> DogeResult<()> {
     let elements = items.borrow().clone();
+    let sorted = sort_values("List.sort", elements, key.as_ref(), reverse, call)?;
+    *items.borrow_mut() = sorted;
+    Ok(())
+}
+
+/// `elements` in sort order, by `key` when given; `label` names the caller in
+/// errors. Stable, also when `reverse`.
+pub(crate) fn sort_values(
+    label: &str,
+    elements: Vec<Value>,
+    key: Option<&Value>,
+    reverse: bool,
+    call: &mut dyn FnMut(Value, Vec<Value>) -> DogeResult,
+) -> DogeResult<Vec<Value>> {
+    let mut pairs = keyed(label, elements, key, call)?;
+    if reverse {
+        pairs.sort_by(|a, b| sort_order(&b.0, &a.0));
+    } else {
+        pairs.sort_by(|a, b| sort_order(&a.0, &b.0));
+    }
+    Ok(pairs.into_iter().map(|(_, e)| e).collect())
+}
+
+/// The first element that sorts before every other (`largest` false) or after
+/// every other (`largest` true), so a NaN is never the smallest and always the
+/// largest; `None` when there are no elements.
+pub(crate) fn extreme(
+    label: &str,
+    elements: Vec<Value>,
+    key: Option<&Value>,
+    largest: bool,
+    call: &mut dyn FnMut(Value, Vec<Value>) -> DogeResult,
+) -> DogeResult<Option<Value>> {
+    let wanted = if largest {
+        Ordering::Greater
+    } else {
+        Ordering::Less
+    };
+    let mut best: Option<(Value, Value)> = None;
+    for pair in keyed(label, elements, key, call)? {
+        match &best {
+            Some(current) if sort_order(&pair.0, &current.0) != wanted => {}
+            _ => best = Some(pair),
+        }
+    }
+    Ok(best.map(|(_, element)| element))
+}
+
+/// Each element paired with its sort key, every key checked to share one class
+/// so that the comparator is a total order.
+fn keyed(
+    label: &str,
+    elements: Vec<Value>,
+    key: Option<&Value>,
+    call: &mut dyn FnMut(Value, Vec<Value>) -> DogeResult,
+) -> DogeResult<Vec<(Value, Value)>> {
     let mut pairs = Vec::with_capacity(elements.len());
-    match &key {
+    match key {
         Some(f) => {
             if !matches!(
                 f,
                 Value::Function(_) | Value::Class(_) | Value::BoundMethod(_)
             ) {
                 return Err(DogeError::type_error(format!(
-                    "List.sort key must be a function, got {}",
+                    "{label} key must be a function, got {}",
                     f.describe()
                 )));
             }
@@ -52,26 +111,39 @@ pub(super) fn sort_list(
         None => pairs.extend(elements.into_iter().map(|e| (e.clone(), e))),
     }
     let keys: Vec<Value> = pairs.iter().map(|(k, _)| k.clone()).collect();
-    validate_keys(&keys, &mut Vec::new()).map_err(|what| {
-        let subject = if key.is_some() {
-            "List.sort keys must be"
-        } else {
-            "List.sort needs"
+    validate_keys(&keys, &mut Vec::new()).map_err(|problem| {
+        let mixed = |what: &str| {
+            let subject = if key.is_some() {
+                format!("{label} keys must be")
+            } else {
+                format!("{label} needs")
+            };
+            DogeError::type_error(format!(
+                "{subject} all numbers, all Strs, all Bytes, or all Lists, but found {what}"
+            ))
         };
-        DogeError::type_error(format!(
-            "{subject} all numbers, all Strs, all Bytes, or all Lists, but found {what}"
-        ))
+        match problem {
+            Unsortable::TooDeep => nested_too_deep("sort"),
+            Unsortable::Mixed(what) => mixed(&what),
+        }
     })?;
-    pairs.sort_by(|a, b| sort_order(&a.0, &b.0));
-    *items.borrow_mut() = pairs.into_iter().map(|(_, e)| e).collect();
-    Ok(())
+    Ok(pairs)
 }
 
-/// Check that every value in `column` shares one [`SortClass`], recursing into
-/// List positions so that item `i` of every List shares one class too. `path` is
-/// the List position being checked, for the error. On failure returns what was
-/// wrong, e.g. `an Int and a Str at position [1]`.
-fn validate_keys(column: &[Value], path: &mut Vec<usize>) -> Result<(), String> {
+/// `<` and friends on two Lists: the order `sort` would put them in, so a pair
+/// `sort` rejects is a catchable `TypeError` here too.
+pub(crate) fn list_order(a: &Value, b: &Value) -> DogeResult<Ordering> {
+    validate_keys(&[a.clone(), b.clone()], &mut Vec::new()).map_err(|problem| match problem {
+        Unsortable::TooDeep => nested_too_deep("compare"),
+        Unsortable::Mixed(what) => {
+            DogeError::type_error(format!("cannot compare these Lists: they hold {what}"))
+        }
+    })?;
+    Ok(sort_order(a, b))
+}
+
+/// Recurses into List positions so item `i` of every List shares one class too.
+fn validate_keys(column: &[Value], path: &mut Vec<usize>) -> Result<(), Unsortable> {
     let at = || {
         if path.is_empty() {
             String::new()
@@ -80,29 +152,26 @@ fn validate_keys(column: &[Value], path: &mut Vec<usize>) -> Result<(), String> 
             format!(" at position {indices}")
         }
     };
-    if path.len() > MAX_KEY_DEPTH {
-        return Err(format!("Lists nested past {MAX_KEY_DEPTH} levels"));
+    if path.len() >= NESTING_LIMIT {
+        return Err(Unsortable::TooDeep);
     }
     let Some(first) = column.first() else {
         return Ok(());
     };
-    let class = sort_class(first).ok_or_else(|| format!("{}{}", unsortable(first), at()))?;
+    let mixed = |what: String| Unsortable::Mixed(format!("{what}{}", at()));
+    let class = sort_class(first).ok_or_else(|| mixed(first.describe()))?;
     for value in column {
         match sort_class(value) {
             Some(c) if c == class => {}
             Some(_) => {
-                return Err(format!(
-                    "{} and {}{}",
+                return Err(mixed(format!(
+                    "{} and {}",
                     first.describe(),
-                    value.describe(),
-                    at()
-                ))
+                    value.describe()
+                )))
             }
-            None => return Err(format!("{}{}", unsortable(value), at())),
+            None => return Err(mixed(value.describe())),
         }
-    }
-    if class == SortClass::Number {
-        return check_exactness(column).map_err(|what| format!("{what}{}", at()));
     }
     if class != SortClass::List {
         return Ok(());
@@ -125,23 +194,9 @@ fn validate_keys(column: &[Value], path: &mut Vec<usize>) -> Result<(), String> 
     Ok(())
 }
 
-/// A Decimal beside a Float compares through `f64`, which is not a total order
-/// (two different Decimals can both equal one Float), so a column mixing them is
-/// rejected — the same split Decimal and Float keep in arithmetic.
-fn check_exactness(column: &[Value]) -> Result<(), String> {
-    let has_decimal = column.iter().any(|v| matches!(v, Value::Decimal(_)));
-    let has_float = column.iter().any(|v| matches!(v, Value::Float(_)));
-    if has_decimal && has_float {
-        Err("a Decimal and a Float (convert one with dec() or float())".to_string())
-    } else {
-        Ok(())
-    }
-}
-
 fn sort_class(value: &Value) -> Option<SortClass> {
     match value {
-        Value::Int(_) | Value::Decimal(_) => Some(SortClass::Number),
-        Value::Float(f) if !f.is_nan() => Some(SortClass::Number),
+        Value::Int(_) | Value::Float(_) | Value::Decimal(_) => Some(SortClass::Number),
         Value::Str(_) => Some(SortClass::Str),
         Value::Bytes(_) => Some(SortClass::Bytes),
         Value::List(_) => Some(SortClass::List),
@@ -149,16 +204,9 @@ fn sort_class(value: &Value) -> Option<SortClass> {
     }
 }
 
-fn unsortable(value: &Value) -> String {
-    match value {
-        Value::Float(_) => "a NaN".to_string(),
-        other => other.describe(),
-    }
-}
-
-/// The sort comparator over validated keys: Lists compare item by item, a prefix
-/// first; everything else delegates to the `<` ordering. `order` cannot fail
-/// here — [`validate_keys`] guarantees a total order — so `Equal` is never used.
+/// Lists compare item by item, a prefix first. A NaN has no order of its own, so
+/// it sorts after every other number and level with another NaN. `order` cannot
+/// fail on validated keys, so an error never reaches the fallback.
 fn sort_order(a: &Value, b: &Value) -> Ordering {
     if let (Value::List(x), Value::List(y)) = (a, b) {
         let (x, y) = (x.borrow(), y.borrow());
@@ -169,7 +217,10 @@ fn sort_order(a: &Value, b: &Value) -> Ordering {
             .find(|o| o.is_ne())
             .unwrap_or_else(|| x.len().cmp(&y.len()));
     }
-    order(a, b).unwrap_or(Ordering::Equal)
+    match order(a, b) {
+        Ok(Some(ordering)) => ordering,
+        _ => is_nan(a).cmp(&is_nan(b)),
+    }
 }
 
 #[cfg(test)]
@@ -187,7 +238,7 @@ mod tests {
 
     fn sorted(items: Vec<Value>) -> DogeResult<Vec<Value>> {
         let list = Rc::new(RefCell::new(items));
-        sort_list(&list, None, &mut no_calls)?;
+        sort_list(&list, None, false, &mut no_calls)?;
         let out = list.borrow().clone();
         Ok(out)
     }
@@ -231,11 +282,35 @@ mod tests {
     }
 
     #[test]
-    fn nan_and_dicts_are_unsortable() {
-        let err = sorted(vec![Value::Float(1.0), Value::Float(f64::NAN)]).unwrap_err();
+    fn nan_sorts_after_every_other_number() {
+        let nan = || Value::Float(f64::NAN);
+        let got = sorted(vec![
+            nan(),
+            Value::Float(1.0),
+            Value::Float(f64::INFINITY),
+            nan(),
+            Value::int(-3),
+            Value::Float(f64::NEG_INFINITY),
+        ])
+        .unwrap();
+        let shown: Vec<String> = got.iter().map(Value::to_string).collect();
+        assert_eq!(shown, ["-inf", "-3", "1.0", "inf", "NaN", "NaN"]);
+        let got = sorted(vec![
+            Value::list(vec![nan(), Value::int(1)]),
+            Value::list(vec![Value::Float(2.0), Value::int(0)]),
+            Value::list(vec![nan(), Value::int(0)]),
+        ])
+        .unwrap();
+        let shown: Vec<String> = got.iter().map(Value::to_string).collect();
+        assert_eq!(shown, ["[2.0, 0]", "[NaN, 0]", "[NaN, 1]"]);
+    }
+
+    #[test]
+    fn a_nan_beside_a_non_number_and_dicts_are_unsortable() {
+        let err = sorted(vec![Value::Float(f64::NAN), Value::str("x")]).unwrap_err();
         assert_eq!(
             err.message,
-            "List.sort needs all numbers, all Strs, all Bytes, or all Lists, but found a NaN"
+            "List.sort needs all numbers, all Strs, all Bytes, or all Lists, but found a Float and a Str"
         );
         let dict = Value::dict(crate::ordered_map::OrderedMap::new());
         let err = sorted(vec![Value::list(vec![dict])]).unwrap_err();
@@ -273,19 +348,37 @@ mod tests {
     }
 
     #[test]
-    fn a_decimal_beside_a_float_is_rejected() {
-        let err = sorted(vec![dec("1.5"), Value::int(1), Value::Float(0.5)]).unwrap_err();
-        assert_eq!(err.kind, ErrorKind::TypeError);
-        assert_eq!(
-            err.message,
-            "List.sort needs all numbers, all Strs, all Bytes, or all Lists, but found a Decimal and a Float (convert one with dec() or float())"
-        );
-        let err = sorted(vec![
-            Value::list(vec![dec("1")]),
-            Value::list(vec![Value::Float(1.0)]),
+    fn decimals_and_floats_sort_together_exactly() {
+        let got = sorted(vec![
+            dec("1.5"),
+            Value::int(1),
+            Value::Float(0.5),
+            dec("0.1"),
+            Value::Float(0.1),
         ])
-        .unwrap_err();
-        assert!(err.message.ends_with("or float()) at position [0]"));
+        .unwrap();
+        assert!(same(
+            &got,
+            &[
+                dec("0.1"),
+                Value::Float(0.1),
+                Value::Float(0.5),
+                Value::int(1),
+                dec("1.5")
+            ]
+        ));
+        let got = sorted(vec![
+            Value::list(vec![Value::Float(1.0)]),
+            Value::list(vec![dec("0.5")]),
+        ])
+        .unwrap();
+        assert!(same(
+            &got,
+            &[
+                Value::list(vec![dec("0.5")]),
+                Value::list(vec![Value::Float(1.0)])
+            ]
+        ));
     }
 
     #[test]
@@ -293,19 +386,19 @@ mod tests {
         let two_53 = num_bigint::BigInt::from(1u64 << 53);
         let float = Value::Float(9_007_199_254_740_992.0);
         let got = sorted(vec![
-            Value::Int(&two_53 + 1),
+            Value::int(&two_53 + 1),
             float.clone(),
-            Value::Int(two_53.clone()),
-            Value::Int(&two_53 - 1),
+            Value::int(two_53.clone()),
+            Value::int(&two_53 - 1),
         ])
         .unwrap();
         assert!(same(
             &got,
             &[
-                Value::Int(&two_53 - 1),
+                Value::int(&two_53 - 1),
                 float,
-                Value::Int(two_53.clone()),
-                Value::Int(&two_53 + 1),
+                Value::int(two_53.clone()),
+                Value::int(&two_53 + 1),
             ]
         ));
     }
@@ -317,8 +410,11 @@ mod tests {
             l.borrow_mut().push(xs.clone());
         }
         let err = sorted(vec![xs.clone(), xs]).unwrap_err();
-        assert_eq!(err.kind, ErrorKind::TypeError);
-        assert!(err.message.contains("Lists nested past 128 levels"));
+        assert_eq!(err.kind, ErrorKind::RecursionLimit);
+        assert_eq!(
+            err.message,
+            "cannot sort values nested more than 1000 deep (a List or Dict that contains itself nests forever)"
+        );
     }
 
     #[test]
@@ -334,7 +430,7 @@ mod tests {
             _ => unreachable!(),
         };
         let key = Value::function(0, "second", vec![]);
-        sort_list(&list, Some(key), &mut second).unwrap();
+        sort_list(&list, Some(key), false, &mut second).unwrap();
         let want = [records[1].clone(), records[0].clone(), records[2].clone()];
         assert!(same(&list.borrow(), &want));
     }
@@ -344,10 +440,10 @@ mod tests {
         let list = Rc::new(RefCell::new(vec![Value::int(1)]));
         let mut failing = |_: Value, _: Vec<Value>| Err(DogeError::value_error("boom"));
         let key = Value::function(0, "f", vec![]);
-        let err = sort_list(&list, Some(key), &mut failing).unwrap_err();
+        let err = sort_list(&list, Some(key), false, &mut failing).unwrap_err();
         assert_eq!(err.kind, ErrorKind::ValueError);
         assert_eq!(err.message, "boom");
-        let err = sort_list(&list, Some(Value::int(3)), &mut no_calls).unwrap_err();
+        let err = sort_list(&list, Some(Value::int(3)), false, &mut no_calls).unwrap_err();
         assert_eq!(err.kind, ErrorKind::TypeError);
         assert_eq!(err.message, "List.sort key must be a function, got an Int");
     }
@@ -361,7 +457,7 @@ mod tests {
             Ok(args[0].clone())
         };
         let key = Value::function(0, "f", vec![]);
-        sort_list(&list, Some(key), &mut meddling).unwrap();
+        sort_list(&list, Some(key), false, &mut meddling).unwrap();
         assert!(same(&list.borrow(), &[Value::int(1), Value::int(2)]));
     }
 }

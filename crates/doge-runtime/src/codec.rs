@@ -1,102 +1,149 @@
-//! Hand-written base64 (RFC 4648, standard alphabet, `=` padding) and hex codecs
-//! shared by `Bytes` and `Str` methods, keeping the dependency set minimal.
-//!
-//! Encoders are infallible; decoders return `Err(())` on any malformed input so the
-//! calling method can raise a catchable `ValueError` (never a panic).
+//! Hand-written to keep the dependency set minimal. Base64 is RFC 4648: the
+//! standard alphabet with `=` padding (§4), and the URL-safe alphabet (§5),
+//! written unpadded as tokens in URLs are. Decoders accept only the canonical
+//! form (§3.5: the bits past the last byte must be zero) and return `Err(())` on
+//! anything else so the calling member can raise a catchable `ValueError`.
 
-const B64_ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+const STANDARD: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+const URL_SAFE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
-/// Standard base64 with `=` padding.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Padding {
+    Required,
+    Optional,
+    Forbidden,
+}
+
+/// Standard alphabet, padded.
 pub(crate) fn b64_encode(bytes: &[u8]) -> String {
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    encode(bytes, STANDARD, true)
+}
+
+/// Standard alphabet, padded.
+pub(crate) fn b64_decode(s: &str) -> Result<Vec<u8>, ()> {
+    decode(s, STANDARD, Padding::Required)
+}
+
+/// URL-safe alphabet, unpadded.
+pub(crate) fn b64url_encode(bytes: &[u8]) -> String {
+    encode(bytes, URL_SAFE, false)
+}
+
+/// URL-safe alphabet; the padding may be left off, but if present it must be
+/// exactly right.
+pub(crate) fn b64url_decode(s: &str) -> Result<Vec<u8>, ()> {
+    decode(s, URL_SAFE, Padding::Optional)
+}
+
+/// Standard alphabet, unpadded: the "B64" of PHC password-hash strings.
+pub(crate) fn b64_bare_encode(bytes: &[u8]) -> String {
+    encode(bytes, STANDARD, false)
+}
+
+pub(crate) fn b64_bare_decode(s: &str) -> Result<Vec<u8>, ()> {
+    decode(s, STANDARD, Padding::Forbidden)
+}
+
+fn encode(bytes: &[u8], alphabet: &[u8; 64], pad: bool) -> String {
+    let mut out = String::with_capacity(bytes.len().div_ceil(3).saturating_mul(4));
     for chunk in bytes.chunks(3) {
-        let b0 = chunk[0] as u32;
-        let b1 = *chunk.get(1).unwrap_or(&0) as u32;
-        let b2 = *chunk.get(2).unwrap_or(&0) as u32;
-        let triple = (b0 << 16) | (b1 << 8) | b2;
-        out.push(B64_ALPHABET[((triple >> 18) & 0x3f) as usize] as char);
-        out.push(B64_ALPHABET[((triple >> 12) & 0x3f) as usize] as char);
-        out.push(if chunk.len() > 1 {
-            B64_ALPHABET[((triple >> 6) & 0x3f) as usize] as char
-        } else {
-            '='
-        });
-        out.push(if chunk.len() > 2 {
-            B64_ALPHABET[(triple & 0x3f) as usize] as char
-        } else {
-            '='
-        });
+        let mut word = [0; 4];
+        for (slot, &byte) in word.iter_mut().skip(1).zip(chunk) {
+            *slot = byte;
+        }
+        let triple = u32::from_be_bytes(word);
+        for (slot, shift) in [18, 12, 6, 0].into_iter().enumerate() {
+            if slot <= chunk.len() {
+                out.push(symbol(alphabet, triple >> shift));
+            } else if pad {
+                out.push('=');
+            }
+        }
     }
     out
 }
 
-/// Decode standard, padded base64. Rejects a bad length, a stray character,
-/// misplaced padding, or padding before the final quartet.
-pub(crate) fn b64_decode(s: &str) -> Result<Vec<u8>, ()> {
-    let bytes = s.as_bytes();
-    if bytes.is_empty() {
-        return Ok(Vec::new());
-    }
-    if bytes.len() % 4 != 0 {
+#[expect(
+    clippy::indexing_slicing,
+    reason = "the low six bits index a 64-symbol alphabet"
+)]
+fn symbol(alphabet: &[u8; 64], bits: u32) -> char {
+    char::from(alphabet[(bits & 0x3f) as usize])
+}
+
+fn decode(s: &str, alphabet: &[u8; 64], padding: Padding) -> Result<Vec<u8>, ()> {
+    let data = s.trim_end_matches('=');
+    let pad_len = s.len().saturating_sub(data.len());
+    let pad_needed = match data.len() % 4 {
+        0 => 0,
+        2 => 2,
+        3 => 1,
+        _ => return Err(()),
+    };
+    let pad_ok = match padding {
+        Padding::Required => pad_len == pad_needed,
+        Padding::Optional => pad_len == 0 || pad_len == pad_needed,
+        Padding::Forbidden => pad_len == 0,
+    };
+    if !pad_ok {
         return Err(());
     }
-    let quartets = bytes.len() / 4;
-    let mut out = Vec::with_capacity(quartets * 3);
-    for (i, quartet) in bytes.chunks(4).enumerate() {
-        let last = i + 1 == quartets;
-        let pad2 = quartet[2] == b'=';
-        let pad3 = quartet[3] == b'=';
-        // Padding is confined to the final quartet; third-slot `=` requires a fourth-slot `=`.
-        if (pad2 && !pad3) || (pad3 && !last) {
+    let mut out = Vec::with_capacity(data.len().saturating_mul(3) / 4);
+    for quartet in data.as_bytes().chunks(4) {
+        let mut acc = 0u32;
+        for &c in quartet {
+            acc = (acc << 6) | u32::from(b64_value(alphabet, c)?);
+        }
+        // Six bits a symbol: two symbols carry one byte, three carry two, four carry three.
+        let (leftover_bits, skipped) = match quartet.len() {
+            2 => (4, 3),
+            3 => (2, 2),
+            4 => (0, 1),
+            _ => return Err(()),
+        };
+        if acc.trailing_zeros() < leftover_bits {
             return Err(());
         }
-        let c0 = b64_value(quartet[0])?;
-        let c1 = b64_value(quartet[1])?;
-        let c2 = if pad2 { 0 } else { b64_value(quartet[2])? };
-        let c3 = if pad3 { 0 } else { b64_value(quartet[3])? };
-        let triple = ((c0 as u32) << 18) | ((c1 as u32) << 12) | ((c2 as u32) << 6) | (c3 as u32);
-        out.push(((triple >> 16) & 0xff) as u8);
-        if !pad2 {
-            out.push(((triple >> 8) & 0xff) as u8);
-        }
-        if !pad3 {
-            out.push((triple & 0xff) as u8);
-        }
+        out.extend(
+            (acc >> leftover_bits)
+                .to_be_bytes()
+                .into_iter()
+                .skip(skipped),
+        );
     }
     Ok(out)
 }
 
-/// Decode lowercase or uppercase hex. Rejects an odd length or a non-hex digit.
+/// Accepts either case.
 pub(crate) fn hex_decode(s: &str) -> Result<Vec<u8>, ()> {
-    let bytes = s.as_bytes();
-    if bytes.len() % 2 != 0 {
-        return Err(());
-    }
-    let mut out = Vec::with_capacity(bytes.len() / 2);
-    for pair in bytes.chunks(2) {
-        out.push((hex_value(pair[0])? << 4) | hex_value(pair[1])?);
+    let mut digits = s.bytes().map(hex_value);
+    let mut out = Vec::with_capacity(s.len() / 2);
+    while let Some(high) = digits.next() {
+        let low = digits.next().ok_or(())?;
+        out.push((high? << 4) | low?);
     }
     Ok(out)
 }
 
-fn b64_value(c: u8) -> Result<u8, ()> {
+/// The alphabets differ only in their last two symbols.
+fn b64_value(alphabet: &[u8; 64], c: u8) -> Result<u8, ()> {
+    let from = |first: u8, value: u8| c.checked_sub(first).and_then(|n| n.checked_add(value));
     match c {
-        b'A'..=b'Z' => Ok(c - b'A'),
-        b'a'..=b'z' => Ok(c - b'a' + 26),
-        b'0'..=b'9' => Ok(c - b'0' + 52),
-        b'+' => Ok(62),
-        b'/' => Ok(63),
-        _ => Err(()),
+        b'A'..=b'Z' => from(b'A', 0),
+        b'a'..=b'z' => from(b'a', 26),
+        b'0'..=b'9' => from(b'0', 52),
+        _ if c == alphabet[62] => Some(62),
+        _ if c == alphabet[63] => Some(63),
+        _ => None,
     }
+    .ok_or(())
 }
 
 fn hex_value(c: u8) -> Result<u8, ()> {
-    match c {
-        b'0'..=b'9' => Ok(c - b'0'),
-        b'a'..=b'f' => Ok(c - b'a' + 10),
-        b'A'..=b'F' => Ok(c - b'A' + 10),
-        _ => Err(()),
-    }
+    char::from(c)
+        .to_digit(16)
+        .and_then(|d| u8::try_from(d).ok())
+        .ok_or(())
 }
 
 #[cfg(test)]
@@ -129,6 +176,40 @@ mod tests {
         assert!(b64_decode("aGk=aGk=").is_err()); // padded interior quartet
         assert_eq!(b64_decode("Zm9vYmE=").unwrap(), b"fooba"); // interior quartet + padded tail
         assert!(b64_decode("=aGk").is_err()); // leading padding
+    }
+
+    #[test]
+    fn b64_rejects_non_canonical_trailing_bits_and_wrong_padding() {
+        assert_eq!(b64_decode("aGk=").unwrap(), b"hi");
+        assert!(b64_decode("aGl=").is_err()); // nonzero bits past the last byte
+        assert!(b64_decode("Zh==").is_err());
+        assert!(b64_decode("Zg=").is_err()); // one `=` short
+        assert!(b64_decode("Zg===").is_err());
+        assert!(b64_decode("Zg").is_err()); // standard needs its padding
+        assert!(b64_decode("A===").is_err()); // one symbol is never a byte
+        assert!(b64_decode("aG-_").is_err()); // URL-safe symbols
+    }
+
+    #[test]
+    fn b64url_is_unpadded_and_url_safe() {
+        assert_eq!(b64url_encode(&[0xfb, 0xff]), "-_8");
+        assert_eq!(b64url_encode(b"hi"), "aGk");
+        assert_eq!(b64url_decode("-_8").unwrap(), vec![0xfb, 0xff]);
+        assert_eq!(b64url_decode("-_8=").unwrap(), vec![0xfb, 0xff]);
+        assert!(b64url_decode("-_8==").is_err());
+        assert!(b64url_decode("+/8").is_err());
+        assert!(b64url_decode("-_9").is_err()); // nonzero trailing bits
+        for len in 0..64usize {
+            let data: Vec<u8> = (0..len).map(|n| (n * 37 % 256) as u8).collect();
+            assert_eq!(b64url_decode(&b64url_encode(&data)).unwrap(), data);
+        }
+    }
+
+    #[test]
+    fn bare_b64_has_no_padding() {
+        assert_eq!(b64_bare_encode(b"hi"), "aGk");
+        assert_eq!(b64_bare_decode("aGk").unwrap(), b"hi");
+        assert!(b64_bare_decode("aGk=").is_err());
     }
 
     #[test]

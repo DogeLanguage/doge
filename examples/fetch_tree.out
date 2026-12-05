@@ -9,4 +9,5 @@ c.txt
 .txt
 
 IOError
+cannot copy den/pups to den/litter: den/pups is a directory, not a file
 false

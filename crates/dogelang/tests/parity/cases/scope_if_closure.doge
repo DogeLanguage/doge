@@ -1,0 +1,7 @@
+if true:
+    such inner = 2
+    such hh:
+        return inner
+    wow
+    bark hh()
+wow

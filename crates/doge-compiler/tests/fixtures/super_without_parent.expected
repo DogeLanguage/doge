@@ -1,0 +1,7 @@
+very super. much orphan. (error E0504)
+
+  tests/fixtures/super_without_parent.doge:3:16
+  3 |         return super.go()
+    |                ^^^^^^^^^^ A has no parent to call super on
+
+such fix: give it a parent: many A much Parent:

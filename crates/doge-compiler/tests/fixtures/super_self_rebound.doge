@@ -1,0 +1,12 @@
+many A:
+    such go:
+        return 1
+    wow
+wow
+many B much A:
+    such go:
+        such again = much self: super.go()
+        return again(self)
+    wow
+wow
+wow

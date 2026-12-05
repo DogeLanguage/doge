@@ -1,0 +1,15 @@
+very error. much broken. (RecursionLimit)
+
+  traceback_recursion.doge:2:12 in down
+  2 |     return down(n + 1) + 1
+    |            ^^^^^^^^^^^ too much recursion: more than 1000 calls deep
+
+  from traceback_recursion.doge:2:12 in down
+  2 |     return down(n + 1) + 1
+    |            -----------
+  [the call above repeated 998 more times]
+  from traceback_recursion.doge:6:6
+  6 | bark down(0)
+    |      -------
+
+such fix: make sure every recursive call moves toward a case that returns without recursing, or use a loop

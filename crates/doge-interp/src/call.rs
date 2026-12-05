@@ -1,203 +1,237 @@
-//! Calls in every form Doge has: direct function calls, calls through a function
-//! value, method dispatch, constructors, module-member calls, and `super`. Each
-//! resolves its target, evaluates arguments, binds them to the callee's header
-//! (defaults, keyword arguments, and the `many` variadic), and runs the body.
+use std::borrow::Cow;
 
 use doge_compiler as dc;
 use doge_runtime::{
-    builtin_method, callee_function, enter_call, exit_call, function_arity_error, object_class_id,
-    DogeError, DogeResult, ErrorKind, Value,
+    callee_function, enter_call, exit_call, member_value, CallArgs, ClassConsts, DogeError,
+    DogeResult, ErrorKind, Signature, Value,
 };
 
-use crate::natives::call_native;
-use crate::{cell, scope, Callable, Flow, Interp, Scope, Template};
+use crate::{cell, Callable, Ctx, Flow, Interp, Locals, ModuleRef, NativeTarget, Template};
 
-/// A call's evaluated arguments: positional values, then `(name, value)` keyword
-/// pairs in source order.
 type EvaluatedArgs = (Vec<Value>, Vec<(String, Value)>);
 
+/// A call: the outer error is a failure evaluating its callee or arguments,
+/// located where it happened; the inner result is the call's own outcome.
+type Called = DogeResult<DogeResult<Value>>;
+
 impl Interp {
-    /// Evaluate a call expression, resolving the callee the same way the compiler
-    /// does: a known function/constructor/module member statically, anything else
-    /// through the value it evaluates to.
+    /// Resolves the callee the same way the compiler does: a known
+    /// function/constructor/module member statically, anything else through its value.
+    /// A failing call is located at the call expression's `span`, once its
+    /// arguments are evaluated.
     pub(crate) fn eval_call(
         &mut self,
         callee: &dc::Expr,
-        args: &[dc::Expr],
-        kwargs: &[(String, dc::Expr)],
-        frame: &Scope,
-        fid: u32,
+        (args, kwargs): (&[dc::Expr], &[(String, dc::Expr)]),
+        span: dc::Span,
+        cx: Ctx,
     ) -> DogeResult<Value> {
-        match callee {
-            dc::Expr::Ident { name, .. } => {
-                // A bound name (local, or a top-level function/variable held as a
-                // value) is called through its value.
-                if let Some(cell) = self.lookup(frame, fid, name) {
-                    let value = cell.borrow().clone();
-                    let (args, kwargs) = self.eval_args(args, kwargs, frame, fid)?;
-                    return self.call_value(value, args, kwargs);
-                }
-                if let Some(id) = self.builtin_ids.get(name).copied() {
-                    let args = self.eval_positional(args, frame, fid)?;
-                    return self.call_id(id, Vec::new(), args, Vec::new(), name);
-                }
-                if let Some(class_id) = self.class_id_in(fid, name) {
-                    let (args, kwargs) = self.eval_args(args, kwargs, frame, fid)?;
-                    return self.construct(class_id, args, kwargs, name);
-                }
-                Err(DogeError::type_error(format!(
-                    "cannot call {name} — it is not a function"
-                )))
+        let called = match callee {
+            dc::Expr::Ident { name, res, .. } => {
+                self.call_name((name, *res), (args, kwargs), cx)?
             }
-            // `nerd.sqrt(...)` / `utils.square(...)` — a member call on a module.
-            dc::Expr::Attr { obj, name, .. }
-                if matches!(obj.as_ref(), dc::Expr::Ident { name: base, .. }
-                    if self.lookup(frame, fid, base).is_none()
-                        && self.import_ref(fid, base).is_some()) =>
-            {
-                let dc::Expr::Ident { name: base, .. } = obj.as_ref() else {
-                    unreachable!("guarded to an Ident base")
-                };
-                let module = self
-                    .import_ref(fid, base)
-                    .expect("guarded: base is an import");
-                self.call_module_member(module, base, name, args, kwargs, frame, fid)
+            dc::Expr::Attr { obj, .. } if self.class_ref(obj, cx).is_some() => {
+                let value = self.eval(callee, cx)?;
+                self.call_with(value, (args, kwargs), cx)?
             }
-            // `kabosu.speak(...)` — a method call, dispatched on the receiver.
-            dc::Expr::Attr { obj, name, .. } => {
-                let recv = self.eval(obj, frame, fid)?;
-                let args = self.eval_positional(args, frame, fid)?;
-                self.call_method(recv, name, args)
-            }
-            // Any other callee expression is called through its value.
+            dc::Expr::Attr { obj, name, .. } => match self.module_base(obj, cx) {
+                Some((module, base)) => {
+                    return self.call_module_member(module, (base, name), (args, kwargs), span, cx)
+                }
+                None => self.call_attr(obj, name, (args, kwargs), cx)?,
+            },
             other => {
-                let value = self.eval(other, frame, fid)?;
-                let (args, kwargs) = self.eval_args(args, kwargs, frame, fid)?;
-                self.call_value(value, args, kwargs)
+                let value = self.eval(other, cx)?;
+                self.call_with(value, (args, kwargs), cx)?
             }
+        };
+        self.at(called, cx, span)
+    }
+
+    fn call_name(
+        &mut self,
+        (name, res): (&str, dc::Res),
+        (args, kwargs): (&[dc::Expr], &[(String, dc::Expr)]),
+        cx: Ctx,
+    ) -> Called {
+        if res.is_variable() {
+            return match self.read_name(cx, name, res) {
+                Ok(value) => self.call_with(value, (args, kwargs), cx),
+                Err(err) => Ok(Err(err)),
+            };
+        }
+        match self.slot_value(cx, res) {
+            Some(value) => self.call_with(value, (args, kwargs), cx),
+            None => self.call_static((name, res), (args, kwargs), cx),
         }
     }
 
-    /// Call a top-level function of the entry file by name with no arguments,
-    /// returning its value or the (catchable) error it raised. The test runner
-    /// drives each discovered `test`-prefixed function through this, after
-    /// [`Interp::prepare`](crate::Interp::prepare) has integrated the program.
+    /// A builtin or a class called by name.
+    #[inline(never)]
+    fn call_static(
+        &mut self,
+        (name, res): (&str, dc::Res),
+        (args, kwargs): (&[dc::Expr], &[(String, dc::Expr)]),
+        cx: Ctx,
+    ) -> Called {
+        let builtin = match res {
+            dc::Res::Builtin(at) => self.builtin_ids.get(at as usize).copied(),
+            _ => None,
+        };
+        let class = match res {
+            dc::Res::Class => self.class_named(cx.fid, name),
+            _ => None,
+        };
+        if let Some(id) = builtin {
+            let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
+            Ok(self.call_id(id, &[], args, kwargs, name))
+        } else if let Some(class_id) = class {
+            let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
+            Ok(self.construct(class_id, args, kwargs, name))
+        } else {
+            let message = format!("cannot call {name}: it is not a function");
+            Ok(Err(DogeError::type_error(message)))
+        }
+    }
+
+    #[inline(never)]
+    fn call_attr(
+        &mut self,
+        obj: &dc::Expr,
+        name: &str,
+        (args, kwargs): (&[dc::Expr], &[(String, dc::Expr)]),
+        cx: Ctx,
+    ) -> Called {
+        let recv = self.eval(obj, cx)?;
+        let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
+        let consts = ClassConsts {
+            class_of: &|ctor| self.class_of_ctor(ctor),
+            read: &|cid| self.class_const(cid, name),
+        };
+        match member_value(&recv, name, &consts) {
+            Some(Ok(callee)) => Ok(self.call_value(callee, args, kwargs)),
+            Some(Err(err)) => Ok(Err(err)),
+            None => Ok(self.call_method(recv, name, args, kwargs)),
+        }
+    }
+
+    /// Calls `value` with the arguments evaluated in order.
+    fn call_with(
+        &mut self,
+        value: Value,
+        (args, kwargs): (&[dc::Expr], &[(String, dc::Expr)]),
+        cx: Ctx,
+    ) -> Called {
+        let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
+        Ok(self.call_value(value, args, kwargs))
+    }
+
+    /// Call a top-level function of the entry file by name with no arguments. The
+    /// test runner drives each `test`-prefixed function through this, after
+    /// [`Interp::run`](crate::Interp::run) has run the file's top-level code.
     pub fn call_entry_function(&mut self, name: &str) -> DogeResult<Value> {
-        let value = self
-            .lookup(&self.globals(0), 0, name)
-            .map(|cell| cell.borrow().clone())
-            .ok_or_else(|| {
-                DogeError::new(ErrorKind::ValueError, format!("no function named {name}"))
-            })?;
+        let value = self.global(0, name).ok_or_else(|| {
+            DogeError::new(ErrorKind::ValueError, format!("no function named {name}"))
+        })?;
         self.call_value(value, Vec::new(), Vec::new())
     }
 
-    /// Evaluate positional arguments only.
-    fn eval_positional(
-        &mut self,
-        args: &[dc::Expr],
-        frame: &Scope,
-        fid: u32,
-    ) -> DogeResult<Vec<Value>> {
+    fn eval_positional(&mut self, args: &[dc::Expr], cx: Ctx) -> DogeResult<Vec<Value>> {
         let mut out = Vec::with_capacity(args.len());
-        for arg in args {
-            out.push(self.eval(arg, frame, fid)?);
-        }
+        args.iter()
+            .try_for_each(|arg| self.push_arg(arg, &mut out, cx))?;
         Ok(out)
     }
 
-    /// Evaluate positional then keyword arguments, left to right.
-    fn eval_args(
+    pub(crate) fn eval_args(
         &mut self,
         args: &[dc::Expr],
         kwargs: &[(String, dc::Expr)],
-        frame: &Scope,
-        fid: u32,
+        cx: Ctx,
     ) -> DogeResult<EvaluatedArgs> {
-        let positional = self.eval_positional(args, frame, fid)?;
+        let positional = self.eval_positional(args, cx)?;
         let mut keyword = Vec::with_capacity(kwargs.len());
         for (name, value) in kwargs {
-            keyword.push((name.clone(), self.eval(value, frame, fid)?));
+            keyword.push((name.clone(), self.eval(value, cx)?));
         }
         Ok((positional, keyword))
     }
 
-    /// Call a function value: unwrap it, then dispatch on its `fn_id`. Arity
-    /// diagnostics name the function by its own definition name, not the call site.
+    /// Arity diagnostics name the function by its own definition name, not the
+    /// call site.
     pub(crate) fn call_value(
         &mut self,
         value: Value,
         args: Vec<Value>,
         kwargs: Vec<(String, Value)>,
     ) -> DogeResult<Value> {
-        // A bound method routes back through method dispatch, exactly as a direct
-        // `a.speak(...)` would. Indirect calls carry no keyword arguments (the
-        // checker rejects them), so the defensive guard here never fires in a
-        // checked program.
         if let Value::BoundMethod(m) = &value {
-            if !kwargs.is_empty() {
-                return Err(DogeError::type_error(
-                    "cannot call a bound method with keyword arguments",
-                ));
-            }
             let recv = m.receiver.clone();
             let method = m.method.clone();
-            return self.call_method(recv, &method, args);
+            return self.call_method(recv, &method, args, kwargs);
         }
         let func = callee_function(&value)?;
         self.call_id(
             func.fn_id as usize,
-            func.captures.clone(),
+            &func.captures,
             args,
             kwargs,
             &func.name,
         )
     }
 
-    /// Dispatch a call to the callable at `fn_id`: a native, or a user function
-    /// with its captured cells.
     fn call_id(
         &mut self,
         id: usize,
-        captures: Vec<crate::Cell>,
+        captures: &[crate::Cell],
         args: Vec<Value>,
         kwargs: Vec<(String, Value)>,
         label: &str,
     ) -> DogeResult<Value> {
-        let callable = self.callables[id].clone();
+        let callable = self.callable(id).clone();
         match callable.as_ref() {
-            // `pack.zoom` is the one native that needs interpreter state: it spawns
-            // a fresh interpreter over the same program on a new thread, so it is
-            // dispatched here rather than through the stateless `call_native`.
-            Callable::Native(native) if native.runtime_fn == dc::PACK_ZOOM_RUNTIME_FN => {
-                self.interp_zoom(args)
+            Callable::Native(native) => {
+                let signature = runtime_signature(&native.signature);
+                let args = call_args(args, kwargs);
+                match native.target {
+                    NativeTarget::Runtime(wrapper) => {
+                        doge_runtime::call_native(&native.name, &signature, args, wrapper)
+                    }
+                    NativeTarget::Engine(wrapper) => {
+                        doge_runtime::call_native(&native.name, &signature, args, |args| {
+                            wrapper(args, self)
+                        })
+                    }
+                    NativeTarget::PackZoom => {
+                        doge_runtime::call_native(&native.name, &signature, args, |args| {
+                            self.interp_zoom(args)
+                        })
+                    }
+                }
             }
-            Callable::Native(native) => call_native(native, args),
             Callable::User(template) => {
-                self.call_user(template, &captures, args, kwargs, None, label)
+                self.call_user(template, (captures, Some(id)), args, kwargs, None, label)
             }
-            // A class value called: build an instance through its constructor.
             Callable::Ctor(class_id) => self.construct(*class_id, args, kwargs, label),
         }
     }
 
-    /// Run a user function/method/closure body: guard recursion, build its frame
-    /// (captures, `self`, parameters, hoisted locals), execute, and return the
-    /// value it `return`s (or `none` if it falls off the end).
-    fn call_user(
+    /// Binding comes before the recursion guard because the compiled program binds
+    /// at the call site or in the dispatcher, before the callee counts against the
+    /// limit.
+    pub(crate) fn call_user(
         &mut self,
         template: &Template,
-        captures: &[crate::Cell],
+        callee: Callee,
         args: Vec<Value>,
         kwargs: Vec<(String, Value)>,
         self_value: Option<Value>,
         label: &str,
     ) -> DogeResult<Value> {
+        doge_runtime::check_interrupt()?;
+        let bound = self.bind_args(&template.params, args, kwargs, label)?;
         enter_call(&mut self.depth)?;
-        let saved_class = self.current_method_class;
-        self.current_method_class = template.method_class;
-        let result = self.user_body(template, captures, args, kwargs, self_value, label);
-        self.current_method_class = saved_class;
+        let result = self.user_body(template, callee, bound, self_value);
         exit_call(&mut self.depth);
         result
     }
@@ -205,267 +239,161 @@ impl Interp {
     fn user_body(
         &mut self,
         template: &Template,
-        captures: &[crate::Cell],
-        args: Vec<Value>,
-        kwargs: Vec<(String, Value)>,
+        callee: Callee,
+        bound: Vec<Value>,
         self_value: Option<Value>,
-        label: &str,
     ) -> DogeResult<Value> {
-        let bound = self.bind_args(&template.params, args, kwargs, label, template.file_id)?;
-
-        let frame = scope();
-        {
-            let mut f = frame.borrow_mut();
-            for (name, captured) in template.capture_names.iter().zip(captures) {
-                f.insert(name.clone(), captured.clone());
-            }
-            if let Some(self_value) = self_value {
-                f.insert("self".to_string(), cell(self_value));
-            }
-            for (name, value) in template.params.binding_names().iter().zip(bound) {
-                f.insert(name.clone(), cell(value));
-            }
-        }
-        // Hoist the body's remaining local names to `none`, like the compiler's
-        // hoisted `Env` fields; nested-function values bind when their statement runs.
-        for name in dc::hoisted_names(&template.body) {
-            frame
-                .borrow_mut()
-                .entry(name)
-                .or_insert_with(|| cell(Value::None));
-        }
-
-        match self.exec_stmts(&template.body, &frame, template.file_id)? {
+        let frame = self.call_frame(template, callee, bound, self_value);
+        let cx = Ctx {
+            frame: &frame,
+            fid: template.file_id,
+            func: Some(template),
+        };
+        match self.exec_stmts(&template.body, cx)? {
             Flow::Return(value) => Ok(value),
-            // Falling off the end (or a checked-away stray bork/continue) yields none.
+            // Falls off the end; a stray `bork`/`continue` is checked away.
             _ => Ok(Value::None),
         }
     }
 
-    /// Map a call's positional and keyword arguments onto a header's slots — filling
-    /// from positionals, then keywords, then defaults, and collecting any surplus
-    /// into the `many` variadic — returning the values in binding order. The arity
-    /// and keyword diagnostics match the compiler's wording.
-    fn bind_args(
+    /// A call's frame: its captured cells, then a fresh cell for each of its own
+    /// that a nested function captures, every slot `none` until `self` and the
+    /// parameters fill theirs, and a closure's own name the running function.
+    #[inline(never)]
+    fn call_frame(
+        &self,
+        template: &Template,
+        (captures, id): Callee,
+        bound: Vec<Value>,
+        self_value: Option<Value>,
+    ) -> Locals {
+        let layout = &template.frame;
+        let mut cells = Vec::with_capacity(layout.cells as usize);
+        cells.extend(captures.iter().cloned());
+        cells.resize_with(layout.cells as usize, || cell(Value::None));
+        let mut values = vec![Value::None; layout.values as usize];
+        let itself = id
+            .filter(|_| layout.itself != dc::Res::Unresolved)
+            .map(|id| Value::function(id as u32, &template.label, captures.to_vec()));
+        let slots = layout
+            .params
+            .iter()
+            .chain(itself.is_some().then_some(&layout.itself));
+        for (slot, value) in slots.zip(self_value.into_iter().chain(bound).chain(itself)) {
+            match slot {
+                dc::Res::Local(at) => {
+                    if let Some(place) = values.get_mut(*at as usize) {
+                        *place = value;
+                    }
+                }
+                dc::Res::Cell(at) => {
+                    if let Some(place) = cells.get_mut(*at as usize) {
+                        *place = cell(value);
+                    }
+                }
+                _ => {}
+            }
+        }
+        Locals {
+            values: std::cell::RefCell::new(values),
+            cells: std::cell::RefCell::new(cells),
+        }
+    }
+
+    /// Binds by the runtime's [`Signature::bind_filled`], one value per binding
+    /// slot. A default is evaluated only for a slot no argument reached.
+    pub(crate) fn bind_args(
         &mut self,
         params: &dc::Params,
         args: Vec<Value>,
         kwargs: Vec<(String, Value)>,
         label: &str,
-        fid: u32,
     ) -> DogeResult<Vec<Value>> {
-        let n = params.params.len();
-        let has_vararg = params.has_vararg();
-        let required = params.required();
-        let max = params.max_positional();
-        let total = args.len() + kwargs.len();
-
-        if !has_vararg && args.len() > n {
-            return Err(function_arity_error(label, required, max, total));
-        }
-
-        let mut slot: Vec<Option<Value>> = vec![None; n];
-        let mut extras: Vec<Value> = Vec::new();
-        for (i, arg) in args.into_iter().enumerate() {
-            if i < n {
-                slot[i] = Some(arg);
-            } else {
-                extras.push(arg);
+        let names: Vec<&str> = params.params.iter().map(|p| p.name.as_str()).collect();
+        let signature = Signature::named(&names, params.required(), params.vararg.as_deref());
+        signature.bind_filled(label, call_args(args, kwargs), |at| {
+            match params
+                .params
+                .get(at)
+                .and_then(|param| param.default.as_ref())
+            {
+                Some(default) => self.eval_default(default),
+                None => Ok(Value::None),
             }
-        }
-        for (name, value) in kwargs {
-            match params.params.iter().position(|p| p.name == name) {
-                Some(idx) if slot[idx].is_none() => slot[idx] = Some(value),
-                Some(_) => {
-                    return Err(DogeError::type_error(format!(
-                        "{label} got parameter {name} twice"
-                    )))
-                }
-                None => {
-                    return Err(DogeError::type_error(format!(
-                        "{label} has no parameter {name}"
-                    )))
-                }
-            }
-        }
-
-        let mut out = Vec::with_capacity(n + has_vararg as usize);
-        for (i, filled) in slot.into_iter().enumerate() {
-            match filled {
-                Some(value) => out.push(value),
-                None => match &params.params[i].default {
-                    Some(default) => out.push(self.eval(default, &scope(), fid)?),
-                    None => return Err(function_arity_error(label, required, max, total)),
-                },
-            }
-        }
-        if has_vararg {
-            out.push(Value::list(extras));
-        }
-        Ok(out)
+        })
     }
 
-    /// Dispatch a method call: an object routes through its class's method table
-    /// (walking its ancestry); any other receiver forwards to the runtime's
-    /// collection methods, exactly like the compiled dispatcher.
-    fn call_method(&mut self, recv: Value, name: &str, args: Vec<Value>) -> DogeResult<Value> {
-        if !matches!(recv, Value::Object(_)) {
-            return builtin_method(&recv, name, args, &mut |f, a| {
-                self.call_value(f, a, Vec::new())
-            });
-        }
-        let class_id = object_class_id(&recv)?;
-        match self.resolve_method(class_id, name) {
-            Some((fn_id, def_class)) => {
-                let label = format!("{}.{name}", self.classes[def_class as usize].name);
-                self.invoke_method(fn_id, recv, args, &label)
-            }
-            None => Err(doge_runtime::no_such_method(&recv, name)),
-        }
+    /// A default is a literal: it reads no names, and a failure is located at the
+    /// call that needed it.
+    fn eval_default(&mut self, default: &dc::Expr) -> DogeResult<Value> {
+        let sited = std::mem::replace(&mut self.unsited, true);
+        let value = self.eval(default, Ctx::top(&Locals::default(), 0));
+        self.unsited = sited;
+        value
     }
 
-    /// Invoke a resolved method template with `recv` bound as `self`.
-    fn invoke_method(
-        &mut self,
-        fn_id: usize,
-        recv: Value,
-        args: Vec<Value>,
-        label: &str,
-    ) -> DogeResult<Value> {
-        let callable = self.callables[fn_id].clone();
-        let Callable::User(template) = callable.as_ref() else {
-            unreachable!("interp bug: a method id points at a native");
-        };
-        self.call_user(template, &[], args, Vec::new(), Some(recv), label)
-    }
-
-    /// `super.method(args)`: resolve `method` in the enclosing class's parent chain
-    /// and call it with the current `self`.
-    pub(crate) fn eval_super_call(
-        &mut self,
-        method: &str,
-        args: &[dc::Expr],
-        frame: &Scope,
-        fid: u32,
-    ) -> DogeResult<Value> {
-        let class_id = self
-            .current_method_class
-            .expect("checker guarantees super is inside a method");
-        let parent = self.classes[class_id as usize]
-            .parent
-            .expect("checker guarantees the class has a parent");
-        let (fn_id, def_class) = self
-            .resolve_method(parent, method)
-            .expect("checker guarantees a parent defines the method");
-        let self_value = self
-            .lookup(frame, fid, "self")
-            .expect("a method frame always binds self")
-            .borrow()
-            .clone();
-        let args = self.eval_positional(args, frame, fid)?;
-        let label = format!("{}.{method}", self.classes[def_class as usize].name);
-        self.invoke_method(fn_id, self_value, args, &label)
-    }
-
-    /// The method named `name` callable on `class_id`: the nearest definition up
-    /// its ancestry, returning its `fn_id` and the class that defines it.
-    pub(crate) fn resolve_method(&self, class_id: u32, name: &str) -> Option<(usize, u32)> {
-        let mut current = Some(class_id);
-        let mut guard = 0;
-        while let Some(cid) = current {
-            let class = &self.classes[cid as usize];
-            if let Some(fn_id) = class.methods.get(name) {
-                return Some((*fn_id, cid));
-            }
-            guard += 1;
-            if guard > self.classes.len() {
-                break;
-            }
-            current = class.parent;
-        }
-        None
-    }
-
-    /// Construct an instance of `class_id`: build the object, then run its
-    /// effective `init` (its own or the nearest inherited one) with `self` bound.
-    fn construct(
-        &mut self,
-        class_id: u32,
-        args: Vec<Value>,
-        kwargs: Vec<(String, Value)>,
-        label: &str,
-    ) -> DogeResult<Value> {
-        let class = self.classes[class_id as usize].clone();
-        let object = Value::object(class_id, &class.name);
-        match self.resolve_method(class_id, "init") {
-            Some((fn_id, _)) => {
-                self.invoke_method_kw(fn_id, object.clone(), args, kwargs, label)?;
-            }
-            None => {
-                // No init anywhere in the chain: construction takes no arguments.
-                self.bind_args(&dc::Params::default(), args, kwargs, label, class.file_id)?;
-            }
-        }
-        Ok(object)
-    }
-
-    /// Invoke a method template that accepts keyword arguments (a constructor's
-    /// `init`), binding `recv` as `self`.
-    fn invoke_method_kw(
-        &mut self,
-        fn_id: usize,
-        recv: Value,
-        args: Vec<Value>,
-        kwargs: Vec<(String, Value)>,
-        label: &str,
-    ) -> DogeResult<Value> {
-        let callable = self.callables[fn_id].clone();
-        let Callable::User(template) = callable.as_ref() else {
-            unreachable!("interp bug: a method id points at a native");
-        };
-        self.call_user(template, &[], args, kwargs, Some(recv), label)
-    }
-
-    /// A call to a module member: a stdlib function, or a user module's function or
-    /// constructor.
-    #[allow(clippy::too_many_arguments)]
+    /// `base.member(args)` on a module, located at the call's `span` once its
+    /// arguments are evaluated.
+    #[inline(never)]
     fn call_module_member(
         &mut self,
-        module: crate::ModuleRef,
-        base: &str,
-        member: &str,
-        args: &[dc::Expr],
-        kwargs: &[(String, dc::Expr)],
-        frame: &Scope,
-        fid: u32,
+        module: ModuleRef,
+        (base, member): (&str, &str),
+        (args, kwargs): (&[dc::Expr], &[(String, dc::Expr)]),
+        span: dc::Span,
+        cx: Ctx,
     ) -> DogeResult<Value> {
-        match module {
-            crate::ModuleRef::Stdlib(m) => {
-                let args = self.eval_positional(args, frame, fid)?;
+        let no_member = || DogeError::attr_error(format!("{base} has no member {member}"));
+        let called = match module {
+            ModuleRef::Stdlib(m) => {
+                let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
                 match self
                     .module_fn_ids
                     .get(&(m.name.to_string(), member.to_string()))
                 {
-                    Some(id) => self.call_id(*id, Vec::new(), args, Vec::new(), member),
-                    None => Err(DogeError::attr_error(format!(
-                        "{base} has no member {member}"
-                    ))),
+                    Some(id) => self.call_id(*id, &[], args, kwargs, member),
+                    None => Err(no_member()),
                 }
             }
-            crate::ModuleRef::User(mfid) => {
-                let (args, kwargs) = self.eval_args(args, kwargs, frame, fid)?;
+            ModuleRef::User(mfid) => {
+                let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
                 if let Some(class_id) = self.class_id_in(mfid, member) {
                     let label = format!("{base}.{member}");
-                    return self.construct(class_id, args, kwargs, &label);
+                    self.construct(class_id, args, kwargs, &label)
+                } else {
+                    match self.global(mfid, member) {
+                        Some(value) => self.call_value(value, args, kwargs),
+                        None => Err(no_member()),
+                    }
                 }
-                let value = self
-                    .lookup(&self.globals(mfid), mfid, member)
-                    .map(|c| c.borrow().clone())
-                    .ok_or_else(|| {
-                        DogeError::attr_error(format!("{base} has no member {member}"))
-                    })?;
-                self.call_value(value, args, kwargs)
             }
-        }
+        };
+        self.at(called, cx, span)
     }
 }
+
+/// Arguments as the runtime takes them.
+pub(crate) fn call_args(args: Vec<Value>, kwargs: Vec<(String, Value)>) -> CallArgs {
+    CallArgs {
+        positional: args,
+        keywords: kwargs
+            .into_iter()
+            .map(|(name, value)| (Cow::Owned(name), value))
+            .collect(),
+    }
+}
+
+/// The runtime's view of a native's compiler table entry.
+fn runtime_signature(signature: &dc::NativeSignature) -> Signature<'static> {
+    Signature {
+        names: signature.names,
+        required: signature.required,
+        positional_only: signature.positional_only,
+        rest: signature.rest,
+        shape: signature.hint,
+    }
+}
+
+/// What a call runs with besides its arguments: the cells a closure captured,
+/// and its `fn_id` for a body that names the function itself.
+type Callee<'a> = (&'a [crate::Cell], Option<usize>);

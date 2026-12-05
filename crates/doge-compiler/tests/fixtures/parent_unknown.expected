@@ -1,0 +1,7 @@
+very parent. much unknown. (error E0501)
+
+  tests/fixtures/parent_unknown.doge:1:15
+  1 | many Pup much Dog:
+    |               ^^^ Pup inherits from Dog, which is not a class here
+
+such fix: define many Dog: in this file, or fix the name

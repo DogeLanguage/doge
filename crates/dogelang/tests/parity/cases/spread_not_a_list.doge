@@ -1,0 +1,7 @@
+such greet much name:
+    bark "much hello {name}"
+wow
+
+greet(many ["kabosu"])
+greet(many {"name": "cheems"})
+wow

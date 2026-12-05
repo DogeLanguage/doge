@@ -3,12 +3,30 @@ use num_bigint::BigInt;
 use crate::token::Span;
 
 mod analysis;
+mod binding;
+mod class;
 mod dump;
+mod format;
+mod ops;
+mod params;
 #[cfg(test)]
 mod tests;
 
-pub use analysis::{celled_locals, child_funcdefs, free_names};
+pub(crate) use analysis::{
+    child_exprs, comprehension_exprs, comprehension_names, contains_call, for_each_stmt_expr,
+    stmt_bindings, toplevel_hoisted, UniqueNames,
+};
+pub use analysis::{
+    child_funcdefs, for_each_expr, hoisted_names, lambdas, self_append, top_level_uses, FuncDefRef,
+    LambdaRef,
+};
+pub use binding::{FrameLayout, Res};
+pub use class::{class_const_decls, class_const_key, imported_name, Alias, Parent};
 pub use dump::dump;
+pub use format::FormatSpec;
+pub(crate) use format::{DECIMAL_TYPES, FORMAT_TYPES};
+pub use ops::{BinOp, UnOp};
+pub use params::{BindError, BindPlan, Param, Params, Slot};
 
 /// A whole parsed script: a sequence of top-level statements (the terminating
 /// `wow` is consumed by the parser and not stored).
@@ -17,88 +35,19 @@ pub struct Script {
     pub stmts: Vec<Stmt>,
 }
 
-/// One formal parameter in a function header: its name and, optionally, a
-/// default value. A default is a literal (docs/SYNTAX.md §6), so it references no
-/// names and is safe to evaluate fresh at every call site.
+/// The `oh no [err]!` clause of a `pls`.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Param {
-    pub name: String,
-    pub default: Option<Expr>,
+pub struct Catch {
+    /// `None` for a bare `oh no!`, which binds nothing.
+    pub name: Option<String>,
+    /// The bound name, or the `oh no` of a bare catch.
     pub span: Span,
+    pub slot: Res,
+    pub body: Vec<Stmt>,
 }
 
-/// A function header's parameters: the fixed/defaulted positional parameters in
-/// order, plus an optional trailing variadic parameter (`many rest`) that
-/// collects the surplus arguments into a List. Required parameters come first,
-/// then defaulted ones, then the variadic — the parser enforces that order.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct Params {
-    pub params: Vec<Param>,
-    pub vararg: Option<String>,
-}
-
-impl Params {
-    /// True when the header declares no parameters at all.
-    pub fn is_empty(&self) -> bool {
-        self.params.is_empty() && self.vararg.is_none()
-    }
-
-    /// Whether a trailing `many rest` variadic parameter is present.
-    pub fn has_vararg(&self) -> bool {
-        self.vararg.is_some()
-    }
-
-    /// The number of leading parameters with no default — the minimum a call must
-    /// supply.
-    pub fn required(&self) -> usize {
-        self.params.iter().filter(|p| p.default.is_none()).count()
-    }
-
-    /// The largest number of positional arguments the header can bind without a
-    /// variadic parameter: every named parameter. `None` when a variadic is
-    /// present (unbounded).
-    pub fn max_positional(&self) -> Option<usize> {
-        if self.has_vararg() {
-            None
-        } else {
-            Some(self.params.len())
-        }
-    }
-
-    /// The names the body binds: every parameter, then the variadic (which
-    /// arrives as an already-packed List). This is what the compiled wrapper
-    /// takes as value parameters.
-    pub fn binding_names(&self) -> Vec<String> {
-        let mut names: Vec<String> = self.params.iter().map(|p| p.name.clone()).collect();
-        if let Some(rest) = &self.vararg {
-            names.push(rest.clone());
-        }
-        names
-    }
-
-    /// The call shape shown in an arity hint, e.g. `greet(name, mood = …, many rest)`.
-    pub fn render(&self, callee: &str) -> String {
-        let mut parts: Vec<String> = self
-            .params
-            .iter()
-            .map(|p| {
-                if p.default.is_some() {
-                    format!("{} = …", p.name)
-                } else {
-                    p.name.clone()
-                }
-            })
-            .collect();
-        if let Some(rest) = &self.vararg {
-            parts.push(format!("many {rest}"));
-        }
-        format!("{callee}({})", parts.join(", "))
-    }
-}
-
-/// One statement. Variants mirror the docs/GRAMMAR.md grammar.
-// `ExprStmt` is the conventional AST name for a bare-expression statement; the
-// suffix intentionally echoes the enum name, so silence that one style lint.
+/// Variants mirror the docs/GRAMMAR.md grammar.
+// `ExprStmt` is the conventional name for a bare-expression statement.
 #[allow(clippy::enum_variant_names)]
 #[derive(Debug, Clone, PartialEq)]
 pub enum Stmt {
@@ -111,29 +60,33 @@ pub enum Stmt {
         rest: Option<String>,
         expr: Expr,
         span: Span,
+        /// Where each name is written: `names` in order, then `rest`.
+        name_spans: Vec<Span>,
+        /// Where each name is bound, in the same order.
+        slots: Vec<Res>,
     },
     /// `so X = e`
     ConstDecl {
         name: String,
         expr: Expr,
         span: Span,
+        slot: Res,
     },
-    /// `so math`, or the string-path form `so "lib/utils.doge"`. `module` is the
-    /// binding name (the stem for a path import); `path` is the raw string of a
+    /// `so math`, or the string-path form `so "lib/utils.doge"`, either with an
+    /// optional `aka alias`. `module` is the binding name (the alias, else the
+    /// module's name or a path import's stem); `path` is the raw string of a
     /// path import, `None` for a bare-name import.
     Import {
         module: String,
         path: Option<String>,
+        alias: Option<Alias>,
         span: Span,
     },
     /// `[very] target = e`, or a destructuring `[very] a, b = e` /
-    /// `[very] a, many rest = e` — `flavored` is true when written with `very`.
-    /// `targets` are the leading assignable targets in order; `rest`, when
-    /// present, is a trailing `many` collector target that gathers the surplus
-    /// into a List. `op` is `Some` for an augmented assignment (`target op= e`),
-    /// which reads the target, applies the binary operator, and stores the result
-    /// back — augmented assignment is single-target only (one `targets` entry, no
-    /// `rest`).
+    /// `[very] a, many rest = e`; `flavored` is true when written with `very`.
+    /// `rest` is a trailing `many` collector that gathers the surplus into a List.
+    /// `op` is `Some` for an augmented assignment (`target op= e`), which is
+    /// single-target only: one `targets` entry, no `rest`.
     Assign {
         targets: Vec<Expr>,
         rest: Option<Expr>,
@@ -161,12 +114,19 @@ pub enum Stmt {
         iter: Expr,
         body: Vec<Stmt>,
         span: Span,
+        /// Where each loop variable is written: `vars` in order, then `rest`.
+        var_spans: Vec<Span>,
+        /// Where each loop variable is bound, in the same order.
+        slots: Vec<Res>,
+        /// The cells the body declares, renewed before each pass.
+        fresh: Vec<(String, Res)>,
     },
-    /// `while cond:`
     While {
         cond: Expr,
         body: Vec<Stmt>,
         span: Span,
+        /// The cells the body declares, renewed before each pass.
+        fresh: Vec<(String, Res)>,
     },
     /// `such name much params: … wow`
     FuncDef {
@@ -174,29 +134,33 @@ pub enum Stmt {
         params: Params,
         body: Vec<Stmt>,
         span: Span,
+        frame: Box<FrameLayout>,
     },
-    /// `many Name [much Parent]: … wow` — a body of function definitions
-    /// (methods). `parent` names the class it inherits from, when one is given.
+    /// `many Name [much Parent]: … wow`: methods and class constants, or nothing.
     ObjDef {
         name: String,
-        parent: Option<String>,
+        parent: Option<Parent>,
         methods: Vec<Stmt>,
+        /// The `so NAME = e` class constants, each a [`Stmt::ConstDecl`], in
+        /// source order.
+        consts: Vec<Stmt>,
         span: Span,
     },
-    /// `pls … oh no err! …`
+    /// `pls … [oh no [err]! …] [anyway …]`: at least one of the two clauses.
     Try {
         body: Vec<Stmt>,
-        err_name: String,
-        handler: Vec<Stmt>,
+        catch: Option<Catch>,
+        /// The `anyway` block, run on every way out of `body` and the handler.
+        cleanup: Option<Vec<Stmt>>,
         span: Span,
     },
     /// `return [e]`
     Return { expr: Option<Expr>, span: Span },
-    /// `bonk e` — raise a catchable error whose message is `e`'s display form.
+    /// `bonk e`: raise a catchable error whose message is `e`'s display form.
     Bonk { expr: Expr, span: Span },
-    /// `amaze cond [, message]` — assert: a no-op when `cond` is truthy, else a
-    /// catchable `AssertError` whose message is `message`'s display form (or a
-    /// default when omitted). The message is evaluated only on failure.
+    /// `amaze cond [, message]`: a no-op when `cond` is truthy, else a catchable
+    /// `AssertError` with `message`'s display form (or a default). The message is
+    /// evaluated only on failure.
     Amaze {
         cond: Expr,
         message: Option<Expr>,
@@ -210,12 +174,10 @@ pub enum Stmt {
     ExprStmt { expr: Expr },
 }
 
-/// One expression.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expr {
     Int {
-        /// The literal's value at full width — arbitrary precision, so a literal
-        /// larger than `i64` survives to codegen.
+        /// Arbitrary precision, so a literal larger than `i64` survives to codegen.
         value: BigInt,
         span: Span,
     },
@@ -237,6 +199,7 @@ pub enum Expr {
     Ident {
         name: String,
         span: Span,
+        res: Res,
     },
     List {
         items: Vec<Expr>,
@@ -244,6 +207,11 @@ pub enum Expr {
     },
     Dict {
         entries: Vec<(Expr, Expr)>,
+        span: Span,
+    },
+    /// `{a, b}`: braces with no `:`. An empty `{}` is a Dict.
+    Set {
+        items: Vec<Expr>,
         span: Span,
     },
     Binary {
@@ -257,9 +225,9 @@ pub enum Expr {
         operand: Box<Expr>,
         span: Span,
     },
-    /// `f(a, b, key = c)` — positional `args`, then any keyword arguments as
-    /// `(name, value)` pairs in source order. Keyword arguments are only accepted
-    /// where the callee is known at compile time (docs/SYNTAX.md §6).
+    /// `f(a, b, key = c)`: keyword arguments are `(name, value)` pairs in source
+    /// order, accepted only where the callee is known at compile time
+    /// (docs/SYNTAX.md §6). A positional argument may be an [`Expr::Spread`].
     Call {
         callee: Box<Expr>,
         args: Vec<Expr>,
@@ -271,8 +239,7 @@ pub enum Expr {
         index: Box<Expr>,
         span: Span,
     },
-    /// `obj[start:end:step]` — each bound is optional (`None` means the default
-    /// end of that side), matching Python slice semantics.
+    /// `obj[start:end:step]`; a `None` bound means that side's default.
     Slice {
         obj: Box<Expr>,
         start: Option<Box<Expr>>,
@@ -280,7 +247,7 @@ pub enum Expr {
         step: Option<Box<Expr>>,
         span: Span,
     },
-    /// `then if cond else otherwise` — only the taken branch is evaluated.
+    /// `then if cond else otherwise`; only the taken branch is evaluated.
     Ternary {
         cond: Box<Expr>,
         then: Box<Expr>,
@@ -292,100 +259,105 @@ pub enum Expr {
         name: String,
         span: Span,
     },
-    /// `super.method(args)` — call a method inherited from the enclosing class's
-    /// parent, resolved statically. Only valid inside a method of a class that has
-    /// a parent (docs/SYNTAX.md §8).
+    /// `super.method(args)`: the parent's method, resolved statically. Only valid
+    /// inside a method of a class that has a parent, or a function, lambda, or
+    /// comprehension written there (docs/SYNTAX.md §8).
     SuperCall {
         method: String,
         args: Vec<Expr>,
+        kwargs: Vec<(String, Expr)>,
         span: Span,
+        /// Where the method's `self` is reached here, which a closure captures.
+        receiver: Res,
+        /// The class whose method body this is in, by name.
+        class: Option<String>,
     },
     StrInterp {
         parts: Vec<InterpPart>,
         span: Span,
     },
+    /// `much x, y: body`: a function value whose body is one expression. Like a
+    /// nested function, it runs in a frame of its own that captures what it
+    /// uses from around it.
+    Lambda {
+        params: Params,
+        body: Box<Expr>,
+        span: Span,
+        frame: Box<FrameLayout>,
+    },
+    /// `[e for x in xs if c]`, `{k: v for …}`, `{e for …}`: a List, Dict, or Set
+    /// built by one or more `for` clauses and their `if` filters. The first
+    /// clause's iterable is evaluated around the comprehension; everything else
+    /// runs in a frame of its own, which binds the clauses' variables afresh for
+    /// each item.
+    Comprehension {
+        kind: CompKind,
+        clauses: Vec<CompClause>,
+        span: Span,
+        frame: Box<FrameLayout>,
+    },
+    /// `many xs` as a call's positional argument: the List's items become
+    /// arguments. The parser makes one nowhere else.
+    Spread {
+        expr: Box<Expr>,
+        span: Span,
+    },
+}
+
+/// What a comprehension builds, from the expressions it evaluates per item.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CompKind {
+    List(Box<Expr>),
+    Set(Box<Expr>),
+    Dict { key: Box<Expr>, value: Box<Expr> },
+}
+
+/// One clause of a comprehension, in source order: the first is always a `for`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CompClause {
+    For(CompFor),
+    If(Expr),
+}
+
+/// `for vars in iter` inside a comprehension, with the `for` statement's target
+/// rules: leading names, then an optional `many rest` collector.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CompFor {
+    pub vars: Vec<String>,
+    pub rest: Option<String>,
+    pub iter: Expr,
+    /// From `for` through the iterable: where an unpacking failure is located.
+    pub span: Span,
+    /// Where each variable is written: `vars` in order, then `rest`.
+    pub var_spans: Vec<Span>,
+    /// Where each variable is bound, in the same order.
+    pub slots: Vec<Res>,
+}
+
+impl CompKind {
+    /// The expressions evaluated for each item, in evaluation order.
+    pub fn exprs(&self) -> Vec<&Expr> {
+        match self {
+            CompKind::List(item) | CompKind::Set(item) => vec![item],
+            CompKind::Dict { key, value } => vec![key, value],
+        }
+    }
+}
+
+impl CompFor {
+    /// Every name the clause binds, in order: `vars`, then `rest`.
+    pub fn names(&self) -> impl Iterator<Item = &String> {
+        self.vars.iter().chain(&self.rest)
+    }
 }
 
 /// One piece of a string-interpolation expression (`"a {b} c"`): literal text or
-/// an embedded expression whose display form is spliced in at runtime.
+/// an embedded expression spliced in at runtime, in its display form or as its
+/// format spec (`"{x:.2f}"`) says.
 #[derive(Debug, Clone, PartialEq)]
 pub enum InterpPart {
     Lit(String),
-    Expr(Expr),
-}
-
-/// Binary operators, in the spelling they print with in the dump.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BinOp {
-    Add,
-    Sub,
-    Mul,
-    Div,
-    FloorDiv,
-    Rem,
-    Pow,
-    BitAnd,
-    BitOr,
-    BitXor,
-    Shl,
-    Shr,
-    Eq,
-    NotEq,
-    Lt,
-    LtEq,
-    Gt,
-    GtEq,
-    In,
-    NotIn,
-    And,
-    Or,
-}
-
-impl BinOp {
-    pub fn symbol(self) -> &'static str {
-        match self {
-            BinOp::Add => "+",
-            BinOp::Sub => "-",
-            BinOp::Mul => "*",
-            BinOp::Div => "/",
-            BinOp::FloorDiv => "//",
-            BinOp::Rem => "%",
-            BinOp::Pow => "**",
-            BinOp::BitAnd => "&",
-            BinOp::BitOr => "|",
-            BinOp::BitXor => "^",
-            BinOp::Shl => "<<",
-            BinOp::Shr => ">>",
-            BinOp::Eq => "==",
-            BinOp::NotEq => "!=",
-            BinOp::Lt => "<",
-            BinOp::LtEq => "<=",
-            BinOp::Gt => ">",
-            BinOp::GtEq => ">=",
-            BinOp::In => "in",
-            BinOp::NotIn => "not in",
-            BinOp::And => "and",
-            BinOp::Or => "or",
-        }
-    }
-}
-
-/// Unary operators: `not` (logical) and `neg` (numeric minus).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UnOp {
-    Not,
-    Neg,
-    BitNot,
-}
-
-impl UnOp {
-    pub fn symbol(self) -> &'static str {
-        match self {
-            UnOp::Not => "not",
-            UnOp::Neg => "neg",
-            UnOp::BitNot => "~",
-        }
-    }
+    Expr(Expr, Option<FormatSpec>),
 }
 
 impl Stmt {
@@ -411,6 +383,27 @@ impl Stmt {
             Stmt::ExprStmt { expr } => expr.span(),
         }
     }
+
+    /// The range a runtime failure of the statement itself underlines in both engines: from its
+    /// start through its value or a `for`'s header (an unpacking failure), else just its start.
+    pub fn error_span(&self) -> Span {
+        match self {
+            Stmt::Decl { span, expr, .. }
+            | Stmt::ConstDecl { span, expr, .. }
+            | Stmt::Assign { span, expr, .. }
+            | Stmt::Bark { span, expr }
+            | Stmt::Bonk { span, expr }
+            | Stmt::For {
+                span, iter: expr, ..
+            } => span.to(expr.span()),
+            Stmt::Amaze {
+                span,
+                cond,
+                message,
+            } => span.to(message.as_ref().unwrap_or(cond).span()),
+            other => other.span(),
+        }
+    }
 }
 
 impl Expr {
@@ -425,6 +418,7 @@ impl Expr {
             | Expr::Ident { span, .. }
             | Expr::List { span, .. }
             | Expr::Dict { span, .. }
+            | Expr::Set { span, .. }
             | Expr::Binary { span, .. }
             | Expr::Unary { span, .. }
             | Expr::Call { span, .. }
@@ -433,18 +427,19 @@ impl Expr {
             | Expr::Ternary { span, .. }
             | Expr::Attr { span, .. }
             | Expr::SuperCall { span, .. }
-            | Expr::StrInterp { span, .. } => *span,
+            | Expr::StrInterp { span, .. }
+            | Expr::Lambda { span, .. }
+            | Expr::Comprehension { span, .. }
+            | Expr::Spread { span, .. } => *span,
         }
     }
 }
 
 /// Call `f` with each statement block a statement contributes to its *enclosing*
 /// scope: an `if`'s branch and `else` bodies, a `for`/`while` body, and a
-/// `pls`/`oh no` body and handler. A nested function's or object's own body is
-/// deliberately not visited — those statements belong to their own scope, not
-/// this one. This match is exhaustive with no wildcard, so a new block-carrying
-/// statement cannot be silently skipped by the scope collectors and capture
-/// analysis that fold over it.
+/// `pls` body, handler, and `anyway` block. A nested function's or object's body is not
+/// visited: it is its own scope. The match has no wildcard so a new
+/// block-carrying statement cannot be silently skipped by capture analysis.
 pub fn for_each_child_block<'a>(stmt: &'a Stmt, f: &mut impl FnMut(&'a [Stmt])) {
     match stmt {
         Stmt::If {
@@ -460,9 +455,19 @@ pub fn for_each_child_block<'a>(stmt: &'a Stmt, f: &mut impl FnMut(&'a [Stmt])) 
             }
         }
         Stmt::For { body, .. } | Stmt::While { body, .. } => f(body),
-        Stmt::Try { body, handler, .. } => {
+        Stmt::Try {
+            body,
+            catch,
+            cleanup,
+            ..
+        } => {
             f(body);
-            f(handler);
+            if let Some(catch) = catch {
+                f(&catch.body);
+            }
+            if let Some(cleanup) = cleanup {
+                f(cleanup);
+            }
         }
         Stmt::Decl { .. }
         | Stmt::ConstDecl { .. }
@@ -477,69 +482,5 @@ pub fn for_each_child_block<'a>(stmt: &'a Stmt, f: &mut impl FnMut(&'a [Stmt])) 
         | Stmt::Bork { .. }
         | Stmt::Continue { .. }
         | Stmt::ExprStmt { .. } => {}
-    }
-}
-
-/// Every bound name in one scope — `such`/`so` declarations, `for` loop
-/// variables, `oh no` error names, and nested function definitions — in
-/// first-seen order, each once. These become the scope's `Env` fields or hoisted
-/// locals. A nested function's own body is not descended into: its inner names
-/// belong to its own scope.
-pub fn hoisted_names(stmts: &[Stmt]) -> Vec<String> {
-    let mut names = Vec::new();
-    collect_hoisted(stmts, &mut names);
-    names
-}
-
-/// The top-level hoisted names for `Env` fields: like [`hoisted_names`] but a
-/// direct top-level `such name:` / `many Name:` is a static definition, not an
-/// `Env` field, so those direct definitions are skipped (a function nested inside
-/// a top-level `if`/`for` block is still a closure and does get a field).
-pub(crate) fn toplevel_hoisted(stmts: &[Stmt]) -> Vec<String> {
-    let mut names = Vec::new();
-    for stmt in stmts {
-        if matches!(stmt, Stmt::FuncDef { .. } | Stmt::ObjDef { .. }) {
-            continue;
-        }
-        collect_hoisted(std::slice::from_ref(stmt), &mut names);
-    }
-    names
-}
-
-pub(crate) fn collect_hoisted(stmts: &[Stmt], names: &mut Vec<String>) {
-    for stmt in stmts {
-        match stmt {
-            // A nested function binds its name in this scope; its body is its own.
-            Stmt::ConstDecl { name, .. } | Stmt::FuncDef { name, .. } => push_unique(names, name),
-            Stmt::Decl {
-                names: decl_names,
-                rest,
-                ..
-            } => {
-                for name in decl_names {
-                    push_unique(names, name);
-                }
-                if let Some(rest) = rest {
-                    push_unique(names, rest);
-                }
-            }
-            Stmt::For { vars, rest, .. } => {
-                for var in vars {
-                    push_unique(names, var);
-                }
-                if let Some(rest) = rest {
-                    push_unique(names, rest);
-                }
-            }
-            Stmt::Try { err_name, .. } => push_unique(names, err_name),
-            _ => {}
-        }
-        for_each_child_block(stmt, &mut |body| collect_hoisted(body, names));
-    }
-}
-
-pub(crate) fn push_unique(names: &mut Vec<String>, name: &str) {
-    if !names.iter().any(|n| n == name) {
-        names.push(name.to_string());
     }
 }

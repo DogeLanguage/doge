@@ -1,0 +1,9 @@
+very bonk. much plain. (warning W0501)
+
+  tests/fixtures/bonk_plain_object.doge:14:10
+  14 |     bonk Shibe("kabosu")
+     |          ^^^^^^^^^^^^^^^ Shibe does not inherit Error, so bonk raises a plain Bonk and its fields are lost
+
+such fix: make Animal an Error: many Animal much Error:
+   1 | many Animal much Error:
+     | ~~~~~~~~~~~~~~~~~~~~~~

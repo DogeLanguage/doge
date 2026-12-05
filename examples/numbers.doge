@@ -1,0 +1,67 @@
+# Number literals, and how a Float prints.
+so json
+
+# An Int literal may be written in hex, octal, or binary after 0x, 0o, or 0b,
+# with the prefix and hex digits in either case.
+bark 0xff
+bark 0XFF
+bark 0o755
+bark 0b1010
+bark 0x1F + 0b1 == 0o40
+
+# A single _ may sit between two digits, or right after a base prefix, to group
+# them. It changes nothing about the value, in Ints and Floats alike.
+bark 1_000_000
+bark 0xdead_beef
+bark 0x_ff
+such mask = 0b1111_0000
+bark mask & 0b1010_1010
+bark 3.141_592
+bark 1e1_0
+bark 1_000.000_5 == 1000.0005
+
+# A based literal is still an Int of any size.
+bark 0xffff_ffff_ffff_ffff_ffff_ffff_ffff_ffff
+
+# A Float prints as the shortest digits that read back as the same Float: in
+# plain notation from 0.0001 up to 1e16, in scientific notation outside that.
+bark 1e15
+bark 1e16
+bark 0.0001
+bark 0.00001
+bark 3.0
+bark 0.1 + 0.2
+bark 0.1 ** 10
+bark 2.0 ** 60
+bark -2.5e-7
+bark 1e300
+bark 5e-324
+bark 1.7976931348623157e308
+bark -0.0
+bark [1e16, 1e-5, -1e300]
+
+# An exponent is an e or E, an optional sign, and digits. A literal with an
+# exponent is always a Float, and one too small for a Float is 0.0.
+bark 1e5
+bark 1E5
+bark 2.5e-3
+bark 6.02e+23
+bark 1e-400
+bark 1e5 == 100000
+
+# str, interpolation, and json.emit show the same text, and float() and
+# json.parse read it back as the same Float.
+such big = 2.0 ** 70
+bark str(big)
+bark "big is {big}"
+such text = json.emit([big, 1e-7, 3.0])
+bark text
+bark json.parse(text)[0] == big
+
+such edges = [1e15, 1e16, 0.0001, 0.00001, 0.1 ** 10, 5e-324, 1.7976931348623157e308, -2.5e-7, 0.1 + 0.2, -0.0]
+such all_read_back = true
+for x in edges:
+    if float(str(x)) != x:
+        all_read_back = false
+bark all_read_back
+wow

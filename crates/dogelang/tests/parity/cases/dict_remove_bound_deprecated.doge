@@ -1,0 +1,14 @@
+such d = {"a": 1, "b": 2}
+such take = d.remove
+
+such f much key:
+    return take(key)
+wow
+
+bark f("a")
+pls
+    take("zz")
+oh no err!
+    bark err.type
+bark d
+wow

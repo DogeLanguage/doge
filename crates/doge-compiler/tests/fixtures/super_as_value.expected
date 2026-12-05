@@ -1,0 +1,7 @@
+very super. much confuse. (error E0506)
+
+  tests/fixtures/super_as_value.doge:3:16
+  3 |         return super
+    |                ^^^^^ super only calls a parent method
+
+such fix: call a parent method: super.init(…)

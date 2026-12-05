@@ -1,108 +1,190 @@
 pub(super) use std::collections::{HashMap, HashSet};
 
-pub(super) use crate::ast::{for_each_child_block, Expr, InterpPart, Params, Script, Stmt};
-pub(super) use crate::diagnostics::Diagnostic;
+pub(super) use crate::ast::{
+    for_each_child_block, CompClause, Expr, InterpPart, Params, Parent, Script, Stmt,
+};
+pub(super) use crate::diagnostics::{codes, Code, Diagnostic, Diagnostics};
 pub(super) use crate::modules::Program;
 pub(super) use crate::token::Span;
 
+use crate::diagnostics::Severity;
+use crate::resolve::{resolve_in_session, FileNames, Unknown};
+use crate::session::{self, SessionScope};
+pub(super) use crate::symbols::{walk_ancestry, ProgramIndex, BUILTIN_CLASSES};
+
+mod bind;
+mod calls;
+mod classes;
+mod errors;
+mod flow;
+mod lint;
+mod members;
+mod resolve;
 mod scopes;
 mod stmt;
 #[cfg(test)]
 mod tests;
+mod unknown;
 
-/// Check every file in a program. Each file is checked in its own scope (a
+use calls::CallSite;
+use resolve::Resolver;
+
+/// Check every file in a program. Each file is first checked in its own scope (a
 /// module's functions see only that module's names), and a non-entry module gets
-/// the extra "defines things only" rule on top.
-pub fn check_program(program: &Program) -> Result<(), Diagnostic> {
-    for file in &program.files {
-        check(&file.path, &file.source, &file.script)?;
+/// the extra "defines things only" rule on top. Then every file's names and calls
+/// resolve against one index of the whole program, so a call into another file
+/// is checked like a local one. Every error and warning comes back, ordered by
+/// file and then position, except the warnings in a file from git
+/// ([`crate::ProgramFile::from_git`]).
+pub fn check_program(program: &Program) -> Diagnostics {
+    let lines: Vec<Vec<String>> = program
+        .files
+        .iter()
+        .map(|file| crate::diagnostics::split_source_lines(&file.source))
+        .collect();
+    let mut diags = Diagnostics::new();
+    for (file, lines) in program.files.iter().zip(&lines) {
+        diags.extend(check_scopes(
+            &file.path,
+            lines,
+            (&file.script, &file.names),
+            &SessionScope::empty(),
+        ));
         if !file.is_entry {
-            check_module_defs_only(&file.path, &file.source, &file.script)?;
+            diags.extend(check_module_defs_only(&file.path, lines, &file.script));
         }
     }
-    Ok(())
+    let index = ProgramIndex::build(program);
+    for (file, lines) in program.files.iter().zip(&lines) {
+        let resolver = Resolver {
+            index: &index,
+            file_id: file.file_id,
+            path: &file.path,
+            source: &file.source,
+            lines,
+            warnings: Default::default(),
+        };
+        diags.extend(resolver.file(&file.script));
+        diags.extend(lint::file(
+            &file.path,
+            &file.source,
+            lines,
+            (&file.script, &file.names),
+            true,
+        ));
+    }
+    diags.sort(|path| {
+        program
+            .files
+            .iter()
+            .position(|file| file.path == path)
+            .unwrap_or(usize::MAX)
+    });
+    let from_git: Vec<&str> = program
+        .files
+        .iter()
+        .filter(|file| file.from_git)
+        .map(|file| file.path.as_str())
+        .collect();
+    diags.retain(|diag| {
+        diag.severity() == Severity::Error || !from_git.contains(&diag.path.as_str())
+    });
+    diags
 }
 
-/// A module file may only *define* things — functions, objects, constants, and
+/// A module file may only *define* things: functions, objects, constants, and
 /// imports. A loose statement would have to run at import time, which doge modules
 /// never do.
-fn check_module_defs_only(path: &str, source: &str, script: &Script) -> Result<(), Diagnostic> {
-    let lines = crate::diagnostics::split_source_lines(source);
-    let make = |span: Span, message: String| {
-        let source_line = crate::diagnostics::source_line(&lines, span.line);
-        Diagnostic::new(path, span.line, span.col, source_line, message)
-    };
-
-    for stmt in &script.stmts {
-        match stmt {
-            Stmt::FuncDef { .. }
-            | Stmt::ObjDef { .. }
-            | Stmt::ConstDecl { .. }
-            | Stmt::Import { .. } => {}
-            other => {
-                return Err(make(
-                    other.span(),
-                    "a module only defines things — this statement would have to run".to_string(),
-                )
-                .with_headline("very loose. much module.")
-                .with_hint("wrap it in a such …: function, or move it to your main script"));
-            }
-        }
-    }
-    Ok(())
+fn check_module_defs_only(path: &str, lines: &[String], script: &Script) -> Vec<Diagnostic> {
+    script
+        .stmts
+        .iter()
+        .filter(|stmt| {
+            !matches!(
+                stmt,
+                Stmt::FuncDef { .. }
+                    | Stmt::ObjDef { .. }
+                    | Stmt::ConstDecl { .. }
+                    | Stmt::Import { .. }
+            )
+        })
+        .map(|stmt| {
+            Diagnostic::at(
+                codes::MODULE_LOOSE_STATEMENT,
+                path,
+                lines,
+                stmt.span(),
+                "a module only defines things, but this statement would have to run",
+            )
+            .with_hint("wrap it in a such …: function, or move it to your main script")
+        })
+        .collect()
 }
 
-/// The accumulated top-level scope of a REPL session: every name in scope, the
-/// subset that are constants, and the object definitions (for inheritance and
-/// `super` checks). A snippet is checked as if these were already declared, so it
-/// can reference — and redefine — anything earlier snippets introduced. Built by
-/// the interpreter from its live session state, so the checker and the runtime
-/// always agree on what exists.
-#[derive(Default)]
-pub struct SessionScope {
-    pub globals: Vec<String>,
-    pub consts: Vec<String>,
-    pub classes: Vec<ClassInfo>,
-}
-
-/// One class already defined in a REPL session: its name, the parent it inherits
-/// from (if any), and its method names.
-pub struct ClassInfo {
-    pub name: String,
-    pub parent: Option<String>,
-    pub methods: Vec<String>,
-}
-
-impl SessionScope {
-    /// An empty session — no prior declarations. Used by the batch [`check`].
-    pub fn empty() -> SessionScope {
-        SessionScope::default()
-    }
-}
-
-/// Run every semantic check over `script`. `path`/`source` are only used to
-/// render diagnostics against the original text.
-pub fn check(path: &str, source: &str, script: &Script) -> Result<(), Diagnostic> {
-    check_snippet(path, source, script, &SessionScope::empty())
+/// Run every semantic check over a single `script`. `path`/`source` are only used
+/// to render diagnostics against the original text. With no loader, only its
+/// stdlib imports name modules; use [`check_program`] for a loaded program.
+pub fn check(path: &str, source: &str, script: &Script) -> Diagnostics {
+    check_one(path, source, script, &SessionScope::empty(), true)
 }
 
 /// Check a REPL snippet against a session's accumulated scope. Identical to
-/// [`check`] but with `session`'s names pre-declared: top-level references to
-/// earlier snippets resolve, and a snippet may redefine a name an earlier one
-/// introduced (only the current snippet is checked for duplicate definitions).
-/// Constant reassignment and undeclared-name use stay errors.
+/// [`crate::check()`] but with `session`'s names pre-declared: top-level references to
+/// earlier snippets resolve, calls to their functions and objects are checked like
+/// any other, and a snippet may redefine a name an earlier one introduced (only
+/// the current snippet is checked for duplicate definitions). Constant
+/// reassignment and undeclared-name use stay errors. Top-level imports are not
+/// warned about as unused: a later snippet may use them.
 pub fn check_snippet(
     path: &str,
     source: &str,
     script: &Script,
     session: &SessionScope,
-) -> Result<(), Diagnostic> {
+) -> Diagnostics {
+    check_one(path, source, script, session, false)
+}
+
+/// One file checked on its own against `session`; `imports` warns about unused
+/// imports.
+fn check_one(
+    path: &str,
+    source: &str,
+    script: &Script,
+    session: &SessionScope,
+    imports: bool,
+) -> Diagnostics {
     let lines = crate::diagnostics::split_source_lines(source);
+    let index = session::snippet_index(script, session);
+    let mut script = script.clone();
+    let names = resolve_in_session(&mut script, &index, session);
+    let mut diags = Diagnostics::from(check_scopes(path, &lines, (&script, &names), session));
+    let resolver = Resolver {
+        index: &index,
+        file_id: 0,
+        path,
+        source,
+        lines: &lines,
+        warnings: Default::default(),
+    };
+    diags.extend(resolver.file(&script));
+    diags.extend(lint::file(path, source, &lines, (&script, &names), imports));
+    diags.sort(|_| 0);
+    diags
+}
+
+/// The scope checks over one file: names declared before use (as the resolver
+/// found them), unique definitions, control flow, the inheritance graph, and
+/// definite assignment, redeclaration, and constants ([`flow`]).
+fn check_scopes(
+    path: &str,
+    lines: &[String],
+    (script, names): (&Script, &FileNames),
+    session: &SessionScope,
+) -> Vec<Diagnostic> {
     let mut checker = Checker {
-        path: path.to_string(),
+        path,
         lines,
-        globals: session.globals.iter().cloned().collect(),
-        consts: session.consts.iter().cloned().collect(),
+        names,
         classes: session
             .classes
             .iter()
@@ -111,249 +193,228 @@ pub fn check_snippet(
                     c.name.clone(),
                     ClassSig {
                         parent: c.parent.clone(),
-                        methods: c.methods.iter().cloned().collect(),
                         // A prior snippet's class carries no span in this source;
                         // it was validated when first entered, so an inheritance
                         // error can only originate from a class in this snippet.
-                        span: Span { line: 0, col: 0 },
+                        span: Span::default(),
                     },
                 )
             })
             .collect(),
+        diags: Vec::new(),
     };
-
-    // Pre-pass: every top-level name, and the top-level constants.
+    for (id, name) in BUILTIN_CLASSES.into_iter().enumerate() {
+        let parent = (id > 0).then(|| Parent::named(BUILTIN_CLASSES[0]));
+        let span = Span::default();
+        checker
+            .classes
+            .insert(name.to_string(), ClassSig { parent, span });
+    }
     for stmt in &script.stmts {
-        match stmt {
-            Stmt::FuncDef { name, .. } => {
-                checker.globals.insert(name.clone());
-            }
-            Stmt::ObjDef {
-                name,
-                parent,
-                methods,
-                span,
-            } => {
-                checker.globals.insert(name.clone());
-                let method_names = methods
-                    .iter()
-                    .filter_map(|m| match m {
-                        Stmt::FuncDef { name, .. } => Some(name.clone()),
-                        _ => None,
-                    })
-                    .collect();
-                checker.classes.insert(
-                    name.clone(),
-                    ClassSig {
-                        parent: parent.clone(),
-                        methods: method_names,
-                        span: *span,
-                    },
-                );
-            }
-            Stmt::Decl { names, rest, .. } => {
-                for name in names {
-                    checker.globals.insert(name.clone());
-                }
-                if let Some(rest) = rest {
-                    checker.globals.insert(rest.clone());
-                }
-            }
-            Stmt::Import { module, .. } => {
-                checker.globals.insert(module.clone());
-            }
-            Stmt::ConstDecl { name, .. } => {
-                checker.globals.insert(name.clone());
-                checker.consts.insert(name.clone());
-            }
-            // Introduce no top-level name; listed explicitly so a new statement
-            // that should be a global cannot be silently skipped here.
-            Stmt::Assign { .. }
-            | Stmt::Bark { .. }
-            | Stmt::If { .. }
-            | Stmt::For { .. }
-            | Stmt::While { .. }
-            | Stmt::Try { .. }
-            | Stmt::Return { .. }
-            | Stmt::Bonk { .. }
-            | Stmt::Amaze { .. }
-            | Stmt::Bork { .. }
-            | Stmt::Continue { .. }
-            | Stmt::ExprStmt { .. } => {}
+        if let Stmt::ObjDef {
+            name, parent, span, ..
+        } = stmt
+        {
+            checker.classes.insert(
+                name.clone(),
+                ClassSig {
+                    parent: parent.clone(),
+                    span: *span,
+                },
+            );
         }
     }
 
-    checker.check_unique_toplevel(script)?;
-    checker.check_inheritance()?;
-
+    checker.check_unique_toplevel(script);
+    checker.check_inheritance();
     let mut ctx = Ctx {
-        // Prior-session names are in scope at the top level from the first line;
-        // this snippet's own names are added by `check_stmt` as it reaches them,
-        // preserving declare-before-use *within* the snippet.
-        locals: session.globals.iter().cloned().collect(),
         in_function: false,
-        class: None,
         loop_depth: 0,
+        cleanup_depth: None,
     };
-    checker.check_stmts(&script.stmts, &mut ctx)
+    checker.check_stmts(&script.stmts, &mut ctx);
+    let session_names: Vec<String> = session
+        .globals
+        .iter()
+        .chain(&session.global_slots)
+        .cloned()
+        .collect();
+    let flowed = flow::file(&checker, script, (&session_names, &session.consts));
+    checker.diags.extend(flowed);
+    checker.diags
 }
 
-struct Checker {
-    path: String,
-    lines: Vec<String>,
-    /// All top-level names — visible from inside any function body.
-    globals: HashSet<String>,
-    /// Names bound with `so … =` — reassigning any of them is an error.
-    consts: HashSet<String>,
-    /// Object definitions in this file, by name — their parent and method names,
-    /// for validating the inheritance graph and `super` calls.
+struct Checker<'a> {
+    path: &'a str,
+    lines: &'a [String],
+    /// What resolving the file found: the names it does not know.
+    names: &'a FileNames,
+    /// Object definitions in this file, by name, with their parent, for validating
+    /// the inheritance graph.
     classes: HashMap<String, ClassSig>,
+    diags: Vec<Diagnostic>,
 }
 
-/// One class's inheritance-relevant signature: the parent it names (if any) and
-/// the method names it defines directly.
 struct ClassSig {
-    parent: Option<String>,
-    methods: HashSet<String>,
+    parent: Option<Parent>,
     span: Span,
 }
 
-/// The scope state threaded through a single function (or the top level).
-/// Cloneable so a control-flow branch could be checked in isolation if needed;
-/// today branches share the parent scope (names leak, Python-style).
+/// Where in a function (or the top level) the check is.
 struct Ctx {
-    /// Names declared so far in this scope (params, then local declarations).
-    locals: HashSet<String>,
     in_function: bool,
-    /// The class whose method body is being checked, if any — set only for a
-    /// direct method body, so `super` is rejected in a plain function or a closure.
-    class: Option<String>,
     loop_depth: usize,
+    /// Inside an `anyway` block: the `loop_depth` it started at.
+    cleanup_depth: Option<usize>,
 }
 
-impl Checker {
-    fn name_clash(&self, span: Span, message: String) -> Diagnostic {
-        self.diag(span, message)
-            .with_headline("very twice. much name.")
+impl Ctx {
+    /// Whether a `bork` or `continue` here would jump out of an `anyway` block:
+    /// no loop starts inside the block, but one is around it.
+    fn leaves_cleanup(&self) -> bool {
+        self.loop_depth > 0 && self.cleanup_depth == Some(self.loop_depth)
+    }
+}
+
+impl Checker<'_> {
+    /// A name defined twice; `first`, when known, is where it was defined first.
+    fn name_clash(&self, span: Span, message: String, first: Option<Span>) -> Diagnostic {
+        self.clash(span, message, first)
             .with_hint("pick a different name")
     }
 
-    fn method_clash(&self, span: Span, message: String) -> Diagnostic {
-        self.diag(span, message)
-            .with_headline("very twice. much name.")
+    fn method_clash(&self, span: Span, message: String, first: Span) -> Diagnostic {
+        self.clash(span, message, Some(first))
             .with_hint("pick a different name for the method")
     }
 
-    /// Validate the inheritance graph: every named parent is a class defined in
-    /// this file, and no class is its own ancestor. A parent in another file is not
-    /// supported, so it reads here as an unknown parent.
-    fn check_inheritance(&self) -> Result<(), Diagnostic> {
+    fn clash(&self, span: Span, message: String, first: Option<Span>) -> Diagnostic {
+        let diag = self.diag(codes::DUPLICATE_NAME, span, message);
+        match first {
+            Some(first) => diag.with_label(self.lines, first, "first defined here"),
+            None => diag,
+        }
+    }
+
+    /// Validate the inheritance graph: every parent named without a module is a
+    /// class defined in this file (or a built-in one), and no class is its own
+    /// ancestor. A `module.Class` parent is checked against the module's classes
+    /// ([`resolve::Resolver`]), and ends a chain here: no module reaches back.
+    fn check_inheritance(&mut self) {
         let mut names: Vec<&String> = self.classes.keys().collect();
         names.sort();
+        let mut found = Vec::new();
         for name in &names {
             let sig = &self.classes[*name];
-            if let Some(parent) = &sig.parent {
-                if !self.classes.contains_key(parent) {
-                    return Err(self
+            if let Some(Parent {
+                module: None,
+                name: parent,
+                span: at,
+            }) = &sig.parent
+            {
+                let defined_here = sig.span != Span::default();
+                let shadowing = self.names.declarations.iter().find(|d| {
+                    defined_here
+                        && d.name == *parent
+                        && d.owner.is_none()
+                        && d.scoped.is_none()
+                        && self
+                            .classes
+                            .get(parent)
+                            .is_some_and(|class| class.span != d.span)
+                });
+                if let Some(shadowing) = shadowing {
+                    let diag = self
                         .diag(
-                            sig.span,
+                            codes::PARENT_UNKNOWN,
+                            *at,
                             format!("{name} inherits from {parent}, which is not a class here"),
                         )
-                        .with_headline("very parent. much unknown.")
-                        .with_hint(format!(
-                            "define many {parent}: in this file, or fix the name"
-                        )));
-                }
-            }
-        }
-        // Cycle detection: from each class, walk up the chain; returning to the
-        // start is a loop. The guard bounds a cycle that does not include the start
-        // (a later iteration reports it anchored at one of its own members).
-        for name in &names {
-            let mut chain = vec![name.as_str()];
-            let mut cur = self.classes[*name].parent.as_deref();
-            let mut guard = 0;
-            while let Some(c) = cur {
-                chain.push(c);
-                if c == name.as_str() {
-                    let sig = &self.classes[*name];
-                    return Err(self
-                        .diag(
-                            sig.span,
-                            format!("these classes inherit in a loop: {}", chain.join(" → ")),
+                        .with_label(
+                            self.lines,
+                            shadowing.span,
+                            format!("this {parent} shadows the built-in class {parent}"),
                         )
-                        .with_headline("very loop. much family.")
-                        .with_hint("break the cycle — a class cannot be its own ancestor"));
+                        .with_hint(format!(
+                            "rename it to keep inheriting from the built-in class {parent}"
+                        ));
+                    found.push(diag);
                 }
-                guard += 1;
-                if guard > self.classes.len() {
-                    break;
+                if !self.classes.contains_key(parent) {
+                    let candidates = self.classes.keys().map(String::as_str);
+                    let diag = self.diag(
+                        codes::PARENT_UNKNOWN,
+                        *at,
+                        format!("{name} inherits from {parent}, which is not a class here"),
+                    );
+                    found.push(match crate::diagnostics::best_match(parent, candidates) {
+                        Some(close) => diag.with_suggestion(
+                            self.lines,
+                            *at,
+                            close,
+                            format!("did you mean {close}?"),
+                        ),
+                        None => diag.with_hint(format!(
+                            "define many {parent}: in this file, or fix the name"
+                        )),
+                    });
                 }
-                cur = self.classes.get(c).and_then(|s| s.parent.as_deref());
             }
         }
-        Ok(())
-    }
-
-    /// Validate a `super.method(…)` call: it must be inside a method whose class
-    /// has a parent, and some ancestor must define `method`.
-    fn check_super(&self, method: &str, ctx: &Ctx, span: Span) -> Result<(), Diagnostic> {
-        let Some(class) = &ctx.class else {
-            return Err(self
-                .diag(span, "super only works inside a method")
-                .with_headline("very super. much lost.")
-                .with_hint("use super inside a method of a class with a parent"));
+        // A chain that reaches its start again is a loop. A cycle that does not
+        // include the start is reported from one of its own members instead.
+        let parent_of = |c: &str| {
+            let parent = self.classes.get(c)?.parent.as_ref()?;
+            parent.module.is_none().then_some(parent.name.as_str())
         };
-        let sig = self
-            .classes
-            .get(class)
-            .expect("compiler bug: a method's class is always known");
-        let Some(parent) = &sig.parent else {
-            return Err(self
-                .diag(span, format!("{class} has no parent to call super on"))
-                .with_headline("very super. much orphan.")
-                .with_hint(format!("give it a parent — many {class} much Parent:")));
-        };
-        let mut cur = Some(parent.as_str());
-        let mut guard = 0;
-        while let Some(c) = cur {
-            let Some(csig) = self.classes.get(c) else {
-                break;
-            };
-            if csig.methods.contains(method) {
-                return Ok(());
+        let mut in_reported_cycle: HashSet<&str> = HashSet::new();
+        for name in &names {
+            if in_reported_cycle.contains(name.as_str()) {
+                continue;
             }
-            guard += 1;
-            if guard > self.classes.len() {
-                break;
+            let chain: Vec<&str> =
+                walk_ancestry(name.as_str(), parent_of, self.classes.len() + 1).collect();
+            if let Some(back) = chain.iter().skip(1).position(|c| c == name) {
+                in_reported_cycle.extend(&chain[..back + 1]);
+                let sig = &self.classes[*name];
+                found.push(
+                    self.diag(
+                        codes::INHERITANCE_CYCLE,
+                        sig.span,
+                        format!(
+                            "these classes inherit in a loop: {}",
+                            chain[..back + 2].join(" → ")
+                        ),
+                    )
+                    .with_hint("break the cycle: a class cannot be its own ancestor"),
+                );
             }
-            cur = csig.parent.as_deref();
         }
-        Err(self
-            .diag(span, format!("no parent of {class} has a method {method}"))
-            .with_headline("very super. much unknown.")
-            .with_hint(format!("check the method name — super.{method}(…)")))
+        self.diags.extend(found);
     }
 
-    /// Is `name` usable at this point? Locals (declared so far) and builtins are
-    /// always fine; top-level names are additionally visible inside functions.
-    fn in_scope(&self, name: &str, ctx: &Ctx) -> bool {
-        crate::builtins::is_builtin(name)
-            || ctx.locals.contains(name)
-            || (ctx.in_function && self.globals.contains(name))
+    /// Keep a check's error, if it found one.
+    fn report(&mut self, result: Result<(), Diagnostic>) {
+        if let Err(diag) = result {
+            self.diags.push(diag);
+        }
     }
 
-    fn undeclared_assign(&self, name: &str, span: Span) -> Diagnostic {
-        self.diag(
+    /// The resolver's finding when `span`, a name, is not declared where it is.
+    fn unknown_at(&self, span: Span) -> Option<&Unknown> {
+        self.names.unknown.get(&span.start)
+    }
+
+    fn undeclared_assign(&self, name: &str, span: Span, unknown: &Unknown) -> Diagnostic {
+        let diag = self.diag(
+            codes::UNDECLARED_ASSIGN,
             span,
             format!("cannot assign to {name} before it is declared"),
-        )
-        .with_headline("very undeclared. much assign.")
-        .with_hint(format!("declare it first — such {name} = …"))
+        );
+        self.explain_unknown(diag, name, span, unknown)
     }
 
-    fn diag(&self, span: Span, message: impl Into<String>) -> Diagnostic {
-        let source_line = crate::diagnostics::source_line(&self.lines, span.line);
-        Diagnostic::new(&self.path, span.line, span.col, source_line, message)
+    fn diag(&self, code: Code, span: Span, message: impl Into<String>) -> Diagnostic {
+        Diagnostic::at(code, self.path, self.lines, span, message)
     }
 }

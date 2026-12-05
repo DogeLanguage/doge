@@ -1,0 +1,7 @@
+very args. much wrong. (error E0401)
+
+  tests/fixtures/arity_variadic.doge:4:6
+  4 | bark party()
+    |      ^^^^^^^ party takes at least 1 argument, got 0
+
+such fix: party(host, many guests)

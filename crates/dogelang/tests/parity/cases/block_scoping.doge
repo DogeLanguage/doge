@@ -1,0 +1,49 @@
+such f much c:
+    if c:
+        such x = 1
+    else:
+        such x = 2
+    return x
+wow
+bark f(true)
+such g:
+    for k in []:
+        such y = 1
+    pls
+        bonk "a"
+    oh no e!
+        such z = e.type
+    return z
+wow
+bark g()
+such h:
+    such fs = []
+    for k in range(2):
+        such inner:
+            return k
+        wow
+        fs.append(inner)
+    return fs
+wow
+bark h()[0]()
+many A:
+    such init:
+        self.v = 1
+    wow
+    such get:
+        return self.v
+    wow
+wow
+such a = A()
+such m = a.get
+a.v = 9
+bark m()
+such p = A()
+bark a == p
+bark a == a
+bark A == A
+bark [a.get] == [a.get]
+such d = {"k": a}
+bark d
+bark str(a)
+wow

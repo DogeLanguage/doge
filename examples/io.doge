@@ -9,7 +9,7 @@ bark gib()
 bark env.args()
 bark env.get("DOGE_SURELY_UNSET_KABOSU")
 
-# A file I/O round-trip on a relative path — every step is catchable.
+# A file I/O round-trip on a relative path; every step is catchable.
 such path = "io_scratch.txt"
 fetch.write(path, "much ")
 fetch.append(path, "wow")
@@ -23,4 +23,31 @@ pls
     bark fetch.read("does_not_exist_kabosu.txt")
 oh no err!
     bark err.type
+
+# write replaces a file atomically: no temporary file is left beside it.
+fetch.make_dir("io_scratch_dir")
+such file = fetch.join("io_scratch_dir", "data.txt")
+fetch.write(file, "old")
+fetch.write(file, "new")
+bark fetch.read(file)
+bark fetch.list("io_scratch_dir")
+
+# Bytes that are not text are an IOError from read that points at the bad byte.
+fetch.write_bytes(file, bytes([111, 107, 255]))
+pls
+    fetch.read(file)
+oh no err!
+    bark err.message
+bark fetch.read_bytes(file)
+fetch.remove_dir("io_scratch_dir")
+
+# The operating system cannot take a NUL in a path or a variable name.
+pls
+    fetch.read("bad\0name.txt")
+oh no err!
+    bark err.type + ": " + err.message
+pls
+    env.get("")
+oh no err!
+    bark err.type + ": " + err.message
 wow

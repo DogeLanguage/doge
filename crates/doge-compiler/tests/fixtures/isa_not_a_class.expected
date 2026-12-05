@@ -1,0 +1,7 @@
+very isa. much class. (error E0409)
+
+  tests/fixtures/isa_not_a_class.doge:2:13
+  2 | bark isa(n, "Int")
+    |             ^^^^^ isa needs a class as its second argument, got a Str
+
+such fix: for built-in types compare names: type(x) == "Int"

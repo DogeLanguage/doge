@@ -1,0 +1,49 @@
+very unknown. much name. (error E0301)
+
+  tests/fixtures/foreign_names.doge:3:17
+  3 |         if x == null:
+    |                 ^^^^ doge does not know the name null
+
+such fix: doge writes nothing as none: write none
+  3 |         if x == none:
+    |                 ~~~~
+
+very foreign. much syntax. (error E0213)
+
+  tests/fixtures/foreign_names.doge:4:13
+  4 |             break
+    |             ^^^^^ doge has no break: it spells this bork
+
+such fix: write bork
+  4 |             bork
+    |             ~~~~
+
+very foreign. much syntax. (error E0213)
+
+  tests/fixtures/foreign_names.doge:5:5
+  5 |     print(xs)
+    |     ^^^^^^^^^ doge has no print: it spells this bark
+
+such fix: write bark xs
+  5 |     bark xs
+    |     ~~~~~~~
+
+very foreign. much syntax. (error E0213)
+
+  tests/fixtures/foreign_names.doge:6:5
+  6 |     raise("done")
+    |     ^^^^^^^^^^^^^ doge has no raise: it spells this bonk
+
+such fix: write bonk "done"
+  6 |     bonk "done"
+    |     ~~~~~~~~~~~
+
+very unknown. much name. (error E0301)
+
+  tests/fixtures/foreign_names.doge:8:7
+  8 | f([1, None, True])
+    |       ^^^^ doge does not know the name None
+
+such fix: did you mean none?
+  8 | f([1, none, True])
+    |       ~~~~

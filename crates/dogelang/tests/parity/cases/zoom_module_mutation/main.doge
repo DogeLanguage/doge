@@ -1,0 +1,8 @@
+so store
+so pack
+store.ITEMS.append(1)
+store.ITEMS.append(2)
+bark store.count(0)
+such p = pack.zoom(store.count, [0])
+bark pack.fetch(p)
+wow

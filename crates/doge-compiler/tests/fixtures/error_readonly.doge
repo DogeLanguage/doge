@@ -1,0 +1,15 @@
+many Timeout much Error:
+    such init much seconds:
+        super.init("waited {seconds} s")
+        self.type = "slow"
+    wow
+
+    such retry:
+        such again:
+            self.message = "again"
+        wow
+        again()
+    wow
+wow
+bark Timeout(3).message
+wow

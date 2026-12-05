@@ -1,88 +1,180 @@
-pub(super) use crate::ast::{BinOp, Expr, InterpPart, Param, Params, Script, Stmt, UnOp};
-pub(super) use crate::diagnostics::Diagnostic;
+pub(super) use crate::ast::{
+    Alias, BinOp, Catch, Expr, InterpPart, Param, Params, Parent, Res, Script, Stmt, UnOp,
+};
+pub(super) use crate::diagnostics::{codes, Code, Diagnostic, Diagnostics};
 use crate::lexer;
 pub(super) use crate::token::{Span, StrSegment, Token, TokenKind};
 
+mod compound;
 mod expr;
+mod foreign;
+mod imports;
+mod primary;
+mod recover;
+mod scoped;
 mod stmt;
+
+pub(crate) use imports::is_ident;
+mod targets;
 #[cfg(test)]
 mod tests;
 
-pub fn parse(path: &str, source: &str) -> Result<Script, Diagnostic> {
-    let tokens = lexer::lex(path, source)?;
-    Parser::new(path, source, tokens).parse_script()
-}
+/// How deeply brackets, blocks, and operator chains such as `- - x` may nest. Past
+/// it the parser reports a diagnostic instead of recursing further, so no input
+/// can exhaust the stack of a thread with [`FRONT_END_STACK_BYTES`].
+pub const MAX_NESTING: usize = 200;
 
-/// The outcome of parsing an interactive REPL snippet.
-pub enum ReplParse {
-    /// A snippet that parsed cleanly and is ready to run.
-    Complete(Script),
-    /// A snippet that is not finished — a half-typed block or definition, or an
-    /// open bracket/string — carrying the diagnostic it would raise if forced.
-    /// The REPL keeps reading lines until it completes.
-    Incomplete(Diagnostic),
-    /// A genuine syntax error, which the REPL reports and moves past.
-    Error(Diagnostic),
-}
+/// The stack a thread running the front end (parse, check, format, codegen) on
+/// untrusted source should have: ample for [`MAX_NESTING`] levels in every pass,
+/// in a debug build too.
+pub const FRONT_END_STACK_BYTES: usize = 64 * 1024 * 1024;
 
-/// Parse a REPL snippet. Unlike [`parse`], the top level does not require a
-/// closing `wow`, so a clean parse to end-of-input is [`ReplParse::Complete`]. A
-/// parse that fails *at* end-of-input — the snippet was cut off mid-construct —
-/// is [`ReplParse::Incomplete`] so the caller can read another line; any failure
-/// at a real token is [`ReplParse::Error`]. A leading top-level `wow` ends the
-/// snippet, so the statements before it parse as complete.
-pub fn parse_repl(path: &str, source: &str) -> ReplParse {
-    let tokens = match lexer::lex(path, source) {
-        Ok(tokens) => tokens,
-        Err(diag) => {
-            return if incomplete_lex(&diag) {
-                ReplParse::Incomplete(diag)
-            } else {
-                ReplParse::Error(diag)
-            };
-        }
-    };
-    Parser::new(path, source, tokens).parse_repl_script()
-}
-
-/// A lexer error that only means "the snippet is not finished yet": input ran
-/// out while a bracket, string, or `{…}` interpolation hole was still open, each
-/// of which a later line can close.
-fn incomplete_lex(diag: &Diagnostic) -> bool {
-    matches!(
-        diag.headline.as_str(),
-        "very open. much bracket." | "very string. much unfinished." | "very hole. much open."
+/// The diagnostic for a construct at `span` nested past [`MAX_NESTING`].
+pub(crate) fn too_deep(path: &str, lines: &[String], span: Span) -> Diagnostic {
+    Diagnostic::at(
+        codes::NESTED_TOO_DEEP,
+        path,
+        lines,
+        span,
+        format!("this nests more than {MAX_NESTING} levels deep"),
     )
+    .with_hint("split it up: give an inner part its own name with such, or move it into a function")
 }
 
-struct Parser {
-    path: String,
-    lines: Vec<String>,
+/// Lex and parse a whole script, recovering after each error so one run finds
+/// every syntax error. `Err` holds them all, in source order.
+pub fn parse(path: &str, source: &str) -> Result<Script, Diagnostics> {
+    match parse_recovering(path, source) {
+        (script, diags) if diags.is_empty() => Ok(script),
+        (_, diags) => Err(diags),
+    }
+}
+
+/// Parse like [`parse`], returning every statement that did parse alongside the
+/// errors, so the loader can still follow a broken file's imports.
+pub(crate) fn parse_recovering(path: &str, source: &str) -> (Script, Diagnostics) {
+    let lexed = lexer::lex(path, source);
+    let lines = crate::diagnostics::split_source_lines(source);
+    let mut parser = Parser::new(path, &lines, lexed.tokens);
+    parser.poisoned_lines = lexed.poisoned_lines;
+    parser.cut_off = lexed.diags.iter().any(|d| d.incomplete_input);
+    let script = parser.parse_script();
+    (script, in_order(lexed.diags, parser.errors))
+}
+
+/// The lexer's and the parser's errors together, in source order.
+fn in_order(lexed: Vec<Diagnostic>, parsed: Vec<Diagnostic>) -> Diagnostics {
+    let mut diags = Diagnostics::from(lexed);
+    diags.extend(parsed);
+    diags.sort(|_| 0);
+    diags
+}
+
+pub enum ReplParse {
+    Complete(Script),
+    /// A half-typed block, definition, bracket, or string, carrying the
+    /// diagnostic it would raise if forced. The REPL keeps reading lines.
+    Incomplete(Diagnostic),
+    /// Genuine syntax errors, which the REPL reports and moves past.
+    Error(Diagnostics),
+}
+
+/// Parse a REPL snippet. Unlike [`crate::parse`], the top level does not require
+/// a closing `wow`, so a clean parse to end-of-input is [`ReplParse::Complete`].
+/// When the first problem is that the input stops mid-construct (an open block,
+/// bracket, or string), the snippet is [`ReplParse::Incomplete`] so the caller
+/// can read another line; otherwise every error is a [`ReplParse::Error`]. A
+/// leading top-level `wow` ends the snippet, so the statements before it parse
+/// as complete.
+pub fn parse_repl(path: &str, source: &str) -> ReplParse {
+    let lexed = lexer::lex(path, source);
+    let lines = crate::diagnostics::split_source_lines(source);
+    let mut parser = Parser::new(path, &lines, lexed.tokens);
+    parser.poisoned_lines = lexed.poisoned_lines;
+    parser.cut_off = lexed.diags.iter().any(|d| d.incomplete_input);
+    let script = parser.parse_repl_script();
+    let diags = in_order(lexed.diags, parser.errors);
+    match diags.first() {
+        None => ReplParse::Complete(script),
+        Some(first) if first.incomplete_input => ReplParse::Incomplete(first.clone()),
+        // The construct left open at the end is not an error of its own here.
+        Some(_) => ReplParse::Error(
+            diags
+                .into_vec()
+                .into_iter()
+                .filter(|d| !d.incomplete_input)
+                .collect::<Vec<_>>()
+                .into(),
+        ),
+    }
+}
+
+struct Parser<'src> {
+    path: &'src str,
+    lines: &'src [String],
     tokens: Vec<Token>,
     pos: usize,
+    /// The span of the last token consumed, where a construct being parsed ends.
+    prev: Span,
+    /// How many nested constructs enclose the cursor (see [`MAX_NESTING`]).
+    depth: usize,
+    /// Every error found so far: one per failed statement, plus the slips the
+    /// parser reads past (`else if`, `!x`) once it has reported them.
+    errors: Vec<Diagnostic>,
+    /// Lines a lexical error left unreliable (see `Lexed::poisoned_lines`).
+    poisoned_lines: Vec<u32>,
+    /// The lexer hit end-of-input inside a bracket, so a parse error at the end
+    /// only repeats that.
+    cut_off: bool,
+    /// The name `such name = much …` binds the much function about to be
+    /// parsed, so its hints can name it.
+    lambda_name: Option<String>,
 }
 
-impl Parser {
-    fn new(path: &str, source: &str, tokens: Vec<Token>) -> Parser {
-        let lines = crate::diagnostics::split_source_lines(source);
+impl<'src> Parser<'src> {
+    fn new(path: &'src str, lines: &'src [String], tokens: Vec<Token>) -> Parser<'src> {
         Parser {
-            path: path.to_string(),
+            path,
             lines,
             tokens,
             pos: 0,
+            prev: Span::default(),
+            depth: 0,
+            errors: Vec::new(),
+            poisoned_lines: Vec::new(),
+            cut_off: false,
+            lambda_name: None,
         }
     }
 
-    /// A fresh parser over `tokens`, sharing this parser's path and source lines
-    /// so diagnostics still render the right file and line. Used to parse the
-    /// expression inside a `{…}` interpolation hole.
-    fn sub(&self, tokens: Vec<Token>) -> Parser {
+    /// A fresh parser over `tokens`, borrowing this parser's path and source lines
+    /// so diagnostics still render the right file and line, and inheriting its
+    /// nesting depth. Used to parse the expression inside a `{…}` hole.
+    fn sub(&self, tokens: Vec<Token>) -> Parser<'src> {
         Parser {
-            path: self.path.clone(),
-            lines: self.lines.clone(),
-            tokens,
-            pos: 0,
+            depth: self.depth,
+            ..Parser::new(self.path, self.lines, tokens)
         }
+    }
+
+    /// Run `parse` one nesting level deeper, or report the input as nested too
+    /// deeply once it passes [`MAX_NESTING`].
+    fn nested<T>(
+        &mut self,
+        parse: impl FnOnce(&mut Self) -> Result<T, Diagnostic>,
+    ) -> Result<T, Diagnostic> {
+        if self.depth >= MAX_NESTING {
+            return Err(too_deep(self.path, self.lines, self.current_span()));
+        }
+        self.depth += 1;
+        let result = parse(self);
+        self.depth -= 1;
+        result
+    }
+
+    /// The span from `start` to the end of the last token consumed.
+    fn since(&self, start: Span) -> Span {
+        start.to(self.prev)
     }
 
     fn peek(&self) -> &TokenKind {
@@ -103,6 +195,7 @@ impl Parser {
 
     fn advance(&mut self) -> Token {
         let token = self.tokens[self.pos].clone();
+        self.prev = token.span;
         if self.pos + 1 < self.tokens.len() {
             self.pos += 1;
         }
@@ -119,19 +212,11 @@ impl Parser {
         if self.peek() == &kind {
             Ok(self.advance())
         } else {
-            let span = self.current_span();
-            Err(self.diag(
-                span,
-                format!(
-                    "doge expected {} here, but found {}",
-                    kind.describe(),
-                    self.peek().describe()
-                ),
-            ))
+            let diag = self.unexpected(&kind.describe());
+            Err(self.explain_unexpected(Some(&kind), diag))
         }
     }
 
-    /// Consume an identifier and return its name, or a friendly diagnostic.
     fn eat_ident(&mut self, what: &str) -> Result<(String, Span), Diagnostic> {
         let span = self.current_span();
         if let TokenKind::Ident(name) = self.peek() {
@@ -139,83 +224,70 @@ impl Parser {
             self.advance();
             Ok((name, span))
         } else {
-            Err(self.diag(
-                span,
-                format!(
-                    "doge expected {what} here, but found {}",
-                    self.peek().describe()
-                ),
-            ))
+            Err(self.explain_unexpected(None, self.unexpected(what)))
         }
     }
 
-    fn diag(&self, span: Span, message: impl Into<String>) -> Diagnostic {
-        let source_line = crate::diagnostics::source_line(&self.lines, span.line);
-        Diagnostic::new(&self.path, span.line, span.col, source_line, message)
+    /// "doge expected `what` here, but found …", at the cursor.
+    fn unexpected(&self, what: &str) -> Diagnostic {
+        self.diag(
+            codes::UNEXPECTED_TOKEN,
+            self.current_span(),
+            format!(
+                "doge expected {what} here, but found {}",
+                self.peek().describe()
+            ),
+        )
     }
 
-    fn missing_wow(&self, span: Span, what: &str) -> Diagnostic {
-        self.diag(span, format!("expected wow to close this {what}"))
-            .with_headline("very incomplete. such missing wow.")
-            .with_hint(
-                "every function, object, and script ends with wow (did the script end early?)",
-            )
+    fn diag(&self, code: Code, span: Span, message: impl Into<String>) -> Diagnostic {
+        Diagnostic::at(code, self.path, self.lines, span, message)
     }
 
-    fn parse_script(&mut self) -> Result<Script, Diagnostic> {
+    fn missing_wow(&self, what: &str) -> Diagnostic {
+        self.diag(
+            codes::MISSING_WOW,
+            self.current_span(),
+            format!("expected wow to close this {what}"),
+        )
+        .with_hint("every function, object, and script ends with wow (did the script end early?)")
+    }
+
+    fn parse_script(&mut self) -> Script {
         let mut stmts = Vec::new();
         while !self.is(&TokenKind::Wow) {
             if self.is(&TokenKind::Eof) {
-                return Err(self.missing_wow(self.current_span(), "script"));
+                let diag = self.missing_wow("script");
+                self.report(diag);
+                return Script { stmts };
             }
-            stmts.push(self.parse_statement()?);
+            self.statement_into(&mut stmts, true);
         }
-        self.eat(TokenKind::Wow)?;
-        // The lexer always follows the `wow` line with a Newline.
+        self.advance(); // wow
+                        // The lexer always follows the `wow` line with a Newline.
         if self.is(&TokenKind::Newline) {
             self.advance();
         }
         if !self.is(&TokenKind::Eof) {
-            let span = self.current_span();
-            return Err(self
+            let diag = self
                 .diag(
-                    span,
-                    "doge stops reading at wow — nothing may come after it",
+                    codes::AFTER_WOW,
+                    self.current_span(),
+                    "doge stops reading at wow, so nothing may come after it",
                 )
-                .with_headline("very extra. much after wow.")
-                .with_hint("remove the lines after wow, or move them above it"));
+                .with_hint("remove the lines after wow, or move them above it");
+            self.report(diag);
         }
-        Ok(Script { stmts })
+        Script { stmts }
     }
 
     /// Parse a REPL snippet's statements, stopping at end-of-input or a top-level
-    /// `wow`. A statement that fails to parse ends the walk: a failure whose
-    /// current token is `Eof` means the snippet was truncated ([`Incomplete`]),
-    /// any other failure is a real [`Error`].
-    ///
-    /// [`Incomplete`]: ReplParse::Incomplete
-    /// [`Error`]: ReplParse::Error
-    fn parse_repl_script(&mut self) -> ReplParse {
+    /// `wow`. A failed statement is reported and skipped like in a script.
+    fn parse_repl_script(&mut self) -> Script {
         let mut stmts = Vec::new();
         while !self.is(&TokenKind::Eof) && !self.is(&TokenKind::Wow) {
-            match self.parse_statement() {
-                Ok(stmt) => stmts.push(stmt),
-                Err(diag) => {
-                    return if self.is(&TokenKind::Eof) {
-                        ReplParse::Incomplete(diag)
-                    } else {
-                        ReplParse::Error(diag)
-                    };
-                }
-            }
+            self.statement_into(&mut stmts, true);
         }
-        ReplParse::Complete(Script { stmts })
-    }
-
-    fn python_habit(&self, message: &str, hint: &str) -> Diagnostic {
-        let span = self.current_span();
-        self.diag(span, message)
-            .with_headline("very python. much habit.")
-            .with_hint(hint)
+        Script { stmts }
     }
 }

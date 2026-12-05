@@ -1,0 +1,8 @@
+bark """text"""
+such a = """
+    fine
+  less
+    """
+bark "{3:q} {3:.2} {3:} {3:>{a}} {3:>70000}"
+bark r"open
+wow

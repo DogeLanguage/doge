@@ -1,0 +1,4 @@
+such price = dec("2.50")
+such rate = 1.5
+bark price * rate
+wow

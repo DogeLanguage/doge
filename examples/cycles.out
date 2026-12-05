@@ -1,0 +1,13 @@
+[1, 2, [...]]
+[[1, 2, [...]], [1, 2, [...]]]
+{"name": "kabosu", "me": {...}}
+{"name": "kabosu", "me": {...}}
+RecursionLimit
+cannot compare values nested more than 1000 deep (a List or Dict that contains itself nests forever)
+RecursionLimit
+true
+1
+1
+RecursionLimit
+much freed
+true

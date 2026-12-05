@@ -1,0 +1,9 @@
+very unset. much maybe. (error E0311)
+
+  tests/fixtures/not_set_loop_function.doge:5:5
+  4 |         such tag = k
+    |              --- tag is set here
+  5 |     such h:
+    |     ^^^^^^ h keeps this pass's tag, which is not set yet where h is defined
+
+such fix: define h below the line that sets tag

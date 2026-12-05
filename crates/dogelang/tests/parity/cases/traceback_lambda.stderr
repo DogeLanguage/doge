@@ -1,0 +1,12 @@
+very error. much broken. (DivisionByZero)
+
+  traceback_lambda.doge:1:22 in much (line 1)
+  1 | such halve = much n: 10 // n
+    |                      ^^^^^^^ cannot // by zero
+
+  from traceback_lambda.doge:3:12 in apply
+  3 |     return f(x)
+    |            ----
+  from traceback_lambda.doge:7:7
+  7 | bark [apply(halve, n) for n in [2, 1, 0]]
+    |       ---------------

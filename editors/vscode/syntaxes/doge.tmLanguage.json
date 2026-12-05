@@ -10,8 +10,10 @@
     { "include": "#control" },
     { "include": "#modules" },
     { "include": "#builtins" },
+    { "include": "#builtin-classes" },
     { "include": "#self" },
     { "include": "#doge-keywords" },
+    { "include": "#reserved" },
     { "include": "#operators" }
   ],
   "repository": {
@@ -20,9 +22,32 @@
       "name": "comment.line.number-sign.doge"
     },
     "strings": {
-      "name": "string.quoted.double.doge",
-      "begin": "\"",
-      "end": "\"",
+      "patterns": [
+        {
+          "name": "string.quoted.triple.raw.doge",
+          "begin": "(?<![\\w])r\"\"\"",
+          "end": "^\\s*\"\"\""
+        },
+        {
+          "name": "string.quoted.triple.doge",
+          "begin": "\"\"\"",
+          "end": "^\\s*\"\"\"",
+          "patterns": [{ "include": "#string-content" }]
+        },
+        {
+          "name": "string.quoted.double.raw.doge",
+          "begin": "(?<![\\w])r\"",
+          "end": "\""
+        },
+        {
+          "name": "string.quoted.double.doge",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [{ "include": "#string-content" }]
+        }
+      ]
+    },
+    "string-content": {
       "patterns": [
         { "match": "\\\\.", "name": "constant.character.escape.doge" },
         {
@@ -31,21 +56,38 @@
           "end": "\\}",
           "beginCaptures": { "0": { "name": "punctuation.definition.interpolation.begin.doge" } },
           "endCaptures": { "0": { "name": "punctuation.definition.interpolation.end.doge" } },
-          "patterns": [
-            { "include": "#strings" },
-            { "include": "#numbers" },
-            { "include": "#constants" },
-            { "include": "#control" },
-            { "include": "#modules" },
-            { "include": "#builtins" },
-            { "include": "#self" },
-            { "include": "#operators" }
-          ]
+          "patterns": [{ "include": "#format-spec" }, { "include": "#hole-code" }]
         }
       ]
     },
+    "hole-code": {
+      "patterns": [
+        { "include": "#strings" },
+        { "include": "#numbers" },
+        { "include": "#constants" },
+        { "include": "#control" },
+        { "include": "#modules" },
+        { "include": "#builtins" },
+        { "include": "#builtin-classes" },
+        { "include": "#self" },
+        { "include": "#operators" },
+        { "include": "#hole-braces" }
+      ]
+    },
+    "hole-braces": {
+      "begin": "\\{",
+      "end": "\\}",
+      "patterns": [{ "include": "#hole-code" }]
+    },
+    "format-spec": {
+      "match": "(:)((?:[^{}]?[<>^])?[-+ ]?0?[0-9]*[,_]?(?:\\.[0-9]+)?[fe%xXob]?)(?=\\})",
+      "captures": {
+        "1": { "name": "punctuation.separator.format-spec.doge" },
+        "2": { "name": "constant.other.format-spec.doge" }
+      }
+    },
     "numbers": {
-      "match": "\\b[0-9]+(\\.[0-9]+)?\\b",
+      "match": "\\b(?:0[xX]_?[0-9a-fA-F]+(?:_[0-9a-fA-F]+)*|0[oO]_?[0-7]+(?:_[0-7]+)*|0[bB]_?[01]+(?:_[01]+)*|[0-9]+(?:_[0-9]+)*(?:\\.[0-9]+(?:_[0-9]+)*)?(?:[eE][+-]?[0-9]+(?:_[0-9]+)*)?)\\b",
       "name": "constant.numeric.doge"
     },
     "constants": {
@@ -57,23 +99,31 @@
       "name": "keyword.control.doge"
     },
     "modules": {
-      "match": "\\b(nerd|strings|hunt|fetch|env|howl|json|dson|nap|pack|chase|roll)\\b(?:\\s*\\.\\s*([A-Za-z_][A-Za-z0-9_]*))?",
+      "match": "\\b(nerd|strings|hunt|fetch|env|howl|json|dson|nap|pack|chase|roll|crypto)\\b(?:\\s*\\.\\s*([A-Za-z_][A-Za-z0-9_]*))?",
       "captures": {
         "1": { "name": "support.class.module.doge" },
         "2": { "name": "support.function.method.doge" }
       }
     },
     "builtins": {
-      "match": "(?<!\\.)\\b(len|str|int|float|bytes|dec|range|gib)\\b(?=\\s*\\()",
+      "match": "(?<!\\.)\\b(len|str|int|float|bytes|char|dec|range|gib|set|list|type|isa|sorted|sum|min|max|enumerate|zip)\\b(?=\\s*\\()",
       "name": "support.function.builtin.doge"
+    },
+    "builtin-classes": {
+      "match": "(?<!\\.)\\b(Error|TypeError|DivisionByZero|Overflow|IndexOutOfBounds|KeyError|ValueError|IOError|AttrError|Bonk|AssertError|RecursionLimit|NameError)\\b",
+      "name": "support.class.builtin.doge"
     },
     "self": {
       "match": "\\bself\\b",
       "name": "variable.language.self.doge"
     },
     "doge-keywords": {
-      "match": "\\b(such|much|many|so|very|super|pls|bark|bonk|bork|amaze|wow)\\b|\\boh\\s+no\\b",
+      "match": "\\b(such|much|many|so|aka|very|super|pls|anyway|bark|bonk|bork|amaze|wow)\\b|\\boh\\s+no\\b",
       "name": "keyword.other.doge"
+    },
+    "reserved": {
+      "match": "\\b(def|class)\\b",
+      "name": "keyword.other.reserved.doge"
     },
     "operators": {
       "match": "\\*\\*=?|//=?|<<=?|>>=?|[+\\-*/%&|^<>=!]=?|~|[:,\\[\\]().{}]",

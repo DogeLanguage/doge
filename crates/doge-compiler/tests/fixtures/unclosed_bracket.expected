@@ -1,0 +1,7 @@
+very open. much bracket. (error E0104)
+
+  tests/fixtures/unclosed_bracket.doge:1:11
+  1 | such xs = [1, 2
+    |           ^ this bracket was never closed
+
+such fix: add the matching closing bracket

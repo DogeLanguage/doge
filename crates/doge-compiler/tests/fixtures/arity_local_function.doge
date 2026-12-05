@@ -1,0 +1,7 @@
+such outer:
+    such inner much a:
+        return a
+    wow
+    return inner(1, 2)
+wow
+wow

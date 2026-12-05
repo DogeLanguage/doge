@@ -1,0 +1,7 @@
+very error. much confuse. (error E0101)
+
+  tests/fixtures/unknown_character.doge:1:8
+  1 | bark 1 @ 2
+    |        ^ '@' means nothing to doge here
+
+such fix: remove it, or check for a typo

@@ -1,0 +1,7 @@
+very format. much dynamic. (error E0118)
+
+  tests/fixtures/format_dynamic.doge:2:11
+  2 | bark "{3:>{w}}"
+    |           ^^^ a format spec is fixed text, so it cannot hold a {…} hole
+
+such fix: pad with a method instead: str(x).pad_start(w)

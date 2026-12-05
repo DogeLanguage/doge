@@ -1,0 +1,7 @@
+very unpack. much incomplete. (error E0211)
+
+  tests/fixtures/unpack_without_values.doge:1:10
+  1 | such a, b
+    |          ^ a destructuring assignment needs = and values
+
+such fix: give matching values, e.g. a, b = [1, 2]

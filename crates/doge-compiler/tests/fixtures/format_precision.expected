@@ -1,0 +1,15 @@
+very format. much precision. (error E0119)
+
+  tests/fixtures/format_precision.doge:1:16
+  1 | bark "{3.14159:.2}"
+    |                ^^ .2 needs a type that has decimals (f, e, or %)
+
+such fix: end the spec with one, like .2f
+
+very format. much precision. (error E0119)
+
+  tests/fixtures/format_precision.doge:2:12
+  2 | bark "{255:.2x}"
+    |            ^^ .2 needs a type that has decimals (f, e, or %)
+
+such fix: drop the .2: x writes no decimals

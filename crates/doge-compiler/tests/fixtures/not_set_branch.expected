@@ -1,0 +1,9 @@
+very unset. much maybe. (error E0311)
+
+  tests/fixtures/not_set_branch.doge:4:12
+  3 |         such v = 1
+    |              - v is set here, but not on every path to this use
+  4 |     return v
+    |            ^ v might not be set here
+
+such fix: declare v before the block with such v = …, then set it inside with v = …

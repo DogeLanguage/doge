@@ -1,0 +1,1842 @@
+nerd.abs() TypeError: nerd.abs takes 1 argument, got 0 | such fix: nerd.abs(x)
+nerd.abs(none, none) TypeError: nerd.abs takes 1 argument, got 2 | such fix: nerd.abs(x)
+nerd.abs(nope = none) TypeError: nerd.abs has no parameter nope | such fix: nerd.abs(x)
+nerd.abs(none) TypeError: nerd.abs needs a number, got a None
+nerd.abs(true) TypeError: nerd.abs needs a number, got a Bool
+nerd.abs("x") TypeError: nerd.abs needs a number, got a Str
+nerd.abs(bytes([255])) TypeError: nerd.abs needs a number, got a Bytes
+nerd.abs([1]) TypeError: nerd.abs needs a number, got a List
+nerd.abs({a: 1}) TypeError: nerd.abs needs a number, got a Dict
+nerd.abs({1}) TypeError: nerd.abs needs a number, got a Set
+nerd.abs(Shibe()) TypeError: nerd.abs needs a number, got a Shibe
+nerd.abs(wag) TypeError: nerd.abs needs a number, got a Function
+nerd.abs(Shibe) TypeError: nerd.abs needs a number, got a Class
+nerd.abs(Shibe().wag) TypeError: nerd.abs needs a number, got a Method
+nerd.abs(err) TypeError: nerd.abs needs a number, got a ValueError
+nerd.abs(pack.bowl()) TypeError: nerd.abs needs a number, got a Bowl
+nerd.sqrt() TypeError: nerd.sqrt takes 1 argument, got 0 | such fix: nerd.sqrt(x)
+nerd.sqrt(none, none) TypeError: nerd.sqrt takes 1 argument, got 2 | such fix: nerd.sqrt(x)
+nerd.sqrt(nope = none) TypeError: nerd.sqrt has no parameter nope | such fix: nerd.sqrt(x)
+nerd.sqrt(none) TypeError: nerd.sqrt needs a number, got a None
+nerd.sqrt(true) TypeError: nerd.sqrt needs a number, got a Bool
+nerd.sqrt("x") TypeError: nerd.sqrt needs a number, got a Str
+nerd.sqrt(bytes([255])) TypeError: nerd.sqrt needs a number, got a Bytes
+nerd.sqrt([1]) TypeError: nerd.sqrt needs a number, got a List
+nerd.sqrt({a: 1}) TypeError: nerd.sqrt needs a number, got a Dict
+nerd.sqrt({1}) TypeError: nerd.sqrt needs a number, got a Set
+nerd.sqrt(Shibe()) TypeError: nerd.sqrt needs a number, got a Shibe
+nerd.sqrt(wag) TypeError: nerd.sqrt needs a number, got a Function
+nerd.sqrt(Shibe) TypeError: nerd.sqrt needs a number, got a Class
+nerd.sqrt(Shibe().wag) TypeError: nerd.sqrt needs a number, got a Method
+nerd.sqrt(err) TypeError: nerd.sqrt needs a number, got a ValueError
+nerd.sqrt(pack.bowl()) TypeError: nerd.sqrt needs a number, got a Bowl
+nerd.sqrt(-1) ValueError: cannot sqrt a negative number
+nerd.sqrt(10 ** 400) Overflow: nerd.sqrt needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
+nerd.sqrt(dec("1e400")) Overflow: nerd.sqrt needs a number a Float can hold, but this Decimal is past the largest Float (about 1.8e308)
+nerd.floor() TypeError: nerd.floor takes 1 argument, got 0 | such fix: nerd.floor(x)
+nerd.floor(none, none) TypeError: nerd.floor takes 1 argument, got 2 | such fix: nerd.floor(x)
+nerd.floor(nope = none) TypeError: nerd.floor has no parameter nope | such fix: nerd.floor(x)
+nerd.floor(none) TypeError: nerd.floor needs a number, got a None
+nerd.floor(true) TypeError: nerd.floor needs a number, got a Bool
+nerd.floor("x") TypeError: nerd.floor needs a number, got a Str
+nerd.floor(bytes([255])) TypeError: nerd.floor needs a number, got a Bytes
+nerd.floor([1]) TypeError: nerd.floor needs a number, got a List
+nerd.floor({a: 1}) TypeError: nerd.floor needs a number, got a Dict
+nerd.floor({1}) TypeError: nerd.floor needs a number, got a Set
+nerd.floor(Shibe()) TypeError: nerd.floor needs a number, got a Shibe
+nerd.floor(wag) TypeError: nerd.floor needs a number, got a Function
+nerd.floor(Shibe) TypeError: nerd.floor needs a number, got a Class
+nerd.floor(Shibe().wag) TypeError: nerd.floor needs a number, got a Method
+nerd.floor(err) TypeError: nerd.floor needs a number, got a ValueError
+nerd.floor(pack.bowl()) TypeError: nerd.floor needs a number, got a Bowl
+nerd.floor(nan) ValueError: nerd.floor cannot turn NaN into an Int
+nerd.floor(inf) Overflow: nerd.floor cannot turn inf into an Int: an Int is always finite
+nerd.ceil() TypeError: nerd.ceil takes 1 argument, got 0 | such fix: nerd.ceil(x)
+nerd.ceil(none, none) TypeError: nerd.ceil takes 1 argument, got 2 | such fix: nerd.ceil(x)
+nerd.ceil(nope = none) TypeError: nerd.ceil has no parameter nope | such fix: nerd.ceil(x)
+nerd.ceil(none) TypeError: nerd.ceil needs a number, got a None
+nerd.ceil(true) TypeError: nerd.ceil needs a number, got a Bool
+nerd.ceil("x") TypeError: nerd.ceil needs a number, got a Str
+nerd.ceil(bytes([255])) TypeError: nerd.ceil needs a number, got a Bytes
+nerd.ceil([1]) TypeError: nerd.ceil needs a number, got a List
+nerd.ceil({a: 1}) TypeError: nerd.ceil needs a number, got a Dict
+nerd.ceil({1}) TypeError: nerd.ceil needs a number, got a Set
+nerd.ceil(Shibe()) TypeError: nerd.ceil needs a number, got a Shibe
+nerd.ceil(wag) TypeError: nerd.ceil needs a number, got a Function
+nerd.ceil(Shibe) TypeError: nerd.ceil needs a number, got a Class
+nerd.ceil(Shibe().wag) TypeError: nerd.ceil needs a number, got a Method
+nerd.ceil(err) TypeError: nerd.ceil needs a number, got a ValueError
+nerd.ceil(pack.bowl()) TypeError: nerd.ceil needs a number, got a Bowl
+nerd.ceil(nan) ValueError: nerd.ceil cannot turn NaN into an Int
+nerd.ceil(inf) Overflow: nerd.ceil cannot turn inf into an Int: an Int is always finite
+nerd.round() TypeError: nerd.round takes 1 or 2 arguments, got 0 | such fix: nerd.round(x) or nerd.round(x, digits)
+nerd.round(none, none, none) TypeError: nerd.round takes 1 or 2 arguments, got 3 | such fix: nerd.round(x) or nerd.round(x, digits)
+nerd.round(nope = none) TypeError: nerd.round has no parameter nope | such fix: nerd.round(x) or nerd.round(x, digits)
+nerd.round(none) TypeError: nerd.round needs a number, got a None
+nerd.round(true) TypeError: nerd.round needs a number, got a Bool
+nerd.round("x") TypeError: nerd.round needs a number, got a Str
+nerd.round(bytes([255])) TypeError: nerd.round needs a number, got a Bytes
+nerd.round([1]) TypeError: nerd.round needs a number, got a List
+nerd.round({a: 1}) TypeError: nerd.round needs a number, got a Dict
+nerd.round({1}) TypeError: nerd.round needs a number, got a Set
+nerd.round(Shibe()) TypeError: nerd.round needs a number, got a Shibe
+nerd.round(wag) TypeError: nerd.round needs a number, got a Function
+nerd.round(Shibe) TypeError: nerd.round needs a number, got a Class
+nerd.round(Shibe().wag) TypeError: nerd.round needs a number, got a Method
+nerd.round(err) TypeError: nerd.round needs a number, got a ValueError
+nerd.round(pack.bowl()) TypeError: nerd.round needs a number, got a Bowl
+nerd.round(nan) ValueError: nerd.round cannot turn NaN into an Int
+nerd.round(inf) Overflow: nerd.round cannot turn inf into an Int: an Int is always finite
+nerd.round(3, true) TypeError: nerd.round needs an Int for digits, got a Bool
+nerd.round(3, 2.5) TypeError: nerd.round needs an Int for digits, got a Float
+nerd.round(3, dec("1.5")) TypeError: nerd.round needs an Int for digits, got a Decimal
+nerd.round(3, "x") TypeError: nerd.round needs an Int for digits, got a Str
+nerd.round(3, bytes([255])) TypeError: nerd.round needs an Int for digits, got a Bytes
+nerd.round(3, [1]) TypeError: nerd.round needs an Int for digits, got a List
+nerd.round(3, {a: 1}) TypeError: nerd.round needs an Int for digits, got a Dict
+nerd.round(3, {1}) TypeError: nerd.round needs an Int for digits, got a Set
+nerd.round(3, Shibe()) TypeError: nerd.round needs an Int for digits, got a Shibe
+nerd.min(none) TypeError: nerd.min takes 2 arguments, got 1 | such fix: nerd.min(a, b)
+nerd.min(none, none, none) TypeError: nerd.min takes 2 arguments, got 3 | such fix: nerd.min(a, b)
+nerd.min(nope = none) TypeError: nerd.min has no parameter nope | such fix: nerd.min(a, b)
+nerd.min(none, none) TypeError: nerd.min needs a number, got a None
+nerd.min(true, none) TypeError: nerd.min needs a number, got a Bool
+nerd.min(3, "x") TypeError: nerd.min needs a number, got a Str
+nerd.min(3, bytes([255])) TypeError: nerd.min needs a number, got a Bytes
+nerd.min(3, [1]) TypeError: nerd.min needs a number, got a List
+nerd.min(3, {a: 1}) TypeError: nerd.min needs a number, got a Dict
+nerd.min(3, {1}) TypeError: nerd.min needs a number, got a Set
+nerd.min(3, Shibe()) TypeError: nerd.min needs a number, got a Shibe
+nerd.max(none) TypeError: nerd.max takes 2 arguments, got 1 | such fix: nerd.max(a, b)
+nerd.max(none, none, none) TypeError: nerd.max takes 2 arguments, got 3 | such fix: nerd.max(a, b)
+nerd.max(nope = none) TypeError: nerd.max has no parameter nope | such fix: nerd.max(a, b)
+nerd.max(none, none) TypeError: nerd.max needs a number, got a None
+nerd.max(true, none) TypeError: nerd.max needs a number, got a Bool
+nerd.max(3, "x") TypeError: nerd.max needs a number, got a Str
+nerd.max(3, bytes([255])) TypeError: nerd.max needs a number, got a Bytes
+nerd.max(3, [1]) TypeError: nerd.max needs a number, got a List
+nerd.max(3, {a: 1}) TypeError: nerd.max needs a number, got a Dict
+nerd.max(3, {1}) TypeError: nerd.max needs a number, got a Set
+nerd.max(3, Shibe()) TypeError: nerd.max needs a number, got a Shibe
+nerd.pow(none) TypeError: nerd.pow takes 2 arguments, got 1 | such fix: nerd.pow(base, exponent)
+nerd.pow(none, none, none) TypeError: nerd.pow takes 2 arguments, got 3 | such fix: nerd.pow(base, exponent)
+nerd.pow(nope = none) TypeError: nerd.pow has no parameter nope | such fix: nerd.pow(base, exponent)
+nerd.pow(none, none) TypeError: cannot ** a None and a None
+nerd.pow(none, true) TypeError: cannot ** a None and a Bool
+nerd.pow(none, 3) TypeError: cannot ** a None and an Int
+nerd.pow(none, 2.5) TypeError: cannot ** a None and a Float
+nerd.pow(none, dec("1.5")) TypeError: cannot ** a None and a Decimal
+nerd.pow(none, "x") TypeError: cannot ** a None and a Str
+nerd.pow(none, bytes([255])) TypeError: cannot ** a None and a Bytes
+nerd.pow(none, [1]) TypeError: cannot ** a None and a List
+nerd.pow(none, {a: 1}) TypeError: cannot ** a None and a Dict
+nerd.pow(none, {1}) TypeError: cannot ** a None and a Set
+nerd.pow(none, Shibe()) TypeError: cannot ** a None and a Shibe
+nerd.pow(true, none) TypeError: cannot ** a Bool and a None
+nerd.pow(true, true) TypeError: cannot ** a Bool and a Bool
+nerd.pow(true, 3) TypeError: cannot ** a Bool and an Int
+nerd.pow(true, 2.5) TypeError: cannot ** a Bool and a Float
+nerd.pow(true, dec("1.5")) TypeError: cannot ** a Bool and a Decimal
+nerd.pow(true, "x") TypeError: cannot ** a Bool and a Str
+nerd.pow(true, bytes([255])) TypeError: cannot ** a Bool and a Bytes
+nerd.pow(true, [1]) TypeError: cannot ** a Bool and a List
+nerd.pow(true, {a: 1}) TypeError: cannot ** a Bool and a Dict
+nerd.pow(true, {1}) TypeError: cannot ** a Bool and a Set
+nerd.pow(true, Shibe()) TypeError: cannot ** a Bool and a Shibe
+nerd.pow(3, none) TypeError: cannot ** an Int and a None
+nerd.pow(3, true) TypeError: cannot ** an Int and a Bool
+nerd.pow(3, dec("1.5")) TypeError: cannot raise an Int to a Decimal: a Decimal power needs a non-negative Int exponent
+nerd.pow(3, "x") TypeError: cannot ** an Int and a Str
+nerd.pow(3, bytes([255])) TypeError: cannot ** an Int and a Bytes
+nerd.pow(3, [1]) TypeError: cannot ** an Int and a List
+nerd.pow(3, {a: 1}) TypeError: cannot ** an Int and a Dict
+nerd.pow(3, {1}) TypeError: cannot ** an Int and a Set
+nerd.pow(3, Shibe()) TypeError: cannot ** an Int and a Shibe
+nerd.pow(3, 2 ** 70) Overflow: the result of ** would be larger than 32 MiB (about 80 million digits), the size limit for one number | such fix: use a smaller exponent, or a Float if an approximate answer is enough
+nerd.pow(2.5, none) TypeError: cannot ** a Float and a None
+nerd.pow(2.5, true) TypeError: cannot ** a Float and a Bool
+nerd.pow(2.5, dec("1.5")) TypeError: cannot raise a Float to a Decimal: a Decimal power needs a non-negative Int exponent
+nerd.pow(2.5, "x") TypeError: cannot ** a Float and a Str
+nerd.pow(2.5, bytes([255])) TypeError: cannot ** a Float and a Bytes
+nerd.pow(2.5, [1]) TypeError: cannot ** a Float and a List
+nerd.pow(2.5, {a: 1}) TypeError: cannot ** a Float and a Dict
+nerd.pow(2.5, {1}) TypeError: cannot ** a Float and a Set
+nerd.pow(2.5, Shibe()) TypeError: cannot ** a Float and a Shibe
+nerd.pow(2.5, 10 ** 400) Overflow: cannot ** a Float and an Int: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float
+nerd.pow(dec("1.5"), none) TypeError: cannot raise a Decimal to a None: a Decimal power needs a non-negative Int exponent
+nerd.pow(dec("1.5"), true) TypeError: cannot raise a Decimal to a Bool: a Decimal power needs a non-negative Int exponent
+nerd.pow(dec("1.5"), 2.5) TypeError: cannot raise a Decimal to a Float: a Decimal power needs a non-negative Int exponent
+nerd.pow(dec("1.5"), dec("1.5")) TypeError: cannot raise a Decimal to a Decimal: a Decimal power needs a non-negative Int exponent
+nerd.pow(dec("1.5"), "x") TypeError: cannot raise a Decimal to a Str: a Decimal power needs a non-negative Int exponent
+nerd.pow(dec("1.5"), bytes([255])) TypeError: cannot raise a Decimal to a Bytes: a Decimal power needs a non-negative Int exponent
+nerd.pow(dec("1.5"), [1]) TypeError: cannot raise a Decimal to a List: a Decimal power needs a non-negative Int exponent
+nerd.pow(dec("1.5"), {a: 1}) TypeError: cannot raise a Decimal to a Dict: a Decimal power needs a non-negative Int exponent
+nerd.pow(dec("1.5"), {1}) TypeError: cannot raise a Decimal to a Set: a Decimal power needs a non-negative Int exponent
+nerd.pow(dec("1.5"), Shibe()) TypeError: cannot raise a Decimal to a Shibe: a Decimal power needs a non-negative Int exponent
+nerd.pow(dec("1.5"), -1) TypeError: cannot raise a Decimal to an Int: a Decimal power needs a non-negative Int exponent
+nerd.pow("x", none) TypeError: cannot ** a Str and a None
+nerd.pow("x", true) TypeError: cannot ** a Str and a Bool
+nerd.pow("x", 3) TypeError: cannot ** a Str and an Int
+nerd.pow("x", 2.5) TypeError: cannot ** a Str and a Float
+nerd.pow("x", dec("1.5")) TypeError: cannot ** a Str and a Decimal
+nerd.pow("x", "x") TypeError: cannot ** a Str and a Str
+nerd.pow("x", bytes([255])) TypeError: cannot ** a Str and a Bytes
+nerd.pow("x", [1]) TypeError: cannot ** a Str and a List
+nerd.pow("x", {a: 1}) TypeError: cannot ** a Str and a Dict
+nerd.pow("x", {1}) TypeError: cannot ** a Str and a Set
+nerd.pow("x", Shibe()) TypeError: cannot ** a Str and a Shibe
+nerd.pow(bytes([255]), none) TypeError: cannot ** a Bytes and a None
+nerd.pow(bytes([255]), true) TypeError: cannot ** a Bytes and a Bool
+nerd.pow(bytes([255]), 3) TypeError: cannot ** a Bytes and an Int
+nerd.pow(bytes([255]), 2.5) TypeError: cannot ** a Bytes and a Float
+nerd.pow(bytes([255]), dec("1.5")) TypeError: cannot ** a Bytes and a Decimal
+nerd.pow(bytes([255]), "x") TypeError: cannot ** a Bytes and a Str
+nerd.pow(bytes([255]), bytes([255])) TypeError: cannot ** a Bytes and a Bytes
+nerd.pow(bytes([255]), [1]) TypeError: cannot ** a Bytes and a List
+nerd.pow(bytes([255]), {a: 1}) TypeError: cannot ** a Bytes and a Dict
+nerd.pow(bytes([255]), {1}) TypeError: cannot ** a Bytes and a Set
+nerd.pow(bytes([255]), Shibe()) TypeError: cannot ** a Bytes and a Shibe
+nerd.pow([1], none) TypeError: cannot ** a List and a None
+nerd.pow([1], true) TypeError: cannot ** a List and a Bool
+nerd.pow([1], 3) TypeError: cannot ** a List and an Int
+nerd.pow([1], 2.5) TypeError: cannot ** a List and a Float
+nerd.pow([1], dec("1.5")) TypeError: cannot ** a List and a Decimal
+nerd.pow([1], "x") TypeError: cannot ** a List and a Str
+nerd.pow([1], bytes([255])) TypeError: cannot ** a List and a Bytes
+nerd.pow([1], [1]) TypeError: cannot ** a List and a List
+nerd.pow([1], {a: 1}) TypeError: cannot ** a List and a Dict
+nerd.pow([1], {1}) TypeError: cannot ** a List and a Set
+nerd.pow([1], Shibe()) TypeError: cannot ** a List and a Shibe
+nerd.pow({a: 1}, none) TypeError: cannot ** a Dict and a None
+nerd.pow({a: 1}, true) TypeError: cannot ** a Dict and a Bool
+nerd.pow({a: 1}, 3) TypeError: cannot ** a Dict and an Int
+nerd.pow({a: 1}, 2.5) TypeError: cannot ** a Dict and a Float
+nerd.pow({a: 1}, dec("1.5")) TypeError: cannot ** a Dict and a Decimal
+nerd.pow({a: 1}, "x") TypeError: cannot ** a Dict and a Str
+nerd.pow({a: 1}, bytes([255])) TypeError: cannot ** a Dict and a Bytes
+nerd.pow({a: 1}, [1]) TypeError: cannot ** a Dict and a List
+nerd.pow({a: 1}, {a: 1}) TypeError: cannot ** a Dict and a Dict
+nerd.pow({a: 1}, {1}) TypeError: cannot ** a Dict and a Set
+nerd.pow({a: 1}, Shibe()) TypeError: cannot ** a Dict and a Shibe
+nerd.pow({1}, none) TypeError: cannot ** a Set and a None
+nerd.pow({1}, true) TypeError: cannot ** a Set and a Bool
+nerd.pow({1}, 3) TypeError: cannot ** a Set and an Int
+nerd.pow({1}, 2.5) TypeError: cannot ** a Set and a Float
+nerd.pow({1}, dec("1.5")) TypeError: cannot ** a Set and a Decimal
+nerd.pow({1}, "x") TypeError: cannot ** a Set and a Str
+nerd.pow({1}, bytes([255])) TypeError: cannot ** a Set and a Bytes
+nerd.pow({1}, [1]) TypeError: cannot ** a Set and a List
+nerd.pow({1}, {a: 1}) TypeError: cannot ** a Set and a Dict
+nerd.pow({1}, {1}) TypeError: cannot ** a Set and a Set
+nerd.pow({1}, Shibe()) TypeError: cannot ** a Set and a Shibe
+nerd.pow(Shibe(), none) TypeError: cannot ** a Shibe and a None
+nerd.pow(Shibe(), true) TypeError: cannot ** a Shibe and a Bool
+nerd.pow(Shibe(), 3) TypeError: cannot ** a Shibe and an Int
+nerd.pow(Shibe(), 2.5) TypeError: cannot ** a Shibe and a Float
+nerd.pow(Shibe(), dec("1.5")) TypeError: cannot ** a Shibe and a Decimal
+nerd.pow(Shibe(), "x") TypeError: cannot ** a Shibe and a Str
+nerd.pow(Shibe(), bytes([255])) TypeError: cannot ** a Shibe and a Bytes
+nerd.pow(Shibe(), [1]) TypeError: cannot ** a Shibe and a List
+nerd.pow(Shibe(), {a: 1}) TypeError: cannot ** a Shibe and a Dict
+nerd.pow(Shibe(), {1}) TypeError: cannot ** a Shibe and a Set
+nerd.pow(Shibe(), Shibe()) TypeError: cannot ** a Shibe and a Shibe
+nerd.pow(0, -1) DivisionByZero: cannot ** by zero
+nerd.pow(10 ** 400, 2.5) Overflow: cannot ** an Int and a Float: the Int is past the largest Float (about 1.8e308), so it cannot mix with a Float
+nerd.log() TypeError: nerd.log takes 1 or 2 arguments, got 0 | such fix: nerd.log(x) or nerd.log(x, base)
+nerd.log(none, none, none) TypeError: nerd.log takes 1 or 2 arguments, got 3 | such fix: nerd.log(x) or nerd.log(x, base)
+nerd.log(nope = none) TypeError: nerd.log has no parameter nope | such fix: nerd.log(x) or nerd.log(x, base)
+nerd.log(none) TypeError: nerd.log needs a number, got a None
+nerd.log(true) TypeError: nerd.log needs a number, got a Bool
+nerd.log("x") TypeError: nerd.log needs a number, got a Str
+nerd.log(bytes([255])) TypeError: nerd.log needs a number, got a Bytes
+nerd.log([1]) TypeError: nerd.log needs a number, got a List
+nerd.log({a: 1}) TypeError: nerd.log needs a number, got a Dict
+nerd.log({1}) TypeError: nerd.log needs a number, got a Set
+nerd.log(Shibe()) TypeError: nerd.log needs a number, got a Shibe
+nerd.log(wag) TypeError: nerd.log needs a number, got a Function
+nerd.log(Shibe) TypeError: nerd.log needs a number, got a Class
+nerd.log(Shibe().wag) TypeError: nerd.log needs a number, got a Method
+nerd.log(err) TypeError: nerd.log needs a number, got a ValueError
+nerd.log(pack.bowl()) TypeError: nerd.log needs a number, got a Bowl
+nerd.log(0) ValueError: nerd.log needs a number above 0, got 0
+nerd.log(-1) ValueError: nerd.log needs a number above 0, got -1
+nerd.log(dec("1e400")) Overflow: nerd.log needs a number a Float can hold, but this Decimal is past the largest Float (about 1.8e308)
+nerd.log(-2.5) ValueError: nerd.log needs a number above 0, got -2.5
+nerd.log(3, 0) ValueError: nerd.log needs a base above 0 and not 1, got 0
+nerd.log(3, -1) ValueError: nerd.log needs a base above 0 and not 1, got -1
+nerd.log(3, 10 ** 400) Overflow: nerd.log needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
+nerd.log(3, -2.5) ValueError: nerd.log needs a base above 0 and not 1, got -2.5
+nerd.exp() TypeError: nerd.exp takes 1 argument, got 0 | such fix: nerd.exp(x)
+nerd.exp(none, none) TypeError: nerd.exp takes 1 argument, got 2 | such fix: nerd.exp(x)
+nerd.exp(nope = none) TypeError: nerd.exp has no parameter nope | such fix: nerd.exp(x)
+nerd.exp(none) TypeError: nerd.exp needs a number, got a None
+nerd.exp(true) TypeError: nerd.exp needs a number, got a Bool
+nerd.exp("x") TypeError: nerd.exp needs a number, got a Str
+nerd.exp(bytes([255])) TypeError: nerd.exp needs a number, got a Bytes
+nerd.exp([1]) TypeError: nerd.exp needs a number, got a List
+nerd.exp({a: 1}) TypeError: nerd.exp needs a number, got a Dict
+nerd.exp({1}) TypeError: nerd.exp needs a number, got a Set
+nerd.exp(Shibe()) TypeError: nerd.exp needs a number, got a Shibe
+nerd.exp(wag) TypeError: nerd.exp needs a number, got a Function
+nerd.exp(Shibe) TypeError: nerd.exp needs a number, got a Class
+nerd.exp(Shibe().wag) TypeError: nerd.exp needs a number, got a Method
+nerd.exp(err) TypeError: nerd.exp needs a number, got a ValueError
+nerd.exp(pack.bowl()) TypeError: nerd.exp needs a number, got a Bowl
+nerd.exp(10 ** 400) Overflow: nerd.exp needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
+nerd.exp(dec("1e400")) Overflow: nerd.exp needs a number a Float can hold, but this Decimal is past the largest Float (about 1.8e308)
+nerd.sin() TypeError: nerd.sin takes 1 argument, got 0 | such fix: nerd.sin(x)
+nerd.sin(none, none) TypeError: nerd.sin takes 1 argument, got 2 | such fix: nerd.sin(x)
+nerd.sin(nope = none) TypeError: nerd.sin has no parameter nope | such fix: nerd.sin(x)
+nerd.sin(none) TypeError: nerd.sin needs a number, got a None
+nerd.sin(true) TypeError: nerd.sin needs a number, got a Bool
+nerd.sin("x") TypeError: nerd.sin needs a number, got a Str
+nerd.sin(bytes([255])) TypeError: nerd.sin needs a number, got a Bytes
+nerd.sin([1]) TypeError: nerd.sin needs a number, got a List
+nerd.sin({a: 1}) TypeError: nerd.sin needs a number, got a Dict
+nerd.sin({1}) TypeError: nerd.sin needs a number, got a Set
+nerd.sin(Shibe()) TypeError: nerd.sin needs a number, got a Shibe
+nerd.sin(wag) TypeError: nerd.sin needs a number, got a Function
+nerd.sin(Shibe) TypeError: nerd.sin needs a number, got a Class
+nerd.sin(Shibe().wag) TypeError: nerd.sin needs a number, got a Method
+nerd.sin(err) TypeError: nerd.sin needs a number, got a ValueError
+nerd.sin(pack.bowl()) TypeError: nerd.sin needs a number, got a Bowl
+nerd.sin(10 ** 400) Overflow: nerd.sin needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
+nerd.sin(dec("1e400")) Overflow: nerd.sin needs a number a Float can hold, but this Decimal is past the largest Float (about 1.8e308)
+nerd.sin(inf) ValueError: nerd.sin needs a finite number, got inf
+nerd.cos() TypeError: nerd.cos takes 1 argument, got 0 | such fix: nerd.cos(x)
+nerd.cos(none, none) TypeError: nerd.cos takes 1 argument, got 2 | such fix: nerd.cos(x)
+nerd.cos(nope = none) TypeError: nerd.cos has no parameter nope | such fix: nerd.cos(x)
+nerd.cos(none) TypeError: nerd.cos needs a number, got a None
+nerd.cos(true) TypeError: nerd.cos needs a number, got a Bool
+nerd.cos("x") TypeError: nerd.cos needs a number, got a Str
+nerd.cos(bytes([255])) TypeError: nerd.cos needs a number, got a Bytes
+nerd.cos([1]) TypeError: nerd.cos needs a number, got a List
+nerd.cos({a: 1}) TypeError: nerd.cos needs a number, got a Dict
+nerd.cos({1}) TypeError: nerd.cos needs a number, got a Set
+nerd.cos(Shibe()) TypeError: nerd.cos needs a number, got a Shibe
+nerd.cos(wag) TypeError: nerd.cos needs a number, got a Function
+nerd.cos(Shibe) TypeError: nerd.cos needs a number, got a Class
+nerd.cos(Shibe().wag) TypeError: nerd.cos needs a number, got a Method
+nerd.cos(err) TypeError: nerd.cos needs a number, got a ValueError
+nerd.cos(pack.bowl()) TypeError: nerd.cos needs a number, got a Bowl
+nerd.cos(10 ** 400) Overflow: nerd.cos needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
+nerd.cos(dec("1e400")) Overflow: nerd.cos needs a number a Float can hold, but this Decimal is past the largest Float (about 1.8e308)
+nerd.cos(inf) ValueError: nerd.cos needs a finite number, got inf
+nerd.tan() TypeError: nerd.tan takes 1 argument, got 0 | such fix: nerd.tan(x)
+nerd.tan(none, none) TypeError: nerd.tan takes 1 argument, got 2 | such fix: nerd.tan(x)
+nerd.tan(nope = none) TypeError: nerd.tan has no parameter nope | such fix: nerd.tan(x)
+nerd.tan(none) TypeError: nerd.tan needs a number, got a None
+nerd.tan(true) TypeError: nerd.tan needs a number, got a Bool
+nerd.tan("x") TypeError: nerd.tan needs a number, got a Str
+nerd.tan(bytes([255])) TypeError: nerd.tan needs a number, got a Bytes
+nerd.tan([1]) TypeError: nerd.tan needs a number, got a List
+nerd.tan({a: 1}) TypeError: nerd.tan needs a number, got a Dict
+nerd.tan({1}) TypeError: nerd.tan needs a number, got a Set
+nerd.tan(Shibe()) TypeError: nerd.tan needs a number, got a Shibe
+nerd.tan(wag) TypeError: nerd.tan needs a number, got a Function
+nerd.tan(Shibe) TypeError: nerd.tan needs a number, got a Class
+nerd.tan(Shibe().wag) TypeError: nerd.tan needs a number, got a Method
+nerd.tan(err) TypeError: nerd.tan needs a number, got a ValueError
+nerd.tan(pack.bowl()) TypeError: nerd.tan needs a number, got a Bowl
+nerd.tan(10 ** 400) Overflow: nerd.tan needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
+nerd.tan(dec("1e400")) Overflow: nerd.tan needs a number a Float can hold, but this Decimal is past the largest Float (about 1.8e308)
+nerd.tan(inf) ValueError: nerd.tan needs a finite number, got inf
+nerd.asin() TypeError: nerd.asin takes 1 argument, got 0 | such fix: nerd.asin(x)
+nerd.asin(none, none) TypeError: nerd.asin takes 1 argument, got 2 | such fix: nerd.asin(x)
+nerd.asin(nope = none) TypeError: nerd.asin has no parameter nope | such fix: nerd.asin(x)
+nerd.asin(none) TypeError: nerd.asin needs a number, got a None
+nerd.asin(true) TypeError: nerd.asin needs a number, got a Bool
+nerd.asin(3) ValueError: nerd.asin needs a number from -1 to 1, got 3
+nerd.asin(2.5) ValueError: nerd.asin needs a number from -1 to 1, got 2.5
+nerd.asin(dec("1.5")) ValueError: nerd.asin needs a number from -1 to 1, got 1.5
+nerd.asin("x") TypeError: nerd.asin needs a number, got a Str
+nerd.asin(bytes([255])) TypeError: nerd.asin needs a number, got a Bytes
+nerd.asin([1]) TypeError: nerd.asin needs a number, got a List
+nerd.asin({a: 1}) TypeError: nerd.asin needs a number, got a Dict
+nerd.asin({1}) TypeError: nerd.asin needs a number, got a Set
+nerd.asin(Shibe()) TypeError: nerd.asin needs a number, got a Shibe
+nerd.asin(wag) TypeError: nerd.asin needs a number, got a Function
+nerd.asin(Shibe) TypeError: nerd.asin needs a number, got a Class
+nerd.asin(Shibe().wag) TypeError: nerd.asin needs a number, got a Method
+nerd.asin(err) TypeError: nerd.asin needs a number, got a ValueError
+nerd.asin(pack.bowl()) TypeError: nerd.asin needs a number, got a Bowl
+nerd.asin(2 ** 70) ValueError: nerd.asin needs a number from -1 to 1, got 1180591620717411303424
+nerd.asin(10 ** 400) Overflow: nerd.asin needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
+nerd.asin(dec("1e400")) Overflow: nerd.asin needs a number a Float can hold, but this Decimal is past the largest Float (about 1.8e308)
+nerd.asin(253402300800) ValueError: nerd.asin needs a number from -1 to 1, got 253402300800
+nerd.asin(-2.5) ValueError: nerd.asin needs a number from -1 to 1, got -2.5
+nerd.asin(inf) ValueError: nerd.asin needs a number from -1 to 1, got inf
+nerd.acos() TypeError: nerd.acos takes 1 argument, got 0 | such fix: nerd.acos(x)
+nerd.acos(none, none) TypeError: nerd.acos takes 1 argument, got 2 | such fix: nerd.acos(x)
+nerd.acos(nope = none) TypeError: nerd.acos has no parameter nope | such fix: nerd.acos(x)
+nerd.acos(none) TypeError: nerd.acos needs a number, got a None
+nerd.acos(true) TypeError: nerd.acos needs a number, got a Bool
+nerd.acos(3) ValueError: nerd.acos needs a number from -1 to 1, got 3
+nerd.acos(2.5) ValueError: nerd.acos needs a number from -1 to 1, got 2.5
+nerd.acos(dec("1.5")) ValueError: nerd.acos needs a number from -1 to 1, got 1.5
+nerd.acos("x") TypeError: nerd.acos needs a number, got a Str
+nerd.acos(bytes([255])) TypeError: nerd.acos needs a number, got a Bytes
+nerd.acos([1]) TypeError: nerd.acos needs a number, got a List
+nerd.acos({a: 1}) TypeError: nerd.acos needs a number, got a Dict
+nerd.acos({1}) TypeError: nerd.acos needs a number, got a Set
+nerd.acos(Shibe()) TypeError: nerd.acos needs a number, got a Shibe
+nerd.acos(wag) TypeError: nerd.acos needs a number, got a Function
+nerd.acos(Shibe) TypeError: nerd.acos needs a number, got a Class
+nerd.acos(Shibe().wag) TypeError: nerd.acos needs a number, got a Method
+nerd.acos(err) TypeError: nerd.acos needs a number, got a ValueError
+nerd.acos(pack.bowl()) TypeError: nerd.acos needs a number, got a Bowl
+nerd.acos(2 ** 70) ValueError: nerd.acos needs a number from -1 to 1, got 1180591620717411303424
+nerd.acos(10 ** 400) Overflow: nerd.acos needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
+nerd.acos(dec("1e400")) Overflow: nerd.acos needs a number a Float can hold, but this Decimal is past the largest Float (about 1.8e308)
+nerd.acos(253402300800) ValueError: nerd.acos needs a number from -1 to 1, got 253402300800
+nerd.acos(-2.5) ValueError: nerd.acos needs a number from -1 to 1, got -2.5
+nerd.acos(inf) ValueError: nerd.acos needs a number from -1 to 1, got inf
+nerd.atan() TypeError: nerd.atan takes 1 argument, got 0 | such fix: nerd.atan(x)
+nerd.atan(none, none) TypeError: nerd.atan takes 1 argument, got 2 | such fix: nerd.atan(x)
+nerd.atan(nope = none) TypeError: nerd.atan has no parameter nope | such fix: nerd.atan(x)
+nerd.atan(none) TypeError: nerd.atan needs a number, got a None
+nerd.atan(true) TypeError: nerd.atan needs a number, got a Bool
+nerd.atan("x") TypeError: nerd.atan needs a number, got a Str
+nerd.atan(bytes([255])) TypeError: nerd.atan needs a number, got a Bytes
+nerd.atan([1]) TypeError: nerd.atan needs a number, got a List
+nerd.atan({a: 1}) TypeError: nerd.atan needs a number, got a Dict
+nerd.atan({1}) TypeError: nerd.atan needs a number, got a Set
+nerd.atan(Shibe()) TypeError: nerd.atan needs a number, got a Shibe
+nerd.atan(wag) TypeError: nerd.atan needs a number, got a Function
+nerd.atan(Shibe) TypeError: nerd.atan needs a number, got a Class
+nerd.atan(Shibe().wag) TypeError: nerd.atan needs a number, got a Method
+nerd.atan(err) TypeError: nerd.atan needs a number, got a ValueError
+nerd.atan(pack.bowl()) TypeError: nerd.atan needs a number, got a Bowl
+nerd.atan(10 ** 400) Overflow: nerd.atan needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
+nerd.atan(dec("1e400")) Overflow: nerd.atan needs a number a Float can hold, but this Decimal is past the largest Float (about 1.8e308)
+nerd.atan2(none) TypeError: nerd.atan2 takes 2 arguments, got 1 | such fix: nerd.atan2(y, x)
+nerd.atan2(none, none, none) TypeError: nerd.atan2 takes 2 arguments, got 3 | such fix: nerd.atan2(y, x)
+nerd.atan2(nope = none) TypeError: nerd.atan2 has no parameter nope | such fix: nerd.atan2(y, x)
+nerd.atan2(none, none) TypeError: nerd.atan2 needs a number, got a None
+nerd.atan2(true, none) TypeError: nerd.atan2 needs a number, got a Bool
+nerd.atan2(3, "x") TypeError: nerd.atan2 needs a number, got a Str
+nerd.atan2(3, bytes([255])) TypeError: nerd.atan2 needs a number, got a Bytes
+nerd.atan2(3, [1]) TypeError: nerd.atan2 needs a number, got a List
+nerd.atan2(3, {a: 1}) TypeError: nerd.atan2 needs a number, got a Dict
+nerd.atan2(3, {1}) TypeError: nerd.atan2 needs a number, got a Set
+nerd.atan2(3, Shibe()) TypeError: nerd.atan2 needs a number, got a Shibe
+nerd.atan2(3, 10 ** 400) Overflow: nerd.atan2 needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
+nerd.atan2(3, dec("1e400")) Overflow: nerd.atan2 needs a number a Float can hold, but this Decimal is past the largest Float (about 1.8e308)
+nerd.isnan() TypeError: nerd.isnan takes 1 argument, got 0 | such fix: nerd.isnan(x)
+nerd.isnan(none, none) TypeError: nerd.isnan takes 1 argument, got 2 | such fix: nerd.isnan(x)
+nerd.isnan(nope = none) TypeError: nerd.isnan has no parameter nope | such fix: nerd.isnan(x)
+nerd.isnan(none) TypeError: nerd.isnan needs a number, got a None
+nerd.isnan(true) TypeError: nerd.isnan needs a number, got a Bool
+nerd.isnan("x") TypeError: nerd.isnan needs a number, got a Str
+nerd.isnan(bytes([255])) TypeError: nerd.isnan needs a number, got a Bytes
+nerd.isnan([1]) TypeError: nerd.isnan needs a number, got a List
+nerd.isnan({a: 1}) TypeError: nerd.isnan needs a number, got a Dict
+nerd.isnan({1}) TypeError: nerd.isnan needs a number, got a Set
+nerd.isnan(Shibe()) TypeError: nerd.isnan needs a number, got a Shibe
+nerd.isnan(wag) TypeError: nerd.isnan needs a number, got a Function
+nerd.isnan(Shibe) TypeError: nerd.isnan needs a number, got a Class
+nerd.isnan(Shibe().wag) TypeError: nerd.isnan needs a number, got a Method
+nerd.isnan(err) TypeError: nerd.isnan needs a number, got a ValueError
+nerd.isnan(pack.bowl()) TypeError: nerd.isnan needs a number, got a Bowl
+nerd.isinf() TypeError: nerd.isinf takes 1 argument, got 0 | such fix: nerd.isinf(x)
+nerd.isinf(none, none) TypeError: nerd.isinf takes 1 argument, got 2 | such fix: nerd.isinf(x)
+nerd.isinf(nope = none) TypeError: nerd.isinf has no parameter nope | such fix: nerd.isinf(x)
+nerd.isinf(none) TypeError: nerd.isinf needs a number, got a None
+nerd.isinf(true) TypeError: nerd.isinf needs a number, got a Bool
+nerd.isinf("x") TypeError: nerd.isinf needs a number, got a Str
+nerd.isinf(bytes([255])) TypeError: nerd.isinf needs a number, got a Bytes
+nerd.isinf([1]) TypeError: nerd.isinf needs a number, got a List
+nerd.isinf({a: 1}) TypeError: nerd.isinf needs a number, got a Dict
+nerd.isinf({1}) TypeError: nerd.isinf needs a number, got a Set
+nerd.isinf(Shibe()) TypeError: nerd.isinf needs a number, got a Shibe
+nerd.isinf(wag) TypeError: nerd.isinf needs a number, got a Function
+nerd.isinf(Shibe) TypeError: nerd.isinf needs a number, got a Class
+nerd.isinf(Shibe().wag) TypeError: nerd.isinf needs a number, got a Method
+nerd.isinf(err) TypeError: nerd.isinf needs a number, got a ValueError
+nerd.isinf(pack.bowl()) TypeError: nerd.isinf needs a number, got a Bowl
+strings.beeg() TypeError: strings.beeg takes 1 argument, got 0 | such fix: strings.beeg(s)
+strings.beeg(none, none) TypeError: strings.beeg takes 1 argument, got 2 | such fix: strings.beeg(s)
+strings.beeg(nope = none) TypeError: strings.beeg has no parameter nope | such fix: strings.beeg(s)
+strings.beeg(none) TypeError: strings.beeg needs a Str, got a None
+strings.beeg(true) TypeError: strings.beeg needs a Str, got a Bool
+strings.beeg(3) TypeError: strings.beeg needs a Str, got an Int
+strings.beeg(2.5) TypeError: strings.beeg needs a Str, got a Float
+strings.beeg(dec("1.5")) TypeError: strings.beeg needs a Str, got a Decimal
+strings.beeg(bytes([255])) TypeError: strings.beeg needs a Str, got a Bytes
+strings.beeg([1]) TypeError: strings.beeg needs a Str, got a List
+strings.beeg({a: 1}) TypeError: strings.beeg needs a Str, got a Dict
+strings.beeg({1}) TypeError: strings.beeg needs a Str, got a Set
+strings.beeg(Shibe()) TypeError: strings.beeg needs a Str, got a Shibe
+strings.beeg(wag) TypeError: strings.beeg needs a Str, got a Function
+strings.beeg(Shibe) TypeError: strings.beeg needs a Str, got a Class
+strings.beeg(Shibe().wag) TypeError: strings.beeg needs a Str, got a Method
+strings.beeg(err) TypeError: strings.beeg needs a Str, got a ValueError
+strings.beeg(pack.bowl()) TypeError: strings.beeg needs a Str, got a Bowl
+strings.smoll() TypeError: strings.smoll takes 1 argument, got 0 | such fix: strings.smoll(s)
+strings.smoll(none, none) TypeError: strings.smoll takes 1 argument, got 2 | such fix: strings.smoll(s)
+strings.smoll(nope = none) TypeError: strings.smoll has no parameter nope | such fix: strings.smoll(s)
+strings.smoll(none) TypeError: strings.smoll needs a Str, got a None
+strings.smoll(true) TypeError: strings.smoll needs a Str, got a Bool
+strings.smoll(3) TypeError: strings.smoll needs a Str, got an Int
+strings.smoll(2.5) TypeError: strings.smoll needs a Str, got a Float
+strings.smoll(dec("1.5")) TypeError: strings.smoll needs a Str, got a Decimal
+strings.smoll(bytes([255])) TypeError: strings.smoll needs a Str, got a Bytes
+strings.smoll([1]) TypeError: strings.smoll needs a Str, got a List
+strings.smoll({a: 1}) TypeError: strings.smoll needs a Str, got a Dict
+strings.smoll({1}) TypeError: strings.smoll needs a Str, got a Set
+strings.smoll(Shibe()) TypeError: strings.smoll needs a Str, got a Shibe
+strings.smoll(wag) TypeError: strings.smoll needs a Str, got a Function
+strings.smoll(Shibe) TypeError: strings.smoll needs a Str, got a Class
+strings.smoll(Shibe().wag) TypeError: strings.smoll needs a Str, got a Method
+strings.smoll(err) TypeError: strings.smoll needs a Str, got a ValueError
+strings.smoll(pack.bowl()) TypeError: strings.smoll needs a Str, got a Bowl
+strings.trim() TypeError: strings.trim takes 1 argument, got 0 | such fix: strings.trim(s)
+strings.trim(none, none) TypeError: strings.trim takes 1 argument, got 2 | such fix: strings.trim(s)
+strings.trim(nope = none) TypeError: strings.trim has no parameter nope | such fix: strings.trim(s)
+strings.trim(none) TypeError: strings.trim needs a Str, got a None
+strings.trim(true) TypeError: strings.trim needs a Str, got a Bool
+strings.trim(3) TypeError: strings.trim needs a Str, got an Int
+strings.trim(2.5) TypeError: strings.trim needs a Str, got a Float
+strings.trim(dec("1.5")) TypeError: strings.trim needs a Str, got a Decimal
+strings.trim(bytes([255])) TypeError: strings.trim needs a Str, got a Bytes
+strings.trim([1]) TypeError: strings.trim needs a Str, got a List
+strings.trim({a: 1}) TypeError: strings.trim needs a Str, got a Dict
+strings.trim({1}) TypeError: strings.trim needs a Str, got a Set
+strings.trim(Shibe()) TypeError: strings.trim needs a Str, got a Shibe
+strings.trim(wag) TypeError: strings.trim needs a Str, got a Function
+strings.trim(Shibe) TypeError: strings.trim needs a Str, got a Class
+strings.trim(Shibe().wag) TypeError: strings.trim needs a Str, got a Method
+strings.trim(err) TypeError: strings.trim needs a Str, got a ValueError
+strings.trim(pack.bowl()) TypeError: strings.trim needs a Str, got a Bowl
+strings.split(none) TypeError: strings.split takes 2 arguments, got 1 | such fix: strings.split(s, sep)
+strings.split(none, none, none) TypeError: strings.split takes 2 arguments, got 3 | such fix: strings.split(s, sep)
+strings.split(nope = none) TypeError: strings.split has no parameter nope | such fix: strings.split(s, sep)
+strings.split(none, none) TypeError: strings.split needs a Str, got a None
+strings.split(true, none) TypeError: strings.split needs a Str, got a Bool
+strings.split(3, none) TypeError: strings.split needs a Str, got an Int
+strings.split(2.5, none) TypeError: strings.split needs a Str, got a Float
+strings.split(dec("1.5"), none) TypeError: strings.split needs a Str, got a Decimal
+strings.split("x", bytes([255])) TypeError: strings.split needs a Str, got a Bytes
+strings.split("x", [1]) TypeError: strings.split needs a Str, got a List
+strings.split("x", {a: 1}) TypeError: strings.split needs a Str, got a Dict
+strings.split("x", {1}) TypeError: strings.split needs a Str, got a Set
+strings.split("x", Shibe()) TypeError: strings.split needs a Str, got a Shibe
+strings.split("x", "") ValueError: cannot split on an empty Str
+strings.join(none) TypeError: strings.join takes 2 arguments, got 1 | such fix: strings.join(parts, sep)
+strings.join(none, none, none) TypeError: strings.join takes 2 arguments, got 3 | such fix: strings.join(parts, sep)
+strings.join(nope = none) TypeError: strings.join has no parameter nope | such fix: strings.join(parts, sep)
+strings.join(none, none) TypeError: strings.join needs a List of Str, got a None
+strings.join(true, none) TypeError: strings.join needs a List of Str, got a Bool
+strings.join(3, none) TypeError: strings.join needs a List of Str, got an Int
+strings.join(2.5, none) TypeError: strings.join needs a List of Str, got a Float
+strings.join(dec("1.5"), none) TypeError: strings.join needs a List of Str, got a Decimal
+strings.join("x", none) TypeError: strings.join needs a List of Str, got a Str
+strings.join(bytes([255]), none) TypeError: strings.join needs a List of Str, got a Bytes
+strings.join([1], none) TypeError: strings.join needs a Str, got a None
+strings.join([1], true) TypeError: strings.join needs a Str, got a Bool
+strings.join([1], 3) TypeError: strings.join needs a Str, got an Int
+strings.join([1], 2.5) TypeError: strings.join needs a Str, got a Float
+strings.join([1], dec("1.5")) TypeError: strings.join needs a Str, got a Decimal
+strings.join([1], "x") TypeError: strings.join needs every item to be a Str, but the item at index 0 is an Int | such fix: turn each item into a Str first, with str(item)
+strings.join([1], bytes([255])) TypeError: strings.join needs a Str, got a Bytes
+strings.join([1], [1]) TypeError: strings.join needs a Str, got a List
+strings.join([1], {a: 1}) TypeError: strings.join needs a Str, got a Dict
+strings.join([1], {1}) TypeError: strings.join needs a Str, got a Set
+strings.join([1], Shibe()) TypeError: strings.join needs a Str, got a Shibe
+strings.join({a: 1}, none) TypeError: strings.join needs a List of Str, got a Dict
+strings.join({1}, none) TypeError: strings.join needs a List of Str, got a Set
+strings.join(Shibe(), none) TypeError: strings.join needs a List of Str, got a Shibe
+strings.contains(none) TypeError: strings.contains takes 2 arguments, got 1 | such fix: strings.contains(s, needle)
+strings.contains(none, none, none) TypeError: strings.contains takes 2 arguments, got 3 | such fix: strings.contains(s, needle)
+strings.contains(nope = none) TypeError: strings.contains has no parameter nope | such fix: strings.contains(s, needle)
+strings.contains(none, none) TypeError: strings.contains needs a Str, got a None
+strings.contains(true, none) TypeError: strings.contains needs a Str, got a Bool
+strings.contains(3, none) TypeError: strings.contains needs a Str, got an Int
+strings.contains(2.5, none) TypeError: strings.contains needs a Str, got a Float
+strings.contains(dec("1.5"), none) TypeError: strings.contains needs a Str, got a Decimal
+strings.contains("x", bytes([255])) TypeError: strings.contains needs a Str, got a Bytes
+strings.contains("x", [1]) TypeError: strings.contains needs a Str, got a List
+strings.contains("x", {a: 1}) TypeError: strings.contains needs a Str, got a Dict
+strings.contains("x", {1}) TypeError: strings.contains needs a Str, got a Set
+strings.contains("x", Shibe()) TypeError: strings.contains needs a Str, got a Shibe
+strings.index(none) TypeError: strings.index takes 2 arguments, got 1 | such fix: strings.index(s, sub)
+strings.index(none, none, none) TypeError: strings.index takes 2 arguments, got 3 | such fix: strings.index(s, sub)
+strings.index(nope = none) TypeError: strings.index has no parameter nope | such fix: strings.index(s, sub)
+strings.index(none, none) TypeError: strings.index needs a Str, got a None
+strings.index(true, none) TypeError: strings.index needs a Str, got a Bool
+strings.index(3, none) TypeError: strings.index needs a Str, got an Int
+strings.index(2.5, none) TypeError: strings.index needs a Str, got a Float
+strings.index(dec("1.5"), none) TypeError: strings.index needs a Str, got a Decimal
+strings.index("x", bytes([255])) TypeError: strings.index needs a Str, got a Bytes
+strings.index("x", [1]) TypeError: strings.index needs a Str, got a List
+strings.index("x", {a: 1}) TypeError: strings.index needs a Str, got a Dict
+strings.index("x", {1}) TypeError: strings.index needs a Str, got a Set
+strings.index("x", Shibe()) TypeError: strings.index needs a Str, got a Shibe
+strings.replace(none, none) TypeError: strings.replace takes 3 arguments, got 2 | such fix: strings.replace(s, from, to)
+strings.replace(none, none, none, none) TypeError: strings.replace takes 3 arguments, got 4 | such fix: strings.replace(s, from, to)
+strings.replace(nope = none) TypeError: strings.replace has no parameter nope | such fix: strings.replace(s, from, to)
+strings.replace(none, none, none) TypeError: strings.replace needs a Str, got a None
+strings.replace(-1, none, none) TypeError: strings.replace needs a Str, got an Int
+strings.replace(2.5, none, none) TypeError: strings.replace needs a Str, got a Float
+strings.replace("x", "x", [1]) TypeError: strings.replace needs a Str, got a List
+strings.replace("x", "x", {a: 1}) TypeError: strings.replace needs a Str, got a Dict
+hunt.test(none) TypeError: hunt.test takes 2 arguments, got 1 | such fix: hunt.test(pat, text)
+hunt.test(none, none, none) TypeError: hunt.test takes 2 arguments, got 3 | such fix: hunt.test(pat, text)
+hunt.test(nope = none) TypeError: hunt.test has no parameter nope | such fix: hunt.test(pat, text)
+hunt.test(none, none) TypeError: hunt.test needs a Str, got a None
+hunt.test(true, none) TypeError: hunt.test needs a Str, got a Bool
+hunt.test(3, none) TypeError: hunt.test needs a Str, got an Int
+hunt.test(2.5, none) TypeError: hunt.test needs a Str, got a Float
+hunt.test(dec("1.5"), none) TypeError: hunt.test needs a Str, got a Decimal
+hunt.test("x", bytes([255])) TypeError: hunt.test needs a Str, got a Bytes
+hunt.test("x", [1]) TypeError: hunt.test needs a Str, got a List
+hunt.test("x", {a: 1}) TypeError: hunt.test needs a Str, got a Dict
+hunt.test("x", {1}) TypeError: hunt.test needs a Str, got a Set
+hunt.test("x", Shibe()) TypeError: hunt.test needs a Str, got a Shibe
+hunt.find(none) TypeError: hunt.find takes 2 arguments, got 1 | such fix: hunt.find(pat, text)
+hunt.find(none, none, none) TypeError: hunt.find takes 2 arguments, got 3 | such fix: hunt.find(pat, text)
+hunt.find(nope = none) TypeError: hunt.find has no parameter nope | such fix: hunt.find(pat, text)
+hunt.find(none, none) TypeError: hunt.find needs a Str, got a None
+hunt.find(true, none) TypeError: hunt.find needs a Str, got a Bool
+hunt.find(3, none) TypeError: hunt.find needs a Str, got an Int
+hunt.find(2.5, none) TypeError: hunt.find needs a Str, got a Float
+hunt.find(dec("1.5"), none) TypeError: hunt.find needs a Str, got a Decimal
+hunt.find("x", bytes([255])) TypeError: hunt.find needs a Str, got a Bytes
+hunt.find("x", [1]) TypeError: hunt.find needs a Str, got a List
+hunt.find("x", {a: 1}) TypeError: hunt.find needs a Str, got a Dict
+hunt.find("x", {1}) TypeError: hunt.find needs a Str, got a Set
+hunt.find("x", Shibe()) TypeError: hunt.find needs a Str, got a Shibe
+hunt.find_all(none) TypeError: hunt.find_all takes 2 arguments, got 1 | such fix: hunt.find_all(pat, text)
+hunt.find_all(none, none, none) TypeError: hunt.find_all takes 2 arguments, got 3 | such fix: hunt.find_all(pat, text)
+hunt.find_all(nope = none) TypeError: hunt.find_all has no parameter nope | such fix: hunt.find_all(pat, text)
+hunt.find_all(none, none) TypeError: hunt.find_all needs a Str, got a None
+hunt.find_all(true, none) TypeError: hunt.find_all needs a Str, got a Bool
+hunt.find_all(3, none) TypeError: hunt.find_all needs a Str, got an Int
+hunt.find_all(2.5, none) TypeError: hunt.find_all needs a Str, got a Float
+hunt.find_all(dec("1.5"), none) TypeError: hunt.find_all needs a Str, got a Decimal
+hunt.find_all("x", bytes([255])) TypeError: hunt.find_all needs a Str, got a Bytes
+hunt.find_all("x", [1]) TypeError: hunt.find_all needs a Str, got a List
+hunt.find_all("x", {a: 1}) TypeError: hunt.find_all needs a Str, got a Dict
+hunt.find_all("x", {1}) TypeError: hunt.find_all needs a Str, got a Set
+hunt.find_all("x", Shibe()) TypeError: hunt.find_all needs a Str, got a Shibe
+hunt.groups(none) TypeError: hunt.groups takes 2 arguments, got 1 | such fix: hunt.groups(pat, text)
+hunt.groups(none, none, none) TypeError: hunt.groups takes 2 arguments, got 3 | such fix: hunt.groups(pat, text)
+hunt.groups(nope = none) TypeError: hunt.groups has no parameter nope | such fix: hunt.groups(pat, text)
+hunt.groups(none, none) TypeError: hunt.groups needs a Str, got a None
+hunt.groups(true, none) TypeError: hunt.groups needs a Str, got a Bool
+hunt.groups(3, none) TypeError: hunt.groups needs a Str, got an Int
+hunt.groups(2.5, none) TypeError: hunt.groups needs a Str, got a Float
+hunt.groups(dec("1.5"), none) TypeError: hunt.groups needs a Str, got a Decimal
+hunt.groups("x", bytes([255])) TypeError: hunt.groups needs a Str, got a Bytes
+hunt.groups("x", [1]) TypeError: hunt.groups needs a Str, got a List
+hunt.groups("x", {a: 1}) TypeError: hunt.groups needs a Str, got a Dict
+hunt.groups("x", {1}) TypeError: hunt.groups needs a Str, got a Set
+hunt.groups("x", Shibe()) TypeError: hunt.groups needs a Str, got a Shibe
+hunt.replace(none, none) TypeError: hunt.replace takes 3 arguments, got 2 | such fix: hunt.replace(pat, text, repl)
+hunt.replace(none, none, none, none) TypeError: hunt.replace takes 3 arguments, got 4 | such fix: hunt.replace(pat, text, repl)
+hunt.replace(nope = none) TypeError: hunt.replace has no parameter nope | such fix: hunt.replace(pat, text, repl)
+hunt.replace(none, none, none) TypeError: hunt.replace needs a Str, got a None
+hunt.replace(-1, none, none) TypeError: hunt.replace needs a Str, got an Int
+hunt.replace(2.5, none, none) TypeError: hunt.replace needs a Str, got a Float
+hunt.replace("x", "x", [1]) TypeError: hunt.replace needs a Str, got a List
+hunt.replace("x", "x", {a: 1}) TypeError: hunt.replace needs a Str, got a Dict
+fetch.read() TypeError: fetch.read takes 1 argument, got 0 | such fix: fetch.read(path)
+fetch.read(none, none) TypeError: fetch.read takes 1 argument, got 2 | such fix: fetch.read(path)
+fetch.read(nope = none) TypeError: fetch.read has no parameter nope | such fix: fetch.read(path)
+fetch.read(none) TypeError: fetch.read needs a Str, got a None
+fetch.read(true) TypeError: fetch.read needs a Str, got a Bool
+fetch.read(3) TypeError: fetch.read needs a Str, got an Int
+fetch.read(2.5) TypeError: fetch.read needs a Str, got a Float
+fetch.read(dec("1.5")) TypeError: fetch.read needs a Str, got a Decimal
+fetch.read("x") IOError: cannot read x: <os error>
+fetch.read(bytes([255])) TypeError: fetch.read needs a Str, got a Bytes
+fetch.read([1]) TypeError: fetch.read needs a Str, got a List
+fetch.read({a: 1}) TypeError: fetch.read needs a Str, got a Dict
+fetch.read({1}) TypeError: fetch.read needs a Str, got a Set
+fetch.read(Shibe()) TypeError: fetch.read needs a Str, got a Shibe
+fetch.read(wag) TypeError: fetch.read needs a Str, got a Function
+fetch.read(Shibe) TypeError: fetch.read needs a Str, got a Class
+fetch.read(Shibe().wag) TypeError: fetch.read needs a Str, got a Method
+fetch.read(err) TypeError: fetch.read needs a Str, got a ValueError
+fetch.read(pack.bowl()) TypeError: fetch.read needs a Str, got a Bowl
+fetch.read("") IOError: cannot read : <os error>
+fetch.read("1e999") IOError: cannot read 1e999: <os error>
+fetch.read("UTC") IOError: cannot read UTC: <os error>
+fetch.read("1very777") IOError: cannot read 1very777: <os error>
+fetch.write(none) TypeError: fetch.write takes 2 arguments, got 1 | such fix: fetch.write(path, text)
+fetch.write(none, none, none) TypeError: fetch.write takes 2 arguments, got 3 | such fix: fetch.write(path, text)
+fetch.write(nope = none) TypeError: fetch.write has no parameter nope | such fix: fetch.write(path, text)
+fetch.write(none, none) TypeError: fetch.write needs a Str, got a None
+fetch.write(true, none) TypeError: fetch.write needs a Str, got a Bool
+fetch.write(3, none) TypeError: fetch.write needs a Str, got an Int
+fetch.write(2.5, none) TypeError: fetch.write needs a Str, got a Float
+fetch.write(dec("1.5"), none) TypeError: fetch.write needs a Str, got a Decimal
+fetch.write("x", bytes([255])) TypeError: fetch.write needs a Str, got a Bytes
+fetch.write("x", [1]) TypeError: fetch.write needs a Str, got a List
+fetch.write("x", {a: 1}) TypeError: fetch.write needs a Str, got a Dict
+fetch.write("x", {1}) TypeError: fetch.write needs a Str, got a Set
+fetch.write("x", Shibe()) TypeError: fetch.write needs a Str, got a Shibe
+fetch.write("", "x") IOError: cannot write : <os error>
+fetch.append(none) TypeError: fetch.append takes 2 arguments, got 1 | such fix: fetch.append(path, text)
+fetch.append(none, none, none) TypeError: fetch.append takes 2 arguments, got 3 | such fix: fetch.append(path, text)
+fetch.append(nope = none) TypeError: fetch.append has no parameter nope | such fix: fetch.append(path, text)
+fetch.append(none, none) TypeError: fetch.append needs a Str, got a None
+fetch.append(true, none) TypeError: fetch.append needs a Str, got a Bool
+fetch.append(3, none) TypeError: fetch.append needs a Str, got an Int
+fetch.append(2.5, none) TypeError: fetch.append needs a Str, got a Float
+fetch.append(dec("1.5"), none) TypeError: fetch.append needs a Str, got a Decimal
+fetch.append("x", bytes([255])) TypeError: fetch.append needs a Str, got a Bytes
+fetch.append("x", [1]) TypeError: fetch.append needs a Str, got a List
+fetch.append("x", {a: 1}) TypeError: fetch.append needs a Str, got a Dict
+fetch.append("x", {1}) TypeError: fetch.append needs a Str, got a Set
+fetch.append("x", Shibe()) TypeError: fetch.append needs a Str, got a Shibe
+fetch.append("", "x") IOError: cannot append to : <os error>
+fetch.read_bytes() TypeError: fetch.read_bytes takes 1 argument, got 0 | such fix: fetch.read_bytes(path)
+fetch.read_bytes(none, none) TypeError: fetch.read_bytes takes 1 argument, got 2 | such fix: fetch.read_bytes(path)
+fetch.read_bytes(nope = none) TypeError: fetch.read_bytes has no parameter nope | such fix: fetch.read_bytes(path)
+fetch.read_bytes(none) TypeError: fetch.read_bytes needs a Str, got a None
+fetch.read_bytes(true) TypeError: fetch.read_bytes needs a Str, got a Bool
+fetch.read_bytes(3) TypeError: fetch.read_bytes needs a Str, got an Int
+fetch.read_bytes(2.5) TypeError: fetch.read_bytes needs a Str, got a Float
+fetch.read_bytes(dec("1.5")) TypeError: fetch.read_bytes needs a Str, got a Decimal
+fetch.read_bytes(bytes([255])) TypeError: fetch.read_bytes needs a Str, got a Bytes
+fetch.read_bytes([1]) TypeError: fetch.read_bytes needs a Str, got a List
+fetch.read_bytes({a: 1}) TypeError: fetch.read_bytes needs a Str, got a Dict
+fetch.read_bytes({1}) TypeError: fetch.read_bytes needs a Str, got a Set
+fetch.read_bytes(Shibe()) TypeError: fetch.read_bytes needs a Str, got a Shibe
+fetch.read_bytes(wag) TypeError: fetch.read_bytes needs a Str, got a Function
+fetch.read_bytes(Shibe) TypeError: fetch.read_bytes needs a Str, got a Class
+fetch.read_bytes(Shibe().wag) TypeError: fetch.read_bytes needs a Str, got a Method
+fetch.read_bytes(err) TypeError: fetch.read_bytes needs a Str, got a ValueError
+fetch.read_bytes(pack.bowl()) TypeError: fetch.read_bytes needs a Str, got a Bowl
+fetch.read_bytes("") IOError: cannot read : <os error>
+fetch.write_bytes(none) TypeError: fetch.write_bytes takes 2 arguments, got 1 | such fix: fetch.write_bytes(path, bytes)
+fetch.write_bytes(none, none, none) TypeError: fetch.write_bytes takes 2 arguments, got 3 | such fix: fetch.write_bytes(path, bytes)
+fetch.write_bytes(nope = none) TypeError: fetch.write_bytes has no parameter nope | such fix: fetch.write_bytes(path, bytes)
+fetch.write_bytes(none, none) TypeError: fetch.write_bytes needs a Str, got a None
+fetch.write_bytes(true, none) TypeError: fetch.write_bytes needs a Str, got a Bool
+fetch.write_bytes(3, none) TypeError: fetch.write_bytes needs a Str, got an Int
+fetch.write_bytes(2.5, none) TypeError: fetch.write_bytes needs a Str, got a Float
+fetch.write_bytes(dec("1.5"), none) TypeError: fetch.write_bytes needs a Str, got a Decimal
+fetch.write_bytes("x", none) TypeError: fetch.write_bytes needs a Bytes, got a None
+fetch.write_bytes("x", true) TypeError: fetch.write_bytes needs a Bytes, got a Bool
+fetch.write_bytes("x", 3) TypeError: fetch.write_bytes needs a Bytes, got an Int
+fetch.write_bytes("x", 2.5) TypeError: fetch.write_bytes needs a Bytes, got a Float
+fetch.write_bytes("x", dec("1.5")) TypeError: fetch.write_bytes needs a Bytes, got a Decimal
+fetch.write_bytes("x", "x") TypeError: fetch.write_bytes needs a Bytes, got a Str
+fetch.write_bytes("x", [1]) TypeError: fetch.write_bytes needs a Bytes, got a List
+fetch.write_bytes("x", {a: 1}) TypeError: fetch.write_bytes needs a Bytes, got a Dict
+fetch.write_bytes("x", {1}) TypeError: fetch.write_bytes needs a Bytes, got a Set
+fetch.write_bytes("x", Shibe()) TypeError: fetch.write_bytes needs a Bytes, got a Shibe
+fetch.write_bytes(bytes([255]), none) TypeError: fetch.write_bytes needs a Str, got a Bytes
+fetch.write_bytes([1], none) TypeError: fetch.write_bytes needs a Str, got a List
+fetch.write_bytes({a: 1}, none) TypeError: fetch.write_bytes needs a Str, got a Dict
+fetch.write_bytes({1}, none) TypeError: fetch.write_bytes needs a Str, got a Set
+fetch.write_bytes(Shibe(), none) TypeError: fetch.write_bytes needs a Str, got a Shibe
+fetch.write_bytes("", bytes([255])) IOError: cannot write : <os error>
+fetch.exists() TypeError: fetch.exists takes 1 argument, got 0 | such fix: fetch.exists(path)
+fetch.exists(none, none) TypeError: fetch.exists takes 1 argument, got 2 | such fix: fetch.exists(path)
+fetch.exists(nope = none) TypeError: fetch.exists has no parameter nope | such fix: fetch.exists(path)
+fetch.exists(none) TypeError: fetch.exists needs a Str, got a None
+fetch.exists(true) TypeError: fetch.exists needs a Str, got a Bool
+fetch.exists(3) TypeError: fetch.exists needs a Str, got an Int
+fetch.exists(2.5) TypeError: fetch.exists needs a Str, got a Float
+fetch.exists(dec("1.5")) TypeError: fetch.exists needs a Str, got a Decimal
+fetch.exists(bytes([255])) TypeError: fetch.exists needs a Str, got a Bytes
+fetch.exists([1]) TypeError: fetch.exists needs a Str, got a List
+fetch.exists({a: 1}) TypeError: fetch.exists needs a Str, got a Dict
+fetch.exists({1}) TypeError: fetch.exists needs a Str, got a Set
+fetch.exists(Shibe()) TypeError: fetch.exists needs a Str, got a Shibe
+fetch.exists(wag) TypeError: fetch.exists needs a Str, got a Function
+fetch.exists(Shibe) TypeError: fetch.exists needs a Str, got a Class
+fetch.exists(Shibe().wag) TypeError: fetch.exists needs a Str, got a Method
+fetch.exists(err) TypeError: fetch.exists needs a Str, got a ValueError
+fetch.exists(pack.bowl()) TypeError: fetch.exists needs a Str, got a Bowl
+fetch.delete() TypeError: fetch.delete takes 1 argument, got 0 | such fix: fetch.delete(path)
+fetch.delete(none, none) TypeError: fetch.delete takes 1 argument, got 2 | such fix: fetch.delete(path)
+fetch.delete(nope = none) TypeError: fetch.delete has no parameter nope | such fix: fetch.delete(path)
+fetch.delete(none) TypeError: fetch.delete needs a Str, got a None
+fetch.delete(true) TypeError: fetch.delete needs a Str, got a Bool
+fetch.delete(3) TypeError: fetch.delete needs a Str, got an Int
+fetch.delete(2.5) TypeError: fetch.delete needs a Str, got a Float
+fetch.delete(dec("1.5")) TypeError: fetch.delete needs a Str, got a Decimal
+fetch.delete(bytes([255])) TypeError: fetch.delete needs a Str, got a Bytes
+fetch.delete([1]) TypeError: fetch.delete needs a Str, got a List
+fetch.delete({a: 1}) TypeError: fetch.delete needs a Str, got a Dict
+fetch.delete({1}) TypeError: fetch.delete needs a Str, got a Set
+fetch.delete(Shibe()) TypeError: fetch.delete needs a Str, got a Shibe
+fetch.delete(wag) TypeError: fetch.delete needs a Str, got a Function
+fetch.delete(Shibe) TypeError: fetch.delete needs a Str, got a Class
+fetch.delete(Shibe().wag) TypeError: fetch.delete needs a Str, got a Method
+fetch.delete(err) TypeError: fetch.delete needs a Str, got a ValueError
+fetch.delete(pack.bowl()) TypeError: fetch.delete needs a Str, got a Bowl
+fetch.delete("") IOError: cannot delete : <os error>
+fetch.list() TypeError: fetch.list takes 1 argument, got 0 | such fix: fetch.list(path)
+fetch.list(none, none) TypeError: fetch.list takes 1 argument, got 2 | such fix: fetch.list(path)
+fetch.list(nope = none) TypeError: fetch.list has no parameter nope | such fix: fetch.list(path)
+fetch.list(none) TypeError: fetch.list needs a Str, got a None
+fetch.list(true) TypeError: fetch.list needs a Str, got a Bool
+fetch.list(3) TypeError: fetch.list needs a Str, got an Int
+fetch.list(2.5) TypeError: fetch.list needs a Str, got a Float
+fetch.list(dec("1.5")) TypeError: fetch.list needs a Str, got a Decimal
+fetch.list("x") IOError: cannot list x: <os error>
+fetch.list(bytes([255])) TypeError: fetch.list needs a Str, got a Bytes
+fetch.list([1]) TypeError: fetch.list needs a Str, got a List
+fetch.list({a: 1}) TypeError: fetch.list needs a Str, got a Dict
+fetch.list({1}) TypeError: fetch.list needs a Str, got a Set
+fetch.list(Shibe()) TypeError: fetch.list needs a Str, got a Shibe
+fetch.list(wag) TypeError: fetch.list needs a Str, got a Function
+fetch.list(Shibe) TypeError: fetch.list needs a Str, got a Class
+fetch.list(Shibe().wag) TypeError: fetch.list needs a Str, got a Method
+fetch.list(err) TypeError: fetch.list needs a Str, got a ValueError
+fetch.list(pack.bowl()) TypeError: fetch.list needs a Str, got a Bowl
+fetch.list("") IOError: cannot list : <os error>
+fetch.list("1e999") IOError: cannot list 1e999: <os error>
+fetch.list("UTC") IOError: cannot list UTC: <os error>
+fetch.list("1very777") IOError: cannot list 1very777: <os error>
+fetch.make_dir() TypeError: fetch.make_dir takes 1 argument, got 0 | such fix: fetch.make_dir(path)
+fetch.make_dir(none, none) TypeError: fetch.make_dir takes 1 argument, got 2 | such fix: fetch.make_dir(path)
+fetch.make_dir(nope = none) TypeError: fetch.make_dir has no parameter nope | such fix: fetch.make_dir(path)
+fetch.make_dir(none) TypeError: fetch.make_dir needs a Str, got a None
+fetch.make_dir(true) TypeError: fetch.make_dir needs a Str, got a Bool
+fetch.make_dir(3) TypeError: fetch.make_dir needs a Str, got an Int
+fetch.make_dir(2.5) TypeError: fetch.make_dir needs a Str, got a Float
+fetch.make_dir(dec("1.5")) TypeError: fetch.make_dir needs a Str, got a Decimal
+fetch.make_dir(bytes([255])) TypeError: fetch.make_dir needs a Str, got a Bytes
+fetch.make_dir([1]) TypeError: fetch.make_dir needs a Str, got a List
+fetch.make_dir({a: 1}) TypeError: fetch.make_dir needs a Str, got a Dict
+fetch.make_dir({1}) TypeError: fetch.make_dir needs a Str, got a Set
+fetch.make_dir(Shibe()) TypeError: fetch.make_dir needs a Str, got a Shibe
+fetch.make_dir(wag) TypeError: fetch.make_dir needs a Str, got a Function
+fetch.make_dir(Shibe) TypeError: fetch.make_dir needs a Str, got a Class
+fetch.make_dir(Shibe().wag) TypeError: fetch.make_dir needs a Str, got a Method
+fetch.make_dir(err) TypeError: fetch.make_dir needs a Str, got a ValueError
+fetch.make_dir(pack.bowl()) TypeError: fetch.make_dir needs a Str, got a Bowl
+fetch.remove_dir() TypeError: fetch.remove_dir takes 1 argument, got 0 | such fix: fetch.remove_dir(path)
+fetch.remove_dir(none, none) TypeError: fetch.remove_dir takes 1 argument, got 2 | such fix: fetch.remove_dir(path)
+fetch.remove_dir(nope = none) TypeError: fetch.remove_dir has no parameter nope | such fix: fetch.remove_dir(path)
+fetch.remove_dir(none) TypeError: fetch.remove_dir needs a Str, got a None
+fetch.remove_dir(true) TypeError: fetch.remove_dir needs a Str, got a Bool
+fetch.remove_dir(3) TypeError: fetch.remove_dir needs a Str, got an Int
+fetch.remove_dir(2.5) TypeError: fetch.remove_dir needs a Str, got a Float
+fetch.remove_dir(dec("1.5")) TypeError: fetch.remove_dir needs a Str, got a Decimal
+fetch.remove_dir(bytes([255])) TypeError: fetch.remove_dir needs a Str, got a Bytes
+fetch.remove_dir([1]) TypeError: fetch.remove_dir needs a Str, got a List
+fetch.remove_dir({a: 1}) TypeError: fetch.remove_dir needs a Str, got a Dict
+fetch.remove_dir({1}) TypeError: fetch.remove_dir needs a Str, got a Set
+fetch.remove_dir(Shibe()) TypeError: fetch.remove_dir needs a Str, got a Shibe
+fetch.remove_dir(wag) TypeError: fetch.remove_dir needs a Str, got a Function
+fetch.remove_dir(Shibe) TypeError: fetch.remove_dir needs a Str, got a Class
+fetch.remove_dir(Shibe().wag) TypeError: fetch.remove_dir needs a Str, got a Method
+fetch.remove_dir(err) TypeError: fetch.remove_dir needs a Str, got a ValueError
+fetch.remove_dir(pack.bowl()) TypeError: fetch.remove_dir needs a Str, got a Bowl
+fetch.remove_dir("") IOError: cannot remove directory : <os error>
+fetch.rename(none) TypeError: fetch.rename takes 2 arguments, got 1 | such fix: fetch.rename(from, to)
+fetch.rename(none, none, none) TypeError: fetch.rename takes 2 arguments, got 3 | such fix: fetch.rename(from, to)
+fetch.rename(nope = none) TypeError: fetch.rename has no parameter nope | such fix: fetch.rename(from, to)
+fetch.rename(none, none) TypeError: fetch.rename needs a Str, got a None
+fetch.rename(true, none) TypeError: fetch.rename needs a Str, got a Bool
+fetch.rename(3, none) TypeError: fetch.rename needs a Str, got an Int
+fetch.rename(2.5, none) TypeError: fetch.rename needs a Str, got a Float
+fetch.rename(dec("1.5"), none) TypeError: fetch.rename needs a Str, got a Decimal
+fetch.rename("x", "x") IOError: cannot rename x to x: <os error>
+fetch.rename("x", bytes([255])) TypeError: fetch.rename needs a Str, got a Bytes
+fetch.rename("x", [1]) TypeError: fetch.rename needs a Str, got a List
+fetch.rename("x", {a: 1}) TypeError: fetch.rename needs a Str, got a Dict
+fetch.rename("x", {1}) TypeError: fetch.rename needs a Str, got a Set
+fetch.rename("x", Shibe()) TypeError: fetch.rename needs a Str, got a Shibe
+fetch.rename("x", "") IOError: cannot rename x to : <os error>
+fetch.rename("x", "1e999") IOError: cannot rename x to 1e999: <os error>
+fetch.rename("x", "UTC") IOError: cannot rename x to UTC: <os error>
+fetch.rename("x", "1very777") IOError: cannot rename x to 1very777: <os error>
+fetch.rename("", "x") IOError: cannot rename  to x: <os error>
+fetch.rename("", "") IOError: cannot rename  to : <os error>
+fetch.rename("", "1e999") IOError: cannot rename  to 1e999: <os error>
+fetch.rename("", "UTC") IOError: cannot rename  to UTC: <os error>
+fetch.rename("", "1very777") IOError: cannot rename  to 1very777: <os error>
+fetch.rename("1e999", "x") IOError: cannot rename 1e999 to x: <os error>
+fetch.rename("1e999", "") IOError: cannot rename 1e999 to : <os error>
+fetch.rename("1e999", "1e999") IOError: cannot rename 1e999 to 1e999: <os error>
+fetch.rename("1e999", "UTC") IOError: cannot rename 1e999 to UTC: <os error>
+fetch.rename("1e999", "1very777") IOError: cannot rename 1e999 to 1very777: <os error>
+fetch.rename("UTC", "x") IOError: cannot rename UTC to x: <os error>
+fetch.rename("UTC", "") IOError: cannot rename UTC to : <os error>
+fetch.rename("UTC", "1e999") IOError: cannot rename UTC to 1e999: <os error>
+fetch.rename("UTC", "UTC") IOError: cannot rename UTC to UTC: <os error>
+fetch.rename("UTC", "1very777") IOError: cannot rename UTC to 1very777: <os error>
+fetch.rename("1very777", "x") IOError: cannot rename 1very777 to x: <os error>
+fetch.rename("1very777", "") IOError: cannot rename 1very777 to : <os error>
+fetch.rename("1very777", "1e999") IOError: cannot rename 1very777 to 1e999: <os error>
+fetch.rename("1very777", "UTC") IOError: cannot rename 1very777 to UTC: <os error>
+fetch.rename("1very777", "1very777") IOError: cannot rename 1very777 to 1very777: <os error>
+fetch.copy(none) TypeError: fetch.copy takes 2 arguments, got 1 | such fix: fetch.copy(from, to)
+fetch.copy(none, none, none) TypeError: fetch.copy takes 2 arguments, got 3 | such fix: fetch.copy(from, to)
+fetch.copy(nope = none) TypeError: fetch.copy has no parameter nope | such fix: fetch.copy(from, to)
+fetch.copy(none, none) TypeError: fetch.copy needs a Str, got a None
+fetch.copy(true, none) TypeError: fetch.copy needs a Str, got a Bool
+fetch.copy(3, none) TypeError: fetch.copy needs a Str, got an Int
+fetch.copy(2.5, none) TypeError: fetch.copy needs a Str, got a Float
+fetch.copy(dec("1.5"), none) TypeError: fetch.copy needs a Str, got a Decimal
+fetch.copy("x", "x") IOError: cannot copy x to x: <os error>
+fetch.copy("x", bytes([255])) TypeError: fetch.copy needs a Str, got a Bytes
+fetch.copy("x", [1]) TypeError: fetch.copy needs a Str, got a List
+fetch.copy("x", {a: 1}) TypeError: fetch.copy needs a Str, got a Dict
+fetch.copy("x", {1}) TypeError: fetch.copy needs a Str, got a Set
+fetch.copy("x", Shibe()) TypeError: fetch.copy needs a Str, got a Shibe
+fetch.copy("x", "") IOError: cannot copy x to : <os error>
+fetch.copy("x", "1e999") IOError: cannot copy x to 1e999: <os error>
+fetch.copy("x", "UTC") IOError: cannot copy x to UTC: <os error>
+fetch.copy("x", "1very777") IOError: cannot copy x to 1very777: <os error>
+fetch.copy("", "x") IOError: cannot copy  to x: <os error>
+fetch.copy("", "") IOError: cannot copy  to : <os error>
+fetch.copy("", "1e999") IOError: cannot copy  to 1e999: <os error>
+fetch.copy("", "UTC") IOError: cannot copy  to UTC: <os error>
+fetch.copy("", "1very777") IOError: cannot copy  to 1very777: <os error>
+fetch.copy("1e999", "x") IOError: cannot copy 1e999 to x: <os error>
+fetch.copy("1e999", "") IOError: cannot copy 1e999 to : <os error>
+fetch.copy("1e999", "1e999") IOError: cannot copy 1e999 to 1e999: <os error>
+fetch.copy("1e999", "UTC") IOError: cannot copy 1e999 to UTC: <os error>
+fetch.copy("1e999", "1very777") IOError: cannot copy 1e999 to 1very777: <os error>
+fetch.copy("UTC", "x") IOError: cannot copy UTC to x: <os error>
+fetch.copy("UTC", "") IOError: cannot copy UTC to : <os error>
+fetch.copy("UTC", "1e999") IOError: cannot copy UTC to 1e999: <os error>
+fetch.copy("UTC", "UTC") IOError: cannot copy UTC to UTC: <os error>
+fetch.copy("UTC", "1very777") IOError: cannot copy UTC to 1very777: <os error>
+fetch.copy("1very777", "x") IOError: cannot copy 1very777 to x: <os error>
+fetch.copy("1very777", "") IOError: cannot copy 1very777 to : <os error>
+fetch.copy("1very777", "1e999") IOError: cannot copy 1very777 to 1e999: <os error>
+fetch.copy("1very777", "UTC") IOError: cannot copy 1very777 to UTC: <os error>
+fetch.copy("1very777", "1very777") IOError: cannot copy 1very777 to 1very777: <os error>
+fetch.stat() TypeError: fetch.stat takes 1 argument, got 0 | such fix: fetch.stat(path)
+fetch.stat(none, none) TypeError: fetch.stat takes 1 argument, got 2 | such fix: fetch.stat(path)
+fetch.stat(nope = none) TypeError: fetch.stat has no parameter nope | such fix: fetch.stat(path)
+fetch.stat(none) TypeError: fetch.stat needs a Str, got a None
+fetch.stat(true) TypeError: fetch.stat needs a Str, got a Bool
+fetch.stat(3) TypeError: fetch.stat needs a Str, got an Int
+fetch.stat(2.5) TypeError: fetch.stat needs a Str, got a Float
+fetch.stat(dec("1.5")) TypeError: fetch.stat needs a Str, got a Decimal
+fetch.stat("x") IOError: cannot stat x: <os error>
+fetch.stat(bytes([255])) TypeError: fetch.stat needs a Str, got a Bytes
+fetch.stat([1]) TypeError: fetch.stat needs a Str, got a List
+fetch.stat({a: 1}) TypeError: fetch.stat needs a Str, got a Dict
+fetch.stat({1}) TypeError: fetch.stat needs a Str, got a Set
+fetch.stat(Shibe()) TypeError: fetch.stat needs a Str, got a Shibe
+fetch.stat(wag) TypeError: fetch.stat needs a Str, got a Function
+fetch.stat(Shibe) TypeError: fetch.stat needs a Str, got a Class
+fetch.stat(Shibe().wag) TypeError: fetch.stat needs a Str, got a Method
+fetch.stat(err) TypeError: fetch.stat needs a Str, got a ValueError
+fetch.stat(pack.bowl()) TypeError: fetch.stat needs a Str, got a Bowl
+fetch.stat("") IOError: cannot stat : <os error>
+fetch.stat("1e999") IOError: cannot stat 1e999: <os error>
+fetch.stat("UTC") IOError: cannot stat UTC: <os error>
+fetch.stat("1very777") IOError: cannot stat 1very777: <os error>
+fetch.join(none) TypeError: fetch.join takes 2 arguments, got 1 | such fix: fetch.join(a, b)
+fetch.join(none, none, none) TypeError: fetch.join takes 2 arguments, got 3 | such fix: fetch.join(a, b)
+fetch.join(nope = none) TypeError: fetch.join has no parameter nope | such fix: fetch.join(a, b)
+fetch.join(none, none) TypeError: fetch.join needs a Str, got a None
+fetch.join(true, none) TypeError: fetch.join needs a Str, got a Bool
+fetch.join(3, none) TypeError: fetch.join needs a Str, got an Int
+fetch.join(2.5, none) TypeError: fetch.join needs a Str, got a Float
+fetch.join(dec("1.5"), none) TypeError: fetch.join needs a Str, got a Decimal
+fetch.join("x", bytes([255])) TypeError: fetch.join needs a Str, got a Bytes
+fetch.join("x", [1]) TypeError: fetch.join needs a Str, got a List
+fetch.join("x", {a: 1}) TypeError: fetch.join needs a Str, got a Dict
+fetch.join("x", {1}) TypeError: fetch.join needs a Str, got a Set
+fetch.join("x", Shibe()) TypeError: fetch.join needs a Str, got a Shibe
+fetch.basename() TypeError: fetch.basename takes 1 argument, got 0 | such fix: fetch.basename(path)
+fetch.basename(none, none) TypeError: fetch.basename takes 1 argument, got 2 | such fix: fetch.basename(path)
+fetch.basename(nope = none) TypeError: fetch.basename has no parameter nope | such fix: fetch.basename(path)
+fetch.basename(none) TypeError: fetch.basename needs a Str, got a None
+fetch.basename(true) TypeError: fetch.basename needs a Str, got a Bool
+fetch.basename(3) TypeError: fetch.basename needs a Str, got an Int
+fetch.basename(2.5) TypeError: fetch.basename needs a Str, got a Float
+fetch.basename(dec("1.5")) TypeError: fetch.basename needs a Str, got a Decimal
+fetch.basename(bytes([255])) TypeError: fetch.basename needs a Str, got a Bytes
+fetch.basename([1]) TypeError: fetch.basename needs a Str, got a List
+fetch.basename({a: 1}) TypeError: fetch.basename needs a Str, got a Dict
+fetch.basename({1}) TypeError: fetch.basename needs a Str, got a Set
+fetch.basename(Shibe()) TypeError: fetch.basename needs a Str, got a Shibe
+fetch.basename(wag) TypeError: fetch.basename needs a Str, got a Function
+fetch.basename(Shibe) TypeError: fetch.basename needs a Str, got a Class
+fetch.basename(Shibe().wag) TypeError: fetch.basename needs a Str, got a Method
+fetch.basename(err) TypeError: fetch.basename needs a Str, got a ValueError
+fetch.basename(pack.bowl()) TypeError: fetch.basename needs a Str, got a Bowl
+fetch.ext() TypeError: fetch.ext takes 1 argument, got 0 | such fix: fetch.ext(path)
+fetch.ext(none, none) TypeError: fetch.ext takes 1 argument, got 2 | such fix: fetch.ext(path)
+fetch.ext(nope = none) TypeError: fetch.ext has no parameter nope | such fix: fetch.ext(path)
+fetch.ext(none) TypeError: fetch.ext needs a Str, got a None
+fetch.ext(true) TypeError: fetch.ext needs a Str, got a Bool
+fetch.ext(3) TypeError: fetch.ext needs a Str, got an Int
+fetch.ext(2.5) TypeError: fetch.ext needs a Str, got a Float
+fetch.ext(dec("1.5")) TypeError: fetch.ext needs a Str, got a Decimal
+fetch.ext(bytes([255])) TypeError: fetch.ext needs a Str, got a Bytes
+fetch.ext([1]) TypeError: fetch.ext needs a Str, got a List
+fetch.ext({a: 1}) TypeError: fetch.ext needs a Str, got a Dict
+fetch.ext({1}) TypeError: fetch.ext needs a Str, got a Set
+fetch.ext(Shibe()) TypeError: fetch.ext needs a Str, got a Shibe
+fetch.ext(wag) TypeError: fetch.ext needs a Str, got a Function
+fetch.ext(Shibe) TypeError: fetch.ext needs a Str, got a Class
+fetch.ext(Shibe().wag) TypeError: fetch.ext needs a Str, got a Method
+fetch.ext(err) TypeError: fetch.ext needs a Str, got a ValueError
+fetch.ext(pack.bowl()) TypeError: fetch.ext needs a Str, got a Bowl
+env.args(none) TypeError: env.args takes 0 arguments, got 1 | such fix: env.args()
+env.args(nope = none) TypeError: env.args has no parameter nope | such fix: env.args()
+env.get() TypeError: env.get takes 1 argument, got 0 | such fix: env.get(name)
+env.get(none, none) TypeError: env.get takes 1 argument, got 2 | such fix: env.get(name)
+env.get(nope = none) TypeError: env.get has no parameter nope | such fix: env.get(name)
+env.get(none) TypeError: env.get needs a Str, got a None
+env.get(true) TypeError: env.get needs a Str, got a Bool
+env.get(3) TypeError: env.get needs a Str, got an Int
+env.get(2.5) TypeError: env.get needs a Str, got a Float
+env.get(dec("1.5")) TypeError: env.get needs a Str, got a Decimal
+env.get(bytes([255])) TypeError: env.get needs a Str, got a Bytes
+env.get([1]) TypeError: env.get needs a Str, got a List
+env.get({a: 1}) TypeError: env.get needs a Str, got a Dict
+env.get({1}) TypeError: env.get needs a Str, got a Set
+env.get(Shibe()) TypeError: env.get needs a Str, got a Shibe
+env.get(wag) TypeError: env.get needs a Str, got a Function
+env.get(Shibe) TypeError: env.get needs a Str, got a Class
+env.get(Shibe().wag) TypeError: env.get needs a Str, got a Method
+env.get(err) TypeError: env.get needs a Str, got a ValueError
+env.get(pack.bowl()) TypeError: env.get needs a Str, got a Bowl
+env.get("") ValueError: env.get needs a variable name that is not empty and has no =, got ""
+env.exit(none, none) TypeError: env.exit takes 0 or 1 arguments, got 2 | such fix: env.exit() or env.exit(code)
+env.exit(nope = none) TypeError: env.exit has no parameter nope | such fix: env.exit() or env.exit(code)
+env.exit(true) TypeError: env.exit needs an Int code, got a Bool
+env.exit(2.5) TypeError: env.exit needs an Int code, got a Float
+env.exit(dec("1.5")) TypeError: env.exit needs an Int code, got a Decimal
+env.exit("x") TypeError: env.exit needs an Int code, got a Str
+env.exit(bytes([255])) TypeError: env.exit needs an Int code, got a Bytes
+env.exit([1]) TypeError: env.exit needs an Int code, got a List
+env.exit({a: 1}) TypeError: env.exit needs an Int code, got a Dict
+env.exit({1}) TypeError: env.exit needs an Int code, got a Set
+env.exit(Shibe()) TypeError: env.exit needs an Int code, got a Shibe
+env.exit(wag) TypeError: env.exit needs an Int code, got a Function
+env.exit(Shibe) TypeError: env.exit needs an Int code, got a Class
+env.exit(Shibe().wag) TypeError: env.exit needs an Int code, got a Method
+env.exit(err) TypeError: env.exit needs an Int code, got a ValueError
+env.exit(pack.bowl()) TypeError: env.exit needs an Int code, got a Bowl
+env.exit(-1) ValueError: an exit code is 0 to 255, got -1 | such fix: use a code from 0 to 255
+env.exit(2 ** 70) ValueError: an exit code is 0 to 255, got 1180591620717411303424 | such fix: use a code from 0 to 255
+env.exit(10 ** 400) ValueError: an exit code is 0 to 255, got 1000000000…0000000000 (401 digits) | such fix: use a code from 0 to 255
+env.exit(253402300800) ValueError: an exit code is 0 to 255, got 253402300800 | such fix: use a code from 0 to 255
+env.whine() TypeError: env.whine takes 1 argument, got 0 | such fix: env.whine(x)
+env.whine(none, none) TypeError: env.whine takes 1 argument, got 2 | such fix: env.whine(x)
+env.whine(nope = none) TypeError: env.whine has no parameter nope | such fix: env.whine(x)
+env.slurp(none) TypeError: env.slurp takes 0 arguments, got 1 | such fix: env.slurp()
+env.slurp(nope = none) TypeError: env.slurp has no parameter nope | such fix: env.slurp()
+howl.listen(none) TypeError: howl.listen takes 2 arguments, got 1 | such fix: howl.listen(host, port)
+howl.listen(none, none, none) TypeError: howl.listen takes 2 arguments, got 3 | such fix: howl.listen(host, port)
+howl.listen(nope = none) TypeError: howl.listen has no parameter nope | such fix: howl.listen(host, port)
+howl.listen(none, none) TypeError: howl.listen needs a Str, got a None
+howl.listen(true, none) TypeError: howl.listen needs a Str, got a Bool
+howl.listen(3, none) TypeError: howl.listen needs a Str, got an Int
+howl.listen(2.5, none) TypeError: howl.listen needs a Str, got a Float
+howl.listen(dec("1.5"), none) TypeError: howl.listen needs a Str, got a Decimal
+howl.listen("x", none) TypeError: howl.listen needs an Int, got a None
+howl.listen("x", true) TypeError: howl.listen needs an Int, got a Bool
+howl.listen("x", 2.5) TypeError: howl.listen needs an Int, got a Float
+howl.listen("x", dec("1.5")) TypeError: howl.listen needs an Int, got a Decimal
+howl.listen("x", "x") TypeError: howl.listen needs an Int, got a Str
+howl.listen("x", bytes([255])) TypeError: howl.listen needs an Int, got a Bytes
+howl.listen("x", [1]) TypeError: howl.listen needs an Int, got a List
+howl.listen("x", {a: 1}) TypeError: howl.listen needs an Int, got a Dict
+howl.listen("x", {1}) TypeError: howl.listen needs an Int, got a Set
+howl.listen("x", Shibe()) TypeError: howl.listen needs an Int, got a Shibe
+howl.listen("x", -1) ValueError: a port must be between 0 and 65535, got -1
+howl.listen("x", 2 ** 70) ValueError: howl.listen needs an Int, but 1180591620717411303424 is too large
+howl.listen("x", 10 ** 400) ValueError: howl.listen needs an Int, but 1000000000…0000000000 (401 digits) is too large
+howl.listen("x", 253402300800) ValueError: a port must be between 0 and 65535, got 253402300800
+howl.listen(bytes([255]), none) TypeError: howl.listen needs a Str, got a Bytes
+howl.listen([1], none) TypeError: howl.listen needs a Str, got a List
+howl.listen({a: 1}, none) TypeError: howl.listen needs a Str, got a Dict
+howl.listen({1}, none) TypeError: howl.listen needs a Str, got a Set
+howl.listen(Shibe(), none) TypeError: howl.listen needs a Str, got a Shibe
+howl.connect(none) TypeError: howl.connect takes 2 or 3 arguments, got 1 | such fix: howl.connect(host, port) or howl.connect(host, port, secs)
+howl.connect(none, none, none, none) TypeError: howl.connect takes 2 or 3 arguments, got 4 | such fix: howl.connect(host, port) or howl.connect(host, port, secs)
+howl.connect(nope = none) TypeError: howl.connect has no parameter nope | such fix: howl.connect(host, port) or howl.connect(host, port, secs)
+howl.connect(none, none) TypeError: howl.connect needs a Str, got a None
+howl.connect(true, none) TypeError: howl.connect needs a Str, got a Bool
+howl.connect(3, none) TypeError: howl.connect needs a Str, got an Int
+howl.connect(2.5, none) TypeError: howl.connect needs a Str, got a Float
+howl.connect(dec("1.5"), none) TypeError: howl.connect needs a Str, got a Decimal
+howl.connect("x", none) TypeError: howl.connect needs an Int, got a None
+howl.connect("x", true) TypeError: howl.connect needs an Int, got a Bool
+howl.connect("x", 2.5) TypeError: howl.connect needs an Int, got a Float
+howl.connect("x", dec("1.5")) TypeError: howl.connect needs an Int, got a Decimal
+howl.connect("x", "x") TypeError: howl.connect needs an Int, got a Str
+howl.connect("x", bytes([255])) TypeError: howl.connect needs an Int, got a Bytes
+howl.connect("x", [1]) TypeError: howl.connect needs an Int, got a List
+howl.connect("x", {a: 1}) TypeError: howl.connect needs an Int, got a Dict
+howl.connect("x", {1}) TypeError: howl.connect needs an Int, got a Set
+howl.connect("x", Shibe()) TypeError: howl.connect needs an Int, got a Shibe
+howl.connect("x", -1) ValueError: a port must be between 0 and 65535, got -1
+howl.connect("x", 2 ** 70) ValueError: howl.connect needs an Int, but 1180591620717411303424 is too large
+howl.connect("x", 10 ** 400) ValueError: howl.connect needs an Int, but 1000000000…0000000000 (401 digits) is too large
+howl.connect("x", 253402300800) ValueError: a port must be between 0 and 65535, got 253402300800
+howl.connect(bytes([255]), none) TypeError: howl.connect needs a Str, got a Bytes
+howl.connect([1], none) TypeError: howl.connect needs a Str, got a List
+howl.connect({a: 1}, none) TypeError: howl.connect needs a Str, got a Dict
+howl.connect({1}, none) TypeError: howl.connect needs a Str, got a Set
+howl.connect(Shibe(), none) TypeError: howl.connect needs a Str, got a Shibe
+howl.accept() TypeError: howl.accept takes 1 or 2 arguments, got 0 | such fix: howl.accept(listener) or howl.accept(listener, secs)
+howl.accept(none, none, none) TypeError: howl.accept takes 1 or 2 arguments, got 3 | such fix: howl.accept(listener) or howl.accept(listener, secs)
+howl.accept(nope = none) TypeError: howl.accept has no parameter nope | such fix: howl.accept(listener) or howl.accept(listener, secs)
+howl.accept(none) TypeError: howl.accept needs a Socket, got a None
+howl.accept(true) TypeError: howl.accept needs a Socket, got a Bool
+howl.accept(3) TypeError: howl.accept needs a Socket, got an Int
+howl.accept(2.5) TypeError: howl.accept needs a Socket, got a Float
+howl.accept(dec("1.5")) TypeError: howl.accept needs a Socket, got a Decimal
+howl.accept("x") TypeError: howl.accept needs a Socket, got a Str
+howl.accept(bytes([255])) TypeError: howl.accept needs a Socket, got a Bytes
+howl.accept([1]) TypeError: howl.accept needs a Socket, got a List
+howl.accept({a: 1}) TypeError: howl.accept needs a Socket, got a Dict
+howl.accept({1}) TypeError: howl.accept needs a Socket, got a Set
+howl.accept(Shibe()) TypeError: howl.accept needs a Socket, got a Shibe
+howl.accept(wag) TypeError: howl.accept needs a Socket, got a Function
+howl.accept(Shibe) TypeError: howl.accept needs a Socket, got a Class
+howl.accept(Shibe().wag) TypeError: howl.accept needs a Socket, got a Method
+howl.accept(err) TypeError: howl.accept needs a Socket, got a ValueError
+howl.accept(pack.bowl()) TypeError: howl.accept needs a Socket, got a Bowl
+howl.port() TypeError: howl.port takes 1 argument, got 0 | such fix: howl.port(sock)
+howl.port(none, none) TypeError: howl.port takes 1 argument, got 2 | such fix: howl.port(sock)
+howl.port(nope = none) TypeError: howl.port has no parameter nope | such fix: howl.port(sock)
+howl.port(none) TypeError: howl.port needs a Socket, got a None
+howl.port(true) TypeError: howl.port needs a Socket, got a Bool
+howl.port(3) TypeError: howl.port needs a Socket, got an Int
+howl.port(2.5) TypeError: howl.port needs a Socket, got a Float
+howl.port(dec("1.5")) TypeError: howl.port needs a Socket, got a Decimal
+howl.port("x") TypeError: howl.port needs a Socket, got a Str
+howl.port(bytes([255])) TypeError: howl.port needs a Socket, got a Bytes
+howl.port([1]) TypeError: howl.port needs a Socket, got a List
+howl.port({a: 1}) TypeError: howl.port needs a Socket, got a Dict
+howl.port({1}) TypeError: howl.port needs a Socket, got a Set
+howl.port(Shibe()) TypeError: howl.port needs a Socket, got a Shibe
+howl.port(wag) TypeError: howl.port needs a Socket, got a Function
+howl.port(Shibe) TypeError: howl.port needs a Socket, got a Class
+howl.port(Shibe().wag) TypeError: howl.port needs a Socket, got a Method
+howl.port(err) TypeError: howl.port needs a Socket, got a ValueError
+howl.port(pack.bowl()) TypeError: howl.port needs a Socket, got a Bowl
+howl.peer() TypeError: howl.peer takes 1 argument, got 0 | such fix: howl.peer(sock)
+howl.peer(none, none) TypeError: howl.peer takes 1 argument, got 2 | such fix: howl.peer(sock)
+howl.peer(nope = none) TypeError: howl.peer has no parameter nope | such fix: howl.peer(sock)
+howl.peer(none) TypeError: howl.peer needs a Socket, got a None
+howl.peer(true) TypeError: howl.peer needs a Socket, got a Bool
+howl.peer(3) TypeError: howl.peer needs a Socket, got an Int
+howl.peer(2.5) TypeError: howl.peer needs a Socket, got a Float
+howl.peer(dec("1.5")) TypeError: howl.peer needs a Socket, got a Decimal
+howl.peer("x") TypeError: howl.peer needs a Socket, got a Str
+howl.peer(bytes([255])) TypeError: howl.peer needs a Socket, got a Bytes
+howl.peer([1]) TypeError: howl.peer needs a Socket, got a List
+howl.peer({a: 1}) TypeError: howl.peer needs a Socket, got a Dict
+howl.peer({1}) TypeError: howl.peer needs a Socket, got a Set
+howl.peer(Shibe()) TypeError: howl.peer needs a Socket, got a Shibe
+howl.peer(wag) TypeError: howl.peer needs a Socket, got a Function
+howl.peer(Shibe) TypeError: howl.peer needs a Socket, got a Class
+howl.peer(Shibe().wag) TypeError: howl.peer needs a Socket, got a Method
+howl.peer(err) TypeError: howl.peer needs a Socket, got a ValueError
+howl.peer(pack.bowl()) TypeError: howl.peer needs a Socket, got a Bowl
+howl.send(none) TypeError: howl.send takes 2 arguments, got 1 | such fix: howl.send(conn, text)
+howl.send(none, none, none) TypeError: howl.send takes 2 arguments, got 3 | such fix: howl.send(conn, text)
+howl.send(nope = none) TypeError: howl.send has no parameter nope | such fix: howl.send(conn, text)
+howl.send(none, none) TypeError: howl.send needs a Socket, got a None
+howl.send(true, none) TypeError: howl.send needs a Socket, got a Bool
+howl.send(3, none) TypeError: howl.send needs a Socket, got an Int
+howl.send(2.5, none) TypeError: howl.send needs a Socket, got a Float
+howl.send(dec("1.5"), none) TypeError: howl.send needs a Socket, got a Decimal
+howl.send("x", none) TypeError: howl.send needs a Socket, got a Str
+howl.send(bytes([255]), none) TypeError: howl.send needs a Socket, got a Bytes
+howl.send([1], none) TypeError: howl.send needs a Socket, got a List
+howl.send({a: 1}, none) TypeError: howl.send needs a Socket, got a Dict
+howl.send({1}, none) TypeError: howl.send needs a Socket, got a Set
+howl.send(Shibe(), none) TypeError: howl.send needs a Socket, got a Shibe
+howl.send_bytes(none) TypeError: howl.send_bytes takes 2 arguments, got 1 | such fix: howl.send_bytes(conn, bytes)
+howl.send_bytes(none, none, none) TypeError: howl.send_bytes takes 2 arguments, got 3 | such fix: howl.send_bytes(conn, bytes)
+howl.send_bytes(nope = none) TypeError: howl.send_bytes has no parameter nope | such fix: howl.send_bytes(conn, bytes)
+howl.send_bytes(none, none) TypeError: howl.send_bytes needs a Socket, got a None
+howl.send_bytes(true, none) TypeError: howl.send_bytes needs a Socket, got a Bool
+howl.send_bytes(3, none) TypeError: howl.send_bytes needs a Socket, got an Int
+howl.send_bytes(2.5, none) TypeError: howl.send_bytes needs a Socket, got a Float
+howl.send_bytes(dec("1.5"), none) TypeError: howl.send_bytes needs a Socket, got a Decimal
+howl.send_bytes("x", none) TypeError: howl.send_bytes needs a Socket, got a Str
+howl.send_bytes(bytes([255]), none) TypeError: howl.send_bytes needs a Socket, got a Bytes
+howl.send_bytes([1], none) TypeError: howl.send_bytes needs a Socket, got a List
+howl.send_bytes({a: 1}, none) TypeError: howl.send_bytes needs a Socket, got a Dict
+howl.send_bytes({1}, none) TypeError: howl.send_bytes needs a Socket, got a Set
+howl.send_bytes(Shibe(), none) TypeError: howl.send_bytes needs a Socket, got a Shibe
+howl.recv(none) TypeError: howl.recv takes 2 arguments, got 1 | such fix: howl.recv(conn, max_bytes)
+howl.recv(none, none, none) TypeError: howl.recv takes 2 arguments, got 3 | such fix: howl.recv(conn, max_bytes)
+howl.recv(nope = none) TypeError: howl.recv has no parameter nope | such fix: howl.recv(conn, max_bytes)
+howl.recv(none, none) TypeError: howl.recv needs a Socket, got a None
+howl.recv(true, none) TypeError: howl.recv needs a Socket, got a Bool
+howl.recv(3, none) TypeError: howl.recv needs a Socket, got an Int
+howl.recv(2.5, none) TypeError: howl.recv needs a Socket, got a Float
+howl.recv(dec("1.5"), none) TypeError: howl.recv needs a Socket, got a Decimal
+howl.recv("x", none) TypeError: howl.recv needs a Socket, got a Str
+howl.recv(bytes([255]), none) TypeError: howl.recv needs a Socket, got a Bytes
+howl.recv([1], none) TypeError: howl.recv needs a Socket, got a List
+howl.recv({a: 1}, none) TypeError: howl.recv needs a Socket, got a Dict
+howl.recv({1}, none) TypeError: howl.recv needs a Socket, got a Set
+howl.recv(Shibe(), none) TypeError: howl.recv needs a Socket, got a Shibe
+howl.recv_bytes(none) TypeError: howl.recv_bytes takes 2 arguments, got 1 | such fix: howl.recv_bytes(conn, max_bytes)
+howl.recv_bytes(none, none, none) TypeError: howl.recv_bytes takes 2 arguments, got 3 | such fix: howl.recv_bytes(conn, max_bytes)
+howl.recv_bytes(nope = none) TypeError: howl.recv_bytes has no parameter nope | such fix: howl.recv_bytes(conn, max_bytes)
+howl.recv_bytes(none, none) TypeError: howl.recv_bytes needs a Socket, got a None
+howl.recv_bytes(true, none) TypeError: howl.recv_bytes needs a Socket, got a Bool
+howl.recv_bytes(3, none) TypeError: howl.recv_bytes needs a Socket, got an Int
+howl.recv_bytes(2.5, none) TypeError: howl.recv_bytes needs a Socket, got a Float
+howl.recv_bytes(dec("1.5"), none) TypeError: howl.recv_bytes needs a Socket, got a Decimal
+howl.recv_bytes("x", none) TypeError: howl.recv_bytes needs a Socket, got a Str
+howl.recv_bytes(bytes([255]), none) TypeError: howl.recv_bytes needs a Socket, got a Bytes
+howl.recv_bytes([1], none) TypeError: howl.recv_bytes needs a Socket, got a List
+howl.recv_bytes({a: 1}, none) TypeError: howl.recv_bytes needs a Socket, got a Dict
+howl.recv_bytes({1}, none) TypeError: howl.recv_bytes needs a Socket, got a Set
+howl.recv_bytes(Shibe(), none) TypeError: howl.recv_bytes needs a Socket, got a Shibe
+howl.recv_line() TypeError: howl.recv_line takes 1 or 2 arguments, got 0 | such fix: howl.recv_line(conn) or howl.recv_line(conn, max_bytes)
+howl.recv_line(none, none, none) TypeError: howl.recv_line takes 1 or 2 arguments, got 3 | such fix: howl.recv_line(conn) or howl.recv_line(conn, max_bytes)
+howl.recv_line(nope = none) TypeError: howl.recv_line has no parameter nope | such fix: howl.recv_line(conn) or howl.recv_line(conn, max_bytes)
+howl.recv_line(none) TypeError: howl.recv_line needs a Socket, got a None
+howl.recv_line(true) TypeError: howl.recv_line needs a Socket, got a Bool
+howl.recv_line(3) TypeError: howl.recv_line needs a Socket, got an Int
+howl.recv_line(2.5) TypeError: howl.recv_line needs a Socket, got a Float
+howl.recv_line(dec("1.5")) TypeError: howl.recv_line needs a Socket, got a Decimal
+howl.recv_line("x") TypeError: howl.recv_line needs a Socket, got a Str
+howl.recv_line(bytes([255])) TypeError: howl.recv_line needs a Socket, got a Bytes
+howl.recv_line([1]) TypeError: howl.recv_line needs a Socket, got a List
+howl.recv_line({a: 1}) TypeError: howl.recv_line needs a Socket, got a Dict
+howl.recv_line({1}) TypeError: howl.recv_line needs a Socket, got a Set
+howl.recv_line(Shibe()) TypeError: howl.recv_line needs a Socket, got a Shibe
+howl.recv_line(wag) TypeError: howl.recv_line needs a Socket, got a Function
+howl.recv_line(Shibe) TypeError: howl.recv_line needs a Socket, got a Class
+howl.recv_line(Shibe().wag) TypeError: howl.recv_line needs a Socket, got a Method
+howl.recv_line(err) TypeError: howl.recv_line needs a Socket, got a ValueError
+howl.recv_line(pack.bowl()) TypeError: howl.recv_line needs a Socket, got a Bowl
+howl.close() TypeError: howl.close takes 1 argument, got 0 | such fix: howl.close(sock)
+howl.close(none, none) TypeError: howl.close takes 1 argument, got 2 | such fix: howl.close(sock)
+howl.close(nope = none) TypeError: howl.close has no parameter nope | such fix: howl.close(sock)
+howl.close(none) TypeError: howl.close needs a Socket, got a None
+howl.close(true) TypeError: howl.close needs a Socket, got a Bool
+howl.close(3) TypeError: howl.close needs a Socket, got an Int
+howl.close(2.5) TypeError: howl.close needs a Socket, got a Float
+howl.close(dec("1.5")) TypeError: howl.close needs a Socket, got a Decimal
+howl.close("x") TypeError: howl.close needs a Socket, got a Str
+howl.close(bytes([255])) TypeError: howl.close needs a Socket, got a Bytes
+howl.close([1]) TypeError: howl.close needs a Socket, got a List
+howl.close({a: 1}) TypeError: howl.close needs a Socket, got a Dict
+howl.close({1}) TypeError: howl.close needs a Socket, got a Set
+howl.close(Shibe()) TypeError: howl.close needs a Socket, got a Shibe
+howl.close(wag) TypeError: howl.close needs a Socket, got a Function
+howl.close(Shibe) TypeError: howl.close needs a Socket, got a Class
+howl.close(Shibe().wag) TypeError: howl.close needs a Socket, got a Method
+howl.close(err) TypeError: howl.close needs a Socket, got a ValueError
+howl.close(pack.bowl()) TypeError: howl.close needs a Socket, got a Bowl
+howl.set_timeout(none) TypeError: howl.set_timeout takes 2 arguments, got 1 | such fix: howl.set_timeout(conn, secs)
+howl.set_timeout(none, none, none) TypeError: howl.set_timeout takes 2 arguments, got 3 | such fix: howl.set_timeout(conn, secs)
+howl.set_timeout(nope = none) TypeError: howl.set_timeout has no parameter nope | such fix: howl.set_timeout(conn, secs)
+howl.set_timeout(none, none) TypeError: howl.set_timeout needs a Socket, got a None
+howl.set_timeout(true, none) TypeError: howl.set_timeout needs a Socket, got a Bool
+howl.set_timeout(3, none) TypeError: howl.set_timeout needs a Socket, got an Int
+howl.set_timeout(2.5, none) TypeError: howl.set_timeout needs a Socket, got a Float
+howl.set_timeout(dec("1.5"), none) TypeError: howl.set_timeout needs a Socket, got a Decimal
+howl.set_timeout("x", none) TypeError: howl.set_timeout needs a Socket, got a Str
+howl.set_timeout(bytes([255]), none) TypeError: howl.set_timeout needs a Socket, got a Bytes
+howl.set_timeout([1], none) TypeError: howl.set_timeout needs a Socket, got a List
+howl.set_timeout({a: 1}, none) TypeError: howl.set_timeout needs a Socket, got a Dict
+howl.set_timeout({1}, none) TypeError: howl.set_timeout needs a Socket, got a Set
+howl.set_timeout(Shibe(), none) TypeError: howl.set_timeout needs a Socket, got a Shibe
+howl.get() TypeError: howl.get takes 1 argument, got 0 | such fix: howl.get(url)
+howl.get(none, none) TypeError: howl.get takes 1 argument, got 2 | such fix: howl.get(url)
+howl.get(nope = none) TypeError: howl.get has no parameter nope | such fix: howl.get(url)
+howl.get(none) TypeError: howl.get needs a Str, got a None
+howl.get(true) TypeError: howl.get needs a Str, got a Bool
+howl.get(3) TypeError: howl.get needs a Str, got an Int
+howl.get(2.5) TypeError: howl.get needs a Str, got a Float
+howl.get(dec("1.5")) TypeError: howl.get needs a Str, got a Decimal
+howl.get("x") ValueError: "x" is not a full URL: it needs a scheme and host, like https://example.com
+howl.get(bytes([255])) TypeError: howl.get needs a Str, got a Bytes
+howl.get([1]) TypeError: howl.get needs a Str, got a List
+howl.get({a: 1}) TypeError: howl.get needs a Str, got a Dict
+howl.get({1}) TypeError: howl.get needs a Str, got a Set
+howl.get(Shibe()) TypeError: howl.get needs a Str, got a Shibe
+howl.get(wag) TypeError: howl.get needs a Str, got a Function
+howl.get(Shibe) TypeError: howl.get needs a Str, got a Class
+howl.get(Shibe().wag) TypeError: howl.get needs a Str, got a Method
+howl.get(err) TypeError: howl.get needs a Str, got a ValueError
+howl.get(pack.bowl()) TypeError: howl.get needs a Str, got a Bowl
+howl.get("") ValueError: "" is not a full URL: it needs a scheme and host, like https://example.com
+howl.get("1e999") ValueError: "1e999" is not a full URL: it needs a scheme and host, like https://example.com
+howl.get("UTC") ValueError: "UTC" is not a full URL: it needs a scheme and host, like https://example.com
+howl.get("1very777") ValueError: "1very777" is not a full URL: it needs a scheme and host, like https://example.com
+howl.post(none) TypeError: howl.post takes 2 arguments, got 1 | such fix: howl.post(url, body)
+howl.post(none, none, none) TypeError: howl.post takes 2 arguments, got 3 | such fix: howl.post(url, body)
+howl.post(nope = none) TypeError: howl.post has no parameter nope | such fix: howl.post(url, body)
+howl.post(none, none) TypeError: howl.post needs a Str, got a None
+howl.post(true, none) TypeError: howl.post needs a Str, got a Bool
+howl.post(3, none) TypeError: howl.post needs a Str, got an Int
+howl.post(2.5, none) TypeError: howl.post needs a Str, got a Float
+howl.post(dec("1.5"), none) TypeError: howl.post needs a Str, got a Decimal
+howl.post("x", "x") ValueError: "x" is not a full URL: it needs a scheme and host, like https://example.com
+howl.post("x", bytes([255])) TypeError: howl.post needs a Str, got a Bytes
+howl.post("x", [1]) TypeError: howl.post needs a Str, got a List
+howl.post("x", {a: 1}) TypeError: howl.post needs a Str, got a Dict
+howl.post("x", {1}) TypeError: howl.post needs a Str, got a Set
+howl.post("x", Shibe()) TypeError: howl.post needs a Str, got a Shibe
+howl.post("", "x") ValueError: "" is not a full URL: it needs a scheme and host, like https://example.com
+howl.post("1e999", "x") ValueError: "1e999" is not a full URL: it needs a scheme and host, like https://example.com
+howl.post("UTC", "x") ValueError: "UTC" is not a full URL: it needs a scheme and host, like https://example.com
+howl.post("1very777", "x") ValueError: "1very777" is not a full URL: it needs a scheme and host, like https://example.com
+howl.request(none) TypeError: howl.request takes 2 or 3 arguments, got 1 | such fix: howl.request(method, url) or howl.request(method, url, opts)
+howl.request(none, none, none, none) TypeError: howl.request takes 2 or 3 arguments, got 4 | such fix: howl.request(method, url) or howl.request(method, url, opts)
+howl.request(nope = none) TypeError: howl.request has no parameter nope | such fix: howl.request(method, url) or howl.request(method, url, opts)
+howl.request(none, none) TypeError: howl.request needs a Str, got a None
+howl.request(true, none) TypeError: howl.request needs a Str, got a Bool
+howl.request(3, none) TypeError: howl.request needs a Str, got an Int
+howl.request(2.5, none) TypeError: howl.request needs a Str, got a Float
+howl.request(dec("1.5"), none) TypeError: howl.request needs a Str, got a Decimal
+howl.request("x", none) ValueError: unknown HTTP method "X", expected one of GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS
+howl.request(bytes([255]), none) TypeError: howl.request needs a Str, got a Bytes
+howl.request([1], none) TypeError: howl.request needs a Str, got a List
+howl.request({a: 1}, none) TypeError: howl.request needs a Str, got a Dict
+howl.request({1}, none) TypeError: howl.request needs a Str, got a Set
+howl.request(Shibe(), none) TypeError: howl.request needs a Str, got a Shibe
+howl.request("", none) ValueError: unknown HTTP method "", expected one of GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS
+howl.request("1e999", none) ValueError: unknown HTTP method "1E999", expected one of GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS
+howl.request("UTC", none) ValueError: unknown HTTP method "UTC", expected one of GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS
+howl.request("1very777", none) ValueError: unknown HTTP method "1VERY777", expected one of GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS
+howl.request("GET", "x", none) ValueError: "x" is not a full URL: it needs a scheme and host, like https://example.com
+howl.request("GET", "x", -1) TypeError: howl.request needs a Dict for its options, got an Int
+howl.request("GET", "x", 2.5) TypeError: howl.request needs a Dict for its options, got a Float
+howl.request("GET", "x", "x") TypeError: howl.request needs a Dict for its options, got a Str
+howl.request("GET", "x", [1]) TypeError: howl.request needs a Dict for its options, got a List
+howl.request("GET", "x", {a: 1}) ValueError: howl.request got an unknown option "a", expected "headers", "body", "timeout", "max_bytes", or "bytes"
+howl.request("GET", "x", {headers: 1}) TypeError: howl.request needs a Dict for its headers, got an Int
+howl.request("GET", "x", {headers: {a: 1}}) TypeError: howl.request header "a" needs a Str value, got an Int
+howl.request("GET", "x", {body: 1}) TypeError: howl.request body needs a Str or Bytes, got an Int
+howl.request("GET", "GET", none) ValueError: "GET" is not a full URL: it needs a scheme and host, like https://example.com
+json.parse() TypeError: json.parse takes 1 or 2 arguments, got 0 | such fix: json.parse(text) or json.parse(text, opts)
+json.parse(none, none, none) TypeError: json.parse takes 1 or 2 arguments, got 3 | such fix: json.parse(text) or json.parse(text, opts)
+json.parse(nope = none) TypeError: json.parse has no parameter nope | such fix: json.parse(text) or json.parse(text, opts)
+json.parse(none) TypeError: json.parse needs a Str, got a None
+json.parse(true) TypeError: json.parse needs a Str, got a Bool
+json.parse(3) TypeError: json.parse needs a Str, got an Int
+json.parse(2.5) TypeError: json.parse needs a Str, got a Float
+json.parse(dec("1.5")) TypeError: json.parse needs a Str, got a Decimal
+json.parse("x") ValueError: json.parse: much invalid. unexpected character at offset 0
+json.parse(bytes([255])) TypeError: json.parse needs a Str, got a Bytes
+json.parse([1]) TypeError: json.parse needs a Str, got a List
+json.parse({a: 1}) TypeError: json.parse needs a Str, got a Dict
+json.parse({1}) TypeError: json.parse needs a Str, got a Set
+json.parse(Shibe()) TypeError: json.parse needs a Str, got a Shibe
+json.parse(wag) TypeError: json.parse needs a Str, got a Function
+json.parse(Shibe) TypeError: json.parse needs a Str, got a Class
+json.parse(Shibe().wag) TypeError: json.parse needs a Str, got a Method
+json.parse(err) TypeError: json.parse needs a Str, got a ValueError
+json.parse(pack.bowl()) TypeError: json.parse needs a Str, got a Bowl
+json.parse("") ValueError: json.parse: much invalid. unexpected end of input at offset 0
+json.parse("1e999") Overflow: json.parse: the number 1e999 at offset 0 is past the largest Float (about 1.8e308) | such fix: read it with {"numbers": "decimal"} or store it as a JSON string
+json.parse("1very777") ValueError: json.parse: much invalid. expected end of input at offset 1
+json.parse("x", true) TypeError: json.parse needs a Dict for its options, got a Bool
+json.parse("x", 3) TypeError: json.parse needs a Dict for its options, got an Int
+json.parse("x", 2.5) TypeError: json.parse needs a Dict for its options, got a Float
+json.parse("x", dec("1.5")) TypeError: json.parse needs a Dict for its options, got a Decimal
+json.parse("x", "x") TypeError: json.parse needs a Dict for its options, got a Str
+json.parse("x", bytes([255])) TypeError: json.parse needs a Dict for its options, got a Bytes
+json.parse("x", [1]) TypeError: json.parse needs a Dict for its options, got a List
+json.parse("x", {a: 1}) ValueError: json.parse got an unknown option "a", expected "numbers"
+json.parse("x", {1}) TypeError: json.parse needs a Dict for its options, got a Set
+json.parse("x", Shibe()) TypeError: json.parse needs a Dict for its options, got a Shibe
+json.emit() TypeError: json.emit takes 1 argument, got 0 | such fix: json.emit(value)
+json.emit(none, none) TypeError: json.emit takes 1 argument, got 2 | such fix: json.emit(value)
+json.emit(nope = none) TypeError: json.emit has no parameter nope | such fix: json.emit(value)
+json.emit(bytes([255])) TypeError: json.emit cannot serialize a Bytes
+json.emit({1}) TypeError: json.emit cannot serialize a Set | such fix: json has no sets: emit a List instead, such as sorted(s)
+json.emit(Shibe()) TypeError: json.emit cannot serialize a Shibe
+json.emit(wag) TypeError: json.emit cannot serialize a Function
+json.emit(Shibe) TypeError: json.emit cannot serialize a Class
+json.emit(Shibe().wag) TypeError: json.emit cannot serialize a Method
+json.emit(err) TypeError: json.emit cannot serialize a ValueError
+json.emit(pack.bowl()) TypeError: json.emit cannot serialize a Bowl
+json.emit(nan) ValueError: json.emit cannot serialize a Float that is not finite
+dson.parse() TypeError: dson.parse takes 1 argument, got 0 | such fix: dson.parse(text)
+dson.parse(none, none) TypeError: dson.parse takes 1 argument, got 2 | such fix: dson.parse(text)
+dson.parse(nope = none) TypeError: dson.parse has no parameter nope | such fix: dson.parse(text)
+dson.parse(none) TypeError: dson.parse needs a Str, got a None
+dson.parse(true) TypeError: dson.parse needs a Str, got a Bool
+dson.parse(3) TypeError: dson.parse needs a Str, got an Int
+dson.parse(2.5) TypeError: dson.parse needs a Str, got a Float
+dson.parse(dec("1.5")) TypeError: dson.parse needs a Str, got a Decimal
+dson.parse("x") ValueError: dson.parse: much invalid. unexpected word 'x' at offset 0
+dson.parse(bytes([255])) TypeError: dson.parse needs a Str, got a Bytes
+dson.parse([1]) TypeError: dson.parse needs a Str, got a List
+dson.parse({a: 1}) TypeError: dson.parse needs a Str, got a Dict
+dson.parse({1}) TypeError: dson.parse needs a Str, got a Set
+dson.parse(Shibe()) TypeError: dson.parse needs a Str, got a Shibe
+dson.parse(wag) TypeError: dson.parse needs a Str, got a Function
+dson.parse(Shibe) TypeError: dson.parse needs a Str, got a Class
+dson.parse(Shibe().wag) TypeError: dson.parse needs a Str, got a Method
+dson.parse(err) TypeError: dson.parse needs a Str, got a ValueError
+dson.parse(pack.bowl()) TypeError: dson.parse needs a Str, got a Bowl
+dson.parse("") ValueError: dson.parse: much invalid. expected a value at offset 0
+dson.parse("1e999") ValueError: dson.parse: much invalid. unexpected word 'e' at offset 1
+dson.parse("UTC") ValueError: dson.parse: much invalid. unexpected word 'UTC' at offset 0
+dson.parse("1very777") Overflow: dson.parse: the number 1very777 at offset 0 is past the largest Float (about 1.8e308) | such fix: store it as a DSON string instead
+dson.emit() TypeError: dson.emit takes 1 argument, got 0 | such fix: dson.emit(value)
+dson.emit(none, none) TypeError: dson.emit takes 1 argument, got 2 | such fix: dson.emit(value)
+dson.emit(nope = none) TypeError: dson.emit has no parameter nope | such fix: dson.emit(value)
+dson.emit(dec("1.5")) TypeError: dson.emit cannot serialize a Decimal
+dson.emit(bytes([255])) TypeError: dson.emit cannot serialize a Bytes
+dson.emit({1}) TypeError: dson.emit cannot serialize a Set | such fix: dson has no sets: emit a List instead, such as sorted(s)
+dson.emit(Shibe()) TypeError: dson.emit cannot serialize a Shibe
+dson.emit(wag) TypeError: dson.emit cannot serialize a Function
+dson.emit(Shibe) TypeError: dson.emit cannot serialize a Class
+dson.emit(Shibe().wag) TypeError: dson.emit cannot serialize a Method
+dson.emit(err) TypeError: dson.emit cannot serialize a ValueError
+dson.emit(pack.bowl()) TypeError: dson.emit cannot serialize a Bowl
+dson.emit(nan) ValueError: dson.emit cannot serialize a Float that is not finite
+nap.now(none) TypeError: nap.now takes 0 arguments, got 1 | such fix: nap.now()
+nap.now(nope = none) TypeError: nap.now has no parameter nope | such fix: nap.now()
+nap.mono(none) TypeError: nap.mono takes 0 arguments, got 1 | such fix: nap.mono()
+nap.mono(nope = none) TypeError: nap.mono has no parameter nope | such fix: nap.mono()
+nap.rest() TypeError: nap.rest takes 1 argument, got 0 | such fix: nap.rest(seconds)
+nap.rest(none, none) TypeError: nap.rest takes 1 argument, got 2 | such fix: nap.rest(seconds)
+nap.rest(nope = none) TypeError: nap.rest has no parameter nope | such fix: nap.rest(seconds)
+nap.rest(none) TypeError: nap.rest needs a number of seconds, got a None
+nap.rest(true) TypeError: nap.rest needs a number of seconds, got a Bool
+nap.rest(dec("1.5")) TypeError: nap.rest needs a number of seconds, got a Decimal
+nap.rest("x") TypeError: nap.rest needs a number of seconds, got a Str
+nap.rest(bytes([255])) TypeError: nap.rest needs a number of seconds, got a Bytes
+nap.rest([1]) TypeError: nap.rest needs a number of seconds, got a List
+nap.rest({a: 1}) TypeError: nap.rest needs a number of seconds, got a Dict
+nap.rest({1}) TypeError: nap.rest needs a number of seconds, got a Set
+nap.rest(Shibe()) TypeError: nap.rest needs a number of seconds, got a Shibe
+nap.rest(wag) TypeError: nap.rest needs a number of seconds, got a Function
+nap.rest(Shibe) TypeError: nap.rest needs a number of seconds, got a Class
+nap.rest(Shibe().wag) TypeError: nap.rest needs a number of seconds, got a Method
+nap.rest(err) TypeError: nap.rest needs a number of seconds, got a ValueError
+nap.rest(pack.bowl()) TypeError: nap.rest needs a number of seconds, got a Bowl
+nap.rest(-1) ValueError: nap.rest cannot wait -1 seconds: the duration must be finite and not negative
+nap.rest(10 ** 400) Overflow: nap.rest needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
+nap.rest(-2.5) ValueError: nap.rest cannot wait -2.5 seconds: the duration must be finite and not negative
+nap.rest(nan) ValueError: nap.rest cannot wait NaN seconds: the duration must be finite and not negative
+nap.rest(inf) ValueError: nap.rest cannot wait inf seconds: the duration must be finite and not negative
+nap.stamp() TypeError: nap.stamp takes 1 or 2 arguments, got 0 | such fix: nap.stamp(secs) or nap.stamp(secs, zone)
+nap.stamp(none, none, none) TypeError: nap.stamp takes 1 or 2 arguments, got 3 | such fix: nap.stamp(secs) or nap.stamp(secs, zone)
+nap.stamp(nope = none) TypeError: nap.stamp has no parameter nope | such fix: nap.stamp(secs) or nap.stamp(secs, zone)
+nap.stamp(none) TypeError: nap.stamp needs a number, got a None
+nap.stamp(true) TypeError: nap.stamp needs a number, got a Bool
+nap.stamp(dec("1.5")) TypeError: nap.stamp needs a number, got a Decimal
+nap.stamp("x") TypeError: nap.stamp needs a number, got a Str
+nap.stamp(bytes([255])) TypeError: nap.stamp needs a number, got a Bytes
+nap.stamp([1]) TypeError: nap.stamp needs a number, got a List
+nap.stamp({a: 1}) TypeError: nap.stamp needs a number, got a Dict
+nap.stamp({1}) TypeError: nap.stamp needs a number, got a Set
+nap.stamp(Shibe()) TypeError: nap.stamp needs a number, got a Shibe
+nap.stamp(wag) TypeError: nap.stamp needs a number, got a Function
+nap.stamp(Shibe) TypeError: nap.stamp needs a number, got a Class
+nap.stamp(Shibe().wag) TypeError: nap.stamp needs a number, got a Method
+nap.stamp(err) TypeError: nap.stamp needs a number, got a ValueError
+nap.stamp(pack.bowl()) TypeError: nap.stamp needs a number, got a Bowl
+nap.stamp(2 ** 70) ValueError: nap.stamp needs a timestamp from -62167219200 to 253402300799 (the years 0000 to 9999, which nap.parse reads back), got 1180591620717411303424
+nap.stamp(10 ** 400) Overflow: nap.stamp needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
+nap.stamp(253402300800) ValueError: nap.stamp needs a timestamp from -62167219200 to 253402300799 (the years 0000 to 9999, which nap.parse reads back), got 253402300800
+nap.stamp(nan) ValueError: nap.stamp needs a timestamp from -62167219200 to 253402300799 (the years 0000 to 9999, which nap.parse reads back), got NaN
+nap.stamp(inf) ValueError: nap.stamp needs a timestamp from -62167219200 to 253402300799 (the years 0000 to 9999, which nap.parse reads back), got inf
+nap.stamp(3, true) TypeError: nap.stamp needs a Str, got a Bool
+nap.stamp(3, 3) TypeError: nap.stamp needs a Str, got an Int
+nap.stamp(3, 2.5) TypeError: nap.stamp needs a Str, got a Float
+nap.stamp(3, dec("1.5")) TypeError: nap.stamp needs a Str, got a Decimal
+nap.stamp(3, "x") ValueError: nap.stamp: unknown time zone "x", expected an IANA name like "Europe/Amsterdam" or "UTC"
+nap.stamp(3, bytes([255])) TypeError: nap.stamp needs a Str, got a Bytes
+nap.stamp(3, [1]) TypeError: nap.stamp needs a Str, got a List
+nap.stamp(3, {a: 1}) TypeError: nap.stamp needs a Str, got a Dict
+nap.stamp(3, {1}) TypeError: nap.stamp needs a Str, got a Set
+nap.stamp(3, Shibe()) TypeError: nap.stamp needs a Str, got a Shibe
+nap.stamp(3, "") ValueError: nap.stamp: unknown time zone "", expected an IANA name like "Europe/Amsterdam" or "UTC"
+nap.stamp(3, "1e999") ValueError: nap.stamp: unknown time zone "1e999", expected an IANA name like "Europe/Amsterdam" or "UTC"
+nap.stamp(3, "1very777") ValueError: nap.stamp: unknown time zone "1very777", expected an IANA name like "Europe/Amsterdam" or "UTC"
+nap.stamp(2 ** 70, "UTC") ValueError: nap.stamp needs a timestamp whose local time in "UTC" falls in the years 0000 to 9999, got 1180591620717411303424
+nap.stamp(253402300800, "UTC") ValueError: nap.stamp needs a timestamp from -377705023201 to 253402207200 (-9999-01-02T01:59:59Z to 9999-12-30T22:00:00Z, the span the time zone rules cover), got 253402300800
+nap.stamp(nan, "UTC") ValueError: nap.stamp needs a timestamp whose local time in "UTC" falls in the years 0000 to 9999, got NaN
+nap.stamp(inf, "UTC") ValueError: nap.stamp needs a timestamp whose local time in "UTC" falls in the years 0000 to 9999, got inf
+nap.offset(none) TypeError: nap.offset takes 2 arguments, got 1 | such fix: nap.offset(secs, zone)
+nap.offset(none, none, none) TypeError: nap.offset takes 2 arguments, got 3 | such fix: nap.offset(secs, zone)
+nap.offset(nope = none) TypeError: nap.offset has no parameter nope | such fix: nap.offset(secs, zone)
+nap.offset(none, none) TypeError: nap.offset needs a number, got a None
+nap.offset(true, none) TypeError: nap.offset needs a number, got a Bool
+nap.offset(3, none) TypeError: nap.offset needs a Str, got a None
+nap.offset(3, true) TypeError: nap.offset needs a Str, got a Bool
+nap.offset(3, 3) TypeError: nap.offset needs a Str, got an Int
+nap.offset(3, 2.5) TypeError: nap.offset needs a Str, got a Float
+nap.offset(3, dec("1.5")) TypeError: nap.offset needs a Str, got a Decimal
+nap.offset(3, "x") ValueError: nap.offset: unknown time zone "x", expected an IANA name like "Europe/Amsterdam" or "UTC"
+nap.offset(3, bytes([255])) TypeError: nap.offset needs a Str, got a Bytes
+nap.offset(3, [1]) TypeError: nap.offset needs a Str, got a List
+nap.offset(3, {a: 1}) TypeError: nap.offset needs a Str, got a Dict
+nap.offset(3, {1}) TypeError: nap.offset needs a Str, got a Set
+nap.offset(3, Shibe()) TypeError: nap.offset needs a Str, got a Shibe
+nap.offset(3, "") ValueError: nap.offset: unknown time zone "", expected an IANA name like "Europe/Amsterdam" or "UTC"
+nap.offset(3, "1e999") ValueError: nap.offset: unknown time zone "1e999", expected an IANA name like "Europe/Amsterdam" or "UTC"
+nap.offset(3, "1very777") ValueError: nap.offset: unknown time zone "1very777", expected an IANA name like "Europe/Amsterdam" or "UTC"
+nap.offset(dec("1.5"), none) TypeError: nap.offset needs a number, got a Decimal
+nap.offset("x", none) TypeError: nap.offset needs a number, got a Str
+nap.offset(bytes([255]), none) TypeError: nap.offset needs a number, got a Bytes
+nap.offset([1], none) TypeError: nap.offset needs a number, got a List
+nap.offset({a: 1}, none) TypeError: nap.offset needs a number, got a Dict
+nap.offset({1}, none) TypeError: nap.offset needs a number, got a Set
+nap.offset(Shibe(), none) TypeError: nap.offset needs a number, got a Shibe
+nap.offset(2 ** 70, none) ValueError: nap.offset needs a timestamp from -377705023201 to 253402207200 (-9999-01-02T01:59:59Z to 9999-12-30T22:00:00Z, the span the time zone rules cover), got 1180591620717411303424
+nap.offset(10 ** 400, none) Overflow: nap.offset needs a number a Float can hold, but this Int is past the largest Float (about 1.8e308)
+nap.offset(253402300800, none) ValueError: nap.offset needs a timestamp from -377705023201 to 253402207200 (-9999-01-02T01:59:59Z to 9999-12-30T22:00:00Z, the span the time zone rules cover), got 253402300800
+nap.offset(nan, none) ValueError: nap.offset needs a timestamp from -377705023201 to 253402207200 (-9999-01-02T01:59:59Z to 9999-12-30T22:00:00Z, the span the time zone rules cover), got NaN
+nap.offset(inf, none) ValueError: nap.offset needs a timestamp from -377705023201 to 253402207200 (-9999-01-02T01:59:59Z to 9999-12-30T22:00:00Z, the span the time zone rules cover), got inf
+nap.parse() TypeError: nap.parse takes 1 argument, got 0 | such fix: nap.parse(text)
+nap.parse(none, none) TypeError: nap.parse takes 1 argument, got 2 | such fix: nap.parse(text)
+nap.parse(nope = none) TypeError: nap.parse has no parameter nope | such fix: nap.parse(text)
+nap.parse(none) TypeError: nap.parse needs a Str, got a None
+nap.parse(true) TypeError: nap.parse needs a Str, got a Bool
+nap.parse(3) TypeError: nap.parse needs a Str, got an Int
+nap.parse(2.5) TypeError: nap.parse needs a Str, got a Float
+nap.parse(dec("1.5")) TypeError: nap.parse needs a Str, got a Decimal
+nap.parse("x") ValueError: cannot read "x" as a timestamp, expected RFC 3339 like "2024-05-01T12:00:00Z" or "2024-05-01T14:00:00.25+02:00"
+nap.parse(bytes([255])) TypeError: nap.parse needs a Str, got a Bytes
+nap.parse([1]) TypeError: nap.parse needs a Str, got a List
+nap.parse({a: 1}) TypeError: nap.parse needs a Str, got a Dict
+nap.parse({1}) TypeError: nap.parse needs a Str, got a Set
+nap.parse(Shibe()) TypeError: nap.parse needs a Str, got a Shibe
+nap.parse(wag) TypeError: nap.parse needs a Str, got a Function
+nap.parse(Shibe) TypeError: nap.parse needs a Str, got a Class
+nap.parse(Shibe().wag) TypeError: nap.parse needs a Str, got a Method
+nap.parse(err) TypeError: nap.parse needs a Str, got a ValueError
+nap.parse(pack.bowl()) TypeError: nap.parse needs a Str, got a Bowl
+nap.parse("") ValueError: cannot read "" as a timestamp, expected RFC 3339 like "2024-05-01T12:00:00Z" or "2024-05-01T14:00:00.25+02:00"
+nap.parse("1e999") ValueError: cannot read "1e999" as a timestamp, expected RFC 3339 like "2024-05-01T12:00:00Z" or "2024-05-01T14:00:00.25+02:00"
+nap.parse("UTC") ValueError: cannot read "UTC" as a timestamp, expected RFC 3339 like "2024-05-01T12:00:00Z" or "2024-05-01T14:00:00.25+02:00"
+nap.parse("1very777") ValueError: cannot read "1very777" as a timestamp, expected RFC 3339 like "2024-05-01T12:00:00Z" or "2024-05-01T14:00:00.25+02:00"
+pack.fetch() TypeError: pack.fetch takes 1 argument, got 0 | such fix: pack.fetch(pup)
+pack.fetch(none, none) TypeError: pack.fetch takes 1 argument, got 2 | such fix: pack.fetch(pup)
+pack.fetch(nope = none) TypeError: pack.fetch has no parameter nope | such fix: pack.fetch(pup)
+pack.fetch(none) TypeError: pack.fetch needs a Pup, got a None
+pack.fetch(true) TypeError: pack.fetch needs a Pup, got a Bool
+pack.fetch(3) TypeError: pack.fetch needs a Pup, got an Int
+pack.fetch(2.5) TypeError: pack.fetch needs a Pup, got a Float
+pack.fetch(dec("1.5")) TypeError: pack.fetch needs a Pup, got a Decimal
+pack.fetch("x") TypeError: pack.fetch needs a Pup, got a Str
+pack.fetch(bytes([255])) TypeError: pack.fetch needs a Pup, got a Bytes
+pack.fetch([1]) TypeError: pack.fetch needs a Pup, got a List
+pack.fetch({a: 1}) TypeError: pack.fetch needs a Pup, got a Dict
+pack.fetch({1}) TypeError: pack.fetch needs a Pup, got a Set
+pack.fetch(Shibe()) TypeError: pack.fetch needs a Pup, got a Shibe
+pack.fetch(wag) TypeError: pack.fetch needs a Pup, got a Function
+pack.fetch(Shibe) TypeError: pack.fetch needs a Pup, got a Class
+pack.fetch(Shibe().wag) TypeError: pack.fetch needs a Pup, got a Method
+pack.fetch(err) TypeError: pack.fetch needs a Pup, got a ValueError
+pack.fetch(pack.bowl()) TypeError: pack.fetch needs a Pup, got a Bowl
+pack.bowl(none) TypeError: pack.bowl takes 0 arguments, got 1 | such fix: pack.bowl()
+pack.bowl(nope = none) TypeError: pack.bowl has no parameter nope | such fix: pack.bowl()
+pack.drop(none) TypeError: pack.drop takes 2 arguments, got 1 | such fix: pack.drop(bowl, value)
+pack.drop(none, none, none) TypeError: pack.drop takes 2 arguments, got 3 | such fix: pack.drop(bowl, value)
+pack.drop(nope = none) TypeError: pack.drop has no parameter nope | such fix: pack.drop(bowl, value)
+pack.drop(none, none) TypeError: pack.drop needs a Bowl, got a None
+pack.drop(true, none) TypeError: pack.drop needs a Bowl, got a Bool
+pack.drop(3, none) TypeError: pack.drop needs a Bowl, got an Int
+pack.drop(2.5, none) TypeError: pack.drop needs a Bowl, got a Float
+pack.drop(dec("1.5"), none) TypeError: pack.drop needs a Bowl, got a Decimal
+pack.drop("x", none) TypeError: pack.drop needs a Bowl, got a Str
+pack.drop(bytes([255]), none) TypeError: pack.drop needs a Bowl, got a Bytes
+pack.drop([1], none) TypeError: pack.drop needs a Bowl, got a List
+pack.drop({a: 1}, none) TypeError: pack.drop needs a Bowl, got a Dict
+pack.drop({1}, none) TypeError: pack.drop needs a Bowl, got a Set
+pack.drop(Shibe(), none) TypeError: pack.drop needs a Bowl, got a Shibe
+pack.sniff() TypeError: pack.sniff takes 1 or 2 arguments, got 0 | such fix: pack.sniff(bowl) or pack.sniff(bowl, secs)
+pack.sniff(none, none, none) TypeError: pack.sniff takes 1 or 2 arguments, got 3 | such fix: pack.sniff(bowl) or pack.sniff(bowl, secs)
+pack.sniff(nope = none) TypeError: pack.sniff has no parameter nope | such fix: pack.sniff(bowl) or pack.sniff(bowl, secs)
+pack.sniff(none) TypeError: pack.sniff needs a Bowl, got a None
+pack.sniff(true) TypeError: pack.sniff needs a Bowl, got a Bool
+pack.sniff(3) TypeError: pack.sniff needs a Bowl, got an Int
+pack.sniff(2.5) TypeError: pack.sniff needs a Bowl, got a Float
+pack.sniff(dec("1.5")) TypeError: pack.sniff needs a Bowl, got a Decimal
+pack.sniff("x") TypeError: pack.sniff needs a Bowl, got a Str
+pack.sniff(bytes([255])) TypeError: pack.sniff needs a Bowl, got a Bytes
+pack.sniff([1]) TypeError: pack.sniff needs a Bowl, got a List
+pack.sniff({a: 1}) TypeError: pack.sniff needs a Bowl, got a Dict
+pack.sniff({1}) TypeError: pack.sniff needs a Bowl, got a Set
+pack.sniff(Shibe()) TypeError: pack.sniff needs a Bowl, got a Shibe
+pack.sniff(wag) TypeError: pack.sniff needs a Bowl, got a Function
+pack.sniff(Shibe) TypeError: pack.sniff needs a Bowl, got a Class
+pack.sniff(Shibe().wag) TypeError: pack.sniff needs a Bowl, got a Method
+pack.sniff(err) TypeError: pack.sniff needs a Bowl, got a ValueError
+pack.close() TypeError: pack.close takes 1 argument, got 0 | such fix: pack.close(bowl)
+pack.close(none, none) TypeError: pack.close takes 1 argument, got 2 | such fix: pack.close(bowl)
+pack.close(nope = none) TypeError: pack.close has no parameter nope | such fix: pack.close(bowl)
+pack.close(none) TypeError: pack.close needs a Bowl, got a None
+pack.close(true) TypeError: pack.close needs a Bowl, got a Bool
+pack.close(3) TypeError: pack.close needs a Bowl, got an Int
+pack.close(2.5) TypeError: pack.close needs a Bowl, got a Float
+pack.close(dec("1.5")) TypeError: pack.close needs a Bowl, got a Decimal
+pack.close("x") TypeError: pack.close needs a Bowl, got a Str
+pack.close(bytes([255])) TypeError: pack.close needs a Bowl, got a Bytes
+pack.close([1]) TypeError: pack.close needs a Bowl, got a List
+pack.close({a: 1}) TypeError: pack.close needs a Bowl, got a Dict
+pack.close({1}) TypeError: pack.close needs a Bowl, got a Set
+pack.close(Shibe()) TypeError: pack.close needs a Bowl, got a Shibe
+pack.close(wag) TypeError: pack.close needs a Bowl, got a Function
+pack.close(Shibe) TypeError: pack.close needs a Bowl, got a Class
+pack.close(Shibe().wag) TypeError: pack.close needs a Bowl, got a Method
+pack.close(err) TypeError: pack.close needs a Bowl, got a ValueError
+chase.run(none, none) TypeError: chase.run takes 3 or 4 arguments, got 2 | such fix: chase.run(cmd, args, stdin) or chase.run(cmd, args, stdin, opts)
+chase.run(none, none, none, none, none) TypeError: chase.run takes 3 or 4 arguments, got 5 | such fix: chase.run(cmd, args, stdin) or chase.run(cmd, args, stdin, opts)
+chase.run(nope = none) TypeError: chase.run has no parameter nope | such fix: chase.run(cmd, args, stdin) or chase.run(cmd, args, stdin, opts)
+chase.run(none, none, none) TypeError: chase.run needs a Str, got a None
+chase.run(-1, none, none) TypeError: chase.run needs a Str, got an Int
+chase.run(2.5, none, none) TypeError: chase.run needs a Str, got a Float
+chase.run("x", none, none) TypeError: chase.run needs a List of Str for its args, got a None
+chase.run("x", -1, none) TypeError: chase.run needs a List of Str for its args, got an Int
+chase.run("x", 2.5, none) TypeError: chase.run needs a List of Str for its args, got a Float
+chase.run("x", "x", none) TypeError: chase.run needs a List of Str for its args, got a Str
+chase.run("x", [1], none) TypeError: chase.run needs a List of Str for its args, got an Int element
+chase.run("x", ["a"], -1) TypeError: chase.run needs a Str, Bytes, or none for its stdin, got an Int
+chase.run("x", ["a"], 2.5) TypeError: chase.run needs a Str, Bytes, or none for its stdin, got a Float
+chase.run("x", ["a"], [1]) TypeError: chase.run needs a Str, Bytes, or none for its stdin, got a List
+chase.run("x", ["a"], {a: 1}) TypeError: chase.run needs a Str, Bytes, or none for its stdin, got a Dict
+chase.run("x", {a: 1}, none) TypeError: chase.run needs a List of Str for its args, got a Dict
+chase.run([1], none, none) TypeError: chase.run needs a Str, got a List
+chase.run({a: 1}, none, none) TypeError: chase.run needs a Str, got a Dict
+roll.seed() TypeError: roll.seed takes 1 argument, got 0 | such fix: roll.seed(n)
+roll.seed(none, none) TypeError: roll.seed takes 1 argument, got 2 | such fix: roll.seed(n)
+roll.seed(nope = none) TypeError: roll.seed has no parameter nope | such fix: roll.seed(n)
+roll.seed(none) TypeError: roll.seed needs an Int, got a None
+roll.seed(true) TypeError: roll.seed needs an Int, got a Bool
+roll.seed(2.5) TypeError: roll.seed needs an Int, got a Float
+roll.seed(dec("1.5")) TypeError: roll.seed needs an Int, got a Decimal
+roll.seed("x") TypeError: roll.seed needs an Int, got a Str
+roll.seed(bytes([255])) TypeError: roll.seed needs an Int, got a Bytes
+roll.seed([1]) TypeError: roll.seed needs an Int, got a List
+roll.seed({a: 1}) TypeError: roll.seed needs an Int, got a Dict
+roll.seed({1}) TypeError: roll.seed needs an Int, got a Set
+roll.seed(Shibe()) TypeError: roll.seed needs an Int, got a Shibe
+roll.seed(wag) TypeError: roll.seed needs an Int, got a Function
+roll.seed(Shibe) TypeError: roll.seed needs an Int, got a Class
+roll.seed(Shibe().wag) TypeError: roll.seed needs an Int, got a Method
+roll.seed(err) TypeError: roll.seed needs an Int, got a ValueError
+roll.seed(pack.bowl()) TypeError: roll.seed needs an Int, got a Bowl
+roll.seed(2 ** 70) ValueError: roll.seed needs an Int, but 1180591620717411303424 is too large
+roll.seed(10 ** 400) ValueError: roll.seed needs an Int, but 1000000000…0000000000 (401 digits) is too large
+roll.int(none) TypeError: roll.int takes 2 arguments, got 1 | such fix: roll.int(low, high)
+roll.int(none, none, none) TypeError: roll.int takes 2 arguments, got 3 | such fix: roll.int(low, high)
+roll.int(nope = none) TypeError: roll.int has no parameter nope | such fix: roll.int(low, high)
+roll.int(none, none) TypeError: roll.int needs an Int, got a None
+roll.int(true, none) TypeError: roll.int needs an Int, got a Bool
+roll.int(3, 2.5) TypeError: roll.int needs an Int, got a Float
+roll.int(3, dec("1.5")) TypeError: roll.int needs an Int, got a Decimal
+roll.int(3, "x") TypeError: roll.int needs an Int, got a Str
+roll.int(3, bytes([255])) TypeError: roll.int needs an Int, got a Bytes
+roll.int(3, [1]) TypeError: roll.int needs an Int, got a List
+roll.int(3, {a: 1}) TypeError: roll.int needs an Int, got a Dict
+roll.int(3, {1}) TypeError: roll.int needs an Int, got a Set
+roll.int(3, Shibe()) TypeError: roll.int needs an Int, got a Shibe
+roll.int(3, 0) ValueError: roll.int needs low <= high, but 3 > 0 | such fix: swap the bounds: roll.int(0, 3)
+roll.int(3, -1) ValueError: roll.int needs low <= high, but 3 > -1 | such fix: swap the bounds: roll.int(-1, 3)
+roll.int(0, -1) ValueError: roll.int needs low <= high, but 0 > -1 | such fix: swap the bounds: roll.int(-1, 0)
+roll.int(2 ** 70, 3) ValueError: roll.int needs low <= high, but 1180591620717411303424 > 3 | such fix: swap the bounds: roll.int(3, 1180591620717411303424)
+roll.int(2 ** 70, 0) ValueError: roll.int needs low <= high, but 1180591620717411303424 > 0 | such fix: swap the bounds: roll.int(0, 1180591620717411303424)
+roll.int(2 ** 70, -1) ValueError: roll.int needs low <= high, but 1180591620717411303424 > -1 | such fix: swap the bounds: roll.int(-1, 1180591620717411303424)
+roll.int(2 ** 70, 253402300800) ValueError: roll.int needs low <= high, but 1180591620717411303424 > 253402300800 | such fix: swap the bounds: roll.int(253402300800, 1180591620717411303424)
+roll.int(10 ** 400, 3) ValueError: roll.int needs low <= high, but 1000000000…0000000000 (401 digits) > 3 | such fix: swap the bounds, so the smaller one comes first
+roll.int(10 ** 400, 0) ValueError: roll.int needs low <= high, but 1000000000…0000000000 (401 digits) > 0 | such fix: swap the bounds, so the smaller one comes first
+roll.int(10 ** 400, -1) ValueError: roll.int needs low <= high, but 1000000000…0000000000 (401 digits) > -1 | such fix: swap the bounds, so the smaller one comes first
+roll.int(10 ** 400, 2 ** 70) ValueError: roll.int needs low <= high, but 1000000000…0000000000 (401 digits) > 1180591620717411303424 | such fix: swap the bounds, so the smaller one comes first
+roll.int(10 ** 400, 253402300800) ValueError: roll.int needs low <= high, but 1000000000…0000000000 (401 digits) > 253402300800 | such fix: swap the bounds, so the smaller one comes first
+roll.int(253402300800, 3) ValueError: roll.int needs low <= high, but 253402300800 > 3 | such fix: swap the bounds: roll.int(3, 253402300800)
+roll.int(253402300800, 0) ValueError: roll.int needs low <= high, but 253402300800 > 0 | such fix: swap the bounds: roll.int(0, 253402300800)
+roll.int(253402300800, -1) ValueError: roll.int needs low <= high, but 253402300800 > -1 | such fix: swap the bounds: roll.int(-1, 253402300800)
+roll.float(none) TypeError: roll.float takes 0 arguments, got 1 | such fix: roll.float()
+roll.float(nope = none) TypeError: roll.float has no parameter nope | such fix: roll.float()
+roll.choice() TypeError: roll.choice takes 1 argument, got 0 | such fix: roll.choice(list)
+roll.choice(none, none) TypeError: roll.choice takes 1 argument, got 2 | such fix: roll.choice(list)
+roll.choice(nope = none) TypeError: roll.choice has no parameter nope | such fix: roll.choice(list)
+roll.choice(none) TypeError: roll.choice needs a List, got a None
+roll.choice(true) TypeError: roll.choice needs a List, got a Bool
+roll.choice(3) TypeError: roll.choice needs a List, got an Int
+roll.choice(2.5) TypeError: roll.choice needs a List, got a Float
+roll.choice(dec("1.5")) TypeError: roll.choice needs a List, got a Decimal
+roll.choice("x") TypeError: roll.choice needs a List, got a Str
+roll.choice(bytes([255])) TypeError: roll.choice needs a List, got a Bytes
+roll.choice({a: 1}) TypeError: roll.choice needs a List, got a Dict
+roll.choice({1}) TypeError: roll.choice needs a List, got a Set
+roll.choice(Shibe()) TypeError: roll.choice needs a List, got a Shibe
+roll.choice(wag) TypeError: roll.choice needs a List, got a Function
+roll.choice(Shibe) TypeError: roll.choice needs a List, got a Class
+roll.choice(Shibe().wag) TypeError: roll.choice needs a List, got a Method
+roll.choice(err) TypeError: roll.choice needs a List, got a ValueError
+roll.choice(pack.bowl()) TypeError: roll.choice needs a List, got a Bowl
+roll.choice([]) ValueError: roll.choice needs a non-empty List: there is nothing to choose from
+roll.shuffle() TypeError: roll.shuffle takes 1 argument, got 0 | such fix: roll.shuffle(list)
+roll.shuffle(none, none) TypeError: roll.shuffle takes 1 argument, got 2 | such fix: roll.shuffle(list)
+roll.shuffle(nope = none) TypeError: roll.shuffle has no parameter nope | such fix: roll.shuffle(list)
+roll.shuffle(none) TypeError: roll.shuffle needs a List, got a None
+roll.shuffle(true) TypeError: roll.shuffle needs a List, got a Bool
+roll.shuffle(3) TypeError: roll.shuffle needs a List, got an Int
+roll.shuffle(2.5) TypeError: roll.shuffle needs a List, got a Float
+roll.shuffle(dec("1.5")) TypeError: roll.shuffle needs a List, got a Decimal
+roll.shuffle("x") TypeError: roll.shuffle needs a List, got a Str
+roll.shuffle(bytes([255])) TypeError: roll.shuffle needs a List, got a Bytes
+roll.shuffle({a: 1}) TypeError: roll.shuffle needs a List, got a Dict
+roll.shuffle({1}) TypeError: roll.shuffle needs a List, got a Set
+roll.shuffle(Shibe()) TypeError: roll.shuffle needs a List, got a Shibe
+roll.shuffle(wag) TypeError: roll.shuffle needs a List, got a Function
+roll.shuffle(Shibe) TypeError: roll.shuffle needs a List, got a Class
+roll.shuffle(Shibe().wag) TypeError: roll.shuffle needs a List, got a Method
+roll.shuffle(err) TypeError: roll.shuffle needs a List, got a ValueError
+roll.shuffle(pack.bowl()) TypeError: roll.shuffle needs a List, got a Bowl
+roll.sample(none) TypeError: roll.sample takes 2 arguments, got 1 | such fix: roll.sample(list, k)
+roll.sample(none, none, none) TypeError: roll.sample takes 2 arguments, got 3 | such fix: roll.sample(list, k)
+roll.sample(nope = none) TypeError: roll.sample has no parameter nope | such fix: roll.sample(list, k)
+roll.sample(none, none) TypeError: roll.sample needs a List, got a None
+roll.sample(true, none) TypeError: roll.sample needs a List, got a Bool
+roll.sample(3, none) TypeError: roll.sample needs a List, got an Int
+roll.sample(2.5, none) TypeError: roll.sample needs a List, got a Float
+roll.sample(dec("1.5"), none) TypeError: roll.sample needs a List, got a Decimal
+roll.sample("x", none) TypeError: roll.sample needs a List, got a Str
+roll.sample(bytes([255]), none) TypeError: roll.sample needs a List, got a Bytes
+roll.sample([1], none) TypeError: roll.sample needs an Int, got a None
+roll.sample([1], true) TypeError: roll.sample needs an Int, got a Bool
+roll.sample([1], 3) ValueError: roll.sample needs 0 <= k <= 1, got 3
+roll.sample([1], 2.5) TypeError: roll.sample needs an Int, got a Float
+roll.sample([1], dec("1.5")) TypeError: roll.sample needs an Int, got a Decimal
+roll.sample([1], "x") TypeError: roll.sample needs an Int, got a Str
+roll.sample([1], bytes([255])) TypeError: roll.sample needs an Int, got a Bytes
+roll.sample([1], [1]) TypeError: roll.sample needs an Int, got a List
+roll.sample([1], {a: 1}) TypeError: roll.sample needs an Int, got a Dict
+roll.sample([1], {1}) TypeError: roll.sample needs an Int, got a Set
+roll.sample([1], Shibe()) TypeError: roll.sample needs an Int, got a Shibe
+roll.sample([1], -1) ValueError: roll.sample needs 0 <= k <= 1, got -1
+roll.sample([1], 2 ** 70) ValueError: roll.sample needs an Int, but 1180591620717411303424 is too large
+roll.sample([1], 10 ** 400) ValueError: roll.sample needs an Int, but 1000000000…0000000000 (401 digits) is too large
+roll.sample([1], 253402300800) ValueError: roll.sample needs 0 <= k <= 1, got 253402300800
+roll.sample({a: 1}, none) TypeError: roll.sample needs a List, got a Dict
+roll.sample({1}, none) TypeError: roll.sample needs a List, got a Set
+roll.sample(Shibe(), none) TypeError: roll.sample needs a List, got a Shibe
+roll.sample([], 3) ValueError: roll.sample needs 0 <= k <= 0, got 3
+roll.sample([], -1) ValueError: roll.sample needs 0 <= k <= 0, got -1
+roll.sample([], 253402300800) ValueError: roll.sample needs 0 <= k <= 0, got 253402300800
+crypto.sha256() TypeError: crypto.sha256 takes 1 argument, got 0 | such fix: crypto.sha256(data)
+crypto.sha256(none, none) TypeError: crypto.sha256 takes 1 argument, got 2 | such fix: crypto.sha256(data)
+crypto.sha256(nope = none) TypeError: crypto.sha256 has no parameter nope | such fix: crypto.sha256(data)
+crypto.sha256(none) TypeError: crypto.sha256 needs a Str or Bytes, got a None
+crypto.sha256(true) TypeError: crypto.sha256 needs a Str or Bytes, got a Bool
+crypto.sha256(3) TypeError: crypto.sha256 needs a Str or Bytes, got an Int
+crypto.sha256(2.5) TypeError: crypto.sha256 needs a Str or Bytes, got a Float
+crypto.sha256(dec("1.5")) TypeError: crypto.sha256 needs a Str or Bytes, got a Decimal
+crypto.sha256([1]) TypeError: crypto.sha256 needs a Str or Bytes, got a List
+crypto.sha256({a: 1}) TypeError: crypto.sha256 needs a Str or Bytes, got a Dict
+crypto.sha256({1}) TypeError: crypto.sha256 needs a Str or Bytes, got a Set
+crypto.sha256(Shibe()) TypeError: crypto.sha256 needs a Str or Bytes, got a Shibe
+crypto.sha256(wag) TypeError: crypto.sha256 needs a Str or Bytes, got a Function
+crypto.sha256(Shibe) TypeError: crypto.sha256 needs a Str or Bytes, got a Class
+crypto.sha256(Shibe().wag) TypeError: crypto.sha256 needs a Str or Bytes, got a Method
+crypto.sha256(err) TypeError: crypto.sha256 needs a Str or Bytes, got a ValueError
+crypto.sha256(pack.bowl()) TypeError: crypto.sha256 needs a Str or Bytes, got a Bowl
+crypto.sha512() TypeError: crypto.sha512 takes 1 argument, got 0 | such fix: crypto.sha512(data)
+crypto.sha512(none, none) TypeError: crypto.sha512 takes 1 argument, got 2 | such fix: crypto.sha512(data)
+crypto.sha512(nope = none) TypeError: crypto.sha512 has no parameter nope | such fix: crypto.sha512(data)
+crypto.sha512(none) TypeError: crypto.sha512 needs a Str or Bytes, got a None
+crypto.sha512(true) TypeError: crypto.sha512 needs a Str or Bytes, got a Bool
+crypto.sha512(3) TypeError: crypto.sha512 needs a Str or Bytes, got an Int
+crypto.sha512(2.5) TypeError: crypto.sha512 needs a Str or Bytes, got a Float
+crypto.sha512(dec("1.5")) TypeError: crypto.sha512 needs a Str or Bytes, got a Decimal
+crypto.sha512([1]) TypeError: crypto.sha512 needs a Str or Bytes, got a List
+crypto.sha512({a: 1}) TypeError: crypto.sha512 needs a Str or Bytes, got a Dict
+crypto.sha512({1}) TypeError: crypto.sha512 needs a Str or Bytes, got a Set
+crypto.sha512(Shibe()) TypeError: crypto.sha512 needs a Str or Bytes, got a Shibe
+crypto.sha512(wag) TypeError: crypto.sha512 needs a Str or Bytes, got a Function
+crypto.sha512(Shibe) TypeError: crypto.sha512 needs a Str or Bytes, got a Class
+crypto.sha512(Shibe().wag) TypeError: crypto.sha512 needs a Str or Bytes, got a Method
+crypto.sha512(err) TypeError: crypto.sha512 needs a Str or Bytes, got a ValueError
+crypto.sha512(pack.bowl()) TypeError: crypto.sha512 needs a Str or Bytes, got a Bowl
+crypto.hmac_sha256(none) TypeError: crypto.hmac_sha256 takes 2 arguments, got 1 | such fix: crypto.hmac_sha256(key, data)
+crypto.hmac_sha256(none, none, none) TypeError: crypto.hmac_sha256 takes 2 arguments, got 3 | such fix: crypto.hmac_sha256(key, data)
+crypto.hmac_sha256(nope = none) TypeError: crypto.hmac_sha256 has no parameter nope | such fix: crypto.hmac_sha256(key, data)
+crypto.hmac_sha256(none, none) TypeError: crypto.hmac_sha256 needs a Str or Bytes, got a None
+crypto.hmac_sha256(true, none) TypeError: crypto.hmac_sha256 needs a Str or Bytes, got a Bool
+crypto.hmac_sha256(3, none) TypeError: crypto.hmac_sha256 needs a Str or Bytes, got an Int
+crypto.hmac_sha256(2.5, none) TypeError: crypto.hmac_sha256 needs a Str or Bytes, got a Float
+crypto.hmac_sha256(dec("1.5"), none) TypeError: crypto.hmac_sha256 needs a Str or Bytes, got a Decimal
+crypto.hmac_sha256("x", [1]) TypeError: crypto.hmac_sha256 needs a Str or Bytes, got a List
+crypto.hmac_sha256("x", {a: 1}) TypeError: crypto.hmac_sha256 needs a Str or Bytes, got a Dict
+crypto.hmac_sha256("x", {1}) TypeError: crypto.hmac_sha256 needs a Str or Bytes, got a Set
+crypto.hmac_sha256("x", Shibe()) TypeError: crypto.hmac_sha256 needs a Str or Bytes, got a Shibe
+crypto.token() TypeError: crypto.token takes 1 argument, got 0 | such fix: crypto.token(n)
+crypto.token(none, none) TypeError: crypto.token takes 1 argument, got 2 | such fix: crypto.token(n)
+crypto.token(nope = none) TypeError: crypto.token has no parameter nope | such fix: crypto.token(n)
+crypto.token(none) TypeError: crypto.token needs an Int, got a None
+crypto.token(true) TypeError: crypto.token needs an Int, got a Bool
+crypto.token(2.5) TypeError: crypto.token needs an Int, got a Float
+crypto.token(dec("1.5")) TypeError: crypto.token needs an Int, got a Decimal
+crypto.token("x") TypeError: crypto.token needs an Int, got a Str
+crypto.token(bytes([255])) TypeError: crypto.token needs an Int, got a Bytes
+crypto.token([1]) TypeError: crypto.token needs an Int, got a List
+crypto.token({a: 1}) TypeError: crypto.token needs an Int, got a Dict
+crypto.token({1}) TypeError: crypto.token needs an Int, got a Set
+crypto.token(Shibe()) TypeError: crypto.token needs an Int, got a Shibe
+crypto.token(wag) TypeError: crypto.token needs an Int, got a Function
+crypto.token(Shibe) TypeError: crypto.token needs an Int, got a Class
+crypto.token(Shibe().wag) TypeError: crypto.token needs an Int, got a Method
+crypto.token(err) TypeError: crypto.token needs an Int, got a ValueError
+crypto.token(pack.bowl()) TypeError: crypto.token needs an Int, got a Bowl
+crypto.token(0) ValueError: crypto.token needs a positive length, got 0
+crypto.token(-1) ValueError: crypto.token needs a positive length, got -1
+crypto.token(2 ** 70) ValueError: crypto.token needs an Int, but 1180591620717411303424 is too large
+crypto.token(10 ** 400) ValueError: crypto.token needs an Int, but 1000000000…0000000000 (401 digits) is too large
+crypto.token(253402300800) ValueError: crypto.token draws at most 1048576 bytes (1 MiB) at once, got 253402300800 | such fix: for more, draw several tokens and join them with +
+crypto.same(none) TypeError: crypto.same takes 2 arguments, got 1 | such fix: crypto.same(a, b)
+crypto.same(none, none, none) TypeError: crypto.same takes 2 arguments, got 3 | such fix: crypto.same(a, b)
+crypto.same(nope = none) TypeError: crypto.same has no parameter nope | such fix: crypto.same(a, b)
+crypto.same(none, none) TypeError: crypto.same needs a Str or Bytes, got a None
+crypto.same(true, none) TypeError: crypto.same needs a Str or Bytes, got a Bool
+crypto.same(3, none) TypeError: crypto.same needs a Str or Bytes, got an Int
+crypto.same(2.5, none) TypeError: crypto.same needs a Str or Bytes, got a Float
+crypto.same(dec("1.5"), none) TypeError: crypto.same needs a Str or Bytes, got a Decimal
+crypto.same("x", [1]) TypeError: crypto.same needs a Str or Bytes, got a List
+crypto.same("x", {a: 1}) TypeError: crypto.same needs a Str or Bytes, got a Dict
+crypto.same("x", {1}) TypeError: crypto.same needs a Str or Bytes, got a Set
+crypto.same("x", Shibe()) TypeError: crypto.same needs a Str or Bytes, got a Shibe
+crypto.hash_password() TypeError: crypto.hash_password takes 1 argument, got 0 | such fix: crypto.hash_password(password)
+crypto.hash_password(none, none) TypeError: crypto.hash_password takes 1 argument, got 2 | such fix: crypto.hash_password(password)
+crypto.hash_password(nope = none) TypeError: crypto.hash_password has no parameter nope | such fix: crypto.hash_password(password)
+crypto.hash_password(none) TypeError: crypto.hash_password needs a Str or Bytes, got a None
+crypto.hash_password(true) TypeError: crypto.hash_password needs a Str or Bytes, got a Bool
+crypto.hash_password(3) TypeError: crypto.hash_password needs a Str or Bytes, got an Int
+crypto.hash_password(2.5) TypeError: crypto.hash_password needs a Str or Bytes, got a Float
+crypto.hash_password(dec("1.5")) TypeError: crypto.hash_password needs a Str or Bytes, got a Decimal
+crypto.hash_password([1]) TypeError: crypto.hash_password needs a Str or Bytes, got a List
+crypto.hash_password({a: 1}) TypeError: crypto.hash_password needs a Str or Bytes, got a Dict
+crypto.hash_password({1}) TypeError: crypto.hash_password needs a Str or Bytes, got a Set
+crypto.hash_password(Shibe()) TypeError: crypto.hash_password needs a Str or Bytes, got a Shibe
+crypto.hash_password(wag) TypeError: crypto.hash_password needs a Str or Bytes, got a Function
+crypto.hash_password(Shibe) TypeError: crypto.hash_password needs a Str or Bytes, got a Class
+crypto.hash_password(Shibe().wag) TypeError: crypto.hash_password needs a Str or Bytes, got a Method
+crypto.hash_password(err) TypeError: crypto.hash_password needs a Str or Bytes, got a ValueError
+crypto.hash_password(pack.bowl()) TypeError: crypto.hash_password needs a Str or Bytes, got a Bowl
+crypto.verify_password(none) TypeError: crypto.verify_password takes 2 arguments, got 1 | such fix: crypto.verify_password(password, hash)
+crypto.verify_password(none, none, none) TypeError: crypto.verify_password takes 2 arguments, got 3 | such fix: crypto.verify_password(password, hash)
+crypto.verify_password(nope = none) TypeError: crypto.verify_password has no parameter nope | such fix: crypto.verify_password(password, hash)
+crypto.verify_password(none, none) TypeError: crypto.verify_password needs a Str or Bytes, got a None
+crypto.verify_password(true, none) TypeError: crypto.verify_password needs a Str or Bytes, got a Bool
+crypto.verify_password(3, none) TypeError: crypto.verify_password needs a Str or Bytes, got an Int
+crypto.verify_password(2.5, none) TypeError: crypto.verify_password needs a Str or Bytes, got a Float
+crypto.verify_password(dec("1.5"), none) TypeError: crypto.verify_password needs a Str or Bytes, got a Decimal
+crypto.verify_password("x", none) TypeError: crypto.verify_password needs a Str, got a None
+crypto.verify_password("x", true) TypeError: crypto.verify_password needs a Str, got a Bool
+crypto.verify_password("x", 3) TypeError: crypto.verify_password needs a Str, got an Int
+crypto.verify_password("x", 2.5) TypeError: crypto.verify_password needs a Str, got a Float
+crypto.verify_password("x", dec("1.5")) TypeError: crypto.verify_password needs a Str, got a Decimal
+crypto.verify_password("x", "x") ValueError: crypto.verify_password needs a hash made by crypto.hash_password, a PHC string like "$argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>"; this hash is not one
+crypto.verify_password("x", bytes([255])) TypeError: crypto.verify_password needs a Str, got a Bytes
+crypto.verify_password("x", [1]) TypeError: crypto.verify_password needs a Str, got a List
+crypto.verify_password("x", {a: 1}) TypeError: crypto.verify_password needs a Str, got a Dict
+crypto.verify_password("x", {1}) TypeError: crypto.verify_password needs a Str, got a Set
+crypto.verify_password("x", Shibe()) TypeError: crypto.verify_password needs a Str, got a Shibe
+crypto.verify_password([1], none) TypeError: crypto.verify_password needs a Str or Bytes, got a List
+crypto.verify_password({a: 1}, none) TypeError: crypto.verify_password needs a Str or Bytes, got a Dict
+crypto.verify_password({1}, none) TypeError: crypto.verify_password needs a Str or Bytes, got a Set
+crypto.verify_password(Shibe(), none) TypeError: crypto.verify_password needs a Str or Bytes, got a Shibe

@@ -1,0 +1,7 @@
+very module. much fixed. (error E0307)
+
+  tests/fixtures/assign_module_member.doge:2:1
+  2 | nerd.pi = 3
+    | ^^^^^^^ cannot assign into a module
+
+such fix: a module's members are read-only

@@ -1,0 +1,8 @@
+# env.slurp reads what gib left, all at once; at the end of input it is "".
+so env
+bark gib()
+such rest = env.slurp()
+bark len(rest.lines())
+bark rest.lines()[-1]
+bark env.slurp() == ""
+wow

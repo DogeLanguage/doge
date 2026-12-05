@@ -1,0 +1,17 @@
+very bonk. much class. (error E0509)
+
+  tests/fixtures/bonk_class.doge:10:10
+  10 |     bonk DogMissing
+     |          ^^^^^^^^^^ bonk raises an error value, and DogMissing is the class itself
+
+such fix: build one: bonk DogMissing(name, tried)
+
+very bonk. much class. (error E0509)
+
+  tests/fixtures/bonk_class.doge:14:10
+  14 |     bonk ValueError
+     |          ^^^^^^^^^^ bonk raises an error value, and ValueError is the class itself
+
+such fix: build one: bonk ValueError()
+  14 |     bonk ValueError()
+     |          ~~~~~~~~~~~~

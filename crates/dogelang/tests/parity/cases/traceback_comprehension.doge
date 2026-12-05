@@ -1,0 +1,8 @@
+such inverse much xs:
+    return {1 // x for x in xs if x != 2}
+wow
+
+bark inverse([1, 2])
+such grid = [[1, 2], 3]
+bark [cell for row in grid for cell in row]
+wow

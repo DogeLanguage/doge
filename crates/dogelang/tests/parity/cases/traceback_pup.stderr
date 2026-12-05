@@ -1,0 +1,9 @@
+very error. much broken. (DivisionByZero)
+
+  traceback_pup.doge:3:12 in fail
+  3 |     return n // 0
+    |            ^^^^^^ cannot // by zero
+
+  from traceback_pup.doge:6:6
+  6 | bark pack.fetch(p)
+    |      -------------

@@ -1,0 +1,9 @@
+very unknown. much name. (error E0301)
+
+  tests/fixtures/loop_variable_read_by_function.doge:2:12
+  2 |     return dog
+    |            ^^^ doge does not know the name dog
+  4 | for dog in ["kabosu"]:
+    |     --- dog exists only inside this loop
+
+such fix: a loop variable exists only inside its loop: to keep its value, declare a variable first (such last = none before the loop) and assign it inside

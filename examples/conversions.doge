@@ -1,0 +1,62 @@
+# such convert. much base. very separate.
+
+# `_` may sit between digits, as a reader groups them.
+bark int("1_000_000")
+bark float("1_000.000_5")
+bark dec("19_999.99")
+
+# Anywhere else it is a ValueError.
+for bad in ["_1", "1_", "1__0", "1_.5"]:
+    pls
+        bark float(bad)
+    oh no err!
+        bark err.message
+
+# The text shows as a Str literal, every hidden character escaped.
+pls
+    bark int("a\x01\u{200b}\t\x7fé")
+oh no err!
+    bark err.message
+
+# int(text, base) reads digits in base 2 to 36; the base says which digits,
+# so a 0x-style prefix is not part of them.
+bark int("ff", 16)
+bark int("-1010", 2)
+bark int("17", base = 8)
+bark int("zz", 36)
+bark int("1_0000_0000", 2)
+pls
+    bark int("0xff", 16)
+oh no err!
+    bark err.message
+    bark err.hint
+pls
+    bark int("0x10", 10)
+oh no err!
+    bark err.message
+pls
+    bark int("10", 37)
+oh no err!
+    bark err.message
+pls
+    bark int(10, 2)
+oh no err!
+    bark err.message
+
+# A Decimal is always finite.
+pls
+    bark dec(float("inf"))
+oh no err!
+    bark err.type
+    bark err.message
+pls
+    bark dec(float("nan"))
+oh no err!
+    bark err.type
+
+# A huge Int prints in full, quickly.
+such big = 7 ** 200000
+bark len(str(big))
+bark str(big)[:20]
+bark int(str(big)) == big
+wow

@@ -1,0 +1,48 @@
+# much request. very options. such loopback.
+so howl
+so pack
+
+# A one-shot HTTP server on a pup: read the request head, answer with repeated
+# headers and a body that is not text.
+such serve much listener:
+    such conn = howl.accept(listener, 5)
+    such line = howl.recv_line(conn)
+    while line != "" and line != none:
+        line = howl.recv_line(conn)
+    such head = "HTTP/1.1 200 OK\r\nX-Tag: much\r\nX-Tag: wow\r\n"
+    head += "Set-Cookie: id=7; Path=/\r\nSet-Cookie: theme=dark\r\n"
+    howl.send(conn, head + "Content-Length: 3\r\nConnection: close\r\n\r\n")
+    howl.send_bytes(conn, bytes([255, 0, 7]))
+    howl.close(conn)
+    return "served"
+wow
+
+such server = howl.listen("127.0.0.1", 0)
+such url = "http://127.0.0.1:{howl.port(server)}/"
+such pup = pack.zoom(serve, [server])
+
+# "bytes": true keeps a binary body exact; "timeout" bounds the whole request.
+such resp = howl.request("GET", url, {"bytes": true, "timeout": 5})
+bark resp["status"]
+bark resp["body"]
+bark resp["headers"]["x-tag"]
+bark resp["headers"]["set-cookie"]
+bark pack.fetch(pup)
+
+# A header that could smuggle in another line is refused before anything is sent.
+pls
+    howl.request("GET", url, {"headers": {"X-Note": "hi\r\nX-Admin: yes"}})
+oh no err!
+    bark err.type + ": " + err.message
+pls
+    howl.request("GET", url, {"headers": {"bad name": "x"}})
+oh no err!
+    bark err.type
+
+# accept can give up waiting, too.
+such quiet = howl.listen("127.0.0.1", 0)
+pls
+    howl.accept(quiet, 0.05)
+oh no err!
+    bark err.type + ": " + err.message
+wow

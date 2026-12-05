@@ -1,61 +1,55 @@
 use super::sort::sort_list;
-use super::{check_arity, expect_int};
+use super::{found_at, join, BuiltinMethod};
+use crate::args::{needs, position_arg, search_start, str_arg, take, take_opt, take_opts};
 use crate::error::{DogeError, DogeResult};
-use crate::objects::method_arity_error;
-use crate::ops::{slice_contains, values_equal};
-use crate::value::Value;
+use crate::functions::Engine;
+use crate::ops::{iter_arg, position_from, position_of, try_values_equal};
+use crate::value::{Shared, Value};
 
-/// Every method name [`list_method`] dispatches, for the bound-method gate
-/// (`has_builtin_method`). Kept in step with the `match` below by a unit test.
-pub(super) const LIST_METHODS: &[&str] = &[
-    "append", "pop", "insert", "remove", "index_of", "contains", "sort", "reverse", "clear",
+/// Kept in step with the `match` below by a unit test.
+pub(super) const LIST_METHODS: &[BuiltinMethod] = methods![
+    append(item),
+    pop(; index),
+    insert(index, item),
+    remove(item),
+    index_of(item; start),
+    contains(item),
+    sort(; key, reverse),
+    reverse(),
+    clear(),
+    extend(items),
+    copy(),
+    count(item),
+    join(; sep),
 ];
 
 pub(super) fn list_method(
-    recv: &Value,
+    items: &Shared<Vec<Value>>,
     name: &str,
-    mut args: Vec<Value>,
-    call: &mut dyn FnMut(Value, Vec<Value>) -> DogeResult,
+    args: Vec<Value>,
+    engine: &mut dyn Engine,
 ) -> DogeResult {
-    let Value::List(items) = recv else {
-        unreachable!("compiler bug: list_method called on a non-List")
-    };
-    let argc = args.len();
     match name {
         "append" => {
-            check_arity("List", name, 1, argc)?;
-            items.borrow_mut().push(args.remove(0));
+            let [item] = take("List", name, args)?;
+            items.borrow_mut().push(item);
             Ok(Value::None)
         }
         "pop" => {
-            check_arity("List", name, 0, argc)?;
-            items
-                .borrow_mut()
-                .pop()
-                .ok_or_else(|| DogeError::index_out_of_bounds("cannot pop from an empty List"))
+            let ([], index) = take_opt("List", name, args)?;
+            pop(items, index)
         }
         "insert" => {
-            check_arity("List", name, 2, argc)?;
-            let i = expect_int(args.remove(0), "List.insert needs an Int index")?;
-            let item = args.remove(0);
+            let [index, item] = take("List", name, args)?;
             let mut list = items.borrow_mut();
-            let len = list.len() as i64;
-            let idx = if i < 0 { i + len } else { i };
-            if idx < 0 || idx > len {
-                return Err(DogeError::index_out_of_bounds(format!(
-                    "index {i} is out of bounds for length {len}"
-                )));
-            }
-            list.insert(idx as usize, item);
+            let at = position_arg("List.insert", &index, list.len(), true)?;
+            list.insert(at, item);
             Ok(Value::None)
         }
         "remove" => {
-            check_arity("List", name, 1, argc)?;
-            let target = args.remove(0);
-            let pos = items
-                .borrow()
-                .iter()
-                .position(|element| values_equal(element, &target));
+            let [target] = take("List", name, args)?;
+            let snapshot = items.borrow().clone();
+            let pos = position_of(&snapshot, &target, engine)?;
             match pos {
                 Some(p) => {
                     items.borrow_mut().remove(p);
@@ -65,41 +59,89 @@ pub(super) fn list_method(
             }
         }
         "index_of" => {
-            check_arity("List", name, 1, argc)?;
-            let target = args.remove(0);
-            let pos = items
-                .borrow()
-                .iter()
-                .position(|element| values_equal(element, &target));
-            match pos {
-                Some(p) => Ok(Value::int(p)),
-                None => Err(DogeError::value_error("List.index_of: item not found")),
-            }
+            let ([target], start) = take_opt("List", name, args)?;
+            let items = items.borrow().clone();
+            let start = search_start("List.index_of", start.as_ref(), items.len())?;
+            Ok(found_at(position_from(&items, &target, start, engine)?))
+        }
+        "join" => {
+            let ([], sep) = take_opt("List", name, args)?;
+            let sep = match &sep {
+                Some(sep) => str_arg("List.join", sep)?,
+                None => "",
+            };
+            join("List.join", &items.borrow(), sep)
         }
         "contains" => {
-            check_arity("List", name, 1, argc)?;
-            let target = args.remove(0);
-            Ok(Value::Bool(slice_contains(&items.borrow(), &target)))
+            let [target] = take("List", name, args)?;
+            let snapshot = items.borrow().clone();
+            Ok(Value::Bool(
+                position_of(&snapshot, &target, engine)?.is_some(),
+            ))
         }
         "sort" => {
-            if argc > 1 {
-                return Err(method_arity_error("List", name, 0, Some(1), argc));
-            }
-            sort_list(items, args.pop(), call)?;
+            let ([], [key, reverse]) = take_opts("List", name, args)?;
+            let reverse = match reverse {
+                None | Some(Value::Bool(false)) => false,
+                Some(Value::Bool(true)) => true,
+                Some(other) => return Err(needs("List.sort", "a Bool for reverse", &other)),
+            };
+            sort_list(
+                items,
+                key.filter(|k| !matches!(k, Value::None)),
+                reverse,
+                &mut |f, args| engine.call(f, args),
+            )?;
             Ok(Value::None)
         }
         "reverse" => {
-            check_arity("List", name, 0, argc)?;
+            let [] = take("List", name, args)?;
             items.borrow_mut().reverse();
             Ok(Value::None)
         }
         "clear" => {
-            check_arity("List", name, 0, argc)?;
+            let [] = take("List", name, args)?;
             items.borrow_mut().clear();
             Ok(Value::None)
+        }
+        "extend" => {
+            let [more] = take("List", name, args)?;
+            let more = iter_arg("List.extend", more)?;
+            items.borrow_mut().extend(more);
+            Ok(Value::None)
+        }
+        "copy" => {
+            let [] = take("List", name, args)?;
+            Ok(Value::list(items.borrow().clone()))
+        }
+        "count" => {
+            let [target] = take("List", name, args)?;
+            let snapshot = items.borrow().clone();
+            let mut count = 0usize;
+            for element in &snapshot {
+                if try_values_equal(element, &target, engine)? {
+                    count = count.saturating_add(1);
+                }
+            }
+            Ok(Value::int(count))
         }
         _ => Err(DogeError::attr_error(format!(
             "a List has no method {name}"
         ))),
     }
+}
+
+/// Negative `index` counts from the end; no index takes the last element.
+fn pop(items: &Shared<Vec<Value>>, index: Option<Value>) -> DogeResult {
+    let mut list = items.borrow_mut();
+    if list.is_empty() {
+        return Err(DogeError::index_out_of_bounds(
+            "cannot pop from an empty List",
+        ));
+    }
+    let at = match &index {
+        Some(index) => position_arg("List.pop", index, list.len(), false)?,
+        None => list.len().saturating_sub(1),
+    };
+    Ok(list.remove(at))
 }

@@ -1,0 +1,6 @@
+41
+much wow
+30
+TypeError: pack.zoom cannot copy the global stray into the pup: cannot send a Pup to another pup
+50
+1

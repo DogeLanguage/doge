@@ -1,0 +1,49 @@
+# Multiline strings: the closing """ sets the indentation every line loses.
+such name = "kabosu"
+such letter = """
+    much hello {name},
+    such multiline. very wow.
+      this line keeps two spaces.
+    """
+bark letter
+
+such poem = """
+    roses are red
+
+    doges are "wow"
+    # not a comment
+    """
+bark poem
+
+bark len("""
+    """)
+bark """
+    trailing newline below
+
+    """ + "|"
+
+such shout = """
+    tab\there, {1 + 2}
+    """.upper()
+bark shout
+
+such query = r"""
+    SELECT * FROM pups WHERE name = "{name}" AND path = 'C:\dogs'
+    """
+bark query
+
+many Letter:
+    such init much to:
+        self.to = to
+    wow
+
+    such text:
+        return """
+            dear {self.to},
+            much wow.
+            """
+    wow
+wow
+
+bark Letter("shibe").text()
+wow

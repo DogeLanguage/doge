@@ -1,0 +1,38 @@
+such pick much n:
+    pls
+        if n > 1:
+            bonk "big"
+        return "small"
+    oh no err!
+        return "caught {err}"
+    anyway
+        bark "cleanup {n}"
+wow
+bark pick(1)
+bark pick(2)
+for i in range(4):
+    pls
+        if i % 2 == 0:
+            bonk "even"
+        bark "odd {i}"
+    oh no!
+        if i == 2:
+            bork
+        continue
+    anyway
+        bark "done {i}"
+    bark "after {i}"
+such deep:
+    for i in range(3):
+        for j in range(3):
+            pls
+                if j == 1:
+                    continue
+                if i == 1:
+                    return "out {i}{j}"
+            anyway
+                bark "c {i}{j}"
+    return "end"
+wow
+bark deep()
+wow

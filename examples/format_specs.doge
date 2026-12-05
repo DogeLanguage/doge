@@ -1,0 +1,51 @@
+# Format specs: "{expr:spec}" pads, aligns, signs, groups, and rounds.
+such price = 1234.5
+bark "{price:.2f}"
+bark "{price:,.2f}"
+bark "{42:>6}|"
+bark "{"doge":*^10}"
+bark "{"doge":<6}|{"wow":>5}|{"x":^5}|"
+bark "{0.257:.1%}"
+bark "{3:+} {-3:+} {3: }"
+bark "{7:03} {-7:05}"
+bark "{float("nan"):08.2f}|{float("-inf"):+08}|{float("inf"):<06}"
+bark "{255:x} {255:X} {8:o} {5:b} {-255:x}"
+bark "{3735928559:_x} {1234567:_}"
+bark "{1500000.0:.2e} {1500000:e} {0.00012:.1e}"
+bark "{2.675:.2f} {-2.675:.2f} {0.5:.0f}"
+bark "{dec("2.675"):.2f} {dec("19.99"):,.1f}"
+bark "{3:.2f} {3.0:f} {0.25:%}"
+bark "{1234:08,}"
+bark "{0.0:%} {0:.1%} {dec("0e3"):f} {dec("0e3"):e}"
+bark "{true:>6}|{none:<6}|{[1, 2]:>8}"
+
+such rows = [["kabosu", 18, 0.5], ["shibe", 7, 0.125]]
+for row in rows:
+    such who, age, share = row
+    bark "{who:<8}|{age:>4}|{share:>7.1%}"
+
+such xs = [10, 20, 30]
+bark "{xs[1:]:>12}|{ {"a": 1}["a"]:03}"
+bark "{"{1:03}":*^9}"
+
+pls
+    bark "{2.5:x}"
+oh no err!
+    bark "{err.type}: {err.message}"
+pls
+    bark "{"doge":.2f}"
+oh no err!
+    bark "{err.type}: {err.message}"
+pls
+    bark "{"doge":,}"
+oh no err!
+    bark "{err.type}: {err.message}"
+pls
+    bark "{"doge":+}"
+oh no err!
+    bark "{err.type}: {err.message}"
+pls
+    bark "{"doge":05}"
+oh no err!
+    bark "{err.type}: {err.message}"
+wow

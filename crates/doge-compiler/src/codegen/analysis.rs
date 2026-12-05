@@ -1,59 +1,39 @@
-//! Whole-program function/capture analysis and scope-name collection.
+use std::collections::HashMap;
 
-use std::collections::{HashMap, HashSet};
-
-use crate::ast::{celled_locals, child_funcdefs, free_names, Params, Stmt};
-use crate::builtins::BUILTINS;
+use crate::ast::{child_funcdefs, lambdas, FrameLayout, FuncDefRef, LambdaRef, Params, Stmt};
+use crate::builtins::{NativeSignature, BUILTINS};
 use crate::modules::{Program, ProgramFile};
-use crate::stdlib::Module;
+use crate::symbols::{BUILTIN_CLASSES, BUILTIN_FILE};
 use crate::token::Span;
-
-/// A file's top-level names, gathered once so any file's code can resolve calls,
-/// constants, and members into another file. Indexed program-wide by `file_id`.
-pub(super) struct FileTable {
-    /// Top-level function name → its declared parameters (with defaults/variadic).
-    pub(super) funcs: HashMap<String, Params>,
-    /// Top-level constant names.
-    pub(super) consts: HashSet<String>,
-    /// Public member names (functions then constants) in source order, for hints.
-    pub(super) members: Vec<String>,
-    /// This file's imports: local name → stdlib table entry.
-    pub(super) stdlib_imports: HashMap<String, &'static Module>,
-    /// This file's imports: local name → target file id.
-    pub(super) user_imports: HashMap<String, u32>,
-}
 
 /// The kind of function a [`FnInfo`] describes, which decides how it is emitted
 /// and dispatched.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum FnKind {
-    /// A direct top-level `such name:` — a static `f_`/`b_` pair, never captures.
+    /// A direct top-level `such name:`: a static `f_`/`b_` pair, never captures.
     TopLevel,
-    /// A nested `such name:` — a `c_`/`cb_` pair that may capture enclosing cells.
+    /// A nested `such name:` or a lambda: a `c_`/`cb_` pair that may capture
+    /// enclosing cells.
     Closure,
-    /// An object method — an `mf_`/`mb_` pair, no first-class value, no captures.
+    /// An object method: an `mf_`/`mb_` pair, no first-class value, no captures.
     Method,
 }
 
-/// The capture/cell analysis for one function definition, keyed by `(file_id,
-/// span)` (a span alone is not unique across files).
+/// One function definition to emit, keyed by `(file_id, span)` (a span alone is
+/// not unique across files).
 pub(super) struct FnInfo {
-    /// The file this function is defined in — selects name-mangling and scope.
+    /// Selects name-mangling and scope.
     pub(super) file_id: u32,
     /// The dispatcher id, for functions that can become first-class values
     /// (top-level functions and closures). `None` for methods.
     pub(super) fn_id: Option<u32>,
     pub(super) name: String,
-    /// The names the body binds: `self` (methods only), then each parameter, then
-    /// the variadic — the value parameters the compiled wrapper takes.
+    /// The value parameters the compiled wrapper takes: `self` (methods only),
+    /// then each parameter, then the variadic.
     pub(super) params: Vec<String>,
     pub(super) body: Vec<Stmt>,
-    /// Names captured from the enclosing scope, in a fixed (sorted) order — the
-    /// leading cell parameters this function receives.
-    pub(super) captures: Vec<String>,
-    /// Every name that is a `Cell` in this function's own frame: its captures,
-    /// its nested-function names, and its locals/params a nested closure captures.
-    pub(super) cell_names: HashSet<String>,
+    /// How the frame holds each name, as the resolver laid it out.
+    pub(super) frame: FrameLayout,
     pub(super) kind: FnKind,
 }
 
@@ -63,11 +43,10 @@ pub(super) struct FnInfoView {
     pub(super) name: String,
     pub(super) params: Vec<String>,
     pub(super) body: Vec<Stmt>,
-    pub(super) captures: Vec<String>,
-    pub(super) cell_names: HashSet<String>,
+    pub(super) frame: FrameLayout,
 }
 
-/// One arm of the generated `call_function` dispatcher, indexed by `fn_id`.
+/// One function arm of the generated dispatch table, indexed by `fn_id`.
 pub(super) enum ArmSpec {
     /// A top-level function: call its recursion-guarded wrapper (mangled by the
     /// defining file's id). `params` drives the arm's range arity check and its
@@ -84,16 +63,12 @@ pub(super) enum ArmSpec {
         params: Params,
         captures: usize,
     },
-    /// A builtin used as a value: call the runtime builtin directly.
-    Builtin { name: &'static str },
-    /// A stdlib module function used as a value: call its runtime function. `arity`
-    /// is the required count and `max_arity` the largest accepted; when they differ
-    /// an omitted trailing argument is padded with `Value::None`.
-    Module {
+    /// A builtin or stdlib module function used as a value: one runtime
+    /// `call_native` with its signature and its `natives` wrapper.
+    Native {
         name: String,
         runtime_fn: &'static str,
-        arity: usize,
-        max_arity: usize,
+        signature: NativeSignature,
     },
     /// A class name used as a value: call the class's constructor. `name` resolves
     /// to the class in `file_id`, whose `init` header drives the arm's arity check.
@@ -106,49 +81,14 @@ pub(super) struct Analysis {
     pub(super) fn_info: HashMap<(u32, Span), FnInfo>,
     pub(super) registry: Vec<ArmSpec>,
     pub(super) top_func_ids: HashMap<(u32, String), u32>,
-    pub(super) builtin_ids: HashMap<&'static str, u32>,
+    /// Each builtin's dispatcher id, by its position in `BUILTINS`.
+    pub(super) builtin_ids: Vec<u32>,
     pub(super) module_fn_ids: HashMap<(String, String), u32>,
     /// (file_id, class name) → the dispatcher id of that class's constructor arm,
     /// for a class name materialized as a value.
     pub(super) ctor_ids: HashMap<(u32, String), u32>,
 }
 
-/// Gather one file's top-level names and resolved imports into a [`FileTable`].
-pub(super) fn file_table(file: &ProgramFile) -> FileTable {
-    let mut funcs = HashMap::new();
-    let mut consts = HashSet::new();
-    let mut func_members = Vec::new();
-    let mut class_members = Vec::new();
-    let mut const_members = Vec::new();
-    for stmt in &file.script.stmts {
-        match stmt {
-            Stmt::FuncDef { name, params, .. } => {
-                funcs.insert(name.clone(), params.clone());
-                func_members.push(name.clone());
-            }
-            Stmt::ObjDef { name, .. } => {
-                class_members.push(name.clone());
-            }
-            Stmt::ConstDecl { name, .. } => {
-                consts.insert(name.clone());
-                const_members.push(name.clone());
-            }
-            _ => {}
-        }
-    }
-    // Functions, then classes, then constants — the order module member hints show.
-    func_members.extend(class_members);
-    func_members.extend(const_members);
-    FileTable {
-        funcs,
-        consts,
-        members: func_members,
-        stdlib_imports: file.stdlib_imports.iter().cloned().collect(),
-        user_imports: file.user_imports.iter().cloned().collect(),
-    }
-}
-
-/// State threaded through the recursive capture analysis.
 struct Analyzer {
     fn_info: HashMap<(u32, Span), FnInfo>,
     registry: Vec<ArmSpec>,
@@ -157,38 +97,14 @@ struct Analyzer {
 }
 
 impl Analyzer {
-    /// Analyze one function definition in file `file_id`: record its capture
-    /// info, assign its dispatcher id, and recurse into its nested functions.
-    /// `enclosing_cells` are the cell names available in the enclosing frame.
-    #[allow(clippy::too_many_arguments)]
-    fn analyze(
-        &mut self,
-        file_id: u32,
-        name: &str,
-        params: &Params,
-        body: &[Stmt],
-        span: Span,
-        kind: FnKind,
-        enclosing_cells: &HashSet<String>,
-    ) {
-        // A method binds `self` ahead of its declared parameters; every kind then
-        // binds each parameter plus the variadic (which arrives as a packed List).
-        let mut binding = Vec::new();
+    /// Record one function definition in file `file_id`, assign its dispatcher
+    /// id, and recurse into its nested functions.
+    fn analyze(&mut self, file_id: u32, def: FuncDefRef, kind: FnKind) {
+        let mut params = Vec::new();
         if kind == FnKind::Method {
-            binding.push("self".to_string());
+            params.push("self".to_string());
         }
-        binding.extend(params.binding_names());
-
-        let free = free_names(&binding, body);
-        let mut captures: Vec<String> = free
-            .iter()
-            .filter(|n| enclosing_cells.contains(*n))
-            .cloned()
-            .collect();
-        captures.sort();
-
-        let mut cell_names = celled_locals(&binding, body);
-        cell_names.extend(captures.iter().cloned());
+        params.extend(def.params.binding_names());
 
         let fn_id = match kind {
             FnKind::Method => None,
@@ -197,97 +113,95 @@ impl Analyzer {
                 self.next_id += 1;
                 self.registry.push(ArmSpec::TopFunc {
                     file_id,
-                    name: name.to_string(),
-                    params: params.clone(),
+                    name: def.name.to_string(),
+                    params: def.params.clone(),
                 });
-                self.top_func_ids.insert((file_id, name.to_string()), id);
+                self.top_func_ids
+                    .insert((file_id, def.name.to_string()), id);
                 Some(id)
             }
-            FnKind::Closure => {
-                let id = self.next_id;
-                self.next_id += 1;
-                self.registry.push(ArmSpec::Closure {
-                    name: name.to_string(),
-                    id,
-                    params: params.clone(),
-                    captures: captures.len(),
-                });
-                Some(id)
-            }
+            FnKind::Closure => Some(self.closure_arm(def.name, def.params, def.frame)),
         };
 
+        for child in child_funcdefs(def.body) {
+            self.analyze(file_id, child, FnKind::Closure);
+        }
         self.fn_info.insert(
-            (file_id, span),
+            (file_id, def.span),
             FnInfo {
                 file_id,
                 fn_id,
-                name: name.to_string(),
-                params: binding,
-                body: body.to_vec(),
-                captures,
-                cell_names: cell_names.clone(),
+                name: def.name.to_string(),
+                params,
+                body: def.body.to_vec(),
+                frame: def.frame.clone(),
                 kind,
             },
         );
+    }
 
-        for (child_name, child_params, child_body, child_span) in child_funcdefs(body) {
-            self.analyze(
+    /// The next id, for a closure's arm.
+    fn closure_arm(&mut self, name: &str, params: &Params, frame: &FrameLayout) -> u32 {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.registry.push(ArmSpec::Closure {
+            name: name.to_string(),
+            id,
+            params: params.clone(),
+            captures: frame.captures.len(),
+        });
+        id
+    }
+
+    /// Record a lambda in `file`: a closure whose body returns its
+    /// expression.
+    fn analyze_lambda(&mut self, file: &ProgramFile, lambda: LambdaRef) {
+        let file_id = file.file_id;
+        let module = (file_id != 0).then_some(file.shown_path.as_str());
+        let name = lambda.label(module);
+        let id = self.closure_arm(&name, lambda.params, lambda.frame);
+        self.fn_info.insert(
+            (file_id, lambda.span),
+            FnInfo {
                 file_id,
-                child_name,
-                child_params,
-                child_body,
-                child_span,
-                FnKind::Closure,
-                &cell_names,
-            );
-        }
+                fn_id: Some(id),
+                name,
+                params: lambda.params.binding_names(),
+                body: lambda.body_stmts(),
+                frame: lambda.frame.clone(),
+                kind: FnKind::Closure,
+            },
+        );
     }
 
     /// Analyze every function in one file: its top-level functions, its object
-    /// methods, and the closures nested directly in its top-level blocks.
+    /// methods, the closures nested directly in its top-level blocks, and its
+    /// lambdas.
     fn analyze_file(&mut self, file: &ProgramFile) {
         let file_id = file.file_id;
-        let empty = HashSet::new();
-
-        // Direct top-level functions: static, never capture.
-        for stmt in &file.script.stmts {
-            if let Stmt::FuncDef {
-                name,
-                params,
-                body,
-                span,
-            } = stmt
-            {
-                self.analyze(file_id, name, params, body, *span, FnKind::TopLevel, &empty);
-            }
+        for def in file.script.stmts.iter().filter_map(FuncDefRef::of) {
+            self.analyze(file_id, def, FnKind::TopLevel);
         }
-        // Object methods: `self` is a bound local; a nested closure may capture it.
         for stmt in &file.script.stmts {
             if let Stmt::ObjDef { methods, .. } = stmt {
-                for method in methods {
-                    if let Stmt::FuncDef {
-                        name,
-                        params,
-                        body,
-                        span,
-                    } = method
-                    {
-                        self.analyze(file_id, name, params, body, *span, FnKind::Method, &empty);
-                    }
+                for def in methods.iter().filter_map(FuncDefRef::of) {
+                    self.analyze(file_id, def, FnKind::Method);
                 }
             }
         }
-        // Functions nested inside a top-level block: closures whose enclosing
-        // scope is `run`, which holds no cells — so they capture nothing.
+        // Functions nested inside a top-level block are closures too.
         for stmt in &file.script.stmts {
             if matches!(
                 stmt,
                 Stmt::If { .. } | Stmt::For { .. } | Stmt::While { .. } | Stmt::Try { .. }
             ) {
-                for (name, params, body, span) in child_funcdefs(std::slice::from_ref(stmt)) {
-                    self.analyze(file_id, name, params, body, span, FnKind::Closure, &empty);
+                for def in child_funcdefs(std::slice::from_ref(stmt)) {
+                    self.analyze(file_id, def, FnKind::Closure);
                 }
             }
+        }
+        for lambda in lambdas(&file.script.stmts) {
+            self.analyze_lambda(file, lambda);
         }
     }
 }
@@ -309,14 +223,16 @@ pub(super) fn analyze_program(program: &Program) -> Analysis {
 
     // Builtins as first-class values, then stdlib module functions. Their ids
     // follow every user function so user function ids stay stable.
-    let mut builtin_ids = HashMap::new();
+    let mut builtin_ids = Vec::new();
     for builtin in BUILTINS {
         let id = analyzer.next_id;
         analyzer.next_id += 1;
-        analyzer
-            .registry
-            .push(ArmSpec::Builtin { name: builtin.name });
-        builtin_ids.insert(builtin.name, id);
+        analyzer.registry.push(ArmSpec::Native {
+            name: builtin.name.to_string(),
+            runtime_fn: builtin.runtime_fn,
+            signature: builtin.signature(),
+        });
+        builtin_ids.push(id);
     }
     // A stdlib module can be imported by several files; its runtime functions
     // need one arm each, keyed by the canonical module name.
@@ -332,11 +248,10 @@ pub(super) fn analyze_program(program: &Program) -> Analysis {
             for func in module.funcs {
                 let id = analyzer.next_id;
                 analyzer.next_id += 1;
-                analyzer.registry.push(ArmSpec::Module {
+                analyzer.registry.push(ArmSpec::Native {
                     name: format!("{module_name}.{}", func.name),
                     runtime_fn: func.runtime_fn,
-                    arity: func.arity,
-                    max_arity: func.max_arity(),
+                    signature: func.signature(),
                 });
                 module_fn_ids.insert((module_name.clone(), func.name.to_string()), id);
             }
@@ -344,7 +259,7 @@ pub(super) fn analyze_program(program: &Program) -> Analysis {
     }
 
     // Class constructors as first-class values, one arm per class in file-then-
-    // source order (matching `collect_classes`). Their ids follow every function
+    // source order (matching `ProgramIndex::classes`). Their ids follow every function
     // and module arm so all earlier ids stay stable.
     let mut ctor_ids = HashMap::new();
     for file in &program.files {
@@ -359,6 +274,15 @@ pub(super) fn analyze_program(program: &Program) -> Analysis {
                 ctor_ids.insert((file.file_id, name.clone()), id);
             }
         }
+    }
+    for name in BUILTIN_CLASSES {
+        let id = analyzer.next_id;
+        analyzer.next_id += 1;
+        analyzer.registry.push(ArmSpec::Ctor {
+            file_id: BUILTIN_FILE,
+            name: name.to_string(),
+        });
+        ctor_ids.insert((BUILTIN_FILE, name.to_string()), id);
     }
 
     Analysis {

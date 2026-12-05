@@ -1,0 +1,15 @@
+very shadow. much builtin. (warning W0303)
+
+  tests/fixtures/builtin_class_name.doge:1:1
+  1 | many KeyError:
+    | ^^^^^^^^^^^^^ KeyError shadows the built-in class KeyError in this file
+
+such fix: rename it to keep using the built-in class KeyError
+
+very shadow. much builtin. (warning W0303)
+
+  tests/fixtures/builtin_class_name.doge:6:6
+  6 | such Error = 3
+    |      ^^^^^ Error shadows the built-in class Error in this file
+
+such fix: rename it to keep using the built-in class Error

@@ -1,0 +1,8 @@
+very twice. much name. (error E0302)
+
+  tests/fixtures/lambda_repeated_param.doge:1:18
+  1 | such f = much a, a: a
+    |                  ^ parameter a is named twice
+    |               - first defined here
+
+such fix: pick a different name

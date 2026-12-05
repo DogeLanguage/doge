@@ -1,0 +1,7 @@
+very import. much twice. (error E0614)
+
+  tests/fixtures/import_twice.doge:2:1
+  2 | so nerd aka n
+    | ^^^^^^^^^^^^^ nerd is already imported on line 1
+
+such fix: use one name for it: nerd

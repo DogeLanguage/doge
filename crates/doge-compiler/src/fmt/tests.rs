@@ -1,6 +1,5 @@
 use super::format;
 
-/// Format a snippet, asserting it parses and formats cleanly.
 fn fmt(source: &str) -> String {
     format("test.doge", source).expect("snippet should format")
 }
@@ -75,6 +74,8 @@ fn reindents_a_scrambled_multi_line_bracket() {
 fn preserves_literal_spelling() {
     let out = fmt("bark 3.0\nbark \"a\\tb\"\nwow\n");
     assert_eq!(out, "bark 3.0\nbark \"a\\tb\"\nwow\n");
+    let out = fmt("bark 1E+5*2.50e-3-1e300\nwow\n");
+    assert_eq!(out, "bark 1E+5 * 2.50e-3 - 1e300\nwow\n");
 }
 
 #[test]
@@ -108,4 +109,48 @@ fn interpolation_survives_line_shifts() {
     // net must not trip.
     let out = fmt("bark 1\n\n\n\nbark \"hi {name}, {1 + 2}\"\nwow\n");
     assert_eq!(out, "bark 1\n\nbark \"hi {name}, {1 + 2}\"\nwow\n");
+}
+
+#[test]
+fn number_literals_keep_their_spelling() {
+    let out = fmt("bark 0XFF+0o17\nbark 1_000_000*0b1010\nbark [2.5E-3 , 1e1_0]\nwow\n");
+    assert_eq!(
+        out,
+        "bark 0XFF + 0o17\nbark 1_000_000 * 0b1010\nbark [2.5E-3, 1e1_0]\nwow\n"
+    );
+}
+
+#[test]
+fn keeps_multiline_strings_and_specs_as_written() {
+    let source = "if true:\n  such s = \"\"\"\n      much {x:>5}\n\n    wow\n    \"\"\".upper()  # done\n  bark   r\"\\d\"\nwow\n";
+    assert_eq!(
+        fmt(source),
+        "if true:\n    such s = \"\"\"\n      much {x:>5}\n\n    wow\n    \"\"\".upper()  # done\n    bark r\"\\d\"\nwow\n"
+    );
+    let call = "such xs = [\"\"\"\n    a\n    \"\"\", \"{1:03}\"]\nwow\n";
+    assert_eq!(fmt(call), call);
+}
+
+#[test]
+fn a_much_function_s_colon_keeps_its_space_even_in_brackets() {
+    let out = fmt("bark [much x:x*2 for x in xs if x]\nbark f(much:1, many xs)\nbark xs[much x:x]\nbark xs[1 : 2]\nwow\n");
+    assert_eq!(
+        out,
+        "bark [much x: x * 2 for x in xs if x]\nbark f(much: 1, many xs)\nbark xs[much x: x]\nbark xs[1:2]\nwow\n"
+    );
+}
+
+#[test]
+fn keeps_the_line_endings_of_the_file() {
+    assert_eq!(fmt("bark \"hi\"\r\nwow\r\n"), "bark \"hi\"\r\nwow\r\n");
+    assert_eq!(fmt("bark  1\r\n\r\nwow\r\n"), "bark 1\r\n\r\nwow\r\n");
+    assert_eq!(fmt("bark  1\nwow\n"), "bark 1\nwow\n");
+}
+
+#[test]
+fn own_line_comment_inside_brackets_keeps_the_continuation_indentation() {
+    let source = "such d = {\n    \"a\": 1,\n    # note\n    \"b\": [\n        2,\n        # inner\n    ],\n}\nsuch g = much x: (\n    # body\n    x + 1\n)\nwow\n";
+    assert_eq!(fmt(source), source);
+    let deeper = fmt("such xs = [\n    1,\n            # far\n    2,\n]\nwow\n");
+    assert_eq!(deeper, "such xs = [\n    1,\n    # far\n    2,\n]\nwow\n");
 }

@@ -1,0 +1,13 @@
+many Shibe:
+    such init much name:
+        self.name = name
+    wow
+    such treats much count:
+        return self.name + count
+    wow
+wow
+
+such kabosu = Shibe("kabosu")
+bark kabosu.treats("!")
+bark kabosu.treats(3)
+wow

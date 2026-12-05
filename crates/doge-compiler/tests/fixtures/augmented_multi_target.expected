@@ -1,1 +1,7 @@
-augmented assignment takes a single target
+very many. much augment. (error E0209)
+
+  tests/fixtures/augmented_multi_target.doge:3:6
+  3 | a, b += 1
+    |      ^^ augmented assignment takes a single target
+
+such fix: split it up, e.g. a = a + 1 on its own line

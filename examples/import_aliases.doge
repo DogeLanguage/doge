@@ -1,0 +1,17 @@
+# aka names what an import binds
+so nerd aka n
+so "lib/shibe_math.doge" aka shibe
+so doge_utils aka utils
+
+bark n.sqrt(16)
+bark n.floor(n.pi)
+bark shibe.square(4)
+bark utils.ANSWER
+
+such root = n.sqrt
+bark root(81)
+
+such c = utils.Counter(1)
+bark c.bump()
+bark isa(c, utils.Counter)
+wow

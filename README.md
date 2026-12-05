@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="brand/assets/doge-banner.png" alt="doge, such language, much wow" width="720">
+  <img src="https://raw.githubusercontent.com/DogeLanguage/doge/main/brand/assets/doge-banner.png" alt="doge, such language, much wow" width="720">
 </p>
 
 <p align="center">
@@ -11,12 +11,14 @@
   <img src="https://img.shields.io/badge/wow-555" alt="wow">
 </p>
 
-Doge is a dynamically typed scripting language with the ergonomics of a high-level scripting language and the performance of a compiled one. Scripts transpile to Rust and build ahead of time, so you write clear, low-ceremony code and ship a fast native binary:
+Doge is a dynamically typed scripting language that feels like a high-level scripting language and runs like a compiled one.
+Your script is translated to Rust and built ahead of time, so you write short, readable code and ship a fast native binary.
 
-- **Native, cached builds** — a `.doge` script becomes Rust source and compiles to a native executable. Builds are content-hashed and cached, so an unchanged script runs instantly.
-- **No sharp edges** — one string type with character-based indexing, automatic int/float promotion, and reference-counted values with no GC, no `unsafe`, and no ownership rules to learn.
-- **Robust by default** — every runtime fault is recoverable with `pls`/`oh no`, so a single bad value never takes down the program, and static checks catch mistakes before a build even starts.
-- **Diagnostics that help** — errors point at the exact line with a caret and a concrete fix hint. You debug Doge, not Rust.
+- **Native, cached builds.** A `.doge` script becomes Rust source and then a native executable. Builds are cached by content, so running an unchanged script again starts instantly.
+- **No sharp edges.** There is one string type, indexed by character. Integers grow instead of wrapping, up to
+  32 MiB per number, and compare exactly with floats. Values are reference counted, so there is no garbage collector, no `unsafe`, and no ownership rules to learn.
+- **Robust by default.** Every runtime error can be caught with `pls`/`oh no`, so one bad value doesn't take the whole program down. Static checks catch mistakes before a build even starts.
+- **Helpful errors.** Errors point at the exact line and column with a caret, name the error, and suggest a concrete fix when there is one. You debug Doge, not Rust.
 
 ## Example
 
@@ -39,38 +41,51 @@ wow
 
 ## Installation
 
-Doge needs a [Rust](https://rustup.rs) toolchain to install and to compile scripts.
+Doge compiles scripts with a [Rust](https://rustup.rs) toolchain, so install one first. Then
+download a prebuilt `doge` for Linux, macOS, or Windows from the
+[releases page](https://github.com/DogeLanguage/doge/releases) (or run
+`cargo binstall dogelang`), or build it from source:
 
 ```sh
-cargo install dogelang
+cargo install --locked dogelang
 ```
 
-The first run pays the Rust compile time; the binary is then cached in `~/.cache/doge/`, so an unchanged script runs instantly.
+The first run pays the Rust compile time; after that the binary comes from the [build cache](https://github.com/DogeLanguage/doge/blob/main/docs/CLI.md#build-cache), so an unchanged script runs instantly.
+[PACKAGING.md](https://github.com/DogeLanguage/doge/blob/main/docs/PACKAGING.md#installing-the-compiler) lists the platforms and shows how to
+verify a download.
 
 ## Usage
 
 | Command | Effect |
 |---|---|
-| `doge new <name>` | scaffold a new project (`doge.toml` + `main.doge`) |
-| `doge bark script.doge` | compile (cached) and run |
-| `doge build script.doge` | compile and copy the binary to `./<name>` |
-| `doge check script.doge` | parse and check only, no build |
+| `doge new <name>` | create a project (`doge.toml`, `main.doge`, a sample module and test, `README.md`, `.gitignore`) |
+| `doge init` | make the current directory a project, keeping its files |
+| `doge bark script.doge` | compile (cached) and run; `doge < script.doge` runs stdin |
+| `doge build script.doge` | compile the binary to `./<name>` (or `-o <path>`) |
+| `doge check [paths]` | parse and check scripts and directories only, no build |
+| `doge fmt [paths]` | format files and directories in place; `--check` and `--diff` only report |
+| `doge test [paths]` | run the `test`-prefixed functions (`--filter`, `--junit`) and report pass/fail |
+| `doge update [dependency]` | re-resolve git dependencies into `doge.lock` |
+| `doge cache clean` | empty the build cache (`doge cache dir` shows where it is) |
+| `doge explain <code>` | explain an error code such as `E0301` |
+| `doge lsp` | start the language server for editors |
 | `doge repl` (or bare `doge`) | interactive interpreter, evaluate Doge with no build |
+| `doge help [command]` | help for `doge` or a command (also `--help`) |
 
-The `examples/` folder tours the language; start with `examples/tour.doge`.
+To learn the language, follow the [tutorial](https://github.com/DogeLanguage/doge/blob/main/docs/TUTORIAL.md) or read
+[`examples/tour.doge`](https://github.com/DogeLanguage/doge/blob/main/examples/tour.doge), the language in one commented file.
 
 ## Documentation
 
-| Document | Contents |
-|---|---|
-| [SYNTAX.md](docs/SYNTAX.md) | Keywords, literals, variables, control flow, functions, error handling, objects, imports |
-| [GRAMMAR.md](docs/GRAMMAR.md) | Grammar sketch (EBNF) and disambiguation rules |
-| [STDLIB.md](docs/STDLIB.md) | Builtins, list/dict methods, and modules |
-| [ERRORS.md](docs/ERRORS.md) | Diagnostic and runtime error message style |
-| [CLI.md](docs/CLI.md) | The `doge` binary and the build cache |
-| [PACKAGING.md](docs/PACKAGING.md) | Projects, the `doge.toml` manifest, dependencies, install, and sharing |
-| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Compiler pipeline, crate layout, runtime model, codegen |
+[The documentation index](https://github.com/DogeLanguage/doge/blob/main/docs/README.md) lists the
+tutorial, the how-to recipes, and the reference documents: syntax, grammar, standard library,
+errors, CLI, packaging, and architecture.
+
+## Contributing
+
+See [CONTRIBUTING.md](https://github.com/DogeLanguage/doge/blob/main/CONTRIBUTING.md), and the [changelog](https://github.com/DogeLanguage/doge/blob/main/CHANGELOG.md) for what changed in each
+release. Report security problems privately as [SECURITY.md](https://github.com/DogeLanguage/doge/blob/main/SECURITY.md) describes.
 
 ## License
 
-Apache 2.0, see [LICENSE](LICENSE).
+Apache 2.0, see [LICENSE](https://github.com/DogeLanguage/doge/blob/main/LICENSE).

@@ -1,0 +1,8 @@
+such halve = much n: 10 // n
+such apply much f, x:
+    return f(x)
+wow
+
+bark apply(halve, 5)
+bark [apply(halve, n) for n in [2, 1, 0]]
+wow

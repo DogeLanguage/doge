@@ -1,0 +1,14 @@
+such load much d, key:
+    return d[key]
+wow
+
+such fetch_all much d:
+    pls
+        return load(d, "bone")
+    oh no err!
+        bark "caught {err.type} at line {err.line}"
+        bonk err
+wow
+
+fetch_all({"ball": 1})
+wow

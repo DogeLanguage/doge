@@ -1,0 +1,7 @@
+very error. much broken. (TypeError)
+
+  format_spec_uncaught.doge:3:21
+  3 | bark "total: {price:>8x}"
+    |                     ^^^ x formats an Int in hex, got a Float
+
+such fix: convert it to an Int first, like {int(x):x}

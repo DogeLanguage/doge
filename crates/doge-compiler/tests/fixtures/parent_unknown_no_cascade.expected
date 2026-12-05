@@ -1,0 +1,9 @@
+very parent. much unknown. (error E0501)
+
+  tests/fixtures/parent_unknown_no_cascade.doge:10:13
+  10 | many B much Aa:
+     |             ^^ B inherits from Aa, which is not a class here
+
+such fix: did you mean A?
+  10 | many B much A:
+     |             ~

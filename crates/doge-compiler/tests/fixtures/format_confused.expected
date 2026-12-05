@@ -1,0 +1,31 @@
+very format. much confuse. (error E0117)
+
+  tests/fixtures/format_confused.doge:1:10
+  1 | bark "{3:q}"
+    |          ^ q is not a format type doge knows
+
+such fix: types are f e % x X o b, like {price:.2f}
+
+very format. much confuse. (error E0117)
+
+  tests/fixtures/format_confused.doge:2:13
+  2 | bark "{3:.2f,}"
+    |             ^ , is out of place in this format spec
+
+such fix: a spec reads [[fill]align][sign][0][width][, or _][.precision][type], like {price:>10,.2f}
+
+very format. much confuse. (error E0117)
+
+  tests/fixtures/format_confused.doge:3:10
+  3 | bark "{3:.f}"
+    |          ^ this . starts a precision but no digits follow it
+
+such fix: write how many digits go after the point, like .2f
+
+very format. much confuse. (error E0117)
+
+  tests/fixtures/format_confused.doge:4:12
+  4 | bark "{255:,x}"
+    |            ^ , groups decimal digits, so it cannot go with x
+
+such fix: group x digits in fours with _, like {n:_x}

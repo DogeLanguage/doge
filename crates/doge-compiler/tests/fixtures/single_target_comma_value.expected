@@ -1,1 +1,7 @@
-only one name to hold them
+very many. much value. (error E0210)
+
+  tests/fixtures/single_target_comma_value.doge:1:11
+  1 | such z = 1, 2
+    |           ^ doge sees extra values but only one name to hold them
+
+such fix: give the left side matching names, or wrap the values in [ ]

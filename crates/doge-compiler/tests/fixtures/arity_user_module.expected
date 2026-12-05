@@ -1,0 +1,7 @@
+very args. much wrong. (error E0401)
+
+  tests/fixtures/arity_user_module.doge:2:6
+  2 | bark utils.square(1, 2, 3)
+    |      ^^^^^^^^^^^^^^^^^^^^^ utils.square takes 1 argument, got 3
+
+such fix: utils.square(x)

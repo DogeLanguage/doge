@@ -1,0 +1,7 @@
+very module. much confuse. (error E0612)
+
+  tests/fixtures/module_as_value.doge:2:10
+  2 | such m = nerd
+    |          ^^^^ nerd is a module, not a value
+
+such fix: use a member: nerd.abs(…)

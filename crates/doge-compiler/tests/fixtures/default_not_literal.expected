@@ -1,0 +1,7 @@
+very default. much dynamic. (error E0404)
+
+  tests/fixtures/default_not_literal.doge:1:17
+  1 | such f much a = 1 + 2:
+    |                 ^^^^^ a default parameter value must be a literal
+
+such fix: use a fixed value like 0, "hi", true, none, or [ ]

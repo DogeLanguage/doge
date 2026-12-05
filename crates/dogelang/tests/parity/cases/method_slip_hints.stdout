@@ -1,0 +1,2 @@
+upper is a method: add the parentheses to call it, .upper()
+join is a List method: call it on the List, as parts.join(" ")

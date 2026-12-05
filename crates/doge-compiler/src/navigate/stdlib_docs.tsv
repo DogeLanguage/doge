@@ -1,0 +1,140 @@
+# Generated from docs/STDLIB.md by the doge-guards hover_docs test; edit STDLIB.md, then run DOGE_BLESS=1 cargo test -p doge-guards --test hover_docs
+builtin	len		character count of a Str, byte count of a Bytes, element count of a List/Dict/Set/Range
+builtin	str		convert to Str (the same display form `bark` prints, an object's through its `show` hook; a Float is the shortest text that reads back as it, see SYNTAX.md §3)
+builtin	int		convert to Int: a whole number of any size up to the size limit from a Str, a Float/Decimal truncated toward zero, a Bool to 0/1. A NaN is a catchable `ValueError` and an infinity a catchable `Overflow`. With a `base` from 2 to 36 (also `base = 16`), `text` (a Str) is read in that base, letters standing for digits past 9 in any case: `int("ff", 16)` is `255`. The base names the digits, so the text has no `0x`, `0o`, or `0b` prefix: `int("0xff", 16)` is a catchable `ValueError` whose hint is `int("ff", 16)`. A base outside 2 to 36 is a catchable `ValueError`
+builtin	float		convert to Float; an Int or Decimal past the largest Float (about 1.8e308) is a catchable `Overflow`, never infinity. A Str (surrounding whitespace ignored) reads as an IEEE 754 double: any Int or Float literal (`"42"`, `"2.5e-3"`, `"1E5"`) with an optional sign, or a point with digits on one side only (`"5."`, `".5"`). `"inf"`, `"infinity"`, and `"nan"` (any case, optional sign) are infinity and NaN, a number past the largest Float (`"1e999"`) is infinity, and one too small is `0.0`
+builtin	dec		convert to an exact Decimal: a Str/Int exactly, a Float via its shortest decimal form (so `dec(0.1)` is `0.1`, not binary noise), a Decimal unchanged. A Decimal is always finite: `dec` of an infinite Float is a catchable `Overflow`, of a NaN a `ValueError`
+builtin	char		the one-character Str for the Unicode code point `n`, the inverse of `s.code()`: `char(66)` is `"B"`. A surrogate (55296 to 57343) or a number outside 0 to 1114111 is a catchable `ValueError`
+builtin	bytes		convert to Bytes: a Str is UTF-8-encoded, a List of Ints (each 0–255) becomes those bytes, a Bytes is returned unchanged
+builtin	range		a lazy Range of the Ints `0 … n-1`, or from `a` up to but not including `b`, `step` apart (down when `step` is negative)
+builtin	gib		read one line from standard input as a Str, or `none` at end of input
+builtin	set		a new Set: empty, or the distinct elements of anything a `for` loop walks (a List, Str, Dict's keys, Set, Range, or Bytes), in first-seen order. An element that is not a key type is a catchable `TypeError`
+builtin	list		a new List: empty, or every element of anything a `for` loop walks, in order: `list(range(3))` is `[0, 1, 2]`
+builtin	type		the type name as a Str, the one error messages use: `"Int"`, `"Float"`, `"Decimal"`, `"Str"`, `"Bytes"`, `"Bool"`, `"None"`, `"List"`, `"Dict"`, `"Set"`, `"Range"`, `"Function"`, `"Class"`, `"Method"`, `"Socket"`, `"Pup"`, `"Bowl"`; for an object, its class name (`"Shibe"`, also for a class from a module), so a caught error's is its class: `"KeyError"`, `"DogMissing"`
+builtin	isa		`true` when `x` is an object of `Class` or of a class inheriting from it at any depth, `false` for every other value. A caught error is an object too: `isa(err, KeyError)`, `isa(err, Error)` for every error. A second argument that is not a class is a catchable `TypeError` (a compile error when it is a literal or a function's name); built-in types are tested by name: `type(x) == "Int"`
+builtin	sorted		a new List of the elements in `xs.sort` order: by `f(element)` when `key` is given, descending (keeping equal elements in their order) when `reverse` is `true`
+builtin	sum		the numbers added in order, starting from `0`, so `sum([])` is `0` and the result has the type `+` gives. A Str element is a catchable `TypeError` whose hint is `parts.join("")`
+builtin	min		the first smallest element in `xs.sort` order (by `f(element)` with a `key`), so a NaN is the smallest only when every element is one. An empty argument is a catchable `ValueError`
+builtin	max		the first largest element in sort order, so a NaN, which sorts last, is the largest. An empty argument is a catchable `ValueError`
+builtin	enumerate		a List of `[index, element]` pairs, counting from `start` (`0` when omitted)
+builtin	zip		a List of Lists: the first elements of each argument, then the second, and so on, stopping at the end of the shortest. `zip(xs, xs[1:])` pairs neighbours; `zip()` is `[]`
+module	nerd	math	Numeric helpers over Int, Float, and Decimal (there is no `math` module). A non-number argument is a catchable `TypeError`, and an Int or Decimal past the largest Float given to a Float function (`sqrt`, `exp`, the trigonometry) is a catchable `Overflow`. Floats follow IEEE 754: a result too large for a Float is `inf` (`nerd.exp(1000)`) and a NaN argument gives NaN. An argument where the function has no real value, its *domain error*, is a catchable `ValueError` that names the domain: `sqrt` of a negative, `log` of 0 or a negative, `asin`/`acos` outside -1 to 1, and `sin`/`cos`/`tan` of an infinity.
+member	nerd.abs	same type as `x`	the magnitude; an Int stays an arbitrary-precision Int
+member	nerd.sqrt	`Float`	the square root; a negative `x`, `-inf` included, is a catchable `ValueError` (NaN gives NaN)
+member	nerd.floor	`Int`	round down, up, or half away from zero; an Int passes through, a Decimal rounds exactly. As for `int()`, a NaN is a catchable `ValueError` and an infinity a catchable `Overflow`
+member	nerd.ceil	`Int`	round down, up, or half away from zero; an Int passes through, a Decimal rounds exactly. As for `int()`, a NaN is a catchable `ValueError` and an infinity a catchable `Overflow`
+member	nerd.round	`Int`	round down, up, or half away from zero; an Int passes through, a Decimal rounds exactly. As for `int()`, a NaN is a catchable `ValueError` and an infinity a catchable `Overflow`
+member	nerd.round	same type as `x`	half away from zero to `digits` places after the point, or before it when `digits` is negative (`nerd.round(1234, -2)` is `1200`). A Float rounds its shortest decimal form, the digits `bark` shows, so `nerd.round(2.675, 2)` is `2.68` and agrees with `dec`; a NaN or infinity passes through. A Decimal rounds exactly. `digits` must be an Int, else a catchable `TypeError`
+member	nerd.min	the winner, unchanged	**deprecated**, a compile warning that rewrites the call to the builtin `min([a, b])`/`max([a, b])`. Until removed: the smaller or larger number, keeping its own type; a tie returns `a`, except that `-0.0` counts as below `0` (IEEE 754 `minimum`/`maximum`), and a NaN on either side gives NaN, where the builtins order a NaN as sorting does
+member	nerd.max	the winner, unchanged	**deprecated**, a compile warning that rewrites the call to the builtin `min([a, b])`/`max([a, b])`. Until removed: the smaller or larger number, keeping its own type; a tie returns `a`, except that `-0.0` counts as below `0` (IEEE 754 `minimum`/`maximum`), and a NaN on either side gives NaN, where the builtins order a NaN as sorting does
+member	nerd.pow	like `**`	the `**` operator as a function: Int to a non-negative Int stays an Int, Decimal to an Int stays exact, any other mix is a Float
+member	nerd.log	`Float`	the natural logarithm, or the logarithm in `base` (above 0 and not 1); bases 2 and 10 are exact on their powers (`nerd.log(1000, 10)` is `3.0`), and an Int past the largest Float still has a logarithm
+member	nerd.log	`Float`	the natural logarithm, or the logarithm in `base` (above 0 and not 1); bases 2 and 10 are exact on their powers (`nerd.log(1000, 10)` is `3.0`), and an Int past the largest Float still has a logarithm
+member	nerd.exp	`Float`	e to the power `x`
+member	nerd.sin	`Float`	the trigonometric functions of `x` radians
+member	nerd.cos	`Float`	the trigonometric functions of `x` radians
+member	nerd.tan	`Float`	the trigonometric functions of `x` radians
+member	nerd.asin	`Float`	their inverses, in radians
+member	nerd.acos	`Float`	their inverses, in radians
+member	nerd.atan	`Float`	their inverses, in radians
+member	nerd.atan2	`Float`	the angle of the point (`x`, `y`) from the positive x axis, from -π to π; defined for every pair
+member	nerd.isnan	`Bool`	whether `x` is NaN, or an infinity; an Int or Decimal is neither
+member	nerd.isinf	`Bool`	whether `x` is NaN, or an infinity; an Int or Decimal is neither
+member	nerd.pi	`Float`	the constants π and e
+member	nerd.e	`Float`	the constants π and e
+member	nerd.inf	`Float`	positive infinity and NaN
+member	nerd.nan	`Float`	positive infinity and NaN
+module	strings	text helpers (deprecated)	Every member of `strings` is deprecated and will be removed in the next release: text operations are Str methods, and joining is `List.join`. Each call still runs, and `doge check` warns about it (`W0602`) with the call rewritten to its replacement, which an editor can apply. Once no call is left, delete `so strings`.
+member	strings.beeg	`Str`	every letter uppercased. Deprecated: write `s.upper()`
+member	strings.smoll	`Str`	every letter lowercased. Deprecated: write `s.lower()`
+member	strings.trim	`Str`	whitespace removed from both ends. Deprecated: write `s.trim()`
+member	strings.split	`List`	the pieces between each `sep`, empty ones kept. Deprecated: write `s.split(sep)`
+member	strings.join	`Str`	the Strs in `parts` joined with `sep`. Deprecated: write `parts.join(sep)`
+member	strings.contains	`Bool`	whether `sub` occurs in `s`. Deprecated: write `sub in s`
+member	strings.index	`Int`	the character offset of the first `sub`, or `-1` when absent. Deprecated: write `s.index_of(sub)`, which gives `none` rather than `-1`, and check any comparison with `-1` by hand
+member	strings.replace	`Str`	every `old` replaced by `new`. Deprecated: write `s.replace(old, new)`
+module	hunt	regular expressions	Pattern matching over a Str: the dog hunts a pattern through the text. Every member takes the pattern as its first argument and the text to search as its second; both must be a Str, or it is a catchable `TypeError`. An invalid pattern is a catchable `ValueError` (`err.type == "ValueError"`), never a crash; its message names the problem and the character it starts at (counting from 1), `the pattern "ab(cd" is not valid: a group opened with ( is never closed at character 3`, and an uncaught one adds a fix: `such fix: add the missing )`. Matches come back as the matching *substrings*, so character indexing is never a concern. Each thread keeps its 128 most recently used patterns compiled, so a pattern used in a loop is compiled once.
+member	hunt.test	`Bool`	whether `pat` matches anywhere in `text`
+member	hunt.find	`Str` or `none`	the first substring that matches, or `none` when there is no match
+member	hunt.find_all	`List` of `Str`	every non-overlapping match, in order (an empty List when none)
+member	hunt.groups	`List` or `none`	the capture groups of the first match, group 0 (the whole match) first; a group that did not participate is `none`. `none` overall when `pat` does not match
+member	hunt.replace	`Str`	every match replaced by `repl`, which may reference groups as `$1`, `$name`, `${1}` or `${name}` (`$$` is a literal `$`)
+module	fetch	file I/O	Paths and text are Str, binary data `Bytes`; another type is a `TypeError`, a NUL in a path a `ValueError`. Every OS failure is a catchable `IOError` in the operating system's own words (`cannot read notes.txt: No such file or directory`); `read` of bytes that are not text names the first bad one (use `read_bytes`).
+member	fetch.read	`Str`	the whole file as text (missing file or non-text bytes are an `IOError`)
+member	fetch.write	`none`	replace the file's contents with `text` atomically, creating it if needed
+member	fetch.append	`none`	add `text` to the end of the file, creating it if needed
+member	fetch.read_bytes	`Bytes`	the whole file as raw bytes, for binary data (a missing file is an `IOError`)
+member	fetch.write_bytes	`none`	replace the file's contents with raw `bytes` atomically, creating it if needed
+member	fetch.exists	`Bool`	whether anything exists at `path`
+member	fetch.delete	`none`	remove the file (a missing file is an `IOError`)
+member	fetch.list	`List` of `Str`	the entry names in a directory, sorted (a missing path or non-directory is an `IOError`)
+member	fetch.make_dir	`none`	create the directory and any missing parents; already existing is not an error
+member	fetch.remove_dir	`none`	remove the directory and everything inside it (a missing path is an `IOError`)
+member	fetch.rename	`none`	move or rename a file or directory, replacing `to` if it exists
+member	fetch.copy	`none`	copy a file's contents to `to`, creating or replacing it
+member	fetch.stat	`Dict`	metadata about `path` (a missing path is an `IOError`)
+member	fetch.join	`Str`	join two path segments with `/` (an absolute `b` replaces `a`)
+member	fetch.basename	`Str`	the final component of a path (`"a/b/c.txt"` → `"c.txt"`)
+member	fetch.ext	`Str`	the extension including the leading dot (`"c.txt"` → `".txt"`), or `""` when none
+module	env	arguments and environment	
+member	env.args	`List` of `Str`	the script's command-line arguments, excluding the program name
+member	env.get	`Str` or `none`	the value of environment variable `name`, or `none` when it is unset
+member	env.exit	never returns	end the program now with exit code `code` (`0` when omitted)
+member	env.exit	never returns	end the program now with exit code `code` (`0` when omitted)
+member	env.whine	`none`	write `x` as `bark` shows it, and a newline, to standard error
+member	env.slurp	`Str`	all the standard input `gib` has not read, as one Str; `""` at the end of input
+module	howl	TCP sockets and HTTP	Raw TCP for servers and clients, plus an HTTP(S) client. Every network failure (a refused connection, an unknown host, a broken pipe, a TLS error, a timeout, any use of a closed socket) is a catchable `IOError`; a wrong argument type is a `TypeError`; a port outside `0…65535` or a non-positive size is a `ValueError`. A **Socket** is an opaque value: no fields or methods, equal only to itself, and closed when its last reference goes.
+member	howl.listen	`Socket`	bind a TCP listener on `host:port`; port `0` lets the OS choose a free one
+member	howl.connect	`Socket`	open a TCP connection to `host:port`, giving up after `secs` seconds when given
+member	howl.accept	`Socket`	block until a client connects (at most `secs` seconds when given), then give back the new connection
+member	howl.port	`Int`	the local port a listener or connection is bound to (read a port-`0` listener's real port back)
+member	howl.peer	`Dict`	the connection's remote endpoint as `{"host": Str, "port": Int}`; a listener is a `TypeError`
+member	howl.send	`none`	write `text` to a connection as UTF-8
+member	howl.send_bytes	`none`	write raw `bytes` to a connection unchanged
+member	howl.recv	`Str` or `none`	read up to `max_bytes` bytes as text, or `none` at end of input
+member	howl.recv_bytes	`Bytes` or `none`	read up to `max_bytes` raw bytes, or `none` at end of input
+member	howl.recv_line	`Str` or `none`	read one line, without the trailing newline (`\r\n` trimmed too), or `none` at end of input; a line longer than `max_bytes` is an `IOError`
+member	howl.close	`none`	close a listener or connection now (idempotent)
+member	howl.set_timeout	`none`	make later reads on a connection an `IOError` after `secs` seconds with no data; `none` clears it
+member	howl.get	`Dict`	HTTP(S) GET → `{"status": Int, "body": Str, "headers": Dict}`
+member	howl.post	`Dict`	HTTP(S) POST of `body` as `text/plain` → `{"status": Int, "body": Str, "headers": Dict}`
+member	howl.request	`Dict`	HTTP(S) request with a chosen method, headers, and body → `{"status": Int, "body": Str, "headers": Dict}`
+module	pack	threads and channels	`pack.zoom` runs a function on its own OS thread, a **pup**, so work uses several cores; `pack.fetch` waits for its result; a **bowl** is a channel pups pass values over. Every misuse is a catchable error, never a crash.
+member	pack.zoom	`Pup`	run `f` on a new pup, called with the List `args`; returns a handle to it
+member	pack.fetch	the result	block until the pup finishes and return what `f` returned, or re-raise the error it hit
+member	pack.bowl	`Bowl`	open a fresh, empty channel
+member	pack.drop	`none`	send `value` into a bowl
+member	pack.sniff	the value	block until a value arrives in the bowl (at most `secs` seconds when given; `0` only looks), then return it
+member	pack.close	`none`	mark the bowl done: no more drops, and `sniff` raises once it is empty
+module	json	JSON parse and emit	Structured-data serialization. `json.parse(text[, opts])` turns a JSON document into a Doge value; `json.emit(value)` turns a Doge value back into compact JSON text.
+member	json.parse	the value	the Doge value of the JSON document `text`; `opts` picks how numbers with a fraction read (below)
+member	json.emit	`Str`	`value` as compact JSON text
+module	dson	DSON parse and emit	DSON, Doge Serialized Object Notation, is JSON's shape in doge-speak, and the `dson` module mirrors `json` member-for-member (`parse`, `emit`) and maps to the exact same Doge values. Only the surface syntax differs:
+member	dson.parse	the value	the Doge value of the DSON document `text`
+member	dson.emit	`Str`	`value` as DSON text
+module	nap	time and clocks	Reading the clock, sleeping, and turning timestamps into dates. Time is measured in seconds throughout, as a `Float` (so it mixes freely with the rest of Doge's numbers and keeps sub-second precision).
+member	nap.now	`Float`	seconds since the Unix epoch, UTC (sub-second)
+member	nap.mono	`Float`	seconds from a fixed process origin; monotonic, so only *differences* between readings are meaningful
+member	nap.rest	`none`	sleep for `seconds` (an Int or Float)
+member	nap.stamp	`Str`	the ISO-8601 UTC string for a unix timestamp
+member	nap.stamp	`Str`	the ISO-8601 local time in the IANA zone `zone`, with its numeric offset
+member	nap.offset	`Int`	seconds east of UTC in effect in the IANA zone `zone` at `secs`
+member	nap.parse	`Float`	unix seconds for an RFC 3339 timestamp (`Z` or a numeric offset, optional fraction)
+module	roll	random numbers and sampling	Rolling dice, picking, shuffling, and drawing samples. The generator is seeded from the operating system's random source on first use (the clock if there is none), so every run differs; call `seed` to fix the sequence and make a run reproducible. It is a fast statistical generator (`xoshiro256**`), and its output can be predicted from earlier draws: it is **not for secrets**. Use `crypto.token` for keys, tokens, and passwords.
+member	roll.seed	`none`	seed the generator with an Int, so the following draws repeat next run
+member	roll.int	`Int`	a uniform Int in the **inclusive** range `[low, high]`; the bounds may be Ints of any size
+member	roll.float	`Float`	a uniform Float in `0.0 <= x < 1.0`
+member	roll.choice	element	one random element of a non-empty List
+member	roll.shuffle	`List`	a new List with the same elements in random order
+member	roll.sample	`List`	a new List of `k` elements drawn from distinct positions
+module	chase	subprocess	`chase.run` runs another program directly (never through a shell, so arguments need no quoting), waits for it, and gives back a Dict of what happened. Both output streams are captured, and failing to launch it is a catchable `IOError`.
+member	chase.run	`Dict`	run `cmd` with the Str `args`, optionally feeding `stdin`, then give back `{"code": Int, "stdout": Str, "stderr": Str}`
+member	chase.run	`Dict`	run `cmd` with the Str `args`, optionally feeding `stdin`, then give back `{"code": Int, "stdout": Str, "stderr": Str}`
+module	crypto	hashing, HMAC, and secure randomness	What an app needs to authenticate users: store a password, sign a cookie, mint an unguessable token, and compare secrets without leaking timing. Digests and keys are `Bytes` (render one with `.hex()`); every `data`, `key`, and password may be a `Str` (its UTF-8 bytes) or `Bytes`. A wrong type is a catchable `TypeError`.
+member	crypto.sha256	`Bytes`	the 32-byte SHA-256 digest of a `Str` or `Bytes`
+member	crypto.sha512	`Bytes`	the 64-byte SHA-512 digest of a `Str` or `Bytes`
+member	crypto.hmac_sha256	`Bytes`	the 32-byte HMAC-SHA-256 of `data` under `key`; each is a `Str` or `Bytes`
+member	crypto.token	`Bytes`	`n` cryptographically secure random bytes from the operating system, at most 1 MiB (1048576) per call
+member	crypto.same	`Bool`	whether two `Str`/`Bytes` are equal, compared in constant time
+member	crypto.hash_password	`Str`	a salted, deliberately slow Argon2id hash of a `Str`/`Bytes` password, to store
+member	crypto.verify_password	`Bool`	whether `password` is the one a stored `hash` was made from

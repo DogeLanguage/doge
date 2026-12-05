@@ -1,0 +1,9 @@
+very keyword. much unknown. (error E0407)
+
+  tests/fixtures/kwargs_super.doge:9:20
+  9 |         super.init(nam = name)
+    |                    ^^^ Shibe.init has no parameter nam
+
+such fix: did you mean name? Shibe.init(name)
+  9 |         super.init(name = name)
+    |                    ~~~~

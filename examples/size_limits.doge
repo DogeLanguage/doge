@@ -1,0 +1,100 @@
+# Sizes have limits, and going past one is a catchable error, never a crash or an
+# endless wait. One Int or Decimal holds at most 32 MiB: a result past that is a
+# catchable Overflow, refused before it is computed.
+
+so crypto
+so nap
+so nerd
+
+pls
+    such huge = (2 ** 62) ** 4000000000
+    bark len(str(huge))
+oh no err!
+    bark err.type + ": " + err.message
+
+pls
+    bark 1 << 2 ** 62
+oh no err!
+    bark err.type + ": " + err.message
+
+pls
+    bark dec("1.5") ** 4000000000
+oh no err!
+    bark err.type + ": " + err.message
+
+pls
+    bark dec("1e999999999")
+oh no err!
+    bark err.type + ": " + err.message
+
+# An Int or Decimal past the largest Float cannot become one: a catchable
+# Overflow, never a silent infinity.
+pls
+    bark float(10 ** 400)
+oh no err!
+    bark err.type + ": " + err.message
+
+pls
+    bark nerd.sqrt(dec("1e400"))
+oh no err!
+    bark err.type + ": " + err.message
+
+pls
+    nap.rest(10 ** 400)
+oh no err!
+    bark err.type + ": " + err.message
+
+# Big numbers under the limit stay exact.
+such big = 2 ** 100000
+bark len(str(big))
+bark len(str(dec("1.5") ** 1000))
+
+# A base of 0 or 1 never grows, so any exponent works.
+bark 1 ** 4000000000
+bark (-1) ** 4000000001
+bark 0 << 2 ** 62
+
+# An error message shortens an Int past 40 digits; bark prints it in full.
+such shibes = ["kabosu"]
+pls
+    bark shibes[10 ** 400]
+oh no err!
+    bark err.type + ": " + err.message
+bark len(str(10 ** 400))
+
+# A size far past what memory can hold is a catchable error too. A range makes
+# its Ints as they are walked, so a huge one is fine until a List of every Int
+# is asked for.
+such counted = range(0, 2 ** 62)
+bark len(counted)
+pls
+    bark len(list(counted))
+oh no err!
+    bark err.type + ": " + err.message
+
+pls
+    such secret = crypto.token(2 ** 62)
+    bark len(secret)
+oh no err!
+    bark err.type + ": " + err.message
+
+pls
+    secret = crypto.token(1048577)
+    bark len(secret)
+oh no err!
+    bark err.type + ": " + err.message
+
+bark len(crypto.token(1048576))
+
+pls
+    such text = "a" * 2 ** 62
+    bark len(text)
+oh no err!
+    bark err.type + ": " + err.message
+
+pls
+    such zeros = [0] * 2 ** 62
+    bark len(zeros)
+oh no err!
+    bark err.type + ": " + err.message
+wow

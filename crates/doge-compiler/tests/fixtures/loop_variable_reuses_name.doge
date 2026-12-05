@@ -1,0 +1,4 @@
+such i = 0
+for i in [1, 2]:
+    bark i
+wow

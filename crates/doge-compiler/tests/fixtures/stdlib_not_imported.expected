@@ -1,0 +1,7 @@
+very unknown. much name. (error E0301)
+
+  tests/fixtures/stdlib_not_imported.doge:1:6
+  1 | bark nerd.sqrt(4)
+    |      ^^^^ doge does not know the name nerd
+
+such fix: import it first: so nerd

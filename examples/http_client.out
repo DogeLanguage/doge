@@ -1,0 +1,8 @@
+200
+b"\xff\x00\x07"
+much, wow
+["id=7; Path=/", "theme=dark"]
+served
+ValueError: howl.request header "X-Note" has a value holding a line break or NUL, which would end the header early and let the rest pose as another header
+ValueError
+IOError: howl.accept timed out: no client connected within 0.05 seconds

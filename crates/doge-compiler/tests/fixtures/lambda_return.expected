@@ -1,0 +1,7 @@
+very inline. much statement. (error E0215)
+
+  tests/fixtures/lambda_return.doge:1:23
+  1 | such double = much x: return x * 2
+    |                       ^^^^^^ a much function holds one expression, and return is a statement
+
+such fix: a much function returns its one expression: drop return

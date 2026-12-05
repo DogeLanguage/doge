@@ -7,4 +7,13 @@ shibe
 such "name" is "kabosu", "age" is 7, "good" is yes, "tags" is so "doge" and "shibe" many wow
 7
 [true, false, none]
+Overflow: dson.parse: the number 1very77777777777 at offset 0 is past the largest Float (about 1.8e308)
+Overflow: json.parse: the number 1e999 at offset 1 is past the largest Float (about 1.8e308)
+0.0
+0.0
 caught ValueError
+json.parse: much invalid. a number cannot start with 0 unless it is 0 (JSON has no leading zeros) at offset 9
+007
+-0.0 -0.0 -0.0
+[1.50,-0.001]
+TypeError: dson.emit cannot serialize a Decimal

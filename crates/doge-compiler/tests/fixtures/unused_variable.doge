@@ -1,0 +1,16 @@
+such tally much xs:
+    such total = 0
+    such unused = 1
+    such _ignored = 2
+    such spare = 0
+    spare = 5
+    for x in xs:
+        total += 1
+    pls
+        bark total
+    oh no err!
+        bark "no"
+    return total
+wow
+bark tally([1])
+wow

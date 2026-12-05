@@ -1,0 +1,7 @@
+very keyword. much unknown. (error E0407)
+
+  tests/fixtures/kwargs_local_function.doge:5:18
+  5 |     return inner(b = 1)
+    |                  ^ inner has no parameter b
+
+such fix: inner(a)

@@ -1,0 +1,5 @@
+very error. much broken. (TypeError)
+
+  traceback_comprehension.doge:7:40
+  7 | bark [cell for row in grid for cell in row]
+    |                                        ^^^ cannot loop over an Int

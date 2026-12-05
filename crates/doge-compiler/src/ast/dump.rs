@@ -1,7 +1,8 @@
-use super::{Expr, InterpPart, Params, Script, Stmt};
+use super::{CompClause, CompKind, Expr, InterpPart, Params, Script, Stmt};
+use crate::token::float_spelling;
 
-/// Render a script as an indented tree (two spaces per level). Stable and
-/// language-agnostic — this is what `doge check` prints on success.
+/// Render a script as an indented tree (two spaces per level). This is what
+/// `doge check` prints on success, so keep it stable.
 pub fn dump(script: &Script) -> String {
     let mut out = String::new();
     out.push_str("Script\n");
@@ -57,6 +58,11 @@ fn dump_stmt(stmt: &Stmt, level: usize, out: &mut String) {
             line(level, &format!("ConstDecl {name}"), out);
             dump_expr(expr, level + 1, out);
         }
+        Stmt::Import {
+            module,
+            alias: Some(alias),
+            ..
+        } => line(level, &format!("Import {} aka {module}", alias.of), out),
         Stmt::Import { module, .. } => line(level, &format!("Import {module}"), out),
         Stmt::Assign {
             targets,
@@ -117,34 +123,41 @@ fn dump_stmt(stmt: &Stmt, level: usize, out: &mut String) {
         Stmt::FuncDef {
             name, params, body, ..
         } => {
-            let params = if params.is_empty() {
-                String::new()
-            } else {
-                format!(" much {}", dump_params(params))
-            };
+            let params = header(params);
             dump_block(&format!("FuncDef {name}{params}"), body, level, out);
         }
         Stmt::ObjDef {
             name,
             parent,
             methods,
+            consts,
             ..
         } => {
             let heading = match parent {
                 Some(parent) => format!("ObjDef {name} much {parent}"),
                 None => format!("ObjDef {name}"),
             };
-            dump_block(&heading, methods, level, out);
+            let members: Vec<Stmt> = consts.iter().chain(methods).cloned().collect();
+            dump_block(&heading, &members, level, out);
         }
         Stmt::Try {
             body,
-            err_name,
-            handler,
+            catch,
+            cleanup,
             ..
         } => {
             line(level, "Try", out);
             dump_block("body", body, level + 1, out);
-            dump_block(&format!("catch {err_name}"), handler, level + 1, out);
+            if let Some(catch) = catch {
+                let heading = match &catch.name {
+                    Some(name) => format!("catch {name}"),
+                    None => "catch".to_string(),
+                };
+                dump_block(&heading, &catch.body, level + 1, out);
+            }
+            if let Some(cleanup) = cleanup {
+                dump_block("anyway", cleanup, level + 1, out);
+            }
         }
         Stmt::Return { expr, .. } => match expr {
             Some(expr) => {
@@ -170,6 +183,15 @@ fn dump_stmt(stmt: &Stmt, level: usize, out: &mut String) {
             line(level, "ExprStmt", out);
             dump_expr(expr, level + 1, out);
         }
+    }
+}
+
+/// ` much …` for a header with parameters, nothing for one without.
+fn header(params: &Params) -> String {
+    if params.is_empty() {
+        String::new()
+    } else {
+        format!(" much {}", dump_params(params))
     }
 }
 
@@ -202,13 +224,19 @@ fn dump_block_expr(label: &str, expr: &Expr, level: usize, out: &mut String) {
 fn dump_expr(expr: &Expr, level: usize, out: &mut String) {
     match expr {
         Expr::Int { value, .. } => line(level, &format!("Int {value}"), out),
-        Expr::Float { value, .. } => line(level, &format!("Float {value}"), out),
+        Expr::Float { value, .. } => line(level, &format!("Float {}", float_spelling(*value)), out),
         Expr::Str { value, .. } => line(level, &format!("Str {value:?}"), out),
         Expr::Bool { value, .. } => line(level, &format!("Bool {value}"), out),
         Expr::None { .. } => line(level, "None", out),
         Expr::Ident { name, .. } => line(level, &format!("Ident {name}"), out),
         Expr::List { items, .. } => {
             line(level, "List", out);
+            for item in items {
+                dump_expr(item, level + 1, out);
+            }
+        }
+        Expr::Set { items, .. } => {
+            line(level, "Set", out);
             for item in items {
                 dump_expr(item, level + 1, out);
             }
@@ -281,10 +309,18 @@ fn dump_expr(expr: &Expr, level: usize, out: &mut String) {
             line(level, &format!("Attr {name}"), out);
             dump_expr(obj, level + 1, out);
         }
-        Expr::SuperCall { method, args, .. } => {
+        Expr::SuperCall {
+            method,
+            args,
+            kwargs,
+            ..
+        } => {
             line(level, &format!("SuperCall {method}"), out);
             for arg in args {
                 dump_block_expr("arg", arg, level + 1, out);
+            }
+            for (name, value) in kwargs {
+                dump_block_expr(&format!("kwarg {name}"), value, level + 1, out);
             }
         }
         Expr::StrInterp { parts, .. } => {
@@ -292,9 +328,48 @@ fn dump_expr(expr: &Expr, level: usize, out: &mut String) {
             for part in parts {
                 match part {
                     InterpPart::Lit(text) => line(level + 1, &format!("Lit {text:?}"), out),
-                    InterpPart::Expr(expr) => dump_block_expr("hole", expr, level + 1, out),
+                    InterpPart::Expr(expr, None) => dump_block_expr("hole", expr, level + 1, out),
+                    InterpPart::Expr(expr, Some(spec)) => {
+                        dump_block_expr(&format!("hole :{spec}"), expr, level + 1, out);
+                    }
                 }
             }
+        }
+        Expr::Lambda { params, body, .. } => {
+            line(level, &format!("Lambda{}", header(params)), out);
+            dump_block_expr("body", body, level + 1, out);
+        }
+        Expr::Comprehension { kind, clauses, .. } => {
+            let built = match kind {
+                CompKind::List(_) => "List",
+                CompKind::Set(_) => "Set",
+                CompKind::Dict { .. } => "Dict",
+            };
+            line(level, &format!("Comprehension {built}"), out);
+            for clause in clauses {
+                match clause {
+                    CompClause::For(head) => {
+                        let mut names: Vec<String> = head.vars.clone();
+                        names.extend(head.rest.iter().map(|rest| format!("many {rest}")));
+                        line(level + 1, &format!("for {}", names.join(", ")), out);
+                        dump_block_expr("in", &head.iter, level + 2, out);
+                    }
+                    CompClause::If(cond) => dump_block_expr("if", cond, level + 1, out),
+                }
+            }
+            match kind {
+                CompKind::List(item) | CompKind::Set(item) => {
+                    dump_block_expr("item", item, level + 1, out)
+                }
+                CompKind::Dict { key, value } => {
+                    dump_block_expr("key", key, level + 1, out);
+                    dump_block_expr("value", value, level + 1, out);
+                }
+            }
+        }
+        Expr::Spread { expr, .. } => {
+            line(level, "Spread", out);
+            dump_expr(expr, level + 1, out);
         }
     }
 }

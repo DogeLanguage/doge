@@ -1,0 +1,165 @@
+very unknown. much name. (error E0301)
+
+  tests/fixtures/error_limit.doge:1:6
+  1 | bark missing0
+    |      ^^^^^^^^ doge does not know the name missing0
+
+such fix: declare it first: such missing0 = …
+
+very unknown. much name. (error E0301)
+
+  tests/fixtures/error_limit.doge:2:6
+  2 | bark missing1
+    |      ^^^^^^^^ doge does not know the name missing1
+
+such fix: declare it first: such missing1 = …
+
+very unknown. much name. (error E0301)
+
+  tests/fixtures/error_limit.doge:3:6
+  3 | bark missing2
+    |      ^^^^^^^^ doge does not know the name missing2
+
+such fix: declare it first: such missing2 = …
+
+very unknown. much name. (error E0301)
+
+  tests/fixtures/error_limit.doge:4:6
+  4 | bark missing3
+    |      ^^^^^^^^ doge does not know the name missing3
+
+such fix: declare it first: such missing3 = …
+
+very unknown. much name. (error E0301)
+
+  tests/fixtures/error_limit.doge:5:6
+  5 | bark missing4
+    |      ^^^^^^^^ doge does not know the name missing4
+
+such fix: declare it first: such missing4 = …
+
+very unknown. much name. (error E0301)
+
+  tests/fixtures/error_limit.doge:6:6
+  6 | bark missing5
+    |      ^^^^^^^^ doge does not know the name missing5
+
+such fix: declare it first: such missing5 = …
+
+very unknown. much name. (error E0301)
+
+  tests/fixtures/error_limit.doge:7:6
+  7 | bark missing6
+    |      ^^^^^^^^ doge does not know the name missing6
+
+such fix: declare it first: such missing6 = …
+
+very unknown. much name. (error E0301)
+
+  tests/fixtures/error_limit.doge:8:6
+  8 | bark missing7
+    |      ^^^^^^^^ doge does not know the name missing7
+
+such fix: declare it first: such missing7 = …
+
+very unknown. much name. (error E0301)
+
+  tests/fixtures/error_limit.doge:9:6
+  9 | bark missing8
+    |      ^^^^^^^^ doge does not know the name missing8
+
+such fix: declare it first: such missing8 = …
+
+very unknown. much name. (error E0301)
+
+  tests/fixtures/error_limit.doge:10:6
+  10 | bark missing9
+     |      ^^^^^^^^ doge does not know the name missing9
+
+such fix: declare it first: such missing9 = …
+
+very unknown. much name. (error E0301)
+
+  tests/fixtures/error_limit.doge:11:6
+  11 | bark missing10
+     |      ^^^^^^^^^ doge does not know the name missing10
+
+such fix: declare it first: such missing10 = …
+
+very unknown. much name. (error E0301)
+
+  tests/fixtures/error_limit.doge:12:6
+  12 | bark missing11
+     |      ^^^^^^^^^ doge does not know the name missing11
+
+such fix: declare it first: such missing11 = …
+
+very unknown. much name. (error E0301)
+
+  tests/fixtures/error_limit.doge:13:6
+  13 | bark missing12
+     |      ^^^^^^^^^ doge does not know the name missing12
+
+such fix: declare it first: such missing12 = …
+
+very unknown. much name. (error E0301)
+
+  tests/fixtures/error_limit.doge:14:6
+  14 | bark missing13
+     |      ^^^^^^^^^ doge does not know the name missing13
+
+such fix: declare it first: such missing13 = …
+
+very unknown. much name. (error E0301)
+
+  tests/fixtures/error_limit.doge:15:6
+  15 | bark missing14
+     |      ^^^^^^^^^ doge does not know the name missing14
+
+such fix: declare it first: such missing14 = …
+
+very unknown. much name. (error E0301)
+
+  tests/fixtures/error_limit.doge:16:6
+  16 | bark missing15
+     |      ^^^^^^^^^ doge does not know the name missing15
+
+such fix: declare it first: such missing15 = …
+
+very unknown. much name. (error E0301)
+
+  tests/fixtures/error_limit.doge:17:6
+  17 | bark missing16
+     |      ^^^^^^^^^ doge does not know the name missing16
+
+such fix: declare it first: such missing16 = …
+
+very unknown. much name. (error E0301)
+
+  tests/fixtures/error_limit.doge:18:6
+  18 | bark missing17
+     |      ^^^^^^^^^ doge does not know the name missing17
+
+such fix: declare it first: such missing17 = …
+
+very unknown. much name. (error E0301)
+
+  tests/fixtures/error_limit.doge:19:6
+  19 | bark missing18
+     |      ^^^^^^^^^ doge does not know the name missing18
+
+such fix: declare it first: such missing18 = …
+
+very unknown. much name. (error E0301)
+
+  tests/fixtures/error_limit.doge:20:6
+  20 | bark missing19
+     |      ^^^^^^^^^ doge does not know the name missing19
+
+such fix: declare it first: such missing19 = …
+
+very many. much more.
+
+  doge shows the first 20 errors; 5 more errors are not shown
+
+such fix: fix these first, or list every one with doge check --format json

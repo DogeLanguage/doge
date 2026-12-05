@@ -1,18 +1,16 @@
-so strings
-
 such name = "kabosu"
 such age = 7
 
 bark "much hello {name}, age {age + 11}"
 bark "len of name is {len(name)}"
-bark "shouty: {strings.beeg(name)}"
+bark "shouty: {name.upper()}"
 
 bark "int {age}, float {3.0 / 2}, none {none}, list {[1, 2, 3]}"
 
 bark "literal brace: \{not a hole}"
 bark "a dict looks like \{\"a\": 1}"
 
-bark "nested: {strings.smoll("LOUD {name}")}"
+bark "nested: {"LOUD {name}".lower()}"
 
 many Shibe:
     such init much who, years:
