@@ -1,0 +1,7 @@
+very alias. much missing. (error E0223)
+
+  tests/fixtures/alias_missing.doge:1:12
+  1 | so nerd aka
+    |            ^ doge expected a name after aka
+
+such fix: so nerd aka n

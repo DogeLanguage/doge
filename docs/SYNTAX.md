@@ -29,7 +29,8 @@ grammar see [GRAMMAR.md](GRAMMAR.md); for builtins and modules see
 | `many` | call argument | spread a List into separate arguments (§6) | `add3(many nums)` |
 | `super` | inside a method | call a parent's method, skipping the override | `super.init(name)` |
 | `so` | top-level, bare name | import | `so nerd` |
-| `so` | with `=` | constant (immutable binding) | `so PI = 3.14` |
+| `so` | with `=` | constant (immutable binding), also in a class body | `so PI = 3.14` |
+| `aka` | after an import's module | the name the import binds instead | `so nerd aka n` |
 | `very` | statement start | reassignment (flavored alias for plain `x = ...`) | `very age = 8` |
 
 `such` and `so` are contextual keywords: the token(s) following them disambiguate
@@ -870,7 +871,9 @@ kabosu.speak()
 ```
 
 Each method closes with `wow` at its own indentation level; the final `wow` closes
-the object definition.
+the object definition. A body may also be empty: `many Marker:` followed directly
+by `wow` defines a class with no methods of its own, which suits an error class
+(§7) that only names a kind of error.
 
 Fields + methods, `self`, `init` constructor, and single inheritance. The rules:
 
@@ -915,7 +918,64 @@ Fields + methods, `self`, `init` constructor, and single inheritance. The rules:
   you declare.
 - Objects compare by identity (two instances are equal only when they are the
   same object) and are always truthy. `bark`ing one prints `<Shibe>` (the class
-  name in angle brackets).
+  name in angle brackets). The two hooks below change both.
+
+### Class constants, display, and equality
+
+```doge
+many Point:
+    so ORIGIN = "origin"
+
+    such init much x, y:
+        self.x = x
+        self.y = y
+    wow
+
+    such show:
+        return "Point({self.x}, {self.y})"
+    wow
+
+    such equals much other:
+        return isa(other, Point) and self.x == other.x and self.y == other.y
+    wow
+wow
+
+bark Point(1, 2)                  # Point(1, 2)
+bark [Point(1, 2)]                # [Point(1, 2)]
+bark Point(1, 2) == Point(1, 2)   # true
+bark Point(0, 0) in [Point(0, 0)] # true
+bark Point.ORIGIN                 # origin
+```
+
+- **Class constants.** `so NAME = value` in a class body, next to its methods,
+  binds a constant of the class. Its value is computed once, where the class is
+  defined, like a top-level `so`: at program start in a module, and when the
+  `many` line is reached in the main script or a REPL entry (a function that reads
+  one before that is a catchable `NameError`). The initializer sees the file's top
+  level, not the class's other constants: write `Point.ORIGIN`. Read a constant as
+  `Point.ORIGIN`, `self.ORIGIN`, any instance's `p.ORIGIN`, or a module's
+  `shapes.Square.SIDES`. A subclass inherits its parent's constants and may define
+  its own of the same name, which its instances then read. `Point.NAME` naming no
+  constant is a compile error, and so is assigning `self.ORIGIN = …` or
+  `Point.ORIGIN = …`; assigning one through any other instance is a catchable
+  `AttrError`. A constant holding a function is called through the class,
+  `Point.MAKE(1)`. Within one class chain a name is either a method or a constant,
+  never both. A mutable class-level variable (`such x = …` in a class body) does
+  not exist; give each instance a field instead.
+- **Display hook `show`.** A method named `show`, taking no parameters, decides how
+  an object prints: `bark`, `str()`, interpolation (with or without a format spec),
+  display inside a List or Dict, the REPL's echo, and the message of an error
+  object raised with `bonk` all call it. It must return a Str, else a catchable
+  `TypeError`; an error inside it propagates. An inherited `show` counts. Without
+  one, an object prints as `<Shibe>` (an error object as its message).
+- **Equality hook `equals`.** A method named `equals`, taking exactly one
+  parameter, decides `==`: `a == b` is `a.equals(b)` when `a` is an object whose
+  class (or an ancestor) defines `equals`, else `b.equals(a)` when `b` is such an
+  object, else identity. `!=` is its negation. It must return a Bool, else a
+  catchable `TypeError`. Comparing Lists and Dicts compares their elements the same
+  way, and so do List `in`, `count`, `index_of`, and `remove`. Objects are never
+  Dict keys or Set elements, so there is no hash hook.
+- `show` with parameters, or `equals` with other than one, is a compile error.
 
 ### Inheritance
 
@@ -959,12 +1019,16 @@ The rules:
   the receiver's own class, so `shibe.speak()` runs `Shibe.speak` even when called
   through code that only knows about `Animal`.
 - `super.method(args)` calls the version of `method` the parent chain provides,
-  skipping the current class's own override. It is only valid inside a method of a
-  class that has a parent, and some ancestor must define the method — otherwise it
-  is a compile error. `super` passes its arguments positionally.
-- The parent must be a class defined **in the same file**. A parent name that is
-  not a class in this file is a compile error, and so is an inheritance cycle (a
-  class that is its own ancestor).
+  skipping the current class's own override, on the method's `self`. It works
+  inside a method of a class that has a parent, and inside a function, `much`
+  function, or comprehension written in one (a closure keeps the method's `self`,
+  so it still works after the method returns), unless that function binds a `self`
+  of its own. Some ancestor must define the method, otherwise it is a compile
+  error. `super` passes its arguments positionally.
+- The parent is a class defined in the same file (or a built-in error class), or
+  a class of an imported user module, written `module.Class`:
+  `many Square much shapes.Shape:`. A parent that names no such class is a compile
+  error, and so is an inheritance cycle (a class that is its own ancestor).
 - Everything else is unchanged: instances still compare by identity, print as
   `<Child>`, and set fields on first assignment.
 
@@ -979,7 +1043,9 @@ bark nerd.sqrt(16)
 
 A `so <name>` import lives at the top of the script (an import nested in a
 function or block is a compile error) and binds the module name for the whole
-script. A module is used by member, like `nerd.sqrt(16)` or `hunt.test("o", "wow")`,
+script. `so nerd aka n` binds `n` instead (and `nerd` stays unbound): `n.sqrt(16)`.
+A file imports a module once, under one name: importing it again, under another
+name or by another route, is a compile error. A module is used by member, like `nerd.sqrt(16)` or `hunt.test("o", "wow")`,
 and a member is either a function or a constant (`nerd.pi`). Using the bare module
 name as a value, or calling it directly, is a compile error, as is naming an
 unknown module or an unknown member.
@@ -1024,8 +1090,11 @@ literal, a comprehension, or an operator's result is a compile error.
 
 A module may import other user modules (and the built-in modules). A circular
 import — two files that import each other — is a compile error naming the cycle.
-A user file whose name collides with a built-in module (`nerd.doge`) is a compile
-error, since the built-in always wins.
+A bare `so nerd` always means the built-in module, even beside a file
+`nerd.doge`. A built-in module's name binds only that module: an alias may not be
+one (`so utils aka nerd` is a compile error), and a path import whose stem is one
+needs an alias, `so "nerd.doge" aka my_nerd`. That is also how a user module stays
+importable when a later release adds a built-in module of its name.
 
 #### Importing from another directory
 
@@ -1044,13 +1113,13 @@ directory, written with `/` separators, and ending in `.doge`; `..` segments may
 climb to a parent directory. It binds the file's **stem** as the module name
 (`shibe_math` above), and everything else — member access, first-class functions,
 constants, classes, the definitions-only rule — works exactly as for a bare
-import. The stem must be a plain name (so it can bind), and a stem that collides
-with a built-in module (`so "lib/nerd.doge"`) is the same shadow error as a
-sibling `nerd.doge`.
+import. The stem must be a plain name (so it can bind) unless the import names
+the module with `aka`: `so "lib/shibe-math.doge" aka shibe_math`.
 
-Imports are keyed by the file they resolve to, so importing the same file by two
-different paths loads it once, while two different files that happen to share a
-stem are distinct modules (though one file cannot bind the same name twice). The
+Imports are keyed by the file they resolve to, so two different files that
+happen to share a stem are distinct modules (one file cannot bind the same name
+twice), while importing one file twice, by two paths or under two names, is the
+import-twice error. The
 main script is not a module — an import that resolves back to it is a compile
 error.
 

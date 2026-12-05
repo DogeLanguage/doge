@@ -40,6 +40,7 @@ pub(super) fn file(
             owners: Vec::new(),
         },
         names: FileNames::default(),
+        class: None,
     };
     walk.stmts(&mut script.stmts);
     walk.names.globals = walk.globals.slots;
@@ -62,6 +63,8 @@ pub(super) struct Walk<'a> {
     blocks: usize,
     pub(super) flow: Flow,
     pub(super) names: FileNames,
+    /// The class whose methods the walk is in.
+    pub(super) class: Option<String>,
 }
 
 /// The declare-before-use state of the code being walked.
@@ -176,34 +179,7 @@ impl Walk<'_> {
                 };
                 **frame = self.function(def, binds);
             }
-            Stmt::ObjDef {
-                name,
-                methods,
-                span,
-                ..
-            } => {
-                self.declare(name, *span, false);
-                self.flow.declared.insert(name.clone());
-                for method in methods {
-                    if let Stmt::FuncDef {
-                        params,
-                        body,
-                        span,
-                        frame,
-                        ..
-                    } = method
-                    {
-                        let def = Def {
-                            params,
-                            body,
-                            span: *span,
-                            method: true,
-                            itself: None,
-                        };
-                        **frame = self.function(def, Res::Unresolved);
-                    }
-                }
-            }
+            Stmt::ObjDef { .. } => self.object(stmt),
             Stmt::Try {
                 body,
                 catch,
@@ -244,7 +220,7 @@ impl Walk<'_> {
     /// Resolve a function or method body in a frame of its own, and lay the frame
     /// out. A method's frame binds `self` first and, like a top-level function's,
     /// captures nothing.
-    fn function(&mut self, def: Def, binds: Res) -> FrameLayout {
+    pub(super) fn function(&mut self, def: Def, binds: Res) -> FrameLayout {
         let mut binding = Vec::new();
         if def.method {
             binding.push("self".to_string());
@@ -452,7 +428,19 @@ impl Walk<'_> {
                 self.expr(then);
                 self.expr(otherwise);
             }
-            Expr::SuperCall { args, .. } => self.exprs(args),
+            Expr::SuperCall {
+                args,
+                span,
+                receiver,
+                class,
+                ..
+            } => {
+                if self.class.is_some() && self.flow.declared.contains("self") {
+                    *receiver = self.read("self", *span);
+                    class.clone_from(&self.class);
+                }
+                self.exprs(args);
+            }
             Expr::StrInterp { parts, .. } => {
                 for part in parts {
                     if let InterpPart::Expr(hole, _) = part {
@@ -484,10 +472,10 @@ impl Walk<'_> {
 
 /// A function or method definition being resolved; `itself` is a closure's
 /// own name.
-struct Def<'d> {
-    params: &'d Params,
-    body: &'d mut [Stmt],
-    span: Span,
-    method: bool,
-    itself: Option<&'d str>,
+pub(super) struct Def<'d> {
+    pub(super) params: &'d Params,
+    pub(super) body: &'d mut [Stmt],
+    pub(super) span: Span,
+    pub(super) method: bool,
+    pub(super) itself: Option<&'d str>,
 }

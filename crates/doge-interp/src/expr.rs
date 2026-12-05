@@ -3,7 +3,7 @@
 
 use doge_compiler as dc;
 use doge_runtime::{
-    add, attr_get_or_bind, bitand, bitnot, bitor, bitxor, div, eq, floordiv, format_value, ge, gt,
+    add, attr_get_member, bitand, bitnot, bitor, bitxor, div, eq, floordiv, format_value, ge, gt,
     in_, index_get, interp, le, lt, mul, ne, neg, not_, not_in, not_set, pow, rem, shl, shr,
     slice_get, sub, DogeError, DogeResult, FormatSpec, Value,
 };
@@ -59,9 +59,13 @@ impl Interp {
                 ..
             } => self.eval_ternary(cond, then, otherwise, cx),
             dc::Expr::Attr { obj, name, span } => self.eval_attr(obj, name, *span, cx),
-            dc::Expr::SuperCall { method, args, span } => {
-                self.eval_super_call(method, args, *span, cx)
-            }
+            dc::Expr::SuperCall {
+                method,
+                args,
+                span,
+                receiver,
+                ..
+            } => self.eval_super_call((method, *receiver), args, *span, cx),
             dc::Expr::StrInterp { parts, .. } => self.eval_str_interp(parts, cx),
             dc::Expr::Lambda { span, .. } => self.eval_lambda(*span, cx),
             dc::Expr::Comprehension {
@@ -292,9 +296,20 @@ impl Interp {
             let member = self.eval_module_member(module, base, name);
             return self.at(member, cx, span);
         }
+        if let Some(class_id) = self.class_ref(obj, cx) {
+            let read = self
+                .class_const(class_id, name)
+                .expect("compiler bug: the checker rejects an unknown class constant");
+            return self.at(read, cx, span);
+        }
         let recv = self.eval(obj, cx)?;
         // A bare `obj.name` read binds a method when there is no such field.
-        let read = attr_get_or_bind(&recv, name, &|cid, n| self.method_of(cid, n).is_some());
+        let read = attr_get_member(
+            &recv,
+            name,
+            &|cid, n| self.method_of(cid, n).is_some(),
+            &|cid| self.class_const(cid, name),
+        );
         self.at(read, cx, span)
     }
 

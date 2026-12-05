@@ -144,119 +144,8 @@ impl Parser<'_> {
         }
     }
 
-    /// `so` is contextual: `so NAME =` is a constant, bare `so NAME` is an
-    /// import, and `so "path/to/mod.doge"` is a string-path import
-    /// (docs/GRAMMAR.md).
-    pub(super) fn parse_so(&mut self) -> Result<Stmt, Diagnostic> {
-        let start = self.current_span();
-        self.eat(TokenKind::So)?;
-
-        if let TokenKind::Str(_) | TokenKind::StrInterp(_) = self.peek() {
-            return self.parse_path_import(start);
-        }
-
-        let (name, name_span) = self.eat_ident("a name after so")?;
-        let span = start.to(name_span);
-        match self.peek() {
-            TokenKind::Eq => {
-                self.advance();
-                let expr = self.parse_expr()?;
-                self.eat(TokenKind::Newline)?;
-                Ok(Stmt::ConstDecl {
-                    name,
-                    expr,
-                    span,
-                    slot: Res::Unresolved,
-                })
-            }
-            TokenKind::Newline => {
-                self.advance();
-                Ok(Stmt::Import {
-                    module: name,
-                    path: None,
-                    span,
-                })
-            }
-            _ => Err(self
-                .diag(
-                    codes::UNEXPECTED_TOKEN,
-                    self.current_span(),
-                    format!(
-                        "after so {name}, doge expects = (a constant) or a line end (an import)"
-                    ),
-                )
-                .with_hint("so PI = 3.14, so math, or so \"lib/utils.doge\"")),
-        }
-    }
-
-    /// `so "path/to/mod.doge"`: the path is relative to the importing file, and
-    /// its stem becomes the module's binding name.
-    fn parse_path_import(&mut self, start: Span) -> Result<Stmt, Diagnostic> {
-        let str_span = self.current_span();
-        let span = start.to(str_span);
-        let TokenKind::Str(raw) = self.advance().kind else {
-            return Err(self
-                .diag(
-                    codes::IMPORT_INTERPOLATED,
-                    str_span,
-                    "an import path is a plain string, not an interpolated one",
-                )
-                .with_hint("write a fixed path: so \"lib/utils.doge\""));
-        };
-        self.eat(TokenKind::Newline)?;
-
-        let module = self.import_path_stem(&raw, str_span)?;
-        Ok(Stmt::Import {
-            module,
-            path: Some(raw),
-            span,
-        })
-    }
-
-    /// Validate a string import path and return the stem it binds. The rules keep
-    /// paths portable and the binding name usable: forward slashes only, relative,
-    /// ends in `.doge`, and a stem that is a legal identifier.
-    fn import_path_stem(&self, raw: &str, span: Span) -> Result<String, Diagnostic> {
-        let bad = |message: &str, hint: &str| {
-            self.diag(codes::IMPORT_PATH, span, message.to_string())
-                .with_hint(hint.to_string())
-        };
-
-        if raw.contains('\\') {
-            return Err(bad(
-                "an import path uses / separators, not \\",
-                "write forward slashes: so \"lib/utils.doge\"",
-            ));
-        }
-        if raw.starts_with('/') {
-            return Err(bad(
-                "an import path is relative to this file, so it cannot start with /",
-                "drop the leading /: so \"lib/utils.doge\"",
-            ));
-        }
-        let Some(file) = raw.rsplit('/').next().filter(|f| !f.is_empty()) else {
-            return Err(bad(
-                "an import path needs a file name",
-                "point at a .doge file: so \"lib/utils.doge\"",
-            ));
-        };
-        let Some(stem) = file.strip_suffix(".doge") else {
-            return Err(bad(
-                "an import path names a .doge file",
-                "add the extension: so \"lib/utils.doge\"",
-            ));
-        };
-        if stem.is_empty() || !is_ident(stem) {
-            return Err(bad(
-                "the file name in an import path must be a plain name (so it can bind the module)",
-                "rename the file to a plain name: so \"lib/utils.doge\"",
-            ));
-        }
-        Ok(stem.to_string())
-    }
-
-    /// `many NAME [much PARENT]: … wow`, an object definition whose body is only
-    /// functions.
+    /// `many NAME [much [MODULE.]PARENT]: … wow`, an object definition whose body
+    /// holds methods and `so NAME = e` constants, or nothing at all.
     pub(super) fn parse_many(&mut self) -> Result<Stmt, Diagnostic> {
         let start = self.current_span();
         self.eat(TokenKind::Many)?;
@@ -264,23 +153,29 @@ impl Parser<'_> {
         let span = start.to(name_span);
         let parent = if self.is(&TokenKind::Much) {
             self.advance();
-            let (parent, _) = self.eat_ident("a parent object name after much")?;
-            Some(parent)
+            Some(self.parse_parent()?)
         } else {
             None
         };
         self.eat_header_colon()?;
-        let body = self.parse_block()?;
+        let body = if self.is(&TokenKind::Newline) && matches!(self.peek_next(), TokenKind::Wow) {
+            self.advance();
+            Vec::new()
+        } else {
+            self.parse_block()?
+        };
         let mut methods = Vec::new();
+        let mut consts = Vec::new();
         for stmt in body {
             match stmt {
                 Stmt::FuncDef { .. } => methods.push(stmt),
+                Stmt::ConstDecl { .. } => consts.push(stmt),
                 other => {
                     let diag = self
                         .diag(
                             codes::OBJECT_BODY,
                             other.span(),
-                            "an object body may only hold methods (such …:)",
+                            "an object body may only hold methods (such …:) and constants (so NAME = …)",
                         )
                         .with_hint("move this out of the object, or make it a method");
                     self.report(diag);
@@ -296,7 +191,27 @@ impl Parser<'_> {
             name,
             parent,
             methods,
+            consts,
             span,
+        })
+    }
+
+    /// The parent after `much`: `Name` or `module.Name`.
+    fn parse_parent(&mut self) -> Result<Parent, Diagnostic> {
+        let (first, first_span) = self.eat_ident("a parent object name after much")?;
+        if !self.is(&TokenKind::Dot) {
+            return Ok(Parent {
+                module: None,
+                name: first,
+                span: first_span,
+            });
+        }
+        self.advance();
+        let (name, name_span) = self.eat_ident(&format!("a class name after {first}."))?;
+        Ok(Parent {
+            module: Some(first),
+            name,
+            span: first_span.to(name_span),
         })
     }
 
@@ -414,16 +329,4 @@ impl Parser<'_> {
             Ok(Stmt::ExprStmt { expr })
         }
     }
-}
-
-/// Whether `s` is a legal Doge identifier: a leading letter or `_`, then letters,
-/// digits, or `_`. Mirrors the lexer's word rule ([`crate::lexer`]) so an import
-/// path's stem can only bind a name the lexer would accept.
-pub(crate) fn is_ident(s: &str) -> bool {
-    let mut chars = s.chars();
-    match chars.next() {
-        Some(c) if c.is_ascii_alphabetic() || c == '_' => {}
-        _ => return false,
-    }
-    chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }

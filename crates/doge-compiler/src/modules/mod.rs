@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-pub(super) use crate::ast::{Script, Stmt};
+pub(super) use crate::ast::{imported_name, Script, Stmt};
 pub(super) use crate::diagnostics::{Diagnostic, Diagnostics};
 pub(super) use crate::project::DependencyMap;
 pub(super) use crate::resolve::FileNames;
@@ -207,13 +207,15 @@ pub fn single_file_program(
         if let Stmt::Import {
             module,
             path: import_path,
+            alias,
             span,
         } = stmt
         {
             // Single-file mode has no loader, so only stdlib imports resolve.
-            match (import_path, stdlib::module(module)) {
+            let named = imported_name(module, alias.as_ref());
+            match (import_path, stdlib::module(named)) {
                 (None, Some(m)) => stdlib_imports.push((module.clone(), m)),
-                _ => diags.push(unknown_stdlib_module(path, source, module, *span)),
+                _ => diags.push(unknown_stdlib_module(path, source, named, *span)),
             }
         }
     }

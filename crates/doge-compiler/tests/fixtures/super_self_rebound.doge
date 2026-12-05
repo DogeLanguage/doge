@@ -5,7 +5,8 @@ many A:
 wow
 many B much A:
     such go:
-        return [super.go() for _ in [1]]
+        such again = much self: super.go()
+        return again(self)
     wow
 wow
 wow

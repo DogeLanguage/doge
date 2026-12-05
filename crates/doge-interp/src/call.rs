@@ -27,6 +27,10 @@ impl Interp {
             dc::Expr::Ident { name, res, .. } => {
                 self.call_name((name, *res), (args, kwargs), cx)?
             }
+            dc::Expr::Attr { obj, .. } if self.class_ref(obj, cx).is_some() => {
+                let value = self.eval(callee, cx)?;
+                self.call_with(value, (args, kwargs), cx)?
+            }
             dc::Expr::Attr { obj, name, .. } => match self.module_base(obj, cx) {
                 Some((module, base)) => {
                     return self.call_module_member(module, (base, name), (args, kwargs), span, cx)

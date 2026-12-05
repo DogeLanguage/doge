@@ -5,7 +5,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use crate::ast::{Params, Script, Stmt};
+use crate::ast::{imported_name, Params, Parent, Script, Stmt};
 use crate::symbols::{file_table_of, ClassTable, FileTable, ProgramIndex};
 
 /// The accumulated top-level scope of a REPL session. A snippet is checked as if
@@ -24,8 +24,9 @@ pub struct SessionScope {
     pub classes: Vec<ClassInfo>,
     /// Top-level functions still bound to their definition.
     pub funcs: Vec<FuncInfo>,
-    /// Imported stdlib modules not shadowed by a variable of the same name.
-    pub modules: Vec<String>,
+    /// Imported stdlib modules not shadowed by a variable of the same name: each
+    /// bound name (an alias, or the module's own name) and its module.
+    pub modules: Vec<(String, &'static crate::stdlib::Module)>,
     /// Imported user modules not shadowed by a variable of the same name. A later
     /// entry with the same name wins, so a snippet's own imports go last.
     pub user_modules: Vec<ModuleInfo>,
@@ -38,12 +39,13 @@ pub struct ModuleInfo {
     pub stmts: Arc<[Stmt]>,
 }
 
-/// One class already defined in a REPL session; `methods` holds only the ones it
-/// defines itself.
+/// One class already defined in a REPL session; `methods` and `consts` hold only
+/// the ones it defines itself.
 pub struct ClassInfo {
     pub name: String,
-    pub parent: Option<String>,
+    pub parent: Option<Parent>,
     pub methods: Vec<FuncInfo>,
+    pub consts: Vec<String>,
 }
 
 /// One function (or method) already defined in a REPL session, with its header.
@@ -70,15 +72,18 @@ pub(crate) fn snippet_index(script: &Script, session: &SessionScope) -> ProgramI
     let mut stdlib_imports: HashMap<String, &'static crate::stdlib::Module> = session
         .modules
         .iter()
-        .filter(|name| fresh(name))
-        .filter_map(|name| Some((name.clone(), crate::stdlib::module(name)?)))
+        .filter(|(name, _)| fresh(name))
+        .cloned()
         .collect();
     for stmt in &script.stmts {
         if let Stmt::Import {
-            module, path: None, ..
+            module,
+            path: None,
+            alias,
+            ..
         } = stmt
         {
-            if let Some(found) = crate::stdlib::module(module) {
+            if let Some(found) = crate::stdlib::module(imported_name(module, alias.as_ref())) {
                 stdlib_imports.insert(module.clone(), found);
             }
         }
@@ -100,7 +105,12 @@ pub(crate) fn snippet_index(script: &Script, session: &SessionScope) -> ProgramI
             .map(|m| (m.name.clone(), m.params.clone()))
             .collect();
         let named = (class.name.clone(), crate::token::Span::default());
-        classes.add(0, named, class.parent.clone(), methods);
+        classes.add(
+            0,
+            named,
+            class.parent.clone(),
+            (methods, class.consts.clone()),
+        );
     }
     classes.add_script(0, &script.stmts);
 
@@ -118,8 +128,8 @@ pub(crate) fn snippet_index(script: &Script, session: &SessionScope) -> ProgramI
     files.insert(0, table);
 
     ProgramIndex {
+        classes: classes.link(&files),
         files,
-        classes: classes.link(),
     }
 }
 

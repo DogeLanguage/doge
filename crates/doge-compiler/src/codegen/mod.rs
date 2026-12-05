@@ -15,6 +15,7 @@ mod analysis;
 mod assign;
 mod callable;
 mod calls;
+mod classes;
 mod control;
 mod dispatch;
 mod expr;
@@ -29,6 +30,7 @@ mod zoom;
 
 use analysis::*;
 use assign::{Bind, Names};
+use classes::any_class_const;
 use control::Cleanup;
 use flatten::{later_may_fail, may_fail, part_may_fail, sequence};
 use names::*;
@@ -97,11 +99,6 @@ struct Emit<'a> {
     /// The file whose code is currently being emitted: selects name-mangling
     /// and which table resolves bare names, calls, and imports.
     file_id: u32,
-    /// The class whose method body is currently being emitted, so a `super` call
-    /// can resolve against its parent.
-    current_class: Option<u32>,
-    /// Where the method being emitted holds `self`, which a `super` call passes on.
-    self_res: Res,
     /// The whole-script function analysis: capture info and value ids.
     analysis: &'a Analysis,
     /// Set once any method-call site is compiled, so `call_method` is emitted.
@@ -114,6 +111,9 @@ struct Emit<'a> {
     /// Set once any bare `obj.name` value read is compiled, so `class_has_method`
     /// (the bound-method gate) is emitted.
     uses_attr_read: Cell<bool>,
+    /// Set once an `obj.name` read or write of a class constant's name is
+    /// compiled, so `class_const` and `class_has_const` are emitted.
+    uses_class_consts: Cell<bool>,
     /// Set once the program constructs a built-in error class or defines a class
     /// inheriting one, so their constructors and `Error.init` are emitted.
     uses_builtin_classes: Cell<bool>,

@@ -32,6 +32,18 @@ pub fn attr_get_or_bind(
     name: &str,
     class_has_method: &dyn Fn(u32, &str) -> bool,
 ) -> DogeResult {
+    attr_get_member(obj, name, class_has_method, &|_| None)
+}
+
+/// [`attr_get_or_bind`] for a name some class has a constant of: a field
+/// first, then the constant `class_const` reads for the object's class (its
+/// own or an inherited one), then a method.
+pub fn attr_get_member(
+    obj: &Value,
+    name: &str,
+    class_has_method: &dyn Fn(u32, &str) -> bool,
+    class_const: &dyn Fn(u32) -> Option<DogeResult>,
+) -> DogeResult {
     match obj {
         Value::Object(o) => {
             let data = o.borrow();
@@ -41,6 +53,12 @@ pub fn attr_get_or_bind(
             if let Some(value) = data.fields.get(name) {
                 return Ok(value.clone());
             }
+            let class_id = data.class_id;
+            drop(data);
+            if let Some(value) = class_const(class_id) {
+                return value;
+            }
+            let data = o.borrow();
             if class_has_method(data.class_id, name) {
                 return Ok(Value::bound_method(obj.clone(), name));
             }
@@ -80,6 +98,26 @@ pub fn attr_set(obj: &Value, name: &str, value: Value) -> DogeResult<()> {
             obj.describe()
         ))),
     }
+}
+
+/// [`attr_set`] for a name some class has a constant of: setting it on an
+/// instance of such a class is a catchable `AttrError`.
+pub fn attr_set_member(
+    obj: &Value,
+    name: &str,
+    value: Value,
+    class_has_const: &dyn Fn(u32, &str) -> bool,
+) -> DogeResult<()> {
+    if let Value::Object(o) = obj {
+        let data = o.borrow();
+        if class_has_const(data.class_id, name) {
+            return Err(DogeError::attr_error(format!(
+                "{name} is a constant of {} and cannot be assigned",
+                data.class_name
+            )));
+        }
+    }
+    attr_set(obj, name, value)
 }
 
 /// A receiver that has no methods is a catchable `AttrError`.

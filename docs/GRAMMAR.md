@@ -12,7 +12,7 @@ statement   = decl | const | assign | if | for | while
 
 decl        = "such" , names , "=" , rhs ;
 const       = "so" , IDENT , "=" , expr ;
-import      = "so" , ( IDENT | STRING ) ;
+import      = "so" , ( IDENT | STRING ) , [ "aka" , IDENT ] ;
 assign      = [ "very" ] , ( target , augop , expr           (* augmented: one target *)
                            | targets , "=" , rhs ) ;         (* plain / destructuring *)
 augop       = ( "+" | "-" | "*" | "/" | "//" | "%" | "**"
@@ -25,7 +25,9 @@ bark        = "bark" , expr ;
 bonk        = "bonk" , expr ;
 amaze       = "amaze" , expr , [ "," , expr ] ;   (* assert; optional failure message *)
 func_def    = "such" , IDENT , [ "much" , params ] , ":" , block , "wow" ;
-obj_def     = "many" , IDENT , [ "much" , IDENT ] , ":" , block , "wow" ;
+obj_def     = "many" , IDENT , [ "much" , IDENT , [ "." , IDENT ] ] , ":" ,
+              ( NEWLINE | obj_body ) , "wow" ;
+obj_body    = NEWLINE , INDENT , { func_def | const } , DEDENT ;
                                                         (* block of func_defs; "much IDENT" names a parent class *)
 super_call  = "super" , "." , IDENT , "(" , [ call_args ] , ")" ;   (* positional args only *)
 pls         = "pls" , block , ( catch , [ cleanup ] | cleanup ) ;
@@ -85,9 +87,12 @@ when the other operand is an Int; both operand orders use the same grammar.
 - `such IDENT =` is a variable declaration
 - `such IDENT :` or `such IDENT much …` is a function definition
 - `many IDENT :` is an object definition; `many IDENT much IDENT :` inherits, the
-  second name being the parent class (see [SYNTAX.md](SYNTAX.md) §8)
-- `so IDENT =` is a constant; `so IDENT` followed by a newline is an import;
-  `so STRING` is a string-path import
+  second name being the parent class, and `much MODULE . IDENT` names a class of an
+  imported module (see [SYNTAX.md](SYNTAX.md) §8). Its body holds methods and
+  `so NAME =` constants; a `wow` right after the header's line ends an empty body
+- `so IDENT =` is a constant; `so IDENT` followed by a newline or `aka` is an
+  import; `so STRING` is a string-path import; `aka IDENT` names what the import
+  binds
 - an import `so IDENT` resolves in order: a built-in module if one matches, then a
   declared dependency of the importing file's project, then the user module
   `IDENT.doge` next to the importing file (a name that is both a dependency and a

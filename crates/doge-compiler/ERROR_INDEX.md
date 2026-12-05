@@ -620,6 +620,19 @@ wow
 
 Fix: drop the `:`.
 
+### E0223: alias without a name
+
+Headline: `very alias. much missing.`
+
+An import's `aka` is not followed by the name it binds.
+
+```doge
+so nerd aka
+wow
+```
+
+Fix: name the alias: `so nerd aka n`.
+
 ### E0301: unknown name
 
 Headline: `very unknown. much name.`
@@ -1024,7 +1037,9 @@ Fix: compare the type name instead, `type(x) == "Int"`, or pass a class.
 
 Headline: `very parent. much unknown.`
 
-An object inherits from a name that is not an object defined in the same file.
+An object inherits from a name that is not an object defined in the same file (or a built-in
+class), or from `module.Class` where the file imports no user module of that name, or that module
+defines no such class.
 
 ```doge
 many Pup much Dog:
@@ -1035,7 +1050,7 @@ wow
 wow
 ```
 
-Fix: define the parent in this file, or fix its name.
+Fix: define the parent in this file, fix its name, or import the module that defines it.
 
 ### E0502: inheritance cycle
 
@@ -1063,8 +1078,9 @@ Fix: remove one of the `much` parents to break the loop.
 
 Headline: `very super. much lost.`
 
-`super.method(…)` is used outside a method's own body: in a plain function, a nested function, a
-`much` function value, a comprehension, or at the top level.
+`super.method(…)` is used outside a method: in a plain function or at the top level. A function,
+`much` function value, or comprehension written inside a method may call `super`, unless it binds a
+`self` of its own (as a parameter), which hides the method's.
 
 ```doge
 such go:
@@ -1135,7 +1151,7 @@ Fix: call a parent method: `super.go()`.
 
 Headline: `very object. much confuse.`
 
-An object body holds something other than methods.
+An object body holds something other than methods and `so NAME = …` constants.
 
 ```doge
 many A:
@@ -1205,6 +1221,80 @@ wow
 
 Fix: pick another field name, such as `self.kind`; set the message with `super.init(message)`.
 
+### E0511: show with parameters
+
+Headline: `very show. much args.`
+
+A method named `show` takes parameters. `show` is the display hook: `bark`, `str()`,
+interpolation, and display inside a collection call it with none.
+
+```doge
+many Point:
+    such show much style:
+        return "Point"
+    wow
+wow
+wow
+```
+
+Fix: drop the parameters, or rename the method.
+
+### E0512: equals with the wrong parameters
+
+Headline: `very equals. much args.`
+
+A method named `equals` does not take exactly one parameter. `equals` is the equality hook: `==`,
+`!=`, and List `in`, `count`, `index_of`, and `remove` call it with the other value.
+
+```doge
+many Point:
+    such equals:
+        return true
+    wow
+wow
+wow
+```
+
+Fix: take the other value: `such equals much other:`, or rename the method.
+
+### E0513: class constant assigned
+
+Headline: `very constant. much class.`
+
+A class constant (`so NAME = …` in a class body) is assigned through `self.NAME = …` or
+`Class.NAME = …`. A constant is bound once, when its class is defined. Assigning it through any
+other object is a catchable `AttrError` at run time.
+
+```doge
+many Point:
+    so ORIGIN = "origin"
+
+    such move:
+        self.ORIGIN = "elsewhere"
+    wow
+wow
+wow
+```
+
+Fix: use a field with another name.
+
+### E0514: unknown class constant
+
+Headline: `very constant. much unknown.`
+
+`Class.NAME` names no constant of the class or its ancestors. A class name offers only its
+constants; methods are called on an instance.
+
+```doge
+many Point:
+    so ORIGIN = "origin"
+wow
+bark Point.ORIGN
+wow
+```
+
+Fix: check the name, or define it in the class: `so NAME = …`.
+
 ### W0501: bonk of a plain object
 
 Headline: `very bonk. much plain.`
@@ -1265,15 +1355,15 @@ Fix: check the file the hint names and its permissions.
 
 Headline: `very shadow. much confuse.`
 
-A user file has the name of a built-in module (`nerd.doge`), so an import of that name could never
-reach it.
+A path import's file has the name of a built-in module (`lib/nerd.doge`), so it would bind that
+module's name. A bare `so nerd` always means the built-in module.
 
 ```doge
 so "lib/nerd.doge"
 wow
 ```
 
-Fix: rename the file.
+Fix: name the module with `aka`: `so "lib/nerd.doge" aka my_nerd`, or rename the file.
 
 ### E0605: ambiguous import
 
@@ -1376,6 +1466,34 @@ wow
 
 Fix: use a member of the module (`nerd.sqrt(2)`), and read a constant without calling it
 (`nerd.pi`).
+
+### E0613: alias takes a module's name
+
+Headline: `very alias. much shadow.`
+
+An `aka` alias is the name of a built-in module, which binds only that module.
+
+```doge
+so hunt aka nerd
+wow
+```
+
+Fix: pick another name: `so "nerd.doge" aka my_nerd`.
+
+### E0614: module imported twice
+
+Headline: `very import. much twice.`
+
+A file imports one module twice under different names (a stdlib module, or one file reached by
+two routes). One name per module keeps every call site unambiguous.
+
+```doge
+so nerd
+so nerd aka n
+wow
+```
+
+Fix: keep one import and use its name everywhere.
 
 ### W0601: unused import
 

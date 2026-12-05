@@ -34,6 +34,13 @@ pub(super) struct Loader<'a> {
     pub(super) file_ids: HashMap<String, u32>,
 }
 
+/// What one import of a file loads, to catch a module imported twice.
+#[derive(PartialEq)]
+enum Imported {
+    Stdlib(&'static str),
+    User(u32),
+}
+
 /// A module currently being loaded on the DFS path: its binding name (for a
 /// readable cycle message) and its canonical path (the identity we match on).
 struct ActiveModule {
@@ -76,70 +83,106 @@ impl Loader<'_> {
         let mut stdlib_imports = Vec::new();
         let mut user_imports = Vec::new();
 
+        let mut seen: Vec<(Imported, &str, Span)> = Vec::new();
+
         for stmt in &script.stmts {
-            let Stmt::Import { module, path, span } = stmt else {
+            let Stmt::Import {
+                module: bound,
+                path,
+                alias,
+                span,
+            } = stmt
+            else {
                 continue;
             };
+            let module = imported_name(bound, alias.as_ref());
 
-            // A bare `so name` may resolve to a stdlib module; a string-path
-            // import always names a user file, so its stem must not collide with
-            // a stdlib module (the binding would be unusable).
-            match path {
-                None => {
-                    if let Some(entry) = stdlib::module(module) {
-                        if module_file_exists(dir, module) {
-                            self.diags.push(shadow_diag(
-                                importer_path,
-                                importer_source,
-                                module,
-                                *span,
-                            ));
-                            continue;
-                        }
-                        stdlib_imports.push((module.clone(), entry));
-                        continue;
+            // A stdlib module's name binds only that module: an alias may not take
+            // one, and neither may a path import's stem.
+            if stdlib::module(bound).is_some() && (alias.is_some() || path.is_some()) {
+                let diag = match (alias, path) {
+                    (Some(alias), _) => {
+                        alias_reserved_diag(importer_path, importer_source, bound, alias.span)
                     }
-                }
-                Some(_) if stdlib::module(module).is_some() => {
-                    self.diags
-                        .push(shadow_diag(importer_path, importer_source, module, *span));
-                    continue;
-                }
-                Some(_) => {}
+                    (None, _) => shadow_diag(
+                        importer_path,
+                        importer_source,
+                        bound,
+                        path.as_deref(),
+                        *span,
+                    ),
+                };
+                self.diags.push(diag);
+                continue;
             }
 
-            let target = match path {
-                Some(raw) => path_import_path(dir, raw),
-                None => match self.dep_entry(importer.home.as_deref(), module) {
-                    // A bare, non-stdlib name may name a declared dependency. If a
-                    // sibling file of the same name also exists, the import is
-                    // ambiguous, so it is an error rather than resolved silently.
+            let imported = match path {
+                None => match stdlib::module(module) {
                     Some(entry) => {
-                        if module_file_exists(dir, module) {
-                            self.diags.push(dep_conflict_diag(
-                                importer_path,
-                                importer_source,
-                                module,
-                                *span,
-                            ));
+                        stdlib_imports.push((bound.clone(), entry));
+                        Some(Imported::Stdlib(entry.name))
+                    }
+                    None => None,
+                },
+                Some(_) => None,
+            };
+            let imported = match imported {
+                Some(imported) => imported,
+                None => {
+                    let target = match path {
+                        Some(raw) => path_import_path(dir, raw),
+                        None => match self.dep_entry(importer.home.as_deref(), module) {
+                            // A bare, non-stdlib name may name a declared dependency. If a
+                            // sibling file of the same name also exists, the import is
+                            // ambiguous, so it is an error rather than resolved silently.
+                            Some(entry) => {
+                                if module_file_exists(dir, module) {
+                                    self.diags.push(dep_conflict_diag(
+                                        importer_path,
+                                        importer_source,
+                                        module,
+                                        *span,
+                                    ));
+                                    continue;
+                                }
+                                entry
+                            }
+                            None => module_path(dir, module),
+                        },
+                    };
+                    match self.resolve_user_module(
+                        importer_path,
+                        importer_source,
+                        module,
+                        path.as_deref(),
+                        &target,
+                        *span,
+                    ) {
+                        Ok(target_id) => {
+                            user_imports.push((bound.clone(), target_id));
+                            Imported::User(target_id)
+                        }
+                        Err(diag) => {
+                            self.diags.push(diag);
                             continue;
                         }
-                        entry
                     }
-                    None => module_path(dir, module),
-                },
+                }
             };
-            match self.resolve_user_module(
-                importer_path,
-                importer_source,
-                module,
-                path.as_deref(),
-                &target,
-                *span,
-            ) {
-                Ok(target_id) => user_imports.push((module.clone(), target_id)),
-                Err(diag) => self.diags.push(diag),
+            // The same name twice is the checker's duplicate-name error.
+            if let Some((_, first, at)) = seen
+                .iter()
+                .find(|(other, first, _)| *other == imported && *first != bound.as_str())
+            {
+                self.diags.push(import_twice_diag(
+                    importer_path,
+                    importer_source,
+                    (module, first),
+                    at.line,
+                    *span,
+                ));
             }
+            seen.push((imported, bound, *span));
         }
 
         (stdlib_imports, user_imports)

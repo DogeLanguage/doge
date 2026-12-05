@@ -165,7 +165,9 @@ impl<'p> Binder<'p> {
                     }
                 }
             }
-            Expr::SuperCall { method, args, span } => {
+            Expr::SuperCall {
+                method, args, span, ..
+            } => {
                 for arg in args {
                     self.walk_expr(at, arg);
                 }

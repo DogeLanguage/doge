@@ -74,6 +74,9 @@ impl Resolver<'_> {
                     }
                     None => {}
                 }
+                if let Some((class, label)) = self.named_class(obj) {
+                    self.class_const(class, &label, name, site.span)?;
+                }
                 self.positional_only(site, "pass these arguments positionally")?;
                 self.expr(obj, scope)?;
                 self.exprs(site.args, scope)
@@ -346,14 +349,14 @@ impl Resolver<'_> {
         scope: &Scope<'s>,
     ) -> Result<(), Diagnostic> {
         let Some(class) = scope.class.and_then(|id| self.index.class(id)) else {
-            if let Some(what) = scope.hidden_by {
+            if let Some(what) = scope.rebound_by {
                 return Err(self
                     .diag(
                         codes::SUPER_OUTSIDE_METHOD,
                         span,
-                        format!("super works in the method's own body, not inside {what}"),
+                        format!("super calls on the method's self, which {what} hides with its own self"),
                     )
-                    .with_hint("call super in the method itself and use its result here"));
+                    .with_hint("rename the self that hides the method's"));
             }
             return Err(self
                 .diag(

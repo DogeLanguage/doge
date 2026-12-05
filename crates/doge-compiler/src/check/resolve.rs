@@ -19,23 +19,24 @@ pub(super) struct Resolver<'a> {
     pub(super) warnings: RefCell<Vec<Diagnostic>>,
 }
 
-/// Where a use sits: the nested functions the innermost body defines, the
-/// class whose method body this directly is, and, inside a method, the lambda
-/// or comprehension that hides its class from `super`.
+/// Where a use sits: the nested functions the innermost body defines, and the
+/// class `self` is an instance of here.
 #[derive(Default)]
 pub(super) struct Scope<'s> {
     pub(super) nested: HashMap<&'s str, &'s Params>,
+    /// In a method, and in a function, lambda, or comprehension written there
+    /// that does not bind a `self` of its own: the method's class.
     pub(super) class: Option<u32>,
-    /// Whether `self` here is an `Error`: in a method of an error class, or a
-    /// function nested in one that does not bind `self` itself.
-    pub(super) error_self: bool,
-    pub(super) hidden_by: Option<&'static str>,
+    /// Inside a method, the function, lambda, or comprehension that binds a
+    /// `self` of its own, hiding the method's.
+    pub(super) rebound_by: Option<&'static str>,
 }
 
 impl<'s> Scope<'s> {
-    /// The scope of a lambda or comprehension (`what`) written here, which binds
-    /// `bound` itself.
+    /// The scope of a function, lambda, or comprehension (`what`) written here,
+    /// which binds `bound` itself.
     fn enter(&self, bound: &[String], what: &'static str) -> Scope<'s> {
+        let rebinds = bound.iter().any(|b| b == "self");
         Scope {
             nested: self
                 .nested
@@ -43,12 +44,10 @@ impl<'s> Scope<'s> {
                 .filter(|(name, _)| !bound.iter().any(|b| b == *name))
                 .map(|(name, params)| (*name, *params))
                 .collect(),
-            class: None,
-            error_self: self.error_self && !bound.iter().any(|b| b == "self"),
-            hidden_by: if self.class.is_some() {
-                Some(what)
-            } else {
-                self.hidden_by
+            class: if rebinds { None } else { self.class },
+            rebound_by: match self.class {
+                Some(_) if rebinds => Some(what),
+                _ => self.rebound_by,
             },
         }
     }
@@ -68,15 +67,19 @@ impl Resolver<'_> {
         let mut out = Vec::new();
         for stmt in &script.stmts {
             match stmt {
-                Stmt::FuncDef { body, .. } => self.function(body, (None, false), &mut out),
+                Stmt::FuncDef { body, .. } => self.function(body, &top, &mut out),
                 Stmt::ObjDef { name, methods, .. } => {
+                    self.class_body(name, stmt, &mut out);
                     let class = self
                         .class(name)
                         .expect("compiler bug: every top-level object is indexed");
-                    let error_self = self.index.error_kind(class).is_some();
-                    for method in methods {
-                        if let Stmt::FuncDef { body, .. } = method {
-                            self.function(body, (Some(class.id), error_self), &mut out);
+                    let method = Scope {
+                        class: Some(class.id),
+                        ..Scope::default()
+                    };
+                    for def in methods {
+                        if let Stmt::FuncDef { body, .. } = def {
+                            self.function(body, &method, &mut out);
                         }
                     }
                 }
@@ -88,21 +91,16 @@ impl Resolver<'_> {
         out
     }
 
-    /// Check a function body, knowing the functions it nests directly.
-    fn function(
-        &self,
-        body: &[Stmt],
-        (class, error_self): (Option<u32>, bool),
-        out: &mut Vec<Diagnostic>,
-    ) {
+    /// Check a function or method body whose own names (beyond those it
+    /// defines) `around` describes, knowing the functions it nests directly.
+    fn function<'s>(&self, body: &'s [Stmt], around: &Scope<'s>, out: &mut Vec<Diagnostic>) {
         let scope = Scope {
             nested: child_funcdefs(body)
                 .into_iter()
                 .map(|def| (def.name, def.params))
                 .collect(),
-            class,
-            error_self,
-            hidden_by: None,
+            class: around.class,
+            rebound_by: around.rebound_by,
         };
         self.stmts(body, &scope, out);
     }
@@ -181,8 +179,8 @@ impl Resolver<'_> {
             ),
             Stmt::Bork { .. } | Stmt::Continue { .. } => {}
             Stmt::FuncDef { body, params, .. } => {
-                let rebinds_self = params.binding_names().iter().any(|name| name == "self");
-                self.function(body, (None, scope.error_self && !rebinds_self), out)
+                let inner = scope.enter(&params.binding_names(), "this function");
+                self.function(body, &inner, out)
             }
             Stmt::Import { module, span, .. } => keep(
                 out,
@@ -223,6 +221,7 @@ impl Resolver<'_> {
             }
             Expr::Attr { obj, span, .. } => {
                 self.error_attribute_target(target, scope)?;
+                self.const_target(target, scope)?;
                 if self.import(obj).is_some() {
                     return Err(self
                         .diag(codes::MODULE_REASSIGN, *span, "cannot assign into a module")
@@ -324,7 +323,9 @@ impl Resolver<'_> {
                 self.call(callee, site, scope)
             }
             Expr::Attr { obj, name, span } => self.attr(obj, name, *span, scope),
-            Expr::SuperCall { method, args, span } => self.super_call(method, args, *span, scope),
+            Expr::SuperCall {
+                method, args, span, ..
+            } => self.super_call(method, args, *span, scope),
             Expr::StrInterp { parts, .. } => {
                 for part in parts {
                     if let InterpPart::Expr(hole, _) = part {
@@ -393,7 +394,13 @@ impl Resolver<'_> {
                 }
                 Err(self.unknown_user_member(base, fid, name, span))
             }
-            None => self.expr(obj, scope),
+            None => match self.named_class(obj) {
+                Some((class, label)) => {
+                    self.expr(obj, scope)?;
+                    self.class_const(class, &label, name, span)
+                }
+                None => self.expr(obj, scope),
+            },
         }
     }
 

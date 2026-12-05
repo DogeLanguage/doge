@@ -54,6 +54,11 @@ pub(super) fn func_body(file_id: u32, name: &str) -> String {
 /// `v_<name>` (same as a local, since the entry has no name-mangling), a
 /// module's constants are `g<id>_<name>`.
 pub(super) fn field_name(file_id: u32, name: &str) -> String {
+    if let Some((class, constant)) = name.split_once('.') {
+        // A class constant's global: the class name's length keeps `A_B.C` and
+        // `A.B_C` apart.
+        return format!("k{file_id}_{}{class}_{constant}", class.len());
+    }
     if file_id == 0 {
         format!("{NAME_PREFIX}{name}")
     } else {

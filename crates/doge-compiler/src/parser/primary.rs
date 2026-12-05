@@ -145,7 +145,13 @@ impl Parser<'_> {
                 )
                 .with_hint(format!("drop the names: super.{method}(…)")));
         }
-        Ok(Expr::SuperCall { method, args, span })
+        Ok(Expr::SuperCall {
+            method,
+            args,
+            span,
+            receiver: Res::Unresolved,
+            class: None,
+        })
     }
 
     pub(super) fn parse_primary(&mut self) -> Result<Expr, Diagnostic> {

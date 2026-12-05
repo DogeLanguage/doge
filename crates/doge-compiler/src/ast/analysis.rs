@@ -228,12 +228,16 @@ pub(crate) fn for_each_stmt_expr<'a>(stmt: &'a Stmt, f: &mut impl FnMut(&'a Expr
             f(cond);
             message.iter().for_each(f);
         }
+        Stmt::ObjDef { consts, .. } => {
+            for constant in consts {
+                for_each_stmt_expr(constant, f);
+            }
+        }
         Stmt::Import { .. }
         | Stmt::Try { .. }
         | Stmt::Bork { .. }
         | Stmt::Continue { .. }
-        | Stmt::FuncDef { .. }
-        | Stmt::ObjDef { .. } => {}
+        | Stmt::FuncDef { .. } => {}
     }
 }
 

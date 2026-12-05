@@ -69,6 +69,7 @@ codes! {
     PLS_ALONE = "E0220", "very pls. much alone.";
     ANYWAY_LOST = "E0221", "very anyway. much lost.";
     ANYWAY_COLON = "E0222", "very anyway. much colon.";
+    ALIAS_MISSING = "E0223", "very alias. much missing.";
 
     UNKNOWN_NAME = "E0301", "very unknown. much name.";
     DUPLICATE_NAME = "E0302", "very twice. much name.";
@@ -106,6 +107,10 @@ codes! {
     NESTED_OBJECT = "E0508", "very nested. much object.";
     BONK_CLASS = "E0509", "very bonk. much class.";
     ERROR_READONLY = "E0510", "very error. much readonly.";
+    SHOW_PARAMS = "E0511", "very show. much args.";
+    EQUALS_PARAMS = "E0512", "very equals. much args.";
+    CLASS_CONST_ASSIGN = "E0513", "very constant. much class.";
+    CLASS_CONST_UNKNOWN = "E0514", "very constant. much unknown.";
     BONK_PLAIN = "W0501", "very bonk. much plain.";
 
     IMPORT_UNKNOWN = "E0601", "very import. much unknown.";
@@ -120,6 +125,8 @@ codes! {
     IMPORT_INTERPOLATED = "E0610", "very import. much confuse.";
     MODULE_UNKNOWN_MEMBER = "E0611", "very module. much unknown.";
     MODULE_MISUSE = "E0612", "very module. much confuse.";
+    ALIAS_RESERVED = "E0613", "very alias. much shadow.";
+    IMPORT_TWICE = "E0614", "very import. much twice.";
     UNUSED_IMPORT = "W0601", "very import. much unused.";
     DEPRECATED_MEMBER = "W0602", "very old. much deprecated.";
 

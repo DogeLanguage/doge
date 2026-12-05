@@ -18,6 +18,16 @@ function coloursByText(src) {
   return map;
 }
 
+test('`so … aka alias` binds the alias in the import group', () => {
+  const c = coloursByText('so nerd aka n\nso "lib/x.doge" aka x\nbark n.sqrt(x.y)');
+  const group = c.get('so')[0];
+  assert.equal(c.get('nerd')[0], group, 'the module name joins the group');
+  assert.equal(c.get('aka')[0], group, 'aka joins the group');
+  assert.equal(c.get('n')[0], group, 'the alias is bound by the group');
+  assert.equal(c.get('n')[1], group, 'a use of the alias reuses its colour');
+  assert.equal(c.get('x')[0], c.get('so')[1], 'a path import binds its alias');
+});
+
 test('a keyword and its bound name share one colour', () => {
   const c = coloursByText('such age = 7\nwow');
   assert.deepEqual(c.get('such'), c.get('age'));

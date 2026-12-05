@@ -106,9 +106,8 @@ impl Interp {
         let count = stmts.len();
         for (i, stmt) in stmts.iter().enumerate() {
             let ran = match stmt {
-                dc::Stmt::FuncDef { .. } | dc::Stmt::ObjDef { .. } | dc::Stmt::Import { .. } => {
-                    Ok(None)
-                }
+                dc::Stmt::FuncDef { .. } | dc::Stmt::Import { .. } => Ok(None),
+                dc::Stmt::ObjDef { .. } => self.exec_class_consts(stmt, cx).map(|()| None),
                 dc::Stmt::ExprStmt { expr } if i + 1 == count => self.eval(expr, cx).map(Some),
                 dc::Stmt::ConstDecl { name, .. } => self.exec_stmt(stmt, cx).map(|_| {
                     if !self.session_consts.iter().any(|c| c == name) {
@@ -148,7 +147,11 @@ impl Interp {
                 }
             }
         }
-        for (file, _) in &fresh {
+        let in_order = program
+            .init_order
+            .iter()
+            .filter_map(|&local| fresh.iter().find(|(file, _)| file.file_id == local));
+        for (file, _) in in_order {
             let fid = fids[file.file_id as usize];
             let imports = resolved_imports(file, |local| fids[local as usize]);
             self.integrate(Unit {
@@ -235,7 +238,7 @@ impl Interp {
                 continue;
             }
             match module {
-                ModuleRef::Stdlib(_) => modules.push(name.clone()),
+                ModuleRef::Stdlib(module) => modules.push((name.clone(), *module)),
                 ModuleRef::User(fid) => user_modules.push(dc::ModuleInfo {
                     name: name.clone(),
                     stmts: self.module_stmts(*fid),
@@ -277,10 +280,17 @@ impl Interp {
     fn class_info(&self, name: &str, class_id: u32) -> ClassInfo {
         let parent_of = |cid: u32| self.classes[cid as usize].parent;
         let mut methods: Vec<dc::FuncInfo> = Vec::new();
+        let mut consts: Vec<String> = Vec::new();
         for cid in dc::walk_ancestry(class_id, parent_of, self.classes.len()) {
-            for (method, template) in &self.classes[cid as usize].methods {
+            let class = &self.classes[cid as usize];
+            for (method, template) in &class.methods {
                 if !methods.iter().any(|seen| seen.name == *method) {
                     methods.push(func_info(method, template));
+                }
+            }
+            for name in &class.consts {
+                if !consts.contains(name) {
+                    consts.push(name.clone());
                 }
             }
         }
@@ -288,8 +298,9 @@ impl Interp {
             .find_map(|cid| dc::BUILTIN_CLASSES.get(cid as usize));
         ClassInfo {
             name: name.to_string(),
-            parent: builtin.map(|class| class.to_string()),
+            parent: builtin.map(|class| dc::Parent::named(class)),
             methods,
+            consts,
         }
     }
 

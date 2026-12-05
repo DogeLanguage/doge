@@ -1,0 +1,9 @@
+many Point:
+    so ORIGIN = "origin"
+
+    such move:
+        self.ORIGIN = "elsewhere"
+    wow
+wow
+Point.ORIGIN = "moved"
+wow

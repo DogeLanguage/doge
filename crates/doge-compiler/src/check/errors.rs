@@ -26,7 +26,7 @@ impl Resolver<'_> {
 
     /// The class `expr` names, with the name as written: `Shibe`, or a module's
     /// `util.Shibe`.
-    fn named_class(&self, expr: &Expr) -> Option<(&Class, String)> {
+    pub(super) fn named_class(&self, expr: &Expr) -> Option<(&Class, String)> {
         match expr {
             Expr::Ident {
                 name,
@@ -100,7 +100,11 @@ impl Resolver<'_> {
             return Ok(());
         };
         let on_self = matches!(&**obj, Expr::Ident { name, .. } if name == "self");
-        if !(scope.error_self && on_self && ERROR_ATTRIBUTES.contains(&name.as_str())) {
+        let error_self = scope
+            .class
+            .and_then(|id| self.index.class(id))
+            .is_some_and(|class| self.index.error_kind(class).is_some());
+        if !(error_self && on_self && ERROR_ATTRIBUTES.contains(&name.as_str())) {
             return Ok(());
         }
         Err(self

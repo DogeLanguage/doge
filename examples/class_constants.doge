@@ -1,0 +1,35 @@
+# Class constants, a parent from another module, and an empty class body
+so doge_shapes aka shapes
+
+many Square much shapes.Shape:
+    so SIDES = 4
+    so KIND = "square"
+    so UNIT = Square(1)
+    so SCALE = much n: Square(n * 2)
+
+    such area:
+        return self.size ** 2
+    wow
+wow
+
+many Cube much Square:
+wow
+
+bark Square.SIDES
+bark shapes.Shape.SIDES
+bark Cube.KIND
+bark Square.UNIT.area()
+bark Square.SCALE(3).area()
+
+such cube = Cube(2)
+bark cube.describe()
+bark cube.SIDES
+bark isa(cube, shapes.Shape)
+bark Cube(5).area()
+
+# a constant is bound once: assigning it through an instance is an AttrError
+pls
+    cube.SIDES = 6
+oh no err!
+    bark "{err.type}: {err.message}"
+wow

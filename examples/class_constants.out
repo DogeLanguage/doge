@@ -1,0 +1,10 @@
+4
+0
+square
+1
+36
+square with 4 sides of 2
+4
+true
+25
+AttrError: SIDES is a constant of Cube and cannot be assigned

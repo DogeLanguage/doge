@@ -1,5 +1,5 @@
 pub(super) use crate::ast::{
-    BinOp, Catch, Expr, InterpPart, Param, Params, Res, Script, Stmt, UnOp,
+    Alias, BinOp, Catch, Expr, InterpPart, Param, Params, Parent, Res, Script, Stmt, UnOp,
 };
 pub(super) use crate::diagnostics::{codes, Code, Diagnostic, Diagnostics};
 use crate::lexer;
@@ -8,12 +8,13 @@ pub(super) use crate::token::{Span, StrSegment, Token, TokenKind};
 mod compound;
 mod expr;
 mod foreign;
+mod imports;
 mod primary;
 mod recover;
 mod scoped;
 mod stmt;
 
-pub(crate) use stmt::is_ident;
+pub(crate) use imports::is_ident;
 mod targets;
 #[cfg(test)]
 mod tests;

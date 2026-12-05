@@ -17,6 +17,7 @@ pub const KEYWORDS: &[(&str, TokenKind)] = &[
     ("much", TokenKind::Much),
     ("many", TokenKind::Many),
     ("so", TokenKind::So),
+    ("aka", TokenKind::Aka),
     ("very", TokenKind::Very),
     ("super", TokenKind::Super),
     ("if", TokenKind::If),

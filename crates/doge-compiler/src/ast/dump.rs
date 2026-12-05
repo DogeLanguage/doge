@@ -58,6 +58,11 @@ fn dump_stmt(stmt: &Stmt, level: usize, out: &mut String) {
             line(level, &format!("ConstDecl {name}"), out);
             dump_expr(expr, level + 1, out);
         }
+        Stmt::Import {
+            module,
+            alias: Some(alias),
+            ..
+        } => line(level, &format!("Import {} aka {module}", alias.of), out),
         Stmt::Import { module, .. } => line(level, &format!("Import {module}"), out),
         Stmt::Assign {
             targets,
@@ -125,13 +130,15 @@ fn dump_stmt(stmt: &Stmt, level: usize, out: &mut String) {
             name,
             parent,
             methods,
+            consts,
             ..
         } => {
             let heading = match parent {
                 Some(parent) => format!("ObjDef {name} much {parent}"),
                 None => format!("ObjDef {name}"),
             };
-            dump_block(&heading, methods, level, out);
+            let members: Vec<Stmt> = consts.iter().chain(methods).cloned().collect();
+            dump_block(&heading, &members, level, out);
         }
         Stmt::Try {
             body,

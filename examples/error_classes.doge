@@ -25,6 +25,10 @@ many Refused much NetError:
     wow
 wow
 
+# a class that only names a kind of error needs no body
+many Timeout much NetError:
+wow
+
 many NoTreat much KeyError:
     such init much treat:
         super.init("no {treat} in the bowl")
@@ -47,10 +51,12 @@ oh no err!
     bark err.hint
 
 # one handler catches a whole family
-for host in ["kennel.doge", "park.doge"]:
+for host in ["kennel.doge", "park.doge", "vet.doge"]:
     pls
         if host == "park.doge":
             bonk Refused(host)
+        if host == "vet.doge":
+            bonk Timeout(host)
         bonk NetError(host)
     oh no err!
         if isa(err, Refused):

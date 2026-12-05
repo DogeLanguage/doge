@@ -1,0 +1,7 @@
+very show. much args. (error E0511)
+
+  tests/fixtures/show_params.doge:2:5
+  2 |     such show much style:
+    |     ^^^^^^^^^ show is the display hook, so it takes no parameters
+
+such fix: drop the parameters, or rename the method: such show:

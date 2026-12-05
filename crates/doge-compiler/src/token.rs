@@ -76,6 +76,7 @@ pub enum StrSegment {
 pub enum TokenKind {
     Pls,
     Anyway,
+    Aka,
     Bork,
     Bonk,
     Bark,
@@ -165,6 +166,7 @@ impl TokenKind {
             // match exhaustive, so a new keyword must be added here.
             TokenKind::Pls
             | TokenKind::Anyway
+            | TokenKind::Aka
             | TokenKind::Bork
             | TokenKind::Bonk
             | TokenKind::Bark

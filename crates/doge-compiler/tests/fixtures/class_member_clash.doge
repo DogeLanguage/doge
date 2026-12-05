@@ -1,0 +1,16 @@
+many Point:
+    so ORIGIN = 0
+    so ORIGIN = 1
+
+    such ZERO:
+        return 0
+    wow
+wow
+many Pixel much Point:
+    so ZERO = 0
+
+    such ORIGIN:
+        return 1
+    wow
+wow
+wow

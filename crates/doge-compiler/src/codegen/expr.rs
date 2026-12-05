@@ -173,6 +173,12 @@ impl Codegen {
                         return format!("Value::function({id}u32, \"{base}.{name}\", vec![])");
                     }
                 }
+                if let Some(class) = self.class_ref(obj, emit) {
+                    return self.class_const_read(class, name, span, emit);
+                }
+                if any_class_const(emit.index, name) {
+                    return self.member_read(obj, name, span, emit);
+                }
                 // A bare `obj.name` value read binds a method when there is no
                 // field of that name (`such f = a.speak`); `class_has_method` is
                 // the gate for object receivers, collections gate themselves.
@@ -184,7 +190,13 @@ impl Codegen {
                 );
                 self.fail(emit, call, span)
             }
-            Expr::SuperCall { method, args, .. } => self.super_call(method, args, span, emit),
+            Expr::SuperCall {
+                method,
+                args,
+                receiver,
+                class,
+                ..
+            } => self.super_call((method, class.as_deref(), *receiver), args, span, emit),
             Expr::StrInterp { parts, .. } => {
                 let held = parts
                     .iter()

@@ -1,7 +1,0 @@
-very super. much lost. (error E0503)
-
-  tests/fixtures/super_in_lambda.doge:8:28
-  8 |         such again = much: super.go()
-    |                            ^^^^^^^^^^ super works in the method's own body, not inside a much function
-
-such fix: call super in the method itself and use its result here

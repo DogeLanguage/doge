@@ -1,0 +1,7 @@
+very equals. much args. (error E0512)
+
+  tests/fixtures/equals_params.doge:2:5
+  2 |     such equals much a, b:
+    |     ^^^^^^^^^^^ equals is the equality hook, so Point.equals takes exactly one parameter (the other value)
+
+such fix: such equals much other:

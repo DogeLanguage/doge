@@ -13,12 +13,13 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::ast::{hoisted_names, Res, Script, Stmt};
+use crate::ast::{class_const_key, hoisted_names, Res, Script, Stmt};
 use crate::modules::Program;
 use crate::session::{snippet_index, SessionScope};
 use crate::symbols::ProgramIndex;
 use crate::token::Span;
 
+mod class;
 mod frame;
 mod lookup;
 mod scoped;
@@ -167,6 +168,13 @@ impl Globals {
             let global = &mut self.slots[slot as usize];
             global.cell = cells.contains(&name);
             global.scoped = !plain.contains(&name);
+        }
+        for stmt in stmts {
+            if let Stmt::ObjDef { name, consts, .. } = stmt {
+                for constant in crate::symbols::const_names(consts) {
+                    self.add(&class_const_key(name, constant), false);
+                }
+            }
         }
     }
 

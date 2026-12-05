@@ -21,8 +21,11 @@ impl Codegen {
             Expr::Ident { name, res, .. } => {
                 self.named_call((name, *res), (args, kwargs), span, emit)
             }
-            Expr::Attr { obj, name, .. } => self.member_call(obj, name, (args, kwargs), span, emit),
-            // `f()()`, `xs[0]()`: called through the value the callee evaluates to.
+            Expr::Attr { obj, name, .. } if self.class_ref(obj, emit).is_none() => {
+                self.member_call(obj, name, (args, kwargs), span, emit)
+            }
+            // `f()()`, `xs[0]()`, `Class.NAME()`: called through the value the callee
+            // evaluates to.
             _ => {
                 positional_only(kwargs);
                 let callee_val = self.expr(callee, emit);
@@ -222,19 +225,19 @@ impl Codegen {
         self.finish_call(emit, &prelude, parts, &target, span)
     }
 
-    /// `super.method(args)` inside a method body: resolve `method` statically to
-    /// the nearest ancestor of the enclosing class that defines it, then call that
-    /// ancestor's `mf_` wrapper with the current `self` as the receiver.
+    /// `super.method(args)` in a method of `class`, or in code written there:
+    /// resolve `method` statically to the nearest ancestor of the class that
+    /// defines it, then call that ancestor's `mf_` wrapper with the method's
+    /// `self`, reached at `receiver`.
     pub(super) fn super_call(
         &self,
-        method: &str,
+        (method, class, receiver): (&str, Option<&str>, Res),
         args: &[Expr],
         span: Span,
         emit: &Emit,
     ) -> String {
-        let class = emit
-            .current_class
-            .and_then(|id| emit.index.class(id))
+        let class = class
+            .and_then(|name| emit.index.class_in(emit.file_id, name))
             .expect("compiler bug: the checker rejects super outside a method");
         let parent = class
             .parent
@@ -244,7 +247,7 @@ impl Codegen {
             .index
             .resolve_method(parent, method)
             .expect("compiler bug: the checker rejects super to a method no parent defines");
-        let receiver = self.resolve_read(emit, "self", emit.self_res, Span::default());
+        let receiver = self.resolve_read(emit, "self", receiver, Span::default());
         if spreads(args) {
             emit.uses_method_call.set(true);
             let call = format!(

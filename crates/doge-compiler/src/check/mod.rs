@@ -1,7 +1,7 @@
 pub(super) use std::collections::{HashMap, HashSet};
 
 pub(super) use crate::ast::{
-    for_each_child_block, CompClause, Expr, InterpPart, Params, Script, Stmt,
+    for_each_child_block, CompClause, Expr, InterpPart, Params, Parent, Script, Stmt,
 };
 pub(super) use crate::diagnostics::{codes, Code, Diagnostic, Diagnostics};
 pub(super) use crate::modules::Program;
@@ -14,6 +14,7 @@ pub(super) use crate::symbols::{walk_ancestry, ProgramIndex, BUILTIN_CLASSES};
 
 mod bind;
 mod calls;
+mod classes;
 mod errors;
 mod flow;
 mod lint;
@@ -204,7 +205,7 @@ fn check_scopes(
         diags: Vec::new(),
     };
     for (id, name) in BUILTIN_CLASSES.into_iter().enumerate() {
-        let parent = (id > 0).then(|| BUILTIN_CLASSES[0].to_string());
+        let parent = (id > 0).then(|| Parent::named(BUILTIN_CLASSES[0]));
         let span = Span::default();
         checker
             .classes
@@ -256,7 +257,7 @@ struct Checker<'a> {
 }
 
 struct ClassSig {
-    parent: Option<String>,
+    parent: Option<Parent>,
     span: Span,
 }
 
@@ -296,16 +297,22 @@ impl Checker<'_> {
         }
     }
 
-    /// Validate the inheritance graph: every named parent is a class defined in
-    /// this file, and no class is its own ancestor. A parent in another file is not
-    /// supported, so it reads here as an unknown parent.
+    /// Validate the inheritance graph: every parent named without a module is a
+    /// class defined in this file (or a built-in one), and no class is its own
+    /// ancestor. A `module.Class` parent is checked against the module's classes
+    /// ([`resolve::Resolver`]), and ends a chain here: no module reaches back.
     fn check_inheritance(&mut self) {
         let mut names: Vec<&String> = self.classes.keys().collect();
         names.sort();
         let mut found = Vec::new();
         for name in &names {
             let sig = &self.classes[*name];
-            if let Some(parent) = &sig.parent {
+            if let Some(Parent {
+                module: None,
+                name: parent,
+                ..
+            }) = &sig.parent
+            {
                 if !self.classes.contains_key(parent) {
                     let candidates = self.classes.keys().map(String::as_str);
                     let diag = self.diag(
@@ -324,7 +331,10 @@ impl Checker<'_> {
         }
         // A chain that reaches its start again is a loop. A cycle that does not
         // include the start is reported from one of its own members instead.
-        let parent_of = |c: &str| self.classes.get(c).and_then(|s| s.parent.as_deref());
+        let parent_of = |c: &str| {
+            let parent = self.classes.get(c)?.parent.as_ref()?;
+            parent.module.is_none().then_some(parent.name.as_str())
+        };
         let mut in_reported_cycle: HashSet<&str> = HashSet::new();
         for name in &names {
             if in_reported_cycle.contains(name.as_str()) {

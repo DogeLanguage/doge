@@ -61,14 +61,15 @@ impl Interp {
     }
 
     #[inline(never)]
+    /// `receiver` is where the method's `self` is reached here.
     pub(crate) fn eval_super_call(
         &mut self,
-        method: &str,
+        (method, receiver): (&str, dc::Res),
         args: &[dc::Expr],
         span: dc::Span,
         cx: Ctx,
     ) -> DogeResult<Value> {
-        let (target, self_value) = self.super_target(method, cx).expect(
+        let (target, self_value) = self.super_target(method, receiver, cx).expect(
             "compiler bug: the checker allows super only in a method whose parent class defines it",
         );
         let args = self.eval_positional(args, &[], cx)?;
@@ -77,10 +78,10 @@ impl Interp {
     }
 
     /// The method and the receiver.
-    fn super_target(&self, method: &str, cx: Ctx) -> Option<(Method, Value)> {
+    fn super_target(&self, method: &str, receiver: dc::Res, cx: Ctx) -> Option<(Method, Value)> {
         let func = cx.func?;
         let target = self.method_of(func.super_class?, method)?;
-        let self_value = self.slot_value(cx, *func.frame.params.first()?)?;
+        let self_value = self.slot_value(cx, receiver)?;
         Some((target, self_value))
     }
 

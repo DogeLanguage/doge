@@ -12,9 +12,10 @@ impl Codegen {
         let uses_attr_read = emit.uses_attr_read.get();
         let uses_pup_entry = emit.uses_pup_entry.get();
         let uses_engine = emit.uses_engine.get();
+        let class_consts = self.class_const_tables(emit);
         if !(uses_method_call || uses_call_value || uses_attr_read || uses_pup_entry || uses_engine)
         {
-            return String::new();
+            return class_consts;
         }
         let method_arms = self.method_arms(emit);
         let mut ids: Vec<u32> = emit.materialized.borrow().iter().copied().collect();
@@ -41,6 +42,7 @@ impl Codegen {
             out.push_str("\nfn class_has_method(class_id: u32, name: &str) -> bool {\n");
             out.push_str("    DISPATCH.has_method(class_id, name)\n}\n");
         }
+        out.push_str(&class_consts);
         out.push_str(&method_arms);
         out.push_str(&function_arms);
         out

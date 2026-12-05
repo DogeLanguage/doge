@@ -12,7 +12,7 @@ impl Codegen {
         emit: &Emit,
     ) -> String {
         if let Expr::Attr { obj, name, .. } = callee {
-            if emit.import(obj).is_none() {
+            if emit.import(obj).is_none() && self.class_ref(obj, emit).is_none() {
                 emit.uses_method_call.set(true);
                 let recv = self.expr(obj, emit);
                 let call = format!(

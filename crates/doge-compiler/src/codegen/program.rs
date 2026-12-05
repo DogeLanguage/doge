@@ -13,13 +13,12 @@ impl Codegen {
         let mut emit = Emit {
             index: &index,
             file_id: 0,
-            current_class: None,
-            self_res: Res::Unresolved,
             analysis: &analysis,
             uses_method_call: Cell::new(false),
             uses_call_value: Cell::new(false),
             uses_engine: Cell::new(false),
             uses_attr_read: Cell::new(false),
+            uses_class_consts: Cell::new(false),
             uses_builtin_classes: Cell::new(false),
             builtin_ctors: RefCell::new(HashSet::new()),
             uses_pup_entry: Cell::new(false),
@@ -150,18 +149,22 @@ impl Codegen {
         for &fid in &program.init_order {
             self.enter_file(emit, fid);
             for stmt in &program.files[fid as usize].script.stmts {
-                if matches!(stmt, Stmt::ConstDecl { .. }) {
-                    self.stmt(stmt, 1, emit, &mut run_body);
+                match stmt {
+                    Stmt::ConstDecl { .. } => self.stmt(stmt, 1, emit, &mut run_body),
+                    Stmt::ObjDef { .. } => self.class_consts(stmt, 1, emit, &mut run_body),
+                    _ => {}
                 }
             }
         }
         self.enter_file(emit, 0);
         for stmt in &program.files[0].script.stmts {
-            if matches!(
-                stmt,
-                Stmt::FuncDef { .. } | Stmt::ObjDef { .. } | Stmt::Import { .. }
-            ) {
-                continue;
+            match stmt {
+                Stmt::FuncDef { .. } | Stmt::Import { .. } => continue,
+                Stmt::ObjDef { .. } => {
+                    self.class_consts(stmt, 1, emit, &mut run_body);
+                    continue;
+                }
+                _ => {}
             }
             self.stmt(stmt, 1, emit, &mut run_body);
         }
@@ -204,13 +207,11 @@ impl Codegen {
                     emit.uses_builtin_classes.set(true);
                 }
                 self.constructor(index, class, &mut unit);
-                emit.current_class = Some(class.id);
                 for method in methods {
                     if let Stmt::FuncDef { span, .. } = method {
                         self.method(class, *span, emit, &mut unit);
                     }
                 }
-                emit.current_class = None;
                 units.push(unit);
             }
         }

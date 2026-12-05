@@ -1,0 +1,15 @@
+# A module for class_constants.doge: classes with constants, and a parent
+# another file inherits from.
+many Shape:
+    so SIDES = 0
+    so KIND = "shape"
+
+    such init much size:
+        self.size = size
+    wow
+
+    such describe:
+        return "{self.KIND} with {self.SIDES} sides of {self.size}"
+    wow
+wow
+wow

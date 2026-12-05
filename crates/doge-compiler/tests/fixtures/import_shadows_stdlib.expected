@@ -2,6 +2,6 @@ very shadow. much confuse. (error E0604)
 
   tests/fixtures/import_shadows_stdlib.doge:1:1
   1 | so "modules/nerd.doge"
-    | ^^^^^^^^^^^^^^^^^^^^^^ nerd.doge shadows the built-in module nerd
+    | ^^^^^^^^^^^^^^^^^^^^^^ nerd.doge would bind the name of the built-in module nerd
 
-such fix: rename your file: nerd is a doge stdlib module
+such fix: name it with aka: so "modules/nerd.doge" aka my_nerd

@@ -211,6 +211,12 @@ fn expr_idents(expr: &Expr, out: &mut HashSet<String>) {
         Expr::Ident { name, .. } => {
             out.insert(name.clone());
         }
+        Expr::SuperCall { args, .. } => {
+            out.insert("self".to_string());
+            for arg in args {
+                expr_idents(arg, out);
+            }
+        }
         Expr::Lambda { params, body, .. } => {
             out.extend(free_names(&params.binding_names(), Body::Expr(body)));
         }

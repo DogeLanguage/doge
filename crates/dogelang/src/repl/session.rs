@@ -157,6 +157,7 @@ impl Session {
                 .map(|(name, file)| Stmt::Import {
                     module: name,
                     path: Some(file.to_string_lossy().into_owned()),
+                    alias: None,
                     span: dc::Span::default(),
                 })
                 .collect(),
@@ -302,7 +303,7 @@ fn without_snippet_unused_imports(diags: Diagnostics, path: &str) -> Diagnostics
 /// Whether any `so` line could name a user module rather than the stdlib.
 fn imports_user_modules(script: &Script) -> bool {
     script.stmts.iter().any(|stmt| {
-        matches!(stmt, Stmt::Import { module, path, .. }
-            if path.is_some() || dc::stdlib_module(module).is_none())
+        matches!(stmt, Stmt::Import { module, path, alias, .. }
+            if path.is_some() || dc::stdlib_module(dc::imported_name(module, alias.as_ref())).is_none())
     })
 }

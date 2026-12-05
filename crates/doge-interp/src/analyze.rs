@@ -10,28 +10,23 @@ use doge_runtime::{DogeResult, Value};
 
 use crate::{cell, Callable, Cell, ClassData, Ctx, Interp, Locals, Template};
 
-#[derive(Clone, Copy)]
-enum Owner {
-    Function,
-    Method { parent: Option<u32> },
-}
-
 impl Interp {
     pub(crate) fn analyze_file(&mut self, stmts: &[dc::Stmt], fid: u32) {
         for def in stmts.iter().filter_map(dc::FuncDefRef::of) {
-            let id = self.analyze_fn(def, fid);
+            let id = self.analyze_fn(def, fid, None);
             self.scope_of_mut(fid)
                 .funcs
                 .insert(def.name.to_string(), id);
         }
 
         // Class ids first: a parent may be declared later in the file.
-        let mut new_classes: Vec<(u32, Option<String>, &[dc::Stmt])> = Vec::new();
+        let mut new_classes: Vec<(u32, Option<&dc::Parent>, &[dc::Stmt])> = Vec::new();
         for stmt in stmts {
             if let dc::Stmt::ObjDef {
                 name,
                 parent,
                 methods,
+                consts,
                 ..
             } = stmt
             {
@@ -40,30 +35,41 @@ impl Interp {
                     name: name.clone(),
                     parent: None,
                     methods: HashMap::new(),
+                    fid,
+                    consts: dc::const_names(consts).map(str::to_string).collect(),
                     ctor_fn_id: 0,
                 }));
                 self.scope_of_mut(fid)
                     .class_ids
                     .insert(name.clone(), class_id);
-                new_classes.push((class_id, parent.clone(), methods));
+                new_classes.push((class_id, parent.as_ref(), methods));
             }
         }
+        // What `super` resolves against in each lambda written in a method.
+        let mut lambda_supers: HashMap<u32, u32> = HashMap::new();
         for (class_id, parent, methods) in new_classes {
-            let parent_id = parent.and_then(|p| self.class_named(fid, &p));
-            let owner = Owner::Method { parent: parent_id };
+            let parent_id = parent.and_then(|p| self.parent_class(fid, p));
             let class_name = self.classes[class_id as usize].name.clone();
             let mut method_templates = HashMap::new();
             for def in methods.iter().filter_map(dc::FuncDefRef::of) {
                 let label = format!("{class_name}.{}", def.name);
-                let template = self.template(def, fid, (owner, &label));
+                let template = self.template(def, fid, (parent_id, &label));
                 method_templates.insert(def.name.to_string(), Rc::new(template));
+                if let Some(parent_id) = parent_id {
+                    for lambda in dc::lambdas(def.body) {
+                        lambda_supers.insert(lambda.span.start, parent_id);
+                    }
+                }
             }
             let ctor_fn_id = self.callables.len();
             self.callables.push(Rc::new(Callable::Ctor(class_id)));
+            let class = &self.classes[class_id as usize];
             self.classes[class_id as usize] = Rc::new(ClassData {
-                name: self.classes[class_id as usize].name.clone(),
+                name: class.name.clone(),
                 parent: parent_id,
                 methods: method_templates,
+                fid,
+                consts: class.consts.clone(),
                 ctor_fn_id,
             });
         }
@@ -77,7 +83,7 @@ impl Interp {
                     | dc::Stmt::Try { .. }
             ) {
                 for def in dc::child_funcdefs(std::slice::from_ref(stmt)) {
-                    let id = self.analyze_fn(def, fid);
+                    let id = self.analyze_fn(def, fid, None);
                     self.scope_of_mut(fid)
                         .block_funcs
                         .insert(def.name.to_string(), id);
@@ -93,7 +99,7 @@ impl Interp {
                 body: Rc::from(lambda.body_stmts()),
                 frame: lambda.frame.clone(),
                 nested: HashMap::new(),
-                super_class: None,
+                super_class: lambda_supers.get(&lambda.span.start).copied(),
             };
             self.callables.push(Rc::new(Callable::User(template)));
             let id = self.callables.len() - 1;
@@ -101,26 +107,28 @@ impl Interp {
         }
     }
 
-    fn analyze_fn(&mut self, def: dc::FuncDefRef, fid: u32) -> usize {
-        let template = self.template(def, fid, (Owner::Function, def.name));
+    /// `super_class` is what `super` in it resolves against: the parent of the
+    /// class whose method it is written in.
+    fn analyze_fn(&mut self, def: dc::FuncDefRef, fid: u32, super_class: Option<u32>) -> usize {
+        let template = self.template(def, fid, (super_class, def.name));
         self.callables.push(Rc::new(Callable::User(template)));
         self.callables.len() - 1
     }
 
-    /// `label` names the function in a stack frame, as codegen names it.
+    /// `label` names the function in a stack frame, as codegen names it; a
+    /// function it nests shares its `super_class`.
     fn template(
         &mut self,
         def: dc::FuncDefRef,
         fid: u32,
-        (owner, label): (Owner, &str),
+        (super_class, label): (Option<u32>, &str),
     ) -> Template {
-        let super_class = match owner {
-            Owner::Function => None,
-            Owner::Method { parent } => parent,
-        };
         let nested = dc::child_funcdefs(def.body)
             .into_iter()
-            .map(|child| (child.name.to_string(), self.analyze_fn(child, fid)))
+            .map(|child| {
+                let id = self.analyze_fn(child, fid, super_class);
+                (child.name.to_string(), id)
+            })
             .collect();
         Template {
             file_id: fid,

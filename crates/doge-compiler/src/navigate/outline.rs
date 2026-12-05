@@ -38,6 +38,24 @@ struct Outliner<'s> {
 }
 
 impl Outliner<'_> {
+    /// A `so NAME = e` constant, at the top level or in a class.
+    fn constant(&self, stmt: &Stmt) -> Option<OutlineItem> {
+        let Stmt::ConstDecl {
+            name, expr, span, ..
+        } = stmt
+        else {
+            return None;
+        };
+        Some(OutlineItem {
+            name: name.clone(),
+            kind: SymbolKind::Constant,
+            detail: format!("so {name} = {}", source_text(self.source, expr.span())),
+            range: span.to(expr.span()),
+            name_span: self.tokens.name_from(span.start, name)?,
+            children: Vec::new(),
+        })
+    }
+
     fn top_level(&self, stmts: &[Stmt], items: &mut Vec<OutlineItem>, seen: &mut HashSet<String>) {
         for stmt in stmts {
             match stmt {
@@ -48,16 +66,20 @@ impl Outliner<'_> {
                     name,
                     parent,
                     methods,
+                    consts,
                     span,
                 } => {
                     let Some(name_span) = self.tokens.name_from(span.start, name) else {
                         continue;
                     };
-                    let children = methods
-                        .iter()
-                        .filter_map(FuncDefRef::of)
-                        .filter_map(|def| self.function(def, SymbolKind::Method))
-                        .collect();
+                    let mut children: Vec<OutlineItem> =
+                        consts.iter().filter_map(|c| self.constant(c)).collect();
+                    children.extend(
+                        methods
+                            .iter()
+                            .filter_map(FuncDefRef::of)
+                            .filter_map(|def| self.function(def, SymbolKind::Method)),
+                    );
                     items.push(OutlineItem {
                         name: name.clone(),
                         kind: SymbolKind::Object,
@@ -70,23 +92,7 @@ impl Outliner<'_> {
                         children,
                     });
                 }
-                Stmt::ConstDecl {
-                    name, expr, span, ..
-                } => {
-                    if let Some(name_span) = self.tokens.name_from(span.start, name) {
-                        items.push(OutlineItem {
-                            name: name.clone(),
-                            kind: SymbolKind::Constant,
-                            detail: format!(
-                                "so {name} = {}",
-                                source_text(self.source, expr.span())
-                            ),
-                            range: span.to(expr.span()),
-                            name_span,
-                            children: Vec::new(),
-                        });
-                    }
-                }
+                Stmt::ConstDecl { .. } => items.extend(self.constant(stmt)),
                 Stmt::Decl {
                     names,
                     rest,

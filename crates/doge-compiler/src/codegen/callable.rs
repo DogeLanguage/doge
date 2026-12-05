@@ -35,7 +35,6 @@ impl Codegen {
     /// callable whose first parameter is the implicit `self` receiver.
     pub(super) fn method(&self, class: &Class, span: Span, emit: &mut Emit, out: &mut String) {
         let info = self.fn_info(emit, span);
-        emit.self_res = info.frame.params.first().copied().unwrap_or_default();
         let spec = CallableSpec {
             wrapper_name: format!("{METHOD_PREFIX}{}_{}", class.id, info.name),
             body_name: format!("{METHOD_BODY_PREFIX}{}_{}", class.id, info.name),

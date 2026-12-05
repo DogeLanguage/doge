@@ -361,7 +361,10 @@ impl Interp {
             }
             Place::Item { recv, idx, at } => self.at(index_set(recv, idx, value), cx, *at),
             Place::Field { recv, name, at } => {
-                self.at(doge_runtime::attr_set(recv, name, value), cx, *at)
+                let set = doge_runtime::attr_set_member(recv, name, value, &|cid, n| {
+                    self.class_const(cid, n).is_some()
+                });
+                self.at(set, cx, *at)
             }
         }
     }

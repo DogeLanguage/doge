@@ -49,8 +49,10 @@ builds one whose message is `message`'s display form, or the class name when
 `message` is left out or `none`; every kind constructs the same way
 (`ValueError("bad input")`), and `many Name much Error:` makes a user error class
 whose `init` calls `super.init(message)`. An error object's attributes are in
-[SYNTAX.md](SYNTAX.md) §7; no file defines a function, class, or top-level variable
-with one of these names.
+[SYNTAX.md](SYNTAX.md) §7. Like a builtin, a class name can be shadowed: a
+binding of one of these names (a class, function, variable, or parameter) means
+that binding in its whole scope, with warning W0303, while runtime errors still
+raise the built-in class.
 
 #### Ranges
 
