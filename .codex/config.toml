@@ -1,5 +1,5 @@
 # Codex project config for Doge.
-# Loaded only when this project is trusted (see .codex/README.md — one-time trust step).
+# Loaded only when this project is trusted (see .codex/README.md, one-time trust step).
 # Project-local profiles are not supported by Codex; install the profile tables from
 # .codex/user-config.template.toml into ~/.codex/config.toml instead.
 

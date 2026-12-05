@@ -3,7 +3,7 @@ so pack
 so nap
 
 # A pup that drops a fixed run of treats into the shared bowl, then reports how
-# many it sent. A bowl is not copied when it crosses to a pup — both sides share
+# many it sent. A bowl is not copied when it crosses to a pup; both sides share
 # the one channel, which is the whole point.
 such feeder much bowl, count:
     for i in range(count):

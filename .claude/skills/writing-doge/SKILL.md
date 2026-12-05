@@ -2,9 +2,9 @@
 name: writing-doge
 description: >
   Write, edit, review, or debug programs in the Doge language (`.doge` files). Doge is an
-  indentation-based scripting language whose keywords come from doge-speak — `such`, `much`, `many`,
+  indentation-based scripting language whose keywords come from doge-speak: `such`, `much`, `many`,
   `wow`, `bark`, `pls`/`oh no`, `bonk`, `so`. Use this skill whenever you author or modify a `.doge`
-  script, add an `examples/*.doge` test, or hit a Doge syntax/runtime error — even if the request just
+  script, add an `examples/*.doge` test, or hit a Doge syntax/runtime error, even if the request just
   says "write a Doge program" or names a `.doge` file without mentioning the syntax. An LLM's Python
   instincts get Doge wrong (there is no `def`/`class`/`print`/`try`, scripts must end in `wow`), so
   consult this skill before writing the first line rather than guessing.
@@ -13,7 +13,7 @@ description: >
 # Writing Doge
 
 Doge is a dynamically typed, indentation-based scripting language. It looks Python-ish but its keywords
-are doge-speak and several rules differ sharply — **do not** transliterate Python. This cheat sheet is
+are doge-speak and several rules differ sharply; **do not** transliterate Python. This cheat sheet is
 enough to write most programs correctly. For exact stdlib signatures see `references/stdlib.md`; the
 authoritative spec is `docs/SYNTAX.md`, `docs/GRAMMAR.md`, `docs/STDLIB.md`, `docs/CLI.md`,
 `docs/ERRORS.md` (repo-relative).
@@ -26,7 +26,7 @@ These are the ones Python instinct gets wrong. Internalize them before writing:
 - **`def`, `class`, `print`, `try`/`except` do not exist.** Use `such` (function), `many` (object),
   `bark` (print), `pls`/`oh no`/`anyway` (try/catch/finally).
 - **Function and object definitions close with `wow`** aligned under the definition. Control-flow blocks
-  (`if`/`elif`/`else`/`for`/`while`/`pls`/`oh no`/`anyway`) close by **dedent only — no `wow`**.
+  (`if`/`elif`/`else`/`for`/`while`/`pls`/`oh no`/`anyway`) close by **dedent only, no `wow`**.
 - **Declare before use:** `such x = ...` introduces a name; assigning to an undeclared name is a compile
   error (this catches typos). Reassign with `x = ...`; a second `such x` in one scope is an error.
 - **Read a name only where every path set it**: one set only inside an `if`/loop needs
@@ -184,7 +184,7 @@ wow
 2. **Write the script.** Keep `wow` discipline: every `such f`/`many N` and the file itself.
 3. **Validate:** run `doge check` for fast syntax feedback, then `doge bark` to run it. If you touched
    the language itself (this repo), a feature ships an `examples/*.doge` that runs as an integration
-   test — a `.out` sibling asserts its stdout.
+   test; a `.out` sibling asserts its stdout.
 4. **Read the error, don't guess.** Doge errors carry a code (`E0301`), `file:line:column`, a caret
    under the range, and a `such fix:` hint (`doge explain <code>`); a runtime error also lists the
    calls that led there. Raw `rustc`/Rust output is a compiler bug, not your script's fault.

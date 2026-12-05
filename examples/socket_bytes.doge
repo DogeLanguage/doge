@@ -12,7 +12,7 @@ such conn = howl.accept(server)
 such payload = bytes([255, 0, 80, 68, 70])
 howl.send_bytes(client, payload)
 
-# Read exactly five bytes back, accumulating in case they arrive in pieces —
+# Read exactly five bytes back, accumulating in case they arrive in pieces:
 # byte-accurate framing, the way an HTTP body of a known Content-Length is read.
 such body = bytes("")
 while len(body) < 5:

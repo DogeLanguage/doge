@@ -102,7 +102,7 @@ test('numbers match whole, exponent included', () => {
 });
 
 test('grammar lists every stdlib module name', () => {
-  // Mirror of crates/doge-compiler/src/stdlib.rs MODULES — keep in sync when a
+  // Mirror of crates/doge-compiler/src/stdlib.rs MODULES; keep in sync when a
   // module is added or removed.
   const expected = [
     'nerd', 'strings', 'hunt', 'fetch', 'env', 'howl',
@@ -115,7 +115,7 @@ test('grammar lists every stdlib module name', () => {
 });
 
 test('grammar lists every builtin name', () => {
-  // Mirror of crates/doge-compiler/src/builtins.rs BUILTINS — keep in sync.
+  // Mirror of crates/doge-compiler/src/builtins.rs BUILTINS; keep in sync.
   const expected = ['len', 'str', 'int', 'float', 'bytes', 'dec', 'range', 'gib'];
   const src = grammar.repository.builtins.match;
   for (const name of expected) {

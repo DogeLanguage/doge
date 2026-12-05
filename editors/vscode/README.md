@@ -47,7 +47,7 @@ settings only.
 ## Rainbow highlighting
 
 Doge-speak reads like scattered meme text, so it's coloured like it too. Each
-doge statement forms a *group* — a keyword plus the names it binds — and every
+doge statement forms a *group* (a keyword plus the names it binds) and every
 group takes the next colour of an 8-step rainbow as the file is read top to
 bottom. Because the cycle advances per group, adjacent groups never share a
 colour and a whole file looks like the doge meme rather than one flat colour per
@@ -65,12 +65,12 @@ Groups: `so <name>`, `such <name>`, `much <params>`, `many <name>`
 `very <name>`, `oh no <name>`, and the standalone keywords `bark`, `wow`, `pls`,
 `bonk`, `bork`. Strings and comments are never recoloured, and universal
 keywords (`if`, `for`, `return`, …), `super`, and literals (`true`/`false`/`none`)
-keep your theme's colours — the rainbow is exclusively doge-speak groups.
+keep your theme's colours; the rainbow is exclusively doge-speak groups.
 
 A name carries its group's colour wherever it's used, not just where it's bound:
 once `such age` (or `so nerd`, a `much` parameter, an `oh no` binding, …) fixes a
-colour, every later reference to that name — `bark age`, a call `greet(...)`,
-imported `nerd` — is painted the same colour instead of your theme default. Only
+colour, every later reference to that name (`bark age`, a call `greet(...)`,
+imported `nerd`) is painted the same colour instead of your theme default. Only
 names bound by doge-speak are tracked; loop variables and undeclared identifiers
 keep the theme colour.
 
@@ -84,7 +84,7 @@ rainbow. The keyword list in `src/tokenizer.js` mirrors
 [`crates/doge-compiler/src/keywords.rs`](../../crates/doge-compiler/src/keywords.rs)
 (`lookup`), and the grammar additionally mirrors the builtin names
 ([`builtins.rs`](../../crates/doge-compiler/src/builtins.rs)) and the stdlib module
-names ([`stdlib.rs`](../../crates/doge-compiler/src/stdlib.rs)) — keep all three in
+names ([`stdlib.rs`](../../crates/doge-compiler/src/stdlib.rs)); keep all three in
 sync when a keyword, builtin, or module is added or removed
 (`grammar.test.js` guards the grammar lists).
 

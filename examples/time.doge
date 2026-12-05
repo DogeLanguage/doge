@@ -1,7 +1,7 @@
 # such time. much nap. very clock.
 so nap
 
-# The wall clock reads seconds since the Unix epoch — well past zero by now.
+# The wall clock reads seconds since the Unix epoch, well past zero by now.
 bark nap.now() > 0
 
 # The monotonic clock measures elapsed time: rest a little, then check that at
@@ -14,7 +14,7 @@ bark nap.mono() - start >= 0.01
 bark nap.stamp(0)
 bark nap.stamp(946684800)
 
-# Parse one back — numbers mix freely, so compare against an Int of seconds.
+# Parse one back; numbers mix freely, so compare against an Int of seconds.
 bark nap.parse("2000-01-01T00:00:00Z") == 946684800
 
 # Round-trip the other way: parse a string, then stamp it again.
@@ -96,7 +96,7 @@ pls
 oh no err!
     bark err.type + ": " + err.message
 
-# So is a negative sleep — the duration must be finite and not negative.
+# So is a negative sleep; the duration must be finite and not negative.
 pls
     nap.rest(-1)
 oh no err!

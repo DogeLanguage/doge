@@ -135,7 +135,7 @@ test('a for-loop variable and its body uses share one fresh colour', () => {
 test('a for-loop variable reuses an already-declared name colour', () => {
   const c = coloursByText('such item = 1\nfor item in items:\n    bark item\nwow');
   const declColour = c.get('such')[0];
-  // Every `item` — the declaration, the loop header, and the body use — is the
+  // Every `item` (the declaration, the loop header, and the body use) is the
   // colour the `such` binding first gave it.
   for (const colour of c.get('item')) {
     assert.equal(colour, declColour);
@@ -194,7 +194,7 @@ test('a number is one token, so an exponent is never a name', () => {
 
 test('super is not rainbow-coloured as a name', () => {
   // `super` is a keyword (themed by the TextMate grammar), never a bound name, so
-  // the rainbow tokenizer leaves it — and the method after it — uncoloured.
+  // the rainbow tokenizer leaves it (and the method after it) uncoloured.
   const c = coloursByText(
     'many Corgi much Shibe:\n    such go:\n        return super.speak()\n    wow\nwow\nwow'
   );
@@ -215,7 +215,7 @@ test('a parent class reuses the parent definition colour', () => {
   );
   const shibeDef = c.get('Shibe')[0];
   // The `many Shibe` binding and the `much Shibe` parent use share one colour, so
-  // the class name reads consistently — it is never re-bound as a new name.
+  // the class name reads consistently; it is never re-bound as a new name.
   for (const colour of c.get('Shibe')) {
     assert.equal(colour, shibeDef);
   }

@@ -87,7 +87,7 @@ fn module_entries(doc: &str) -> Vec<Entry> {
         entries.push(Entry {
             kind: "module",
             key: name.to_string(),
-            returns: plain(title.trim_start_matches([':', ' ', '\u{2014}'])),
+            returns: plain(title.trim_start_matches([':', ' '])),
             meaning: plain(&paragraph.join(" ")),
         });
         let mut in_members = false;

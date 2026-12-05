@@ -49,8 +49,8 @@ Open **`Icon Exporter.html`** in any browser and hit **Download everything**. It
 
 - `favicon.ico` (16 · 32 · 48) and `favicon-16/32/48/64.png`
 - `apple-touch-icon.png` (180), `icon-192.png`, `icon-512.png`
-- `doge-avatar-512.png` / `doge-avatar-1024.png` — square tile for the GitHub org avatar
-- `doge-mark-1024.png` — transparent hi-res mark
+- `doge-avatar-512.png` / `doge-avatar-1024.png`: square tile for the GitHub org avatar
+- `doge-mark-1024.png`: transparent hi-res mark
 
 ## Favicon setup
 
