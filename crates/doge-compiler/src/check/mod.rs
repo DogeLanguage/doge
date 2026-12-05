@@ -348,9 +348,12 @@ impl Checker<'_> {
                         format!("{name} inherits from {parent}, which is not a class here"),
                     );
                     found.push(match crate::diagnostics::best_match(parent, candidates) {
-                        Some(close) => {
-                            diag.with_suggestion(self.lines, *at, close, format!("did you mean {close}?"))
-                        }
+                        Some(close) => diag.with_suggestion(
+                            self.lines,
+                            *at,
+                            close,
+                            format!("did you mean {close}?"),
+                        ),
                         None => diag.with_hint(format!(
                             "define many {parent}: in this file, or fix the name"
                         )),

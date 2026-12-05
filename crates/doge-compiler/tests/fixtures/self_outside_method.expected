@@ -1,0 +1,15 @@
+very unknown. much name. (error E0301)
+
+  tests/fixtures/self_outside_method.doge:2:16
+  2 |     so OWNER = self
+    |                ^^^^ doge does not know the name self
+
+such fix: a constant of Box is set once, where the class is defined, with no object to name: self works only inside a method
+
+very unknown. much name. (error E0301)
+
+  tests/fixtures/self_outside_method.doge:4:6
+  4 | bark self
+    |      ^^^^ doge does not know the name self
+
+such fix: self names the object a method runs on, so it works only inside a method

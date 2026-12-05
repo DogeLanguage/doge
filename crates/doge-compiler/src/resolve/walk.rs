@@ -41,6 +41,7 @@ pub(super) fn file(
         },
         names: FileNames::default(),
         class: None,
+        const_class: None,
     };
     walk.stmts(&mut script.stmts);
     walk.names.globals = walk.globals.slots;
@@ -65,6 +66,8 @@ pub(super) struct Walk<'a> {
     pub(super) names: FileNames,
     /// The class whose methods the walk is in.
     pub(super) class: Option<String>,
+    /// The class whose constant initializers the walk is in.
+    pub(super) const_class: Option<String>,
 }
 
 /// The declare-before-use state of the code being walked.

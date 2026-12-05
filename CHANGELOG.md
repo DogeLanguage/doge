@@ -509,6 +509,13 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   to change: a module member (E0611, `nerd.sqr`), a `super` method (E0505), and a keyword
   argument (E0407). Every keyword error (E0406, E0407) points at the keyword instead of the
   whole call. A `super` method with no close match lists the methods `super` reaches.
+- A class constant that reads a sibling bare (`so AREA = SIDE * SIDE`) gets the quick fix
+  `Box.SIDE`, and `self` outside a method says it works only inside one, instead of "declare it
+  first: such self = …".
+- A function that reads a top-level loop variable or caught error's name is told it exists only
+  inside its loop or handler, wherever the function stands; it was told to move the use below
+  the loop, or that a much function cannot call itself. A loop variable that reuses the name of
+  a later variable says so, instead of calling the later one "first declared here".
 
 ### Security
 

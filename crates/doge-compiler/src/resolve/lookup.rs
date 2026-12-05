@@ -28,7 +28,7 @@ impl Walk<'_> {
     /// both, as the innermost frame or the file's top level binds it.
     fn lookup(&mut self, name: &str, span: Span, write: bool, read: bool) -> Res {
         if !self.in_scope(name, write) {
-            self.unknown(span);
+            self.unknown(name, span);
         }
         let outside = self.outside_block(name);
         let res = match self.frames.last() {
@@ -133,7 +133,7 @@ impl Walk<'_> {
         self.flow.in_function && !framed && self.visible.contains(name)
     }
 
-    fn unknown(&mut self, span: Span) {
+    fn unknown(&mut self, name: &str, span: Span) {
         let mut visible: Vec<String> = self.flow.declared.iter().cloned().collect();
         if self.flow.in_function {
             visible.extend(self.visible.iter().cloned());
@@ -144,6 +144,13 @@ impl Walk<'_> {
             visible,
             sees_self: self.flow.declared.contains("self"),
             owners: self.flow.owners.clone(),
+            class_const: self.const_class.as_ref().map(|class| {
+                let own = self
+                    .index
+                    .class_in(self.file_id, class)
+                    .is_some_and(|c| c.consts.iter().any(|constant| constant == name));
+                (class.clone(), own)
+            }),
         };
         self.names.unknown.insert(span.start, unknown);
     }

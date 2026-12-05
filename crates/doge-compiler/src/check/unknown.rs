@@ -74,6 +74,25 @@ impl Checker<'_> {
                 _ => diag.with_hint(*message),
             };
         }
+        match &unknown.class_const {
+            Some((class, true)) => {
+                let fixed = format!("{class}.{name}");
+                let hint =
+                    format!("a class constant reads another through its class: write {fixed}");
+                return diag.with_suggestion(self.lines, span, fixed, hint);
+            }
+            Some((class, false)) if name == "self" => {
+                return diag.with_hint(format!(
+                    "a constant of {class} is set once, where the class is defined, with no object to name: self works only inside a method"
+                ));
+            }
+            _ if name == "self" && !unknown.sees_self => {
+                return diag.with_hint(
+                    "self names the object a method runs on, so it works only inside a method",
+                );
+            }
+            _ => {}
+        }
         if let Some((at, label, hint)) = self.declared_elsewhere(name, span, &unknown.owners) {
             return diag.with_label(self.lines, at, label).with_hint(hint);
         }
@@ -105,7 +124,8 @@ impl Checker<'_> {
         let visible = |d: &&Declaration| d.owner.is_none_or(|owner| owners.contains(&owner));
         if let Some(own) = found.clone().find(|d| {
             let lambda = owners.last().filter(|lambda| lambda.start > d.span.start);
-            d.variable && visible(d) && lambda.is_some_and(|lambda| d.owner != Some(*lambda))
+            let plain = d.variable && d.scoped.is_none();
+            plain && visible(d) && lambda.is_some_and(|lambda| d.owner != Some(*lambda))
         }) {
             return Some((
                 own.span,
@@ -117,7 +137,13 @@ impl Checker<'_> {
         }
         if let Some(gone) = found
             .clone()
-            .find(|d| visible(d) && d.span.start < span.start && d.scoped.is_some())
+            .find(|d| {
+                let gone = match d.scoped {
+                    Some(Block::Comprehension) => d.span.start < span.start,
+                    scoped => scoped.is_some(),
+                };
+                visible(d) && gone
+            })
         {
             let (what, block, keep) = match gone.scoped {
                 Some(Block::Handler) => (

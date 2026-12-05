@@ -1,0 +1,6 @@
+many Box:
+    so SIDE = 3
+    so AREA = SIDE * SIDE
+wow
+bark Box.AREA
+wow

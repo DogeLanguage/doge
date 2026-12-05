@@ -1,0 +1,9 @@
+very twice. much name. (error E0302)
+
+  tests/fixtures/loop_variable_reuses_later_name.doge:1:5
+  1 | for dog in ["kabosu"]:
+    |     ^^^ dog also names a variable this scope declares later
+  3 | such dog = "shiba"
+    |      --- declared here
+
+such fix: a loop variable or caught error's name needs a name of its own: rename it

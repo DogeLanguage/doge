@@ -75,6 +75,9 @@ pub(crate) struct Unknown {
     pub(crate) sees_self: bool,
     /// The functions around the use, outermost first, by their spans.
     pub(crate) owners: Vec<Span>,
+    /// In a constant initializer of a class: the class, and whether the name is
+    /// one of its own constants.
+    pub(crate) class_const: Option<(String, bool)>,
 }
 
 /// One name a file binds: where, the function it belongs to (`None` for the

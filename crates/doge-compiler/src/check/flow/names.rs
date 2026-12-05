@@ -36,13 +36,14 @@ impl Flow<'_, '_> {
                 .with_label(checker.lines, first, "declared here")
                 .with_hint(format!("pick another name for this {name}"))
         } else {
+            let (message, label) = if first.start < span.start {
+                ("already names another variable here", "first declared here")
+            } else {
+                ("also names a variable this scope declares later", "declared here")
+            };
             checker
-                .diag(
-                    codes::DUPLICATE_NAME,
-                    span,
-                    format!("{name} already names another variable here"),
-                )
-                .with_label(checker.lines, first, "first declared here")
+                .diag(codes::DUPLICATE_NAME, span, format!("{name} {message}"))
+                .with_label(checker.lines, first, label)
                 .with_hint(
                     "a loop variable or caught error's name needs a name of its own: rename it",
                 )
