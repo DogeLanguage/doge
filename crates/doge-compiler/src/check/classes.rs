@@ -46,6 +46,9 @@ impl Resolver<'_> {
                 continue;
             }
             seen.push((own, *span));
+            if let Err(diag) = self.error_attribute_member(class, (own, "constant", *span)) {
+                out.push(diag);
+            }
             if let Some((owner, _)) = self.index.resolve_method(class, own) {
                 let message = format!(
                     "{own} is a method of {}, so a constant cannot take its name",
@@ -62,6 +65,9 @@ impl Resolver<'_> {
                     def.name, owner.name
                 );
                 out.push(self.member_clash(def.span, message, None));
+            }
+            if let Err(diag) = self.error_attribute_member(class, (def.name, "method", def.span)) {
+                out.push(diag);
             }
             if let Err(diag) = self.hook(name, def) {
                 out.push(diag);

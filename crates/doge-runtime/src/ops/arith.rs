@@ -6,8 +6,10 @@ use super::decimal::{decimal_divmod, decimal_pow, decimal_product, decimal_quoti
 use super::float::{float_operands, int_negative_power, int_quotient};
 use super::int::{int_add, int_divmod, int_mul, int_neg, int_pow, int_sub};
 use super::{as_decimal, is_decimal, is_float, is_numeric};
-use crate::display::brief_int;
+use crate::display::{brief_int, display};
 use crate::error::{DogeError, DogeResult};
+use crate::functions::Engine;
+use crate::hooks::NoHooks;
 use crate::value::{Int, Value};
 
 fn type_err_binop(sym: &str, a: &Value, b: &Value) -> DogeError {
@@ -107,15 +109,20 @@ fn is_error(v: &Value) -> bool {
     matches!(v, Value::Object(o) if o.borrow().error.is_some())
 }
 
-pub fn add(a: &Value, b: &Value) -> DogeResult {
+/// An Error is the one non-Str that joins a Str, because its payload is text:
+/// it joins as the text it shows, through its class's `show` hook when there
+/// is one, so `"caught: " + err` reads the same as `"caught: {err}"`.
+pub fn add(a: &Value, b: &Value, engine: &mut dyn Engine) -> DogeResult {
     match (a, b) {
         (Value::Int(x), Value::Int(y)) => int_add(x, y).map(Value::Int),
         (Value::Str(x), Value::Str(y)) => Ok(Value::str(concat(x, y))),
         (Value::Bytes(x), Value::Bytes(y)) => Ok(Value::bytes([&x[..], &y[..]].concat())),
-        // An Error is the one non-Str that joins a Str, because its payload is
-        // text: `"caught: " + err` reads the same as barking the error.
-        (Value::Str(x), other) if is_error(other) => Ok(Value::str(concat(x, &other.to_string()))),
-        (other, Value::Str(y)) if is_error(other) => Ok(Value::str(concat(&other.to_string(), y))),
+        (Value::Str(x), other) if is_error(other) => {
+            Ok(Value::str(concat(x, &display(other, engine)?)))
+        }
+        (other, Value::Str(y)) if is_error(other) => {
+            Ok(Value::str(concat(&display(other, engine)?, y)))
+        }
         (Value::List(x), Value::List(y)) => {
             let mut joined = x.borrow().clone();
             joined.extend(y.borrow().iter().cloned());
@@ -139,23 +146,41 @@ fn concat(x: &str, y: &str) -> String {
 /// evaluating `rhs`. When `slot` still holds that same Str or List and nothing
 /// else shares it, the text or items are appended in place, so building a
 /// value piece by piece costs time proportional to its final length. On an
-/// error `slot` keeps its value.
+/// error `slot` keeps its value. It runs no hook: an Error beside a Str goes
+/// through [`shown_operands`] first.
 pub fn add_assign(slot: &mut Value, old: Value, rhs: &Value) -> DogeResult<()> {
     if !same_payload(slot, &old) {
-        *slot = add(&old, rhs)?;
+        *slot = add(&old, rhs, &mut NoHooks)?;
         return Ok(());
     }
     drop(old);
     match (&mut *slot, rhs) {
         (Value::Str(text), Value::Str(tail)) => text.push_str(tail),
-        (Value::Str(text), other) if is_error(other) => text.push_str(&other.to_string()),
         (Value::List(items), Value::List(more)) => match items.get_mut() {
             Some(own) => own.extend(more.borrow().iter().cloned()),
-            None => *slot = add(slot, rhs)?,
+            None => *slot = add(slot, rhs, &mut NoHooks)?,
         },
-        _ => *slot = add(slot, rhs)?,
+        _ => *slot = add(slot, rhs, &mut NoHooks)?,
     }
     Ok(())
+}
+
+/// The operands of `name += tail` with an Error beside a Str replaced by the
+/// text it shows, so that [`add_assign`], which holds the variable and so can
+/// run no hook, joins what [`add`] would. Any other pair comes back as it is.
+pub fn shown_operands(
+    old: Value,
+    tail: Value,
+    engine: &mut dyn Engine,
+) -> DogeResult<(Value, Value)> {
+    Ok(match (&old, &tail) {
+        (Value::Str(_), error) if is_error(error) => {
+            let shown = Value::str(display(error, engine)?);
+            (old, shown)
+        }
+        (error, Value::Str(_)) if is_error(error) => (Value::str(display(error, engine)?), tail),
+        _ => (old, tail),
+    })
 }
 
 fn same_payload(a: &Value, b: &Value) -> bool {

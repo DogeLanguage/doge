@@ -70,18 +70,16 @@ pub fn error_init(recv: &Value, message: &Value, engine: &mut dyn Engine) -> Dog
 
 /// The error `bonk value` raises. An `Error` object raises itself, keeping the
 /// hint and stack of an earlier raise, to which the `bonk` adds its own site;
-/// any other value raises a `Bonk` whose message is what `bark` would print. An
-/// object's `show` hook gives the message either way, and a hook that fails
-/// raises its own error instead.
+/// any other value raises a `Bonk`. Either way the message is what `bark` would
+/// print, through every `show` hook it meets (the object's own, or its items'
+/// in a List or Dict), and a hook that fails raises its own error instead.
 pub fn bonk_error(value: &Value, engine: &mut dyn Engine) -> DogeError {
-    let shown = match crate::hooks::shown(value, engine) {
-        Some(Ok(text)) => Some(text),
-        Some(Err(err)) => return err,
-        None => None,
+    let message = match crate::display::display(value, engine) {
+        Ok(text) => text,
+        Err(err) => return err,
     };
     if let Value::Object(object) = value {
         if let Some(state) = &object.borrow().error {
-            let message = shown.unwrap_or_else(|| state.message.to_string());
             return DogeError::new(state.kind, message).with_detail(ErrorDetail {
                 hint: state.hint.clone(),
                 trace: state.trace.clone(),
@@ -89,7 +87,7 @@ pub fn bonk_error(value: &Value, engine: &mut dyn Engine) -> DogeError {
             });
         }
     }
-    DogeError::new(ErrorKind::Bonk, shown.unwrap_or_else(|| value.to_string()))
+    DogeError::new(ErrorKind::Bonk, message)
 }
 
 /// The object `oh no err!` binds: the `Error` object that was raised, or a new

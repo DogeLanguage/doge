@@ -88,7 +88,7 @@ fn emit(value: &Value, out: &mut String, depth: usize) -> Result<(), DogeError> 
         // JSON has no decimal type: a plain `json.parse` reads this back as a
         // Float, `{"numbers": "decimal"}` exactly.
         Value::Decimal(d) => {
-            let _ = write!(out, "{d}");
+            let _ = crate::display::write_decimal(out, d);
         }
         Value::Float(x) => {
             if !x.is_finite() {

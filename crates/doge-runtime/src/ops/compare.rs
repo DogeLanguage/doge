@@ -1,7 +1,7 @@
 use std::cmp::Ordering;
 use std::rc::Rc;
 
-use bigdecimal::{FromPrimitive, ToPrimitive};
+use bigdecimal::{BigDecimal, FromPrimitive, ToPrimitive};
 use num_bigint::BigInt;
 
 use super::index::{collection, Collection};
@@ -27,17 +27,7 @@ pub(crate) fn nested_too_deep(doing: &str) -> DogeError {
     )
 }
 
-/// Only for pairing a `Float` with a `Decimal`. `None` for a non-number or NaN.
-fn numeric_f64(v: &Value) -> Option<f64> {
-    match v {
-        Value::Int(n) => n.to_f64(),
-        Value::Float(f) => Some(*f),
-        Value::Decimal(d) => d.to_f64(),
-        _ => None,
-    }
-}
-
-/// Exact except for a Decimal against a Float, which goes through `f64`. `None`
+/// Exact for every pair, as no number is rounded to another type first. `None`
 /// when a NaN is involved. Both operands must be numeric.
 fn numeric_cmp(a: &Value, b: &Value) -> Option<Ordering> {
     match (a, b) {
@@ -47,7 +37,10 @@ fn numeric_cmp(a: &Value, b: &Value) -> Option<Ordering> {
         (Value::Decimal(x), Value::Int(y)) => Some((**x).cmp(&y.to_decimal())),
         (Value::Int(x), Value::Float(y)) => int_float_cmp(x, *y),
         (Value::Float(x), Value::Int(y)) => int_float_cmp(y, *x).map(Ordering::reverse),
-        _ => numeric_f64(a)?.partial_cmp(&numeric_f64(b)?),
+        (Value::Decimal(x), Value::Float(y)) => decimal_float_cmp(x, *y),
+        (Value::Float(x), Value::Decimal(y)) => decimal_float_cmp(y, *x).map(Ordering::reverse),
+        (Value::Float(x), Value::Float(y)) => x.partial_cmp(y),
+        _ => None,
     }
 }
 
@@ -59,15 +52,8 @@ const I64_FLOOR: f64 = i64::MIN as f64;
 /// `2 ** 53 + 1` equal `2.0 ** 53` and so break transitivity. A finite Float's
 /// floor is a whole number and converts to an Int exactly.
 fn int_float_cmp(x: &Int, f: f64) -> Option<Ordering> {
-    if f.is_nan() {
-        return None;
-    }
-    if f.is_infinite() {
-        return Some(if f > 0.0 {
-            Ordering::Less
-        } else {
-            Ordering::Greater
-        });
+    if !f.is_finite() {
+        return beside_non_finite(f);
     }
     let floor = f.floor();
     let whole = if (I64_FLOOR..-I64_FLOOR).contains(&floor) {
@@ -79,6 +65,27 @@ fn int_float_cmp(x: &Int, f: f64) -> Option<Ordering> {
         Ordering::Equal if f > floor => Ordering::Less,
         other => other,
     })
+}
+
+/// A Decimal against a Float. A finite Float is a binary fraction, which a
+/// Decimal holds exactly, so neither side is rounded: `dec("0.1") != 0.1`.
+fn decimal_float_cmp(x: &BigDecimal, f: f64) -> Option<Ordering> {
+    if !f.is_finite() {
+        return beside_non_finite(f);
+    }
+    Some(x.cmp(&BigDecimal::from_f64(f)?))
+}
+
+/// Where an Int or a Decimal, always finite, stands against a NaN (unordered)
+/// or an infinity.
+fn beside_non_finite(f: f64) -> Option<Ordering> {
+    if f.is_nan() {
+        None
+    } else if f > 0.0 {
+        Some(Ordering::Less)
+    } else {
+        Some(Ordering::Greater)
+    }
 }
 
 /// `None` unless both are numbers, so the caller falls through to structural
@@ -487,6 +494,37 @@ mod tests {
             order(&Value::int(0), &Value::Float(f64::NAN)).unwrap(),
             None
         );
+    }
+
+    #[test]
+    fn decimal_float_comparison_is_exact() {
+        let dec = |text: &str| Value::decimal(text.parse().unwrap());
+        let tenth = Value::Float(0.1);
+        assert!(!values_equal(&dec("0.1"), &tenth));
+        assert!(values_equal(
+            &dec("0.1000000000000000055511151231257827021181583404541015625"),
+            &tenth
+        ));
+        assert_eq!(order(&dec("0.1"), &tenth).unwrap(), Some(Ordering::Less));
+        assert_eq!(order(&tenth, &dec("0.1")).unwrap(), Some(Ordering::Greater));
+        let two_53 = Value::Float(9_007_199_254_740_992.0);
+        assert!(!values_equal(&dec("9007199254740993"), &two_53));
+        assert!(values_equal(&dec("9007199254740992.0"), &two_53));
+        assert!(!values_equal(&dec("1e400"), &Value::Float(f64::INFINITY)));
+        assert_eq!(
+            order(&dec("1e400"), &Value::Float(f64::INFINITY)).unwrap(),
+            Some(Ordering::Less)
+        );
+        assert_eq!(
+            order(&dec("-1e400"), &Value::Float(f64::NEG_INFINITY)).unwrap(),
+            Some(Ordering::Greater)
+        );
+        assert_eq!(
+            order(&dec("1e-400"), &Value::Float(0.0)).unwrap(),
+            Some(Ordering::Greater)
+        );
+        assert!(values_equal(&dec("0.00"), &Value::Float(-0.0)));
+        assert_eq!(order(&dec("1"), &Value::Float(f64::NAN)).unwrap(), None);
     }
 
     #[test]

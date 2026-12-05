@@ -44,7 +44,7 @@ fn main() -> std::process::ExitCode {
 
 fn run(env: &mut Env) -> DogeResult<()> {
     env.v_age = Some(Value::int(7i64));
-    let _ = bark(&add(&str_const(0), &{ let __a0 = global_get(&env.v_age, "age").at(&SITES[0])?; to_str(&__a0, &mut NoHooks).at(&SITES[1])? }).at(&SITES[2])?, &mut NoHooks).at(&SITES[3])?;
+    let _ = bark(&add(&str_const(0), &{ let __a0 = global_get(&env.v_age, "age").at(&SITES[0])?; to_str(&__a0, &mut NoHooks).at(&SITES[1])? }, &mut NoHooks).at(&SITES[2])?, &mut NoHooks).at(&SITES[3])?;
     Ok(())
 }
 "#,
@@ -214,7 +214,7 @@ mod u_0 {
     }
 
     pub(crate) fn mb_13_speak(mut v_self: Value, env: &mut Env) -> DogeResult<Value> {
-        let _ = bark(&{ let mut chain = attr_get_or_bind(&v_self, "name", &class_has_method).at(&SITES[5])?; chain = add(&chain, &str_const(1)).at(&SITES[6])?; chain }, &mut NoHooks).at(&SITES[7])?;
+        let _ = bark(&{ let mut chain = attr_get_or_bind(&v_self, "name", &class_has_method).at(&SITES[5])?; chain = add(&chain, &str_const(1), &mut NoHooks).at(&SITES[6])?; chain }, &mut NoHooks).at(&SITES[7])?;
         Ok(Value::None)
     }
 }

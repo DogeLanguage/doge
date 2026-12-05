@@ -6,6 +6,11 @@ use num_bigint::BigInt;
 use super::*;
 use crate::error::{DogeError, DogeResult, ErrorKind};
 
+/// `+` with no program running: no class has a hook.
+fn add(a: &Value, b: &Value) -> DogeResult {
+    super::add(a, b, &mut crate::NoHooks)
+}
+
 fn int(n: i64) -> Value {
     Value::int(n)
 }

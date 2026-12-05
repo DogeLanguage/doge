@@ -60,6 +60,15 @@ struct FileText {
 
 /// The `doge-runtime` function that implements a binary operator. The
 /// short-circuit `and`/`or` are emitted inline, never as a call.
+/// Whether the runtime function for `op` takes the engine: `+` and the
+/// comparisons can run a `show` or `equals` hook.
+pub(super) fn takes_engine(op: BinOp) -> bool {
+    matches!(
+        op,
+        BinOp::Add | BinOp::Eq | BinOp::NotEq | BinOp::In | BinOp::NotIn
+    )
+}
+
 pub(super) fn binop_call(op: BinOp) -> &'static str {
     match op {
         BinOp::Add => "add",

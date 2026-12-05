@@ -183,6 +183,14 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Changed
 
+- **Breaking:** an Error class may no longer declare a constant or method named `type`,
+  `message`, `file`, `line`, or `hint` (E0510): `err.hint` always read doge's own attribute and
+  never reached it. Rename it (`so KIND = …`).
+- **Breaking:** a Decimal and a Float compare exactly, as an Int and a Float already did:
+  `dec("0.1") == 0.1` is now `false` (the Float is a hair above one tenth) and
+  `dec("1e400") == float("inf")` is `false`. To compare in one type, convert first
+  (`dec(0.1) == dec("0.1")`). Since the order is now exact, `sorted`, `List.sort`, `min`,
+  `max`, and List `<` accept Decimals beside Floats instead of raising a `TypeError`.
 - **Breaking:** `aka` is a reserved word; rename a variable or function called `aka`. A method
   named `show` with parameters, or `equals` without exactly one, no longer compiles, and a `show`
   that prints instead of returning its text makes `bark obj` a `TypeError`: rename the method or
@@ -360,6 +368,15 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Fixed
 
+- The `show` hook now decides every place a value is shown: `bonk` of a List or Dict holding
+  objects (`bonk [P()]` was `[<P>]`), `env.whine`, and an Error joined to a Str with `+` or `+=`
+  (`"caught: " + err` now reads as `"caught: {err}"`).
+- A Decimal prints in Doge's own notation, never the library's: a zero keeps its scale
+  (`dec("0.00")` shows `0.00`, was `0`), and scientific notation, used only far from 1, has
+  a Float's style (`dec("0.0000001")` shows `1e-7`, was `1E-7`; `dec("1.5e30")` shows
+  `1.5e30`, was `15e+29`). `json.emit` writes the same digits.
+- The `%`, `f`, and `e` formats of a zero no longer grow zeros before the point: `"{0.0:%}"`
+  is `0%` (was `000%`) and `"{dec("0e3"):f}"` is `0` (was `0000`).
 - In the REPL, a line typed right after the `wow` that closes a function or class is an entry
   of its own and its value is echoed, instead of joining the definition's entry.
 - `range(0, step = 2)` passed the checker and then crashed the compiler; `range` takes its

@@ -34,7 +34,7 @@ Every builtin, method, and module member: look names up here, never guess them.
 | `remove(item)` | `none` | remove first equal (not found is an error) |
 | `index_of(item[, start])` | `Int`/`none` | first equal at/after `start`; `none` if absent |
 | `contains(item)` / `count(item)` | `Bool` / `Int` | any / how many equal |
-| `sort(key = none, reverse = false)` | `none` | stable; keys all numbers (no Decimal with Float), Strs, Bytes, or Lists. `reverse = true`: descending |
+| `sort(key = none, reverse = false)` | `none` | stable; keys all numbers, Strs, Bytes, or Lists. `reverse = true`: descending |
 | `reverse()` / `clear()` / `copy()` | `none` / `none` / `List` | in place / remove all / shallow copy |
 | `join(sep)` | `Str` | Str items joined by `sep` (default `""`) |
 

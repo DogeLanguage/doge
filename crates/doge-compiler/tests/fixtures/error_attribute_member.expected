@@ -1,0 +1,31 @@
+very error. much readonly. (error E0510)
+
+  tests/fixtures/error_attribute_member.doge:2:5
+  2 |     so message = "too slow"
+    |     ^^^^^^^^^^ message is set by doge on every Error, so Timeout cannot have a constant message
+
+such fix: pick another name, such as kind
+
+very error. much readonly. (error E0510)
+
+  tests/fixtures/error_attribute_member.doge:3:5
+  3 |     so hint = "try again"
+    |     ^^^^^^^ hint is set by doge on every Error, so Timeout cannot have a constant hint
+
+such fix: pick another name, such as kind
+
+very error. much readonly. (error E0510)
+
+  tests/fixtures/error_attribute_member.doge:4:5
+  4 |     such line:
+    |     ^^^^^^^^^ line is set by doge on every Error, so Timeout cannot have a method line
+
+such fix: pick another name, such as kind
+
+very error. much readonly. (error E0510)
+
+  tests/fixtures/error_attribute_member.doge:9:5
+  9 |     so type = "slow"
+    |     ^^^^^^^ type is set by doge on every Error, so Slow cannot have a constant type
+
+such fix: pick another name, such as kind

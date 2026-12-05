@@ -17,6 +17,9 @@ pub struct ModuleFn {
     /// What replaces a deprecated member; a call to one is a warning that
     /// rewrites it.
     pub successor: Option<Successor>,
+    /// Whether the runtime function takes the engine running it, as `env.whine`
+    /// does to show an object through its `show` hook.
+    pub engine: bool,
 }
 
 /// The form a deprecated member's call is rewritten to.
@@ -141,6 +144,7 @@ macro_rules! member {
                 stringify!($module), ".", stringify!($name), "(", stringify!($($param),*), ")"
             ),
             successor: None,
+            engine: false,
         }
     };
     ($module:ident . $name:ident ( $($param:tt),* ) => $successor:expr) => {
@@ -248,7 +252,10 @@ pub const MODULES: &[Module] = &[
             member!(env.args()),
             member!(env.get(name)),
             member!(env.exit(; code)),
-            member!(env.whine(x)),
+            ModuleFn {
+                engine: true,
+                ..member!(env.whine(x))
+            },
             member!(env.slurp()),
         ],
         consts: &[],

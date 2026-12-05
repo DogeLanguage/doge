@@ -4,7 +4,7 @@
 use doge_compiler as dc;
 use std::collections::HashMap;
 
-use doge_runtime::{add, add_assign, not_set, Cell, DogeResult, Value};
+use doge_runtime::{add, add_assign, not_set, shown_operands, Cell, DogeResult, Value};
 
 use crate::{cell, Ctx, Interp};
 
@@ -191,6 +191,8 @@ impl Interp {
         old: Value,
         tail: &Value,
     ) -> DogeResult<()> {
+        let (old, tail) = shown_operands(old, tail.clone(), self)?;
+        let tail = &tail;
         match res {
             dc::Res::Local(at) => {
                 if let Some(slot) = cx.frame.values.borrow_mut().get_mut(at as usize) {
@@ -209,7 +211,7 @@ impl Interp {
             }
             _ => {}
         }
-        let updated = add(&old, tail)?;
+        let updated = add(&old, tail, self)?;
         self.store(cx, res, updated);
         Ok(())
     }

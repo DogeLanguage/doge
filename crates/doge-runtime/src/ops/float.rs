@@ -337,7 +337,7 @@ mod tests {
     fn an_int_past_the_largest_float_never_mixes_into_float_math() {
         type Binary = fn(&Value, &Value) -> DogeResult;
         let ops: [(&str, Binary); 6] = [
-            ("+", add),
+            ("+", |a, b| add(a, b, &mut crate::NoHooks)),
             ("-", sub),
             ("*", mul),
             ("/", div),
@@ -363,7 +363,10 @@ mod tests {
             assert_eq!(err.kind, ErrorKind::Overflow);
             assert!(err.message.ends_with("so it cannot mix with a Float"));
         }
-        assert_eq!(as_float(add(&ten_to(300), &float(0.5))), 1e300);
+        assert_eq!(
+            as_float(add(&ten_to(300), &float(0.5), &mut crate::NoHooks)),
+            1e300
+        );
     }
 
     #[test]

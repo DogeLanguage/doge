@@ -14,4 +14,4 @@ List.sort takes 0 to 2 arguments, got 3
 Bonk
 no wow allowed
 [0.10, 1, 2.50]
-List.sort needs all numbers, all Strs, all Bytes, or all Lists, but found a Decimal and a Float
+["Decimal", "Float", "Int", "Decimal"]

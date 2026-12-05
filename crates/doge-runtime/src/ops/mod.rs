@@ -15,7 +15,7 @@ mod size;
 mod tests;
 
 pub(crate) use arith::try_vec_with_capacity;
-pub use arith::{add, add_assign, div, floordiv, mul, neg, not_, pow, rem, sub};
+pub use arith::{add, add_assign, div, floordiv, mul, neg, not_, pow, rem, shown_operands, sub};
 pub use bits::{bitand, bitnot, bitor, bitxor, shl, shr};
 #[cfg(test)]
 pub(crate) use compare::values_equal;

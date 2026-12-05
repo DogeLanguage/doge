@@ -5,11 +5,16 @@
 mod props;
 
 use doge_runtime::{
-    add, floordiv, lt, mul, rem, shl, shr, sub, to_float, to_int, ErrorKind, Value,
+    floordiv, lt, mul, rem, shl, shr, sub, to_float, to_int, DogeResult, ErrorKind, NoHooks, Value,
 };
 use num_bigint::BigInt;
 use props::{big, binop, dec, eq, int, show, to_str, truthy};
 use proptest::prelude::*;
+
+/// `+` with no program running: no class has a hook.
+fn add(a: &Value, b: &Value) -> DogeResult {
+    doge_runtime::add(a, b, &mut NoHooks)
+}
 
 fn digits() -> impl Strategy<Value = String> {
     prop_oneof![

@@ -242,7 +242,7 @@ fn operators(shard: &mut Shard) {
     type Binary = fn(&Value, &Value) -> doge_runtime::DogeResult;
     let unary: &[(&str, Unary)] = &[("-", neg), ("not", not_), ("~", bitnot)];
     let binary: &[(&str, Binary)] = &[
-        ("+", add),
+        ("+", |a, b| add(a, b, &mut doge_runtime::NoHooks)),
         ("-", sub),
         ("*", mul),
         ("/", div),

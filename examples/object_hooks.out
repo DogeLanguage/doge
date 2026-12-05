@@ -19,3 +19,9 @@ Lost(bone)
 lost bone
 TypeError: Odd.show must return a Str, got an Int
 TypeError: Odd.equals must return a Bool, got a Str
+[paw!, {"k": paw!}]
+found: gone<bone>
+gone<bone> :(
+note: gone<bone>
+gone<bone>!
+n: gone<bone>

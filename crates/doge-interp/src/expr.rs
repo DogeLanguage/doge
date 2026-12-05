@@ -271,7 +271,7 @@ impl Interp {
 
     pub(crate) fn binop(&mut self, op: dc::BinOp, l: &Value, r: &Value) -> DogeResult<Value> {
         match op {
-            dc::BinOp::Add => add(l, r),
+            dc::BinOp::Add => add(l, r, self),
             dc::BinOp::Sub => sub(l, r),
             dc::BinOp::Mul => mul(l, r),
             dc::BinOp::Div => div(l, r),

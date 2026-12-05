@@ -107,9 +107,9 @@ such amounts = [dec("2.50"), 1, dec("0.10")]
 amounts.sort()
 bark amounts
 
-pls
-    such clash = [dec("1.5"), 0.5]
-    clash.sort()
-oh no err!
-    bark err.message
+# A Decimal and a Float sort by their exact values: the Float 0.1 sits a
+# hair above dec("0.1").
+such exact = [dec("1.5"), 0.1, dec("0.1"), 1]
+exact.sort()
+bark [type(x) for x in exact]
 wow

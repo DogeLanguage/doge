@@ -145,7 +145,7 @@ fn sequences_of_failing_items_stay_flat() {
 fn a_two_link_chain_is_one_statement_per_link() {
     let out = gen("such xs = [1]\nbark xs[0] + 1\nwow\n");
     assert!(
-        out.contains("{ let mut chain = index_get(global_ref(&env.v_xs, \"xs\")?, &Value::int(0i64))?; chain = add(&chain, &Value::int(1i64))?; chain }"),
+        out.contains("{ let mut chain = index_get(global_ref(&env.v_xs, \"xs\")?, &Value::int(0i64))?; chain = add(&chain, &Value::int(1i64), &mut NoHooks)?; chain }"),
         "{out}"
     );
 }

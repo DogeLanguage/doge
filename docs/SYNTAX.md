@@ -395,8 +395,12 @@ bytes; `Bytes` is the byte-based counterpart, where indexing and `len()` count b
 **Decimal** is the exact base-10 companion to `Float`, for money and any maths that
 must be exact: `dec("0.1") + dec("0.2")` is exactly `dec("0.3")`, where the binary
 `Float` `0.1 + 0.2` is not. A Decimal is built with the `dec(...)` builtin (no
-literal), prints at its own scale (`dec("0.10")` shows `0.10`), and compares by value
-(`dec("0.10") == dec("0.1")`). It mixes with `Int` (both are exact, so `1 + dec("0.5")`
+literal), prints at its own scale (`dec("0.10")` shows `0.10`, `dec("0.00")` shows `0.00`),
+and compares by value (`dec("0.10") == dec("0.1")`). Far from 1 it prints in scientific
+notation, every digit kept, in a Float's style: when its first digit lies more than 6
+places after the point (`dec("0.0000001")` shows `1e-7`, `dec("1.50e-7")` `1.50e-7`), or
+when it is held to a power of ten of 16 or more (`dec("1.5e30")` shows `1.5e30`, while
+`dec("1e30") + 0`, a whole number, shows all 31 digits). It mixes with `Int` (both are exact, so `1 + dec("0.5")`
 is `dec("1.5")`), but **not** with `Float`: mixing an exact Decimal with an inexact
 Float in arithmetic is a catchable `TypeError` (convert one with `dec()`/`float()`).
 `Decimal / Decimal` stays a Decimal, exact when the division terminates within 100
@@ -421,10 +425,12 @@ mismatch: values of different types are unequal (`1 == "1"`, `true == 1`, and
 `none == false` are all `false`), with one exception, numbers.
 
 - **Numbers** compare by value across Int, Float, and Decimal: `1 == 1.0`,
-  `1 == dec("1")`, and `dec("1.0") == dec("1")` are `true`. Int against Int, Float, or
-  Decimal, and Decimal against Decimal, is exact. A Float against a Decimal compares
-  the Decimal rounded to the nearest Float, so `0.1 == dec("0.1")` is `true`; to
-  compare exactly, make the Float a Decimal first (`dec("0.1")`).
+  `1 == dec("1")`, and `dec("1.0") == dec("1")` are `true`. Every pair compares exactly,
+  with nothing rounded first: a Float is the binary fraction it holds, so
+  `dec("0.5") == 0.5` is `true` but `0.1 == dec("0.1")` is `false` (the Float `0.1` is a
+  hair above one tenth), just as `2 ** 53 + 1 == 2.0 ** 53` is `false`. An infinity
+  equals no Int or Decimal (`dec("1e400") == float("inf")` is `false`). To compare in
+  one type, convert first: `dec(0.1) == dec("0.1")` or `0.1 == float(dec("0.1"))`.
 - **NaN** equals nothing, itself included: `nan == nan`, `[nan] == [nan]`, and
   `nan in [nan]` are `false`, even for the very same List (`xs == xs` with a NaN in
   `xs`).
@@ -449,8 +455,9 @@ A Dict key or Set element is matched the same way, but only Int, Str, Bool, and
 
 **Ordering.** `<`, `<=`, `>`, and `>=` order:
 
-- two **numbers** by value, with the same exactness as `==` (a Float against a
-  Decimal goes through the Float); with a NaN on either side the answer is `false`;
+- two **numbers** by exact value, as `==` compares them (`dec("0.1") < 0.1` is `true`,
+  and an infinity lies past every Int and Decimal); with a NaN on either side the
+  answer is `false`;
 - two **Strs** by Unicode code point, character by character, so `"B" < "a"`
   (compare `s.lower()` for a case-blind order); two **Bytes** byte by byte;
 - two **Lists** in the order `sort` puts them in, item by item, a shorter List that
@@ -463,17 +470,13 @@ ordering hook.
 **`<` versus sort order.** `sorted`, `List.sort`, `min`, and `max` need one
 consistent order for the whole List, so they check every key first: all numbers,
 all Strs, all Bytes, or all Lists, else a catchable `TypeError`
-([STDLIB.md](STDLIB.md#sorting)). Two numbers sort exactly as `<` orders them, with
-two differences that keep the order total:
+([STDLIB.md](STDLIB.md#sorting)). Two numbers sort exactly as `<` orders them (Int,
+Float, and Decimal together), with one difference that keeps the order total:
 
 - A NaN sorts after every other number (`sorted([nan, 1, -1])` is `[-1, 1, NaN]`),
   where `<` with a NaN is `false`. Because List `<` uses the sort order, a NaN
   inside a List compares after every number: `[1] < [nan]` is `true`, and
   `[nan] <= [nan]` is `true` though `[nan] == [nan]` is `false`.
-- A Float and a Decimal never sort together (nor sit at one position of two Lists
-  compared with `<`): ordering them through the Float would not agree with the
-  exact order each has against an Int. Convert one with `dec()` or `float()`. `<`
-  on a single Float and Decimal still works.
 
 ## 4. Variables and constants
 
@@ -542,8 +545,9 @@ p, q[0], dog.age = values             # any assignable target: name, item, field
 ```
 
 - The right-hand value is unpacked with the same rule a `for` loop iterates
-  (§5): a List's elements, a Str's characters, or a Dict's keys. Without a
-  collector the count must match exactly; a mismatch is a catchable `ValueError`
+  (§5): a List's elements, a Str's characters, a Dict's keys, a Set's elements,
+  a Range's Ints, or the bytes of a Bytes value as Ints. Without a collector the
+  count must match exactly; a mismatch is a catchable `ValueError`
   and a value that cannot be walked a catchable `TypeError`, not a compile error.
 - A trailing `many name` collector gathers every surplus value into a List (it
   must be the last target and needs at least one fixed target before it). With a
@@ -581,8 +585,11 @@ while hungry:
 ```
 
 A `for` loop walks a List's elements, a Str's characters (character-based,
-matching the indexing rules above), or a Dict's keys in insertion order (like
-`d.keys()`); looping over any other value is a catchable `TypeError`. The
+matching the indexing rules above), a Dict's keys in insertion order (like
+`d.keys()`), a Set's elements in insertion order, a Range's Ints (made one at a
+time, so `range(10 ** 12)` needs no memory up front), or the bytes of a Bytes value
+as Ints from 0 to 255; looping over any other value is a catchable `TypeError`
+(`cannot loop over an Int`). The
 sequence is a snapshot taken when the loop starts, so mutating the value inside
 the body does not change what the loop visits. `while` re-evaluates its condition
 before every pass.
@@ -856,8 +863,9 @@ oh no err!
   program without running `anyway` (or any `oh no`).
 - Errors are objects. `Error` is a built-in class, and every runtime error kind
   is a built-in class that inherits it. `oh no err!` binds `err` to an instance,
-  whose five attributes doge keeps (assigning one is an `AttrError`, and a compile
-  error as `self.type = …` in an error class's method):
+  whose five attributes doge keeps (assigning one is an `AttrError`; it is a compile
+  error, E0510, as `self.type = …` in an error class's method, and so is an error
+  class's constant or method of one of these names, such as `so hint = …`):
 
   | Attribute | Type | Meaning |
   | --- | --- | --- |
@@ -870,12 +878,12 @@ oh no err!
   `type(err) == err.type` always holds. Catch by kind with `err.type ==
   "KeyError"` (exactly that class) or `isa(err, KeyError)` (that class or one
   inheriting it), so one handler can catch a whole family. An error displays (and
-  interpolates, and `str()`s) as its `message`, and concatenates with a `Str` as
-  that message, so `bark "caught: " + err` and `"caught: {err}"` both read the
-  message; inside a List or Dict it shows as `<KeyError: no such key: "x">`. Two
-  errors are equal only when they are the same object. Any other field is the
-  object's own, set by its class; reading a missing one is a catchable
-  `AttrError`.
+  interpolates, and `str()`s) as its `message`, or as its class's `show` hook
+  gives it (§8), and concatenates with a `Str` (`+` and `+=`) as that same text,
+  so `bark "caught: " + err` and `"caught: {err}"` always read alike; inside a
+  List or Dict it shows as `<KeyError: no such key: "x">`. Two errors are equal
+  only when they are the same object. Any other field is the object's own, set
+  by its class; reading a missing one is a catchable `AttrError`.
 - A user error is a class that inherits `Error`, or a built-in kind:
 
   ```doge
@@ -904,7 +912,8 @@ oh no err!
   and `line`. Re-raising a caught error with `bonk err` keeps its class, message,
   hint, and first raise location, so you can handle some errors and re-raise the
   rest: `if isa(err, KeyError): … else: bonk err`. Any other value raises a
-  `Bonk` whose message is `<expr>`'s display form, the text `bark` would print, so
+  `Bonk` whose message is `<expr>`'s display form, the text `bark` would print
+  (through the `show` hook of every object it holds), so
   `bonk "much fail"` caught by `oh no err!` gives `err.message == "much fail"`.
   `bonk DogMissing` (the class itself) is a compile error, and `bonk Shibe(…)` of
   a class that does not inherit `Error` warns that it raises a plain `Bonk`.

@@ -1,0 +1,12 @@
+# env.whine shows a value as bark does, an object through its show hook.
+so env
+many Paw:
+    such show:
+        return "paw!"
+    wow
+wow
+env.whine(Paw())
+env.whine([Paw(), {"k": Paw()}])
+such whine = env.whine
+whine(Paw())
+wow

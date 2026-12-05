@@ -106,9 +106,10 @@ pub fn env_exit(code: &Value) -> DogeResult {
 
 /// `x` as `bark` shows it, and a newline, on stderr. What was printed before it
 /// is written out first, so the two streams keep their order on one terminal.
-pub fn env_whine(x: &Value) -> DogeResult {
+pub fn env_whine(x: &Value, engine: &mut dyn crate::functions::Engine) -> DogeResult {
+    let text = crate::display::display(x, engine)?;
     crate::stdout::flush_stdout()?;
-    writeln!(io::stderr().lock(), "{x}").map_err(|err| {
+    writeln!(io::stderr().lock(), "{text}").map_err(|err| {
         DogeError::io_error(format!(
             "could not write to stderr: {}",
             crate::error::os_problem(&err)
