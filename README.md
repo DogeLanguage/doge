@@ -72,12 +72,14 @@ verify a download.
 | `doge repl` (or bare `doge`) | interactive interpreter, evaluate Doge with no build |
 | `doge help [command]` | help for `doge` or a command (also `--help`) |
 
-Every flag and detail is in [CLI.md](docs/CLI.md). The `examples/` folder tours the language; start with `examples/tour.doge`.
+Every flag and detail is in [CLI.md](docs/CLI.md). To learn the language, follow the [tutorial](docs/TUTORIAL.md) or read [`examples/tour.doge`](examples/tour.doge), the language in one commented file.
 
 ## Documentation
 
 | Document | Contents |
 |---|---|
+| [TUTORIAL.md](docs/TUTORIAL.md) | A first path through Doge, from install to a small tested program |
+| [HOWTO.md](docs/HOWTO.md) | Short recipes: files, JSON, HTTP, commands, errors, sorting, tests, builds, dependencies, pups |
 | [SYNTAX.md](docs/SYNTAX.md) | Keywords, literals, variables, control flow, functions, error handling, objects, imports |
 | [GRAMMAR.md](docs/GRAMMAR.md) | The complete grammar in EBNF: lexical structure, syntax, and disambiguation |
 | [STDLIB.md](docs/STDLIB.md) | Builtins, collection methods, and stdlib modules |

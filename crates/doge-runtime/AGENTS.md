@@ -53,7 +53,7 @@ The user never meets Rust's rough edges; each row is tested:
 | Integer division truncates | `/` always returns Float; `//` is explicit integer division |
 | Mixed-type math needs casts | Int, Float, Decimal auto-promote (Int↔Decimal exact; Int↔Float exact or `Overflow`, never inf; Float↔Decimal a `TypeError`) |
 | `f64` inf, NaN | Kept (IEEE 754); NaN equals nothing, orders false, sorts last; `/` by 0.0 is `DivisionByZero` |
-| Overflow panics/wraps | `Int` is arbitrary precision; past 32 MiB per Int or Decimal, a catchable `Overflow` before computing. A spot needing a machine int (index, `range` bound) raises, never wraps |
+| Overflow panics/wraps | `Int` is arbitrary precision; past the size limit (SYNTAX §3), a catchable `Overflow` before computing. A spot needing a machine int (index, `range` bound) raises, never wraps |
 | Stack overflow on deep or self-containing values | Printing marks a cycle `[...]`/`{...}`; `==`, `in`, and sorting past 1000 levels raise a catchable `RecursionLimit`; freeing never recurses |
 | `unwrap()`/`Option`/`Result` ceremony | `none` is an ordinary value; every runtime error is catchable |
 | Out-of-bounds indexing kills the program | Catchable; uncaught, its type, `file:line:column`, caret, and calls |

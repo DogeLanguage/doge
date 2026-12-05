@@ -284,11 +284,11 @@ The parser decides each of these with one or two tokens of lookahead.
   or `in`, must follow.
 - `so IDENT =` is a constant; `so IDENT` followed by a line end or `aka` is an import, and
   `so STRING` a string-path import; `aka IDENT` names what the import binds (`E0223` when the
-  name is missing). An import `so IDENT` resolves to a built-in module, then a declared
-  dependency of the importing file's project, then the user module `IDENT.doge` next to the
-  importing file; `so "sub/dir/NAME.doge"` names a module by a `/`-separated path relative to
-  the importing file and binds `NAME` ([SYNTAX.md](SYNTAX.md) §9,
-  [PACKAGING.md](PACKAGING.md)).
+  name is missing). An import `so IDENT` names a built-in module, a declared dependency, or the
+  user module `IDENT.doge` next to the importing file, looked up in the
+  [resolution order](PACKAGING.md#import-resolution-order); `so "sub/dir/NAME.doge"` names a
+  module by a `/`-separated path relative to the importing file and binds `NAME`
+  ([SYNTAX.md](SYNTAX.md) §9).
 - `many IDENT :` at the start of a statement is an object definition, and `many IDENT much
   IDENT :` inherits, the second name being the parent class; `much MODULE . IDENT` names a
   class of an imported module. A `wow` on the line right after the header ends an empty body.

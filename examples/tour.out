@@ -1,3 +1,47 @@
-much hello kabosu
-much hello cheems
-much hello walter
+kabosu is 19 and weighs 14.3 kg
+1267650600228229401496703205376
+3.5
+3
+0.30
+much KABOSU, from k to u
+a raw string keeps \d+ as written
+a multiline string drops the
+indentation of its closing quotes
+["cheems", "walter"]
+{"kabosu": 18, "cheems": 13, "walter": 9}
+{"kabosu", "cheems"}
+true
+kabosu leads ["cheems", "walter", "doge"]
+kabosu: very senior
+cheems: much wise
+walter: such pup
+the odd numbers below ten add up to 25
+3...
+2...
+1...
+wow
+kabosu gets 1 bone
+cheems gets 2 carrots
+kabosu wins, then ["cheems", "walter"]
+2
+42
+[1, 9, 25]
+{"kabosu": 6, "cheems": 6, "walter": 6, "doge": 4}
+{"k", "c", "w", "d"}
+["doge", "kabosu", "cheems", "walter"]
+[["kabosu", 18], ["cheems", 13], ["walter", 9]]
+balto says bork
+kabosu says much wow!
+[Dog(balto, 7), Dog(kabosu, 19)]
+true
+Shibe is a Dog: true
+gave 2
+bowl washed
+TooManyTreats: 5 treats is too many, the limit is 3
+bowl washed
+true
+cannot turn "0xff" into an Int
+for a base-16 number, write int("ff", 16)
+4.0
+{"name":"kabosu","tricks":["sit","stay"]}
+stay

@@ -34,6 +34,7 @@ Every row has one owner. Putting it anywhere else is a contract violation (§7);
 | A CLI subcommand or option | its entry in `COMMANDS` in `crates/dogelang/src/commands.rs` (parser, help, and guards read it), its handler in `crates/dogelang/src/main.rs`, its own module beside it | CLI.md `## Commands` (the owner), the README usage table, the writing-doge CLI list | `cli_commands`, `cli_flags` |
 | An LSP feature | the analysis in `crates/doge-compiler/src/navigate/` or `complete.rs` (or another front-end module); `crates/doge-lsp/src/features.rs` maps it to `lsp-types` | CLI.md "Editor integration" | `crate_dependency_matrix` |
 | A size or resource limit | a named constant: `crates/doge-runtime/src/ops/size.rs` for numbers, beside the operation it bounds otherwise | SYNTAX.md or STDLIB.md where the user meets it | none; review |
+| A tutorial step or how-to recipe | `docs/TUTORIAL.md` or `docs/HOWTO.md`: they teach and link, and leave each fact to the reference doc that owns it | that reference doc, when the recipe needs a fact it lacks | `doc_examples_parse_and_check` |
 | A language feature's test | `examples/<feature>.doge` + `.out`, run on both engines | none | `examples_have_out_or_are_imported` |
 | A file or folder in a crate | the crate's `src/` | that crate's AGENTS.md `## Layout`; a new crate also gets a root crate-map row and a `CLAUDE.md` holding `@AGENTS.md` | `crate_layout`, `crates_have_agents_and_map_rows`, `tool_adapters_read_agents_md` |
 | A third-party dependency | the crate's `Cargo.toml`, with a `#` comment saying why | §3 [Dependencies](#dependencies) | `deps_have_reasons`, `deps_table` |
@@ -60,8 +61,9 @@ Program (entry + modules)
 generated .rs  ──rustc/cargo──►  native binary  ──►  cached & executed
 ```
 
-A `so <name>` import resolves in order to a built-in module, a declared **dependency** of the importing
-file's project, or the user file `<name>.doge` next to the importer. When the entry lives in a project
+A `so <name>` import names a built-in module, a declared **dependency** of the importing file's
+project, or the user file `<name>.doge` next to the importer, in the
+[resolution order](PACKAGING.md#import-resolution-order). When the entry lives in a project
 (a directory with a `doge.toml`), the CLI first resolves the manifest's dependency graph into a map of
 package-root → alias → entry file and hands it to the loader; a script with no manifest has no
 dependencies. The loader parses every reachable file into one `Program`; the whole downstream

@@ -177,6 +177,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - Spread at a call site: `f(1, many xs)` passes a List's items as separate arguments, for every
   kind of call, `super` included. A non-List is a catchable `TypeError`; the count is checked when
   the call runs. `many` outside a call's arguments is E0218.
+- A tutorial (`docs/TUTORIAL.md`) that builds a small tested project step by step, how-to
+  recipes (`docs/HOWTO.md`) for common tasks, and a commented `examples/tour.doge` that shows
+  the whole language in one program.
 
 ### Changed
 
