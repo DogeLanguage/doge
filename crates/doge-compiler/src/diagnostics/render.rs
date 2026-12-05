@@ -126,8 +126,8 @@ impl Diagnostic {
         out
     }
 
-    /// The `such fix:` line, then, for a one-line suggestion that inserts or
-    /// replaces text, its line as it reads with the fix applied, the new text
+    /// The `such fix:` line, then, for a suggestion that inserts or
+    /// replaces text within one line, that line as it reads with the fix applied, the new text
     /// marked with `~`.
     fn render_hint(&self, painter: &Painter, gutter: usize, out: &mut String) {
         let Some(hint) = &self.hint else {
@@ -137,7 +137,10 @@ impl Diagnostic {
         let Some(fix) = &self.suggestion else {
             return;
         };
-        if fix.span.line != fix.span.end_line || fix.replacement.is_empty() {
+        if fix.span.line != fix.span.end_line
+            || fix.replacement.is_empty()
+            || fix.replacement.contains('\n')
+        {
             return;
         }
         let chars: Vec<char> = fix.source_line.chars().collect();

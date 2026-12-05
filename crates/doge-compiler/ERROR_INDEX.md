@@ -645,7 +645,8 @@ bark nmae
 wow
 ```
 
-Fix: declare it first (`such nmae = …`), or fix the spelling.
+Fix: declare it first (`such nmae = …`), or fix the spelling. A standard library module used without
+its import (`nerd.sqrt(4)`) gets the import to add: `so nerd`.
 
 ### E0302: name defined twice
 

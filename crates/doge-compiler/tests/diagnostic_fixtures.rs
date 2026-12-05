@@ -219,6 +219,7 @@ fixtures! {
     single_target_comma_value,
     slice_is_not_a_target,
     spread_in_list,
+    stdlib_not_imported,
     stray_else,
     super_as_value,
     super_outside_method,

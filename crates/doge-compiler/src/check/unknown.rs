@@ -1,6 +1,7 @@
 //! Explaining a name doge does not know: another language's spelling of a doge
 //! word (`null`, `print(x)`, `break`), a name declared after its use or inside
-//! another function, or a near miss of a name in scope ("did you mean").
+//! another function, a stdlib module used without its import, or a near miss of a
+//! name in scope ("did you mean").
 
 use super::*;
 use crate::diagnostics::best_match;
@@ -76,6 +77,14 @@ impl Checker<'_> {
         }
         if let Some((at, label, hint)) = self.declared_elsewhere(name, span, &unknown.owners) {
             return diag.with_label(self.lines, at, label).with_hint(hint);
+        }
+        if crate::stdlib::module(name).is_some() {
+            return diag.with_suggestion(
+                self.lines,
+                Span::on_line(1, 1, 0, 0, 0),
+                format!("so {name}\n"),
+                format!("import it first: so {name}"),
+            );
         }
         let keywords = ["true", "false", "none"];
         let in_scope = unknown
