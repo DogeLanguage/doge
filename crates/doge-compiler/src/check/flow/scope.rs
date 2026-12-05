@@ -94,6 +94,7 @@ impl Scope {
                     .iter()
                     .map(|(name, _)| name.clone())
                     .filter(|name| scope.own.contains(name))
+                    .filter(|name| declared_before(&scope, name, child.span))
                     .collect();
                 (child.name.to_string(), reached)
             })
@@ -121,4 +122,14 @@ impl Scope {
         scope.nested = nested;
         scope
     }
+}
+
+/// Whether `name` is bound before a nested function defined at `def` reads it.
+/// A name bound only after is already an unknown name inside that function
+/// (E0301), so its callers are not told again that it might not be set.
+fn declared_before(scope: &Scope, name: &str, def: Span) -> bool {
+    scope
+        .first
+        .get(name)
+        .is_none_or(|first| first.start < def.start)
 }

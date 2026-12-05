@@ -798,7 +798,8 @@ Headline: `very unset. much maybe.`
 A function's variable, or a top-level one, is read where some path to the read has not set it:
 it is set only inside an `if`, a loop that may run zero times, or a `pls` that may fail before
 setting it, or the read comes before the line that sets it. A nested function counts as reading
-every variable it captures wherever it is used, and a function defined in a top-level loop keeps
+every variable it captures wherever it is used (a variable declared only below the nested function
+is already an unknown name inside it, E0301, and is not reported again here), and a function defined in a top-level loop keeps
 that pass's variables, so they must be set where it is defined. A `much` function value captures
 where it is made, so what it reads from its scope must be set there, and a comprehension reads as
 it runs, including its own variables, which a `for` clause sets only for the clauses after it. A

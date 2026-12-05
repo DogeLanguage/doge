@@ -458,6 +458,8 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - `bonk kind` where `kind` holds a class (`such kind = KeyError`) is a catchable `TypeError`
   ("bonk raises an error value, and KeyError is the class itself") instead of a `Bonk` whose
   message is `<class KeyError>`.
+- A nested function that reads a local declared below it gets one E0301, not also an E0311 at
+  each call for the same cause.
 
 ### Security
 

@@ -202,6 +202,7 @@ fixtures! {
     multiline_unterminated,
     nested_import,
     nested_object,
+    nested_reads_later_local,
     nested_too_deep,
     not_set_branch,
     not_set_capture,
