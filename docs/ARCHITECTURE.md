@@ -177,7 +177,10 @@ dependency needs a stated reason (root rule 10) next to it in `Cargo.toml`.
 - `bark` is a runtime print with doge-friendly `Display` formatting of values.
 - Stdlib modules are Rust functions in the runtime, one per member, named `{module}_{member}`
   (`nerd_sqrt`, `fetch_read`).
-- Objects are `Rc<RefCell<ObjectData>>`: a class id, the class name, and a field map.
+- Objects are `Rc<RefCell<ObjectData>>`: a class id, the class name, and a field map, plus, on an
+  instance of an error class, the `ErrorState` its built-in attributes read. Class ids 0 to 12 are
+  `Error` and the error kinds (`ErrorKind` order) in every program and on both engines, so the
+  runtime makes a caught built-in error an object of its class without asking the program.
   `attr_get`/`attr_set` read and write fields, and the runtime's `Dispatch` routes each method call
   through the program's generated method table. Inheritance (`many Child much Parent:`) is flattened at codegen: the runtime
   `ObjectData` has no parent pointer, and an instance carries only its own class id.
@@ -298,8 +301,11 @@ Rules that make the generated Rust compile by construction (the "Rust never leak
 - Loops are labeled (`'lN`) and try blocks are labeled (`'pN`). A `pls` body is a labeled block; a
   fallible call inside it breaks to `'pN` (so `oh no` catches it) instead of `?`-ing out of the
   function, and `bork`/`continue` target the innermost loop label, which lets a `bork` cross an
-  enclosing `pls`. `bonk` raises via `bonk_error`, and `error_value` turns a caught error into the
-  bound `Error` value.
+  enclosing `pls`. With an `anyway` block, a `return`, `bork`, or `continue` leaving the body or
+  handler breaks to its label too, recorded in a `jumpN` local (`Jump`); the cleanup runs, then the
+  pending error is raised again or the jump resumed. `bonk` raises via `bonk_error`, and `error_value`
+  turns a caught error into the `Error` object `oh no` binds: the raised object itself, or a new
+  instance of a built-in error's class.
 - Operators take their operands by reference: a variable is borrowed in place (a
   top-level one only when no later operand of the same call needs `env`), and
   `x += y` or `x = x + y` calls `add_assign`, which appends to an unshared Str or List
