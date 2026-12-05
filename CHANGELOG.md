@@ -516,6 +516,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   inside its loop or handler, wherever the function stands; it was told to move the use below
   the loop, or that a much function cannot call itself. A loop variable that reuses the name of
   a later variable says so, instead of calling the later one "first declared here".
+- E0215 (a statement in a `much` function) names the function after the variable it is
+  assigned to (`such double much x: … wow`), and `much x: return x * 2` gets the quick fix to drop
+  `return`.
 
 ### Security
 

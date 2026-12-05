@@ -526,7 +526,8 @@ wow
 ```
 
 Fix: give it a name and a body (`such action much x:`, the statements, then `wow`), or make the body
-an expression.
+an expression. A `return` in front of the expression is dropped: `much x: x * 2` already returns
+`x * 2`.
 
 ### E0216: much without a colon
 

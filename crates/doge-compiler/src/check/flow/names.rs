@@ -39,7 +39,10 @@ impl Flow<'_, '_> {
             let (message, label) = if first.start < span.start {
                 ("already names another variable here", "first declared here")
             } else {
-                ("also names a variable this scope declares later", "declared here")
+                (
+                    "also names a variable this scope declares later",
+                    "declared here",
+                )
             };
             checker
                 .diag(codes::DUPLICATE_NAME, span, format!("{name} {message}"))

@@ -187,6 +187,7 @@ fixtures! {
     lambda_colon,
     lambda_recursive,
     lambda_repeated_param,
+    lambda_return,
     lambda_statement,
     leading_zero,
     loop_variable_after_loop,

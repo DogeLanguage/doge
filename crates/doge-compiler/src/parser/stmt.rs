@@ -102,7 +102,12 @@ impl Parser<'_> {
         match self.peek() {
             TokenKind::Eq => {
                 self.advance();
-                let expr = self.parse_assign_rhs(false)?;
+                if self.is(&TokenKind::Much) {
+                    self.lambda_name = Some(name.clone());
+                }
+                let expr = self.parse_assign_rhs(false);
+                self.lambda_name = None;
+                let expr = expr?;
                 self.eat(TokenKind::Newline)?;
                 Ok(Stmt::Decl {
                     names: vec![name],

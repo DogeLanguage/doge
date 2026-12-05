@@ -135,16 +135,13 @@ impl Checker<'_> {
                 ),
             ));
         }
-        if let Some(gone) = found
-            .clone()
-            .find(|d| {
-                let gone = match d.scoped {
-                    Some(Block::Comprehension) => d.span.start < span.start,
-                    scoped => scoped.is_some(),
-                };
-                visible(d) && gone
-            })
-        {
+        if let Some(gone) = found.clone().find(|d| {
+            let gone = match d.scoped {
+                Some(Block::Comprehension) => d.span.start < span.start,
+                scoped => scoped.is_some(),
+            };
+            visible(d) && gone
+        }) {
             let (what, block, keep) = match gone.scoped {
                 Some(Block::Handler) => (
                     "caught error's name",
