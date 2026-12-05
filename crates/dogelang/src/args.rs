@@ -79,7 +79,7 @@ pub struct UsageError {
 }
 
 impl UsageError {
-    fn new(command: Option<&'static Command>, problem: String) -> UsageError {
+    pub fn new(command: Option<&'static Command>, problem: String) -> UsageError {
         UsageError {
             command,
             problem,
@@ -87,7 +87,7 @@ impl UsageError {
         }
     }
 
-    fn fix(mut self, fix: Option<String>) -> UsageError {
+    pub fn fix(mut self, fix: Option<String>) -> UsageError {
         self.fix = fix;
         self
     }

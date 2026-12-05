@@ -40,6 +40,28 @@ pub fn is_plain_file_name(name: &str) -> bool {
         && !name.contains(['/', '\\'])
 }
 
+/// Whether `a` and `b` are one existing file, through any links or spelling.
+pub fn same_file(a: &Path, b: &Path) -> bool {
+    match (std::fs::metadata(a), std::fs::metadata(b)) {
+        (Ok(first), Ok(second)) => same_identity(a, &first, b, &second),
+        _ => false,
+    }
+}
+
+#[cfg(unix)]
+fn same_identity(_: &Path, a: &std::fs::Metadata, _: &Path, b: &std::fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    a.dev() == b.dev() && a.ino() == b.ino()
+}
+
+#[cfg(not(unix))]
+fn same_identity(a: &Path, _: &std::fs::Metadata, b: &Path, _: &std::fs::Metadata) -> bool {
+    matches!(
+        (std::fs::canonicalize(a), std::fs::canonicalize(b)),
+        (Ok(a), Ok(b)) if a == b
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

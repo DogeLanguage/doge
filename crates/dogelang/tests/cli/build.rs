@@ -280,3 +280,94 @@ fn a_built_binary_carries_no_comment_and_no_build_directory() {
     assert!(stderr.contains("  src/main.doge:3:"), "{stderr}");
     assert!(stderr.contains("  3 | bark(1 / n)\n"), "{stderr}");
 }
+
+#[test]
+fn build_refuses_to_write_the_binary_over_a_file_of_the_program() {
+    let dir = scratch("build-over-input");
+    let script = "bark \"hi\"\nwow\n";
+    std::fs::write(dir.join("s.doge"), script).expect("write s.doge");
+    std::fs::write(dir.join("hi"), script).expect("write hi");
+    std::fs::write(dir.join("main.doge"), "so helper\nbark helper.two()\nwow\n")
+        .expect("write main.doge");
+    let helper = "such two:\n    return 2\nwow\nwow\n";
+    std::fs::write(dir.join("helper.doge"), helper).expect("write helper.doge");
+    let refuse = |args: &[&str], file: &str, fix: &str| {
+        let output = doge_cached()
+            .arg("build")
+            .args(args)
+            .current_dir(&dir)
+            .output()
+            .expect("the doge binary should run");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(2), "{stderr}");
+        assert!(
+            stderr.contains(&format!(
+                "the binary would replace {file}, which the program is read from"
+            )),
+            "{stderr}"
+        );
+        assert!(stderr.contains(fix), "{stderr}");
+        assert!(output.stdout.is_empty());
+    };
+    refuse(
+        &["-o", "s.doge", "s.doge"],
+        "s.doge",
+        "such fix: name another output with -o",
+    );
+    refuse(
+        &["-o", "./helper.doge", "main.doge"],
+        "./helper.doge",
+        "such fix: name another output with -o",
+    );
+    if std::env::consts::EXE_SUFFIX.is_empty() {
+        refuse(
+            &["hi"],
+            "./hi",
+            "such fix: rename the script to hi.doge, or name another output with -o",
+        );
+        assert_eq!(std::fs::read_to_string(dir.join("hi")).expect("hi"), script);
+    }
+    assert_eq!(std::fs::read_to_string(dir.join("s.doge")).expect("s"), script);
+    assert_eq!(
+        std::fs::read_to_string(dir.join("helper.doge")).expect("helper"),
+        helper
+    );
+}
+
+#[test]
+fn a_script_read_from_stdin_builds_doge_program() {
+    use std::io::Write;
+    use std::process::Stdio;
+
+    let dir = scratch("build-stdin");
+    let mut child = doge_cached()
+        .args(["build", "-"])
+        .current_dir(&dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("the doge binary should run");
+    child
+        .stdin
+        .take()
+        .expect("piped stdin")
+        .write_all(b"bark \"from stdin\"\nwow\n")
+        .expect("feed the script");
+    let output = child.wait_with_output().expect("doge build finishes");
+    let name = format!("doge_program{}", std::env::consts::EXE_SUFFIX);
+    assert!(
+        output.status.success(),
+        "stderr:\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        format!(
+            "such binary: {}\n",
+            std::path::Path::new(".").join(&name).display()
+        )
+    );
+    let run = Command::new(dir.join(&name)).output().expect("the binary runs");
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "from stdin\n");
+}

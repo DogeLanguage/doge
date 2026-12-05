@@ -174,7 +174,8 @@ fn bark_script(operand: Option<&OsStr>, args: Vec<OsString>) -> Outcome {
     if std::env::var_os(INTERP_ENV).is_some() {
         return on_big_stack(move || run_interpreted(script, args));
     }
-    let binary = build_binary(script, None)?;
+    let program = checked_program(&script.entry(), &script.source, script.located.deps)?;
+    let binary = build_program(&program, None)?;
     style::end_reports();
     let code = reported(build::spawn(&binary, &args))?;
     Ok(ExitCode::from(code))
@@ -182,6 +183,7 @@ fn bark_script(operand: Option<&OsStr>, args: Vec<OsString>) -> Outcome {
 
 fn run_build(parsed: Parsed) -> Outcome {
     lock_if(&parsed);
+    let command = parsed.command;
     let target = parsed.text(&TARGET).map_err(|usage| usage.report())?;
     let output = parsed.value(&OUTPUT).map(PathBuf::from);
     let script = parsed.operands.into_iter().next();
@@ -192,12 +194,15 @@ fn run_build(parsed: Parsed) -> Outcome {
             binary_stem(&script.located),
             cache::exe_suffix(target.as_deref())
         );
+        let named = output.is_some();
         let dest = match output {
             Some(dir) if dir.is_dir() => dir.join(&name),
             Some(path) => path,
             None => Path::new(".").join(&name),
         };
-        let binary = build_binary(script, target.as_deref())?;
+        let program = checked_program(&script.entry(), &script.source, script.located.deps)?;
+        refuse_overwriting_input(command, &program, &dest, named).map_err(|usage| usage.report())?;
+        let binary = build_program(&program, target.as_deref())?;
         reported(build::install_binary(&binary, &dest))?;
         println!("such binary: {}", dest.display());
         Ok(ExitCode::from(EXIT_OK))
@@ -222,10 +227,41 @@ fn run_cache(parsed: Parsed) -> Outcome {
     Ok(ExitCode::from(EXIT_OK))
 }
 
-/// The package name, else the script's stem; never anything but a plain file name,
-/// so `doge build` writes inside the current directory.
+/// The binary never replaces a file the program was read from (`doge build -o
+/// s.doge s.doge`, or `doge build hi` for a script named `hi`).
+fn refuse_overwriting_input(
+    command: &'static commands::Command,
+    program: &Program,
+    dest: &Path,
+    named: bool,
+) -> Result<(), args::UsageError> {
+    let Some(file) = program
+        .files
+        .iter()
+        .find(|file| paths::same_file(Path::new(&file.path), dest))
+    else {
+        return Ok(());
+    };
+    let fix = if named {
+        "name another output with -o".to_string()
+    } else {
+        format!(
+            "rename the script to {}.doge, or name another output with -o",
+            file.name
+        )
+    };
+    let problem = format!(
+        "the binary would replace {}, which the program is read from",
+        dest.display()
+    );
+    Err(args::UsageError::new(Some(command), problem).fix(Some(fix)))
+}
+
+/// The package name, else the script's stem (`doge_program` for stdin); never
+/// anything but a plain file name, so `doge build` writes inside the current directory.
 fn binary_stem(located: &Located) -> String {
     let stem = match &located.package_name {
+        _ if located.entry == Path::new(STDIN_NAME) => None,
         Some(name) => Some(name.as_str()),
         None => located.entry.file_stem().and_then(|s| s.to_str()),
     };
@@ -295,11 +331,10 @@ fn run_interpreted(script: Script, args: Vec<OsString>) -> ExitCode {
     )
 }
 
-fn build_binary(script: Script, target: Option<&str>) -> Result<PathBuf, ExitCode> {
-    let program = checked_program(&script.entry(), &script.source, script.located.deps)?;
+fn build_program(program: &Program, target: Option<&str>) -> Result<PathBuf, ExitCode> {
     reported(build::ensure_binary(&build::Request {
-        generated: &doge_compiler::generate_program(&program),
-        features: &script_crate::runtime_features(&program),
+        generated: &doge_compiler::generate_program(program),
+        features: &script_crate::runtime_features(program),
         target,
     }))
 }
