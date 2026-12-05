@@ -334,9 +334,12 @@ Rules that make the generated Rust compile by construction (the "Rust never leak
   program-wide, so a module's objects import and construct by member (`utils.Shibe(…)`) just like its
   functions.
 - Arguments bind to a header one way. `Params::bind_plan` (`ast/params.rs`) plans a call to a known
-  callee: the checker reports its errors, codegen emits the arguments in its slot order, and the
-  interpreter binds by it. A dispatch arm binds at run time with the runtime's `bind_positional`,
-  which applies the same rules to positional arguments.
+  callee, and `NativeSignature::bind` (`builtins.rs`) one to a builtin or stdlib function: the
+  checker reports their errors and codegen emits the arguments in their slot order. A call through
+  a value carries its keyword arguments (`CallArgs`) and binds when it runs, in both engines, with
+  the runtime's `Signature::bind` (`bind.rs`): a dispatch arm, `call_native`, a collection method,
+  and the interpreter's calls. The guard `run_time_binding_agrees_with_compile_time_binding` holds
+  the two to the same results and words.
 - Inheritance is compile-time flattening. `many Child much Parent:` gives `Child` a table entry for
   every method up its ancestry: an inherited method's entry is the ancestor's arm, an override the
   child's own. A child with no `init` constructs through the nearest ancestor's, and

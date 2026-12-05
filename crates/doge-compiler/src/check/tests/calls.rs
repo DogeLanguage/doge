@@ -52,19 +52,12 @@ fn unknown_keyword_argument_is_an_error() {
 }
 
 #[test]
-fn keyword_argument_on_a_method_is_rejected() {
+fn keyword_arguments_on_a_method_bind_when_it_runs() {
     let src = "many Shibe:\n    such speak much mood:\n        return mood\n    wow\nwow\nsuch k = Shibe()\nk.speak(mood = 1)\nwow\n";
-    assert_eq!(err(src).headline(), "very keyword. much dynamic.");
-}
-
-#[test]
-fn keyword_argument_on_a_collection_method_is_rejected() {
-    let diag = err("such xs = [1]\nxs.append(x = 1)\nwow\n");
-    assert_eq!(diag.headline(), "very keyword. much dynamic.");
-    assert_eq!(
-        diag.hint.as_deref(),
-        Some("pass these arguments positionally")
-    );
+    assert!(check_src(src).is_ok());
+    assert!(check_src("such xs = [1]\nxs.sort(reverse = true)\nwow\n").is_ok());
+    let diag = err("such xs = [1]\nxs.sort(reverse = missing)\nwow\n");
+    assert_eq!(diag.headline(), "very unknown. much name.");
 }
 
 #[test]
@@ -77,13 +70,44 @@ fn direct_nested_call_keeps_compile_time_arity() {
 }
 
 #[test]
-fn a_sibling_closure_call_is_dynamic() {
-    let src = "such outer:\n    such a much x:\n        return x\n    wow\n    such b:\n        return a(x = 1)\n    wow\n    return b()\nwow\nwow\n";
-    let diag = err(src);
-    assert_eq!(diag.headline(), "very keyword. much dynamic.");
+fn a_nested_function_binds_its_keywords_at_compile_time() {
+    let direct = "such outer:\n    such a much x:\n        return x\n    wow\n    return a(y = 1)\nwow\nwow\n";
+    let diag = err(direct);
+    assert_eq!(diag.headline(), "very keyword. much unknown.");
+    assert_eq!(diag.message, "a has no parameter y");
+    let sibling = "such outer:\n    such a much x:\n        return x\n    wow\n    such b:\n        return a(y = 1)\n    wow\n    return b()\nwow\nwow\n";
+    assert!(check_src(sibling).is_ok());
+}
+
+#[test]
+fn a_spread_call_checks_the_keywords_it_can() {
+    let header = "such f much a, b = 1:\n    return a\nwow\nsuch xs = [1]\n";
+    assert!(check_src(&format!("{header}f(many xs, b = 2)\nwow\n")).is_ok());
+    let diag = err(&format!("{header}f(many xs, c = 2)\nwow\n"));
+    assert_eq!(diag.message, "f has no parameter c");
+    let diag = err(&format!("{header}f(1, many xs, a = 2)\nwow\n"));
+    assert_eq!(diag.message, "f got parameter a twice");
+    let diag = err("such xs = [1]\nbark sorted(many xs, items = 1)\nwow\n");
+    assert_eq!(
+        diag.message,
+        "sorted takes items by position, not by keyword"
+    );
+}
+
+#[test]
+fn a_stdlib_function_takes_its_optional_parameter_by_name() {
+    assert!(check_src("so nerd\nbark nerd.round(1.25, digits = 1)\nwow\n").is_ok());
+    let diag = err("so nerd\nbark nerd.round(x = 1.25)\nwow\n");
+    assert_eq!(diag.headline(), "very keyword. much unknown.");
+    assert_eq!(
+        diag.message,
+        "nerd.round takes x by position, not by keyword"
+    );
+    let diag = err("so nerd\nbark nerd.round(1.25, places = 1)\nwow\n");
+    assert_eq!(diag.message, "nerd.round has no parameter places");
     assert_eq!(
         diag.hint.as_deref(),
-        Some("call this by a known function name to use keyword arguments")
+        Some("nerd.round(x) or nerd.round(x, digits)")
     );
 }
 

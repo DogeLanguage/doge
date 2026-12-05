@@ -129,6 +129,22 @@ impl<'p> Binder<'p> {
         }
     }
 
+    /// A call's keyword arguments, each name an occurrence of the parameter
+    /// of `params` it names.
+    fn walk_kwargs(&mut self, at: At, kwargs: &'p [(String, Expr)], params: &[usize]) {
+        for (name, value) in kwargs {
+            self.walk_expr(at, value);
+            let param = params
+                .iter()
+                .copied()
+                .find(|p| self.nav.symbols[*p].name == *name);
+            let name_at = self.tokens[at.file as usize].name_before(value.span().start, name);
+            if let (Some(param), Some(name_at)) = (param, name_at) {
+                self.occur(at, name_at, Target::Symbol(param));
+            }
+        }
+    }
+
     fn walk_expr(&mut self, at: At, expr: &'p Expr) {
         match expr {
             Expr::Ident { name, span, res } => self.walk_name(at, name, *span, *res, false),
@@ -152,25 +168,23 @@ impl<'p> Binder<'p> {
                     self.walk_expr(at, arg);
                 }
                 let params = self.callee_params(at, callee);
-                for (name, value) in kwargs {
-                    self.walk_expr(at, value);
-                    let param = params
-                        .iter()
-                        .copied()
-                        .find(|p| self.nav.symbols[*p].name == *name);
-                    let name_at =
-                        self.tokens[at.file as usize].name_before(value.span().start, name);
-                    if let (Some(param), Some(name_at)) = (param, name_at) {
-                        self.occur(at, name_at, Target::Symbol(param));
-                    }
-                }
+                self.walk_kwargs(at, kwargs, &params);
             }
-            Expr::SuperCall { method, args, span } => {
+            Expr::SuperCall {
+                method,
+                args,
+                kwargs,
+                span,
+            } => {
                 for arg in args {
                     self.walk_expr(at, arg);
                 }
                 let parent = at.class.and_then(|c| self.nav.symbols[c].parent);
                 let target = parent.and_then(|p| self.method_of(p, method));
+                let params = target
+                    .map(|t| self.nav.symbols[t].params.clone())
+                    .unwrap_or_default();
+                self.walk_kwargs(at, kwargs, &params);
                 let name_at = self.tokens[at.file as usize].name_from(span.start, method);
                 if let (Some(target), Some(name_at)) = (target, name_at) {
                     self.occur(at, name_at, Target::Symbol(target));

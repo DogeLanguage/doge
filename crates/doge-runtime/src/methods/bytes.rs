@@ -1,12 +1,18 @@
-use super::found_at;
+use super::{found_at, BuiltinMethod};
 use crate::args::{needs, search_start, take, take_opt};
 use crate::codec;
 use crate::error::{DogeError, DogeResult};
 use crate::value::Value;
 
 /// Kept in step with the `match` below by a unit test.
-pub(super) const BYTES_METHODS: &[&str] = &[
-    "hex", "b64", "b64url", "decode", "index_of", "split", "contains",
+pub(super) const BYTES_METHODS: &[BuiltinMethod] = methods![
+    hex(),
+    b64(),
+    b64url(),
+    decode(),
+    index_of(needle; start),
+    split(sep),
+    contains(needle),
 ];
 
 /// `decode` of invalid UTF-8 is a catchable `ValueError`.

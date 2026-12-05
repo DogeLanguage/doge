@@ -59,9 +59,12 @@ impl Interp {
                 ..
             } => self.eval_ternary(cond, then, otherwise, cx),
             dc::Expr::Attr { obj, name, span } => self.eval_attr(obj, name, *span, cx),
-            dc::Expr::SuperCall { method, args, span } => {
-                self.eval_super_call(method, args, *span, cx)
-            }
+            dc::Expr::SuperCall {
+                method,
+                args,
+                kwargs,
+                span,
+            } => self.eval_super_call(method, (args, kwargs), *span, cx),
             dc::Expr::StrInterp { parts, .. } => self.eval_str_interp(parts, cx),
             dc::Expr::Lambda { span, .. } => self.eval_lambda(*span, cx),
             dc::Expr::Comprehension {

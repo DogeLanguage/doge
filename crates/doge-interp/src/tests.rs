@@ -548,12 +548,8 @@ fn check_after(earlier: &'static [&'static str], next: &'static str) -> Result<(
 }
 
 #[test]
-fn a_repl_keyword_on_a_method_is_a_compile_error() {
-    let err = check_after(&["such xs = [1]\n"], "xs.append(x = 1)\n").unwrap_err();
-    assert_eq!(
-        err,
-        "keyword arguments only work when doge knows the function at compile time"
-    );
+fn a_repl_keyword_on_a_method_binds_when_it_runs() {
+    assert!(check_after(&["such xs = [1]\n"], "xs.sort(reverse = true)\n").is_ok());
 }
 
 const DEFINE_F: &str = "such f much a:\n    return a\nwow\n";
@@ -576,21 +572,24 @@ fn a_rebound_repl_function_is_no_longer_arity_checked() {
 }
 
 #[test]
-fn an_unchecked_keyword_on_a_method_is_a_catchable_type_error() {
+fn a_keyword_naming_a_required_method_parameter_is_a_catchable_type_error() {
     let (kind, message) = on_big_stack(|| {
-        let source = "such xs = [1]\nxs.append(x = 1)\nwow\n";
+        let source = "such xs = [1]\nxs.append(item = 1)\nwow\n";
         let program = dc::load_program("test.doge", source).expect("parses and loads");
         let err = Interp::new()
             .run(std::sync::Arc::new(program))
-            .expect_err("keyword arguments on a method are rejected");
+            .expect_err("a required method parameter is positional");
         (err.kind, err.message)
     });
     assert_eq!(kind, ErrorKind::TypeError);
-    assert_eq!(message, dc::KEYWORD_DYNAMIC_MESSAGE);
+    assert_eq!(
+        message,
+        "List.append takes item by position, not by keyword"
+    );
 }
 
 #[test]
-fn a_keyword_on_a_bound_method_value_reports_the_checker_message() {
+fn a_keyword_on_a_bound_method_value_binds_by_name() {
     let message = on_big_stack(|| {
         let mut interp = Interp::new();
         let dc::ReplParse::Complete(script) =
@@ -605,10 +604,10 @@ fn a_keyword_on_a_bound_method_value_reports_the_checker_message() {
         let kwargs = vec![("x".to_string(), Value::int(1))];
         interp
             .call_value(method, Vec::new(), kwargs)
-            .expect_err("a bound method takes no keyword arguments")
+            .expect_err("List.append has no parameter x")
             .message
     });
-    assert_eq!(message, dc::KEYWORD_DYNAMIC_MESSAGE);
+    assert_eq!(message, "List.append has no parameter x");
 }
 
 #[test]
@@ -738,7 +737,7 @@ fn stack_per_level(nest: Nest) -> usize {
         let len = interp.builtin_ids[at.expect("len")];
         interp.callables[len] = Rc::new(Callable::Native(Native {
             name: "len".to_string(),
-            arity: (1, 1),
+            signature: dc::NativeSignature::native(&["thing"], 1),
             target: NativeTarget::Runtime(stack_probe),
         }));
         interp.run(std::sync::Arc::new(program)).expect("runs");

@@ -14,22 +14,23 @@ Generated Rust is thin glue over this crate (root rule 5).
   (equality, `in`, order) + `index` (indexing, slicing, iteration, unpacking) + `float` (Int
   meets Float) + `size` (the per-number limit).
 - `builtins.rs`: builtins, `bark`, string interpolation; `sequences.rs` those over iterables.
-- `functions.rs`: closure cells, `bind_positional`, `spread_into`, `Dispatch`, `Engine`.
+- `functions.rs`: closure cells, `bind_args`, `spread_into`, `Dispatch`, `Engine`. `bind.rs`:
+  `CallArgs`, `Signature` (binding a call through a value).
   `gather.rs`: comprehension results. `objects.rs`: fields, bound methods, method errors.
-- `args.rs`: the one way to read arguments: `needs` (the one wrong-argument error), typed readers, `take`/`take_opts`.
+- `args.rs`: reading arguments: `needs` (the wrong-argument error), typed readers, `take`/`take_opts`.
 - `methods/`: `mod` (dispatch, `METHOD_TABLES`) + `list` + `dict` + `set` + `bytes` + `str` + `sort`.
 - `codec.rs`: base64, hex.
 - `stdlib/`: `mod` + one `stdlib/<module>.rs` per [stdlib module](../../docs/STDLIB.md#modules),
   + `serialize` (JSON and DSON share it). Directories: `stdlib/howl/` (`mod` raw TCP, `wait` its
   sliced blocking calls, `http` the HTTP(S) client (`http` feature), `proxy`, `no_http` its
   stand-in, `tests/{mod,http}`) and `stdlib/dson/` (`mod` API + emitter, `parse`, `tests`).
-- `natives.rs`: builtin and stdlib wrappers; `call_native`, both engines' one arity check.
+- `natives.rs`: builtin and stdlib wrappers; `call_native` binds their arguments.
   `pack.rs`: the concurrency boundary: a `Send` `Packed` mirror, deep copies. `zoom.rs`:
   what a pup can reach.
 - `error.rs`: `DogeError`/`ErrorKind`, `Frame` stack (`AtSite`), recursion guard,
   `os_problem`. `error_object.rs`: `Error` objects, `bonk`, `oh no`.
   `report.rs`: the uncaught-error report (`finish_run`, `SourceMap`), deprecation warnings.
-  `color.rs`: the one colour rule. `interrupt.rs`: the Ctrl-C check of loops and blocking waits.
+  `color.rs`: the colour rule. `interrupt.rs`: the Ctrl-C check of loops and blocking waits.
 - `bug.rs`: `report_panics_as_bugs`, the panic hook. `entry.rs`: `run_main` (a generated `main`:
   hook, arguments, big stack) and `on_big_stack`, shared with `doge`.
 
@@ -37,8 +38,8 @@ Generated Rust is thin glue over this crate (root rule 5).
 
 - **Never panic on a user-program error** (root rule 2): return `DogeResult`. Clippy enforces it
   outside tests (`lib.rs`, guard `no_panic_lints`); only a true invariant takes `#[expect]`.
-- New `Value` variant → the exhaustive matches in `ops/` lead to every site to update.
-- A behaviour both engines need lives here: the lowest crate both reach.
+- New `Value` variant → the exhaustive matches in `ops/` lead to every site.
+- What both engines need lives here: the lowest crate both reach.
 
 ## Sharp-edges guarantees (tested, root rule 11)
 

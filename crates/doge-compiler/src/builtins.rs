@@ -52,47 +52,98 @@ impl BuiltinFn {
         (self.min_arity..=self.max_arity).contains(&argc)
     }
 
-    /// The accepted-argument phrase for an arity diagnostic, e.g. `1 argument` or
-    /// `1 or 2 arguments`, worded by the shared [`crate::diagnostics::arity_phrase`].
-    pub fn arity_phrase(&self) -> String {
-        let max = (self.max_arity != ANY_COUNT).then_some(self.max_arity);
-        crate::diagnostics::arity_phrase(self.min_arity, max)
+    /// What it accepts: its optional parameters by position or name, except
+    /// `range`'s, whose first argument means its end when it is alone.
+    pub fn signature(&self) -> NativeSignature {
+        match self.shape {
+            BuiltinShape::Variadic => NativeSignature {
+                names: &[],
+                required: self.min_arity,
+                positional_only: 0,
+                rest: self.params.first().copied(),
+            },
+            BuiltinShape::Range => NativeSignature {
+                positional_only: self.max_arity,
+                ..NativeSignature::native(self.params, self.min_arity)
+            },
+            _ => NativeSignature::native(self.params, self.min_arity),
+        }
     }
 
     /// The parameters a keyword argument may name.
     pub fn keywords(&self) -> &'static [&'static str] {
-        match self.shape {
-            BuiltinShape::Variadic => &[],
-            _ => self.params.get(self.min_arity..).unwrap_or(&[]),
+        self.signature().keywords()
+    }
+
+    /// [`NativeSignature::bind`] for this builtin.
+    pub fn bind(
+        &self,
+        positional: usize,
+        kwargs: &[&str],
+    ) -> Result<Vec<Option<usize>>, BindError> {
+        self.signature().bind(positional, kwargs)
+    }
+}
+
+/// What a builtin, a stdlib function, or a collection method accepts, as the
+/// runtime's `Signature` reads it when such a callee runs through a value:
+/// `names` in order, the first `required` needed and the first
+/// `positional_only` given by position only, and `rest` gathering any further
+/// positional arguments.
+#[derive(Clone, Copy)]
+pub struct NativeSignature {
+    pub names: &'static [&'static str],
+    pub required: usize,
+    pub positional_only: usize,
+    pub rest: Option<&'static str>,
+}
+
+impl NativeSignature {
+    /// Required parameters by position only, optional ones by position or name.
+    pub const fn native(names: &'static [&'static str], required: usize) -> Self {
+        NativeSignature {
+            names,
+            required,
+            positional_only: required,
+            rest: None,
         }
     }
 
+    pub fn max(&self) -> Option<usize> {
+        self.rest.is_none().then_some(self.names.len())
+    }
+
+    /// The parameters a keyword argument may name.
+    pub fn keywords(&self) -> &'static [&'static str] {
+        self.names.get(self.positional_only..).unwrap_or(&[])
+    }
+
     /// Binds `positional` arguments and then keyword arguments named `kwargs`:
-    /// for each parameter slot in order, the index of its argument in written
-    /// order (positionals first, then keywords), or `None` when it is omitted.
-    /// Errors come in the order a reader meets them, as for a user function.
+    /// for each named parameter in order, the index of its argument in written
+    /// order (positionals first, then keywords), or `None` when it is omitted,
+    /// then the positional arguments `rest` gathers. Errors come in the order
+    /// a reader meets them, as for a user function.
     pub fn bind(
         &self,
         positional: usize,
         kwargs: &[&str],
     ) -> Result<Vec<Option<usize>>, BindError> {
         let got = positional + kwargs.len();
-        if positional > self.max_arity {
+        let named = self.names.len();
+        if self.rest.is_none() && positional > named {
             return Err(BindError::TooMany { got });
         }
-        let width = if self.shape == BuiltinShape::Variadic {
-            positional
-        } else {
-            self.max_arity
-        };
         let mut slots: Vec<Option<usize>> =
-            (0..width).map(|i| (i < positional).then_some(i)).collect();
+            (0..named).map(|i| (i < positional).then_some(i)).collect();
         for (index, &kwarg) in kwargs.iter().enumerate() {
             let name = kwarg.to_string();
-            let Some(at) = self.params.iter().position(|param| *param == kwarg) else {
+            let Some(at) = self.names.iter().position(|param| *param == kwarg) else {
+                if self.rest == Some(kwarg) {
+                    return Err(BindError::VarargKw { index, name });
+                }
                 return Err(BindError::UnknownKw { index, name });
             };
-            if !self.keywords().contains(&kwarg) {
+            if at < self.positional_only {
                 return Err(BindError::PositionalOnly { index, name });
             }
             if slots[at].is_some() {
@@ -100,9 +151,10 @@ impl BuiltinFn {
             }
             slots[at] = Some(positional + index);
         }
-        if slots.iter().take(self.min_arity).any(Option::is_none) {
+        if slots.iter().take(self.required).any(Option::is_none) {
             return Err(BindError::TooFew { got });
         }
+        slots.extend((named..positional).map(Some));
         Ok(slots)
     }
 }
@@ -169,16 +221,6 @@ mod tests {
     }
 
     #[test]
-    fn arity_phrase_matches_diagnostic_wording() {
-        assert_eq!(builtin("len").unwrap().arity_phrase(), "1 argument");
-        assert_eq!(builtin("range").unwrap().arity_phrase(), "1 to 3 arguments");
-        assert_eq!(
-            builtin("zip").unwrap().arity_phrase(),
-            "at least 0 arguments"
-        );
-    }
-
-    #[test]
     fn accepts_reflects_declared_arities() {
         let range = builtin("range").unwrap();
         assert!(range.accepts(1));
@@ -220,7 +262,17 @@ mod tests {
         assert_eq!(sorted.bind(4, &[]), Err(BindError::TooMany { got: 4 }));
         let zip = builtin("zip").unwrap();
         assert_eq!(zip.bind(3, &[]), Ok(vec![Some(0), Some(1), Some(2)]));
+        assert!(matches!(
+            zip.bind(0, &["items"]),
+            Err(BindError::VarargKw { index: 0, .. })
+        ));
         assert!(zip.keywords().is_empty());
         assert!(builtin("len").unwrap().keywords().is_empty());
+        let range = builtin("range").unwrap();
+        assert!(range.keywords().is_empty());
+        assert!(matches!(
+            range.bind(1, &["step"]),
+            Err(BindError::PositionalOnly { index: 0, .. })
+        ));
     }
 }

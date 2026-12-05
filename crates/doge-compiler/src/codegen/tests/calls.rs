@@ -32,7 +32,7 @@ fn dispatcher_arm_fills_defaults_and_packs_variadic() {
     // Called through a value, so the arm, not the call site, fills the default.
     let out = gen("such greet much name, mood = \"happy\":\n    return name\nwow\nsuch g = greet\nbark g(\"kabosu\")\nwow\n");
     assert!(out.contains(
-        "let [b0, b1] = bind_positional(\"greet\", args, 1usize, &[|| Ok(str_const(1))], false)?;"
+        "let [b0, b1] = bind_args(\"greet\", args, &[\"name\", \"mood\"], &[|| Ok(str_const(1))], None)?;"
     ));
     assert!(out.contains("f_greet(b0, b1, env)"));
 }
@@ -81,10 +81,10 @@ fn builtin_as_value_constructs_a_function_value() {
 #[test]
 fn builtin_called_as_a_value_is_one_call_native() {
     let out = gen("such r = range\nbark r(3)\nwow\n");
-    assert!(out.contains("call_native(\"range\", 1, 3, &args, natives::range)"));
+    assert!(out.contains("call_native(\"range\", &Signature { names: &[\"start\", \"stop\", \"step\"], required: 1, positional_only: 3, rest: None }, args, natives::range)"));
     let out = gen("such s = sorted\nbark s([2, 1])\nwow\n");
     assert!(out.contains(
-        "call_native(\"sorted\", 1, 3, &args, |a| natives::sorted(a, &mut DISPATCH.engine(&mut *env)))"
+        "call_native(\"sorted\", &Signature { names: &[\"items\", \"key\", \"reverse\"], required: 1, positional_only: 1, rest: None }, args, |a| natives::sorted(a, &mut DISPATCH.engine(&mut *env)))"
     ));
 }
 
@@ -92,7 +92,7 @@ fn builtin_called_as_a_value_is_one_call_native() {
 fn indirect_call_goes_through_the_dispatcher() {
     let out = gen("such x = 1\nx()\nwow\n");
     assert!(out.contains("call_value(global_get(&env.v_x, \"x\")?, vec![], &mut *env)?"));
-    assert!(out.contains("    DISPATCH.call_value(callee, args, env)\n"));
+    assert!(out.contains("    DISPATCH.call_value(callee, args.into(), env)\n"));
     assert!(!out.contains("fn call_method"));
 }
 
@@ -128,7 +128,7 @@ fn a_closure_arm_threads_its_captured_cells_first() {
     let out = gen(
         "such make:\n    such count = 0\n    such bump much by:\n        very count = count + by\n        return count\n    wow\n    return bump\nwow\nsuch c = make()\nc(2)\nwow\n",
     );
-    assert!(out.contains("fn fa_1(f: &FunctionData, args: Vec<Value>, env: &mut Env)"));
+    assert!(out.contains("fn fa_1(f: &FunctionData, args: CallArgs, env: &mut Env)"));
     assert!(out.contains("    c_1(f.captures[0].clone(), b0, env)\n"));
 }
 
@@ -141,9 +141,9 @@ fn no_dispatch_without_calls_through_names_or_values() {
 #[test]
 fn a_sort_key_reaches_its_arm_through_the_dispatch_table() {
     let out = gen("such key much x:\n    return x\nwow\nsuch xs = [2, 1]\nxs.sort(key)\nwow\n");
-    assert!(out.contains("    DISPATCH.call_method(recv, name, args, env)\n"));
+    assert!(out.contains("    DISPATCH.call_method(recv, name, args.into(), env)\n"));
     assert!(out.contains("    functions: &[\n        (0u32, fa_0),\n    ],\n"));
-    assert!(out.contains("fn fa_0(f: &FunctionData, args: Vec<Value>, env: &mut Env)"));
+    assert!(out.contains("fn fa_0(f: &FunctionData, args: CallArgs, env: &mut Env)"));
     assert!(!out.contains("fn call_value"));
 }
 
@@ -178,4 +178,14 @@ fn a_function_in_a_top_level_loop_captures_its_pass_s_global_cells() {
     assert!(out.contains("    v_k: Option<Cell>,\n"), "{out}");
     assert!(out.contains("env.v_k = Some(new_cell(item));"), "{out}");
     assert!(out.contains("vec![global_cell(&env.v_k, \"k\")?]"), "{out}");
+}
+
+#[test]
+fn keyword_arguments_through_a_value_travel_by_name() {
+    let out = gen("such xs = [2, 1]\nxs.sort(reverse = true)\nwow\n");
+    assert!(out.contains("CallArgs::keyed(vec![], vec![(\"reverse\", Value::Bool(true))])"));
+    let out = gen("such f = much a, b = 1: a + b\nbark f(1, b = 2)\nwow\n");
+    assert!(
+        out.contains("CallArgs::keyed(vec![Value::int(1i64)], vec![(\"b\", Value::int(2i64))])")
+    );
 }

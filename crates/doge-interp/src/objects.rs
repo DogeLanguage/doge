@@ -6,6 +6,7 @@ use std::rc::Rc;
 use doge_compiler as dc;
 use doge_runtime::{builtin_method, object_class_id, DogeResult, ErrorKind, Value};
 
+use crate::call::call_args;
 use crate::{Ctx, Interp, Template};
 
 /// How a dynamic call of `Error.init` is named in its errors, as compiled.
@@ -24,15 +25,16 @@ impl Interp {
         recv: Value,
         name: &str,
         args: Vec<Value>,
+        kwargs: Vec<(String, Value)>,
     ) -> DogeResult<Value> {
         if !matches!(recv, Value::Object(_)) {
-            return builtin_method(&recv, name, args, &mut |f, a| {
+            return builtin_method(&recv, name, call_args(args, kwargs), &mut |f, a| {
                 self.call_value(f, a, Vec::new())
             });
         }
         let class_id = object_class_id(&recv)?;
         match self.method_of(class_id, name) {
-            Some(method) => self.call_method_of(method, recv, args, Vec::new(), None),
+            Some(method) => self.call_method_of(method, recv, args, kwargs, None),
             None => Err(doge_runtime::no_such_method(&recv, name)),
         }
     }
@@ -64,15 +66,15 @@ impl Interp {
     pub(crate) fn eval_super_call(
         &mut self,
         method: &str,
-        args: &[dc::Expr],
+        (args, kwargs): (&[dc::Expr], &[(String, dc::Expr)]),
         span: dc::Span,
         cx: Ctx,
     ) -> DogeResult<Value> {
         let (target, self_value) = self.super_target(method, cx).expect(
             "compiler bug: the checker allows super only in a method whose parent class defines it",
         );
-        let args = self.eval_positional(args, &[], cx)?;
-        let called = self.call_method_of(target, self_value, args, Vec::new(), None);
+        let (args, kwargs) = self.eval_args(args, kwargs, cx)?;
+        let called = self.call_method_of(target, self_value, args, kwargs, None);
         self.at(called, cx, span)
     }
 

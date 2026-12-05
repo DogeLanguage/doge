@@ -36,8 +36,10 @@ Every builtin that takes `items` walks it the way a `for` loop does: a List's
 elements, a Str's characters, a Dict's keys, a Set's or Range's elements, a
 Bytes' Ints. Anything else is a catchable `TypeError`. A builtin's optional
 parameters (`key`, `reverse`, `start`, `base`, `prompt`, `items` of `set` and
-`list`) may be passed by name, checked when the program compiles; its required
-ones are passed by position.
+`list`) may be passed by name (`sorted(xs, reverse = true)`); its required ones,
+and every argument of `range` and `zip`, are passed by position. A call by name
+is checked when the program compiles, and a call through a value (`such s =
+sorted`) when it runs.
 
 #### Error classes
 
@@ -93,7 +95,11 @@ wrong argument count. A List, Dict, or Set method read without a call
 (`such push = xs.append`) is a bound method: a first-class value that runs the
 method on that same collection ([SYNTAX.md](SYNTAX.md#8-objects)). Bytes and Str
 methods are only ever called directly. A parameter shown as `name = value` is
-optional, with that default; pass optional ones by position.
+optional, with that default; pass optional ones by position or by name
+(`xs.sort(reverse = true)`, `s.pad_start(3, fill = "0")`). Required ones go by
+position only: `xs.index_of(item = 1)` is a catchable `TypeError`
+(`List.index_of takes item by position, not by keyword`), as is a keyword that
+names no parameter.
 
 ```doge
 such xs = [3, 1, 2]
@@ -107,7 +113,7 @@ bark xs.pop()         # 4
 | Method | Returns | Meaning |
 |---|---|---|
 | `append(item)` | `none` | add `item` to the end |
-| `pop(i = -1)` | the element | remove and return the element at index `i`, the last by default; a negative `i` counts from the end. An index past either end, or any `pop` on an empty List, is a catchable `IndexOutOfBounds` |
+| `pop(index = -1)` | the element | remove and return the element at `index`, the last by default; a negative `index` counts from the end. An index past either end, or any `pop` on an empty List, is a catchable `IndexOutOfBounds` |
 | `insert(i, item)` | `none` | insert before index `i`; `i` may be negative (from the end) and `i == len()` appends |
 | `remove(item)` | `none` | remove the first element equal to `item` (not found is a catchable error) |
 | `index_of(item)` / `index_of(item, start)` | `Int` or `none` | index of the first element equal to `item` at or after `start` (default 0), or `none` when absent; see [Searching](#searching) |
@@ -115,7 +121,7 @@ bark xs.pop()         # 4
 | `sort(key = none, reverse = false)` | `none` | sort in place, stably; see [Sorting](#sorting) |
 | `reverse()` | `none` | reverse in place |
 | `clear()` | `none` | remove every element |
-| `join()` / `join(sep)` | `Str` | the items, each a Str, joined with `sep` between them (default `""`); any other item is a catchable `TypeError` |
+| `join(sep = "")` | `Str` | the items, each a Str, joined with `sep` between them (default `""`); any other item is a catchable `TypeError` |
 | `extend(items)` | `none` | append every element of anything a `for` loop walks; `xs.extend(xs)` doubles `xs` |
 | `copy()` | `List` | a shallow copy: a new List holding the same elements |
 | `count(item)` | `Int` | how many elements equal `item` |
@@ -147,8 +153,8 @@ if at != none:
 value `key` (a `such` function, a nested function, a module function, a builtin,
 or a bound method) once per element and orders the elements by what it returns.
 The sort is stable: elements with equal keys keep their original order. For
-descending order pass `true` as `reverse` (`xs.sort(none, true)`, or
-`xs.sort(key, true)`): the order flips but elements with equal keys still keep
+descending order pass `reverse = true` (`xs.sort(reverse = true)`, or
+`xs.sort(key, reverse = true)`): the order flips but elements with equal keys still keep
 their original order, unlike sorting and then calling `xs.reverse()`. `reverse`
 must be a Bool.
 
@@ -174,7 +180,7 @@ reject (`[1] < ["a"]`) is the same catchable `TypeError`.
 such by_date_then_amount much p:
     return [p["date"], p["amount"]]
 wow
-payments.sort(by_date_then_amount, true)   # newest first, ties kept in order
+payments.sort(by_date_then_amount, reverse = true)   # newest first, ties kept
 
 such pairs = [[2, "b"], [1, "z"], [1]]
 pairs.sort()                         # [[1], [1, "z"], [2, "b"]]
@@ -381,7 +387,9 @@ catchable `TypeError`, like any other unserializable value.
 
 A member is either a function, like `nerd.sqrt(16)` or `hunt.test("o", "wow")`, or a
 constant (`nerd.pi`). Arity and unknown-member errors are caught at compile time
-from a module table in the compiler that mirrors the runtime.
+from a module table in the compiler that mirrors the runtime. A function's required
+parameters are passed by position and its optional one by position or by name, the
+name its table row shows: `nerd.round(x, digits = 2)`, `json.parse(text, opts = …)`.
 
 ### `nerd`: math
 
@@ -709,7 +717,7 @@ over. Every misuse is a catchable error, never a crash.
 | `fetch(pup)` | the result | block until the pup finishes and return what `f` returned, or re-raise the error it hit |
 | `bowl()` | `Bowl` | open a fresh, empty channel |
 | `drop(bowl, value)` | `none` | send `value` into a bowl |
-| `sniff(bowl[, seconds])` | the value | block until a value arrives in the bowl (at most `seconds` when given; `0` only looks), then return it |
+| `sniff(bowl[, secs])` | the value | block until a value arrives in the bowl (at most `secs` seconds when given; `0` only looks), then return it |
 | `close(bowl)` | `none` | mark the bowl done: no more drops, and `sniff` raises once it is empty |
 
 **Each pup is its own world.** Values are reference-counted and single-threaded,
@@ -747,7 +755,7 @@ once the bowl is empty and only sniffers hold it, `sniff` raises a catchable
 `IOError` (`this bowl is empty and every writer is gone`). A pup that runs on
 without dropping still holds it, so say "no more" with `close`: later drops are an
 `IOError`, values already in the bowl can still be sniffed, then `sniff` raises.
-`close` is idempotent. `sniff(bowl, seconds)` gives up after `seconds` (`0` takes
+`close` is idempotent. `sniff(bowl, secs)` gives up after `secs` seconds (`0` takes
 a value only if one is there) with an `IOError`.
 
 ```doge

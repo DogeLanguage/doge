@@ -1,7 +1,0 @@
-very keyword. much dynamic. (error E0408)
-
-  tests/fixtures/kwargs_expression_callee.doge:2:6
-  2 | bark fs[0](thing = [1])
-    |      ^^^^^^^^^^^^^^^^^^ keyword arguments only work when doge knows the function at compile time
-
-such fix: call this by a known function name to use keyword arguments

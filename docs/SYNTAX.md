@@ -621,15 +621,23 @@ Parameters, defaults, keyword arguments, and variadics:
 - A call may pass **keyword arguments** after its positional ones:
   `greet("kabosu", mood = "excite")`. Positional arguments must come first, each
   keyword name must match a parameter and may appear once, and arguments evaluate
-  left to right as written even when keywords reorder them. Keyword arguments work
-  where doge knows the function at compile time: a top-level function, a
-  constructor (`Shibe(name = "doge")`), an imported module function
-  (`utils.pad(s, width = 4)`), or a builtin's optional parameters
-  (`sorted(xs, reverse = true)`, `enumerate(xs, start = 1)`; a builtin's required
-  parameters are positional). On a method call, a call through a stored function
-  value, or a nested function, pass arguments positionally: a keyword there is a
-  compile error, reported by `doge check`, the editor, and the REPL as well as by a
-  build.
+  left to right as written even when keywords reorder them. Every call takes them:
+  a function, a constructor (`Shibe(name = "doge")`), a method
+  (`shibe.greet(times = 2)`), `super.init(name, mood = "sleepy")`, a `much` function,
+  a function value passed around, a module function (`utils.pad(s, width = 4)`,
+  `nerd.round(x, digits = 2)`), a builtin (`sorted(xs, reverse = true)`), and a
+  collection method (`xs.sort(reverse = true)`, `s.pad_start(8, fill = "0")`). Any
+  parameter of a function you define may be named; a builtin's, a stdlib
+  function's, and a collection method's **required** parameters are positional
+  only, and their optional ones take a position or a name (`range` takes positions
+  only). Where doge knows the callee at compile time (a top-level or nested
+  function by name, a constructor, a module function, a builtin, `super`), a
+  keyword that names no parameter, fills one twice, or names a positional-only one
+  is a compile error, reported by `doge check`, the editor, and the REPL as well as
+  by a build. A call through a value (a method, a stored function, a `much`
+  function) binds its keywords when it runs, by the same rules and with the same
+  words: `greet has no parameter mood` is a catchable `TypeError` whose `err.hint`
+  shows the call shape, `greet(name, mood = …)`.
 - A trailing `many rest` parameter is **variadic**: it gathers every surplus
   positional argument into a List (empty when there are none). It comes last, takes
   no default, and cannot be filled by keyword. Defaults and variadics apply to every
@@ -650,7 +658,10 @@ Parameters, defaults, keyword arguments, and variadics:
   count is checked then, with the usual arity message; at compile time only the
   arguments written without a spread are counted, and a call already over the
   most the function takes is an error (`add3 takes 3 arguments, got at least 4`).
-  It takes no keyword arguments. `many` spreads only into a call: in a List, Set,
+  Keyword arguments follow the spreads and fill parameters by name once the
+  spread Lists have filled theirs by position: `add3(many [1, 2], c = 3)`; a
+  keyword that names no parameter, or one the arguments before the first spread
+  already fill, is still a compile error. `many` spreads only into a call: in a List, Set,
   or Dict literal it is a compile error; join Lists with `+` (`[0] + xs`).
 
 Scope and calling rules:
@@ -961,7 +972,7 @@ The rules:
 - `super.method(args)` calls the version of `method` the parent chain provides,
   skipping the current class's own override. It is only valid inside a method of a
   class that has a parent, and some ancestor must define the method; otherwise it
-  is a compile error. `super` passes its arguments positionally.
+  is a compile error. `super` takes keyword arguments like any call.
 - The parent must be a class defined **in the same file**. A parent name that is
   not a class in this file is a compile error, and so is an inheritance cycle (a
   class that is its own ancestor).

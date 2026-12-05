@@ -977,8 +977,10 @@ Fix: pass each argument once.
 Headline: `very keyword. much unknown.`
 
 A keyword argument names no parameter of the callee, names its `many` parameter, which cannot be
-filled by keyword, or names a builtin's required parameter, which only a position fills
-(`sorted(items = xs)`; a builtin's optional parameters, like `reverse`, take keywords).
+filled by keyword, or names a required parameter of a builtin or stdlib function, which only a
+position fills (`sorted(items = xs)`; optional parameters, like `reverse`, take keywords). Raised
+where doge knows the callee at compile time; through a value the same mistake is a catchable
+`TypeError` when the call runs.
 
 ```doge
 such greet much name:
@@ -990,21 +992,14 @@ wow
 
 Fix: use a parameter name from the hint, or pass the value by position.
 
-### E0408: keyword argument to an unknown callee
+### E0408: keyword argument to an unknown callee (retired)
 
 Headline: `very keyword. much dynamic.`
 
-A keyword argument is passed where doge cannot know the callee at compile time: a method, a
-function held in a variable, or `super`; or to a builtin that has no optional parameters (`len`);
-or in a call with a `many xs` spread, whose arguments are bound only when it runs.
-
-```doge
-such xs = [1]
-xs.append(x = 2)
-wow
-```
-
-Fix: pass the arguments by position.
+Retired: doge does not raise this code, and never gives it another meaning. Every call takes keyword
+arguments. A call that reaches its callee through a value (a method, a function held in a variable,
+a call with a `many xs` spread) binds them when it runs, where a keyword that names no parameter is
+a catchable `TypeError`; [E0407](#e0407-unknown-keyword-argument) is its compile-time form.
 
 ### E0409: isa without a class
 

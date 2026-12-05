@@ -10,6 +10,15 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Added
 
+- Keyword arguments on every call: methods (`shibe.greet(times = 2)`), `super.init(name, mood =
+  "sleepy")`, lambdas, nested functions, function values passed around, bound methods, and after
+  `many` spreads (`add3(many xs, c = 3)`). A call through a value binds them when it runs; a
+  keyword that names no parameter, fills one twice, or names a required builtin parameter is a
+  catchable `TypeError` there, worded as the compile-time error, with the call shape as its hint.
+- Collection methods and stdlib functions take their optional parameters by name:
+  `xs.sort(key, reverse = true)`, `s.pad_start(8, fill = "0")`, `xs.index_of(x, start = 2)`,
+  `d.get(k, default = 0)`, `xs.pop(index = 0)`, `nerd.round(x, digits = 2)`. Required ones stay
+  positional.
 - Raw strings `r"…"` (no escapes, no holes: `hunt.find(r"\d{3}", s)`), multiline strings
   `"""…"""` and `r"""…"""` whose closing `"""` sets the indentation every line loses, and format
   specs in interpolation holes: `"{price:,.2f}"`, `"{n:>6}"`, `"{x:08x}"`, `"{share:.1%}"` (fill,
@@ -156,6 +165,8 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Changed
 
+- `pack.sniff`'s optional parameter is named `secs`, as in `howl` and `nap`.
+- E0408 (`very keyword. much dynamic.`) is retired: doge does not raise it.
 - **Breaking:** `anyway` is a keyword: rename a variable, function, or field called `anyway`.
 - **Breaking:** a caught error is an object of its error class: `type(err)` is its class name
   (`"KeyError"`) instead of `"Error"`, two errors are equal only when they are the same object, and
@@ -312,6 +323,8 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Fixed
 
+- `range(0, step = 2)` passed the checker and then crashed the compiler; `range` takes its
+  arguments by position only, so it is a compile error (E0407).
 - Ctrl-C in `doge repl` stops a pup waiting in `gib` or `env.slurp` at once, and `env.slurp()` on
   the session reads through the line editor; before, the wait went on until the line or the input
   ended.

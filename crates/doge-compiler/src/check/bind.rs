@@ -1,11 +1,12 @@
 //! Binding a call's arguments to what its callee accepts: a known header (a
-//! top-level function, a constructor, a module function) or a builtin's table
-//! entry, and the diagnostics when they do not bind.
+//! function, a constructor, a method `super` reaches) or a builtin's or stdlib
+//! function's table entry, and the diagnostics when they do not bind.
 
 use super::calls::CallSite;
 use super::resolve::{Resolver, Scope};
 use super::*;
 use crate::ast::{BindError, Res};
+use crate::builtins::NativeSignature;
 use crate::diagnostics::arity_phrase;
 
 /// What a binding error names: the callee, its call shape, the parameter names
@@ -27,14 +28,6 @@ impl Resolver<'_> {
         site: CallSite<'s>,
         scope: &Scope<'s>,
     ) -> Result<(), Diagnostic> {
-        let takes = || arity_phrase(params.required(), params.max_positional());
-        if site.spreads() {
-            let signature = params.render(label);
-            self.spread_arity(label, params.max_positional(), &takes, &signature, site)?;
-            return self.exprs(site.args, scope);
-        }
-        let names: Vec<&str> = site.kwargs.iter().map(|(name, _)| name.as_str()).collect();
-        let err = params.bind_plan(site.args.len(), &names).err();
         let callee = Callee {
             label,
             signature: params.render(label),
@@ -43,7 +36,14 @@ impl Resolver<'_> {
                 .iter()
                 .map(|param| param.name.as_str())
                 .collect(),
-            takes: takes(),
+            takes: arity_phrase(params.required(), params.max_positional()),
+        };
+        let names = site.keyword_names();
+        let err = if site.spreads() {
+            self.spread_arity(&callee, params.max_positional(), site)?;
+            keyword_error(params.bind_plan(site.lead(), &names).err())
+        } else {
+            params.bind_plan(site.args.len(), &names).err()
         };
         self.check_bound(err, &callee, site, scope)
     }
@@ -51,12 +51,10 @@ impl Resolver<'_> {
     /// A call with a `many` spread binds when it runs, so here the arguments
     /// written without one only have to fit the most the callee takes (`max`,
     /// `None` for no limit).
-    pub(super) fn spread_arity(
+    fn spread_arity(
         &self,
-        label: &str,
+        callee: &Callee,
         max: Option<usize>,
-        takes: &dyn Fn() -> String,
-        signature: &str,
         site: CallSite,
     ) -> Result<(), Diagnostic> {
         let fixed = site.fixed();
@@ -65,38 +63,38 @@ impl Resolver<'_> {
                 .diag(
                     codes::ARITY,
                     site.span,
-                    format!("{label} takes {}, got at least {fixed}", takes()),
+                    format!(
+                        "{} takes {}, got at least {fixed}",
+                        callee.label, callee.takes
+                    ),
                 )
-                .with_hint(signature.to_string())),
+                .with_hint(callee.signature.clone())),
             _ => Ok(()),
         }
     }
 
-    /// A builtin's call, bound by [`crate::builtins::BuiltinFn::bind`].
-    pub(super) fn bind_builtin<'s>(
+    /// A builtin's or stdlib function's call, bound by
+    /// [`NativeSignature::bind`]; `hint` is its call shape.
+    pub(super) fn bind_native<'s>(
         &self,
-        builtin: &crate::builtins::BuiltinFn,
+        label: &str,
+        signature: NativeSignature,
+        hint: &str,
         site: CallSite<'s>,
         scope: &Scope<'s>,
     ) -> Result<(), Diagnostic> {
-        if builtin.keywords().is_empty() {
-            let hint = format!("{} takes positional arguments only", builtin.name);
-            self.positional_only(site, &hint)?;
-        }
-        if site.spreads() {
-            let max =
-                (builtin.max_arity != crate::builtins::ANY_COUNT).then_some(builtin.max_arity);
-            let takes = || builtin.arity_phrase();
-            self.spread_arity(builtin.name, max, &takes, builtin.hint, site)?;
-            return self.exprs(site.args, scope);
-        }
-        let names: Vec<&str> = site.kwargs.iter().map(|(name, _)| name.as_str()).collect();
-        let err = builtin.bind(site.args.len(), &names).err();
         let callee = Callee {
-            label: builtin.name,
-            signature: builtin.hint.to_string(),
-            names: builtin.keywords().to_vec(),
-            takes: builtin.arity_phrase(),
+            label,
+            signature: hint.to_string(),
+            names: signature.keywords().to_vec(),
+            takes: arity_phrase(signature.required, signature.max()),
+        };
+        let names = site.keyword_names();
+        let err = if site.spreads() {
+            self.spread_arity(&callee, signature.max(), site)?;
+            keyword_error(signature.bind(site.lead(), &names).err())
+        } else {
+            signature.bind(site.args.len(), &names).err()
         };
         self.check_bound(err, &callee, site, scope)
     }
@@ -183,4 +181,11 @@ impl Resolver<'_> {
         let message = err.describe(callee.label, || callee.takes.clone());
         Err(self.diag(code, site.span, message).with_hint(hint))
     }
+}
+
+/// Of the errors binding only the arguments before a call's first spread, the
+/// ones the spread cannot mend: each names a keyword that fails whatever the
+/// spread holds.
+fn keyword_error(err: Option<BindError>) -> Option<BindError> {
+    err.filter(|err| !matches!(err, BindError::TooMany { .. } | BindError::TooFew { .. }))
 }

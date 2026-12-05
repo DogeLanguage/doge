@@ -2,14 +2,16 @@
 //! matching `{module}_{member}` function in the runtime `stdlib` and a wrapper in
 //! the runtime's `natives` registry.
 
+use crate::builtins::NativeSignature;
+
 /// One callable member of a module; `hint` is the call shape shown in arity
-/// diagnostics. `arity` is the required positional-argument count; `optional`
-/// allows exactly one extra trailing argument, which reaches the runtime function
-/// as `Value::None` when omitted.
+/// diagnostics. `params` names its parameters, the first `arity` required and
+/// given by position only; an optional one after them may also be given by
+/// name, and reaches the runtime function as `Value::None` when omitted.
 pub struct ModuleFn {
     pub name: &'static str,
     pub arity: usize,
-    pub optional: bool,
+    pub params: &'static [&'static str],
     pub runtime_fn: &'static str,
     pub hint: &'static str,
     /// What replaces a deprecated member; a call to one is a warning that
@@ -35,7 +37,11 @@ pub enum Successor {
 
 impl ModuleFn {
     pub fn max_arity(&self) -> usize {
-        self.arity + self.optional as usize
+        self.params.len()
+    }
+
+    pub fn signature(&self) -> NativeSignature {
+        NativeSignature::native(self.params, self.arity)
     }
 
     pub fn arity_range(&self) -> (usize, usize) {
@@ -117,7 +123,7 @@ const fn count(params: &[&str]) -> usize {
 macro_rules! member {
     ($module:ident . $name:ident ( ; $opt:tt )) => {
         ModuleFn {
-            optional: true,
+            params: &[stringify!($opt)],
             hint: concat!(
                 stringify!($module), ".", stringify!($name), "() or ",
                 stringify!($module), ".", stringify!($name), "(", stringify!($opt), ")"
@@ -129,7 +135,7 @@ macro_rules! member {
         ModuleFn {
             name: stringify!($name),
             arity: count(&[$(stringify!($param)),*]),
-            optional: false,
+            params: &[$(stringify!($param)),*],
             runtime_fn: concat!(stringify!($module), "_", stringify!($name)),
             hint: concat!(
                 stringify!($module), ".", stringify!($name), "(", stringify!($($param),*), ")"
@@ -145,7 +151,7 @@ macro_rules! member {
     };
     ($module:ident . $name:ident ( $($param:tt),* ; $opt:tt )) => {
         ModuleFn {
-            optional: true,
+            params: &[$(stringify!($param),)* stringify!($opt)],
             hint: concat!(
                 stringify!($module), ".", stringify!($name), "(", stringify!($($param),*), ") or ",
                 stringify!($module), ".", stringify!($name), "(", stringify!($($param,)* $opt), ")"
@@ -298,7 +304,7 @@ pub const MODULES: &[Module] = &[
             member!(pack.fetch(pup)),
             member!(pack.bowl()),
             member!(pack.drop(bowl, value)),
-            member!(pack.sniff(bowl; seconds)),
+            member!(pack.sniff(bowl; secs)),
             member!(pack.close(bowl)),
         ],
         consts: &[],

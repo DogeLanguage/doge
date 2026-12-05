@@ -26,6 +26,7 @@
 )]
 
 mod args;
+mod bind;
 mod bug;
 mod builtins;
 mod codec;
@@ -52,6 +53,7 @@ mod stdout;
 mod value;
 mod zoom;
 
+pub use bind::{Bound, CallArgs, Keyword, Signature};
 pub use bug::{bug_report, report_panics_as_bugs};
 pub use builtins::{
     bark, gib, interp, isa, len, range, to_bytes, to_char, to_decimal, to_float, to_int, to_set,
@@ -69,7 +71,7 @@ pub use error_object::{
 };
 pub use format::{format_value, FormatSpec};
 pub use functions::{
-    bind_positional, callee_function, cell_get, cell_set, function_arity_error, global_cell,
+    bind_args, callee_function, cell_get, cell_set, function_arity_error, global_cell,
     global_cell_get, global_cell_set, global_get, global_ref, new_cell, not_set, spread_into,
     Dispatch, DispatchEngine, Engine, FunctionArm, Jump, Lineage, Method, MethodArm,
 };
@@ -77,7 +79,7 @@ pub use gather::{GatherDict, GatherSet};
 pub use interrupt::{
     catch_interrupts, check_interrupt, interrupt, interrupted, stopping, take_interrupt,
 };
-pub use methods::{builtin_method, has_builtin_method, DEPRECATIONS, METHOD_TABLES};
+pub use methods::{builtin_method, has_builtin_method, BuiltinMethod, DEPRECATIONS, METHOD_TABLES};
 pub use natives::{call_native, EngineFn, NativeFn};
 pub use objects::{
     attr_get, attr_get_or_bind, attr_set, method_arity_error, no_such_method, object_class_id,

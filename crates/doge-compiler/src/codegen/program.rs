@@ -117,7 +117,7 @@ impl Codegen {
         out.push_str("    };\n");
         out.push_str("    let callee = unpack_packed(f);\n");
         out.push_str("    let args: Vec<Value> = args.into_iter().map(unpack_packed).collect();\n");
-        out.push_str("    finish_pup(DISPATCH.call_value(callee, args, &mut env))\n");
+        out.push_str("    finish_pup(DISPATCH.call_value(callee, args.into(), &mut env))\n");
         out.push_str("}\n");
         out
     }

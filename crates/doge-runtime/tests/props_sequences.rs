@@ -168,7 +168,7 @@ proptest! {
                 .collect(),
         );
         let first = Value::function(0, "first", Vec::new());
-        builtin_method(&pairs, "sort", vec![first], &mut |_, args| index_get(&args[0], &int(0)))
+        builtin_method(&pairs, "sort", vec![first].into(), &mut |_, args| index_get(&args[0], &int(0)))
             .expect("Int keys sort");
         let mut expected: Vec<(i64, usize)> = keys.iter().copied().zip(0..).collect();
         expected.sort_by_key(|(key, _)| *key);
@@ -185,14 +185,14 @@ proptest! {
     ) {
         let list = list_of_ints(&items);
         let mut no_key = |_: Value, _: Vec<Value>| -> DogeResult { Ok(Value::None) };
-        builtin_method(&list, "sort", Vec::new(), &mut no_key).expect("Ints sort");
+        builtin_method(&list, "sort", Vec::new().into(), &mut no_key).expect("Ints sort");
         let once = show(&list);
-        builtin_method(&list, "sort", Vec::new(), &mut no_key).expect("Ints sort");
+        builtin_method(&list, "sort", Vec::new().into(), &mut no_key).expect("Ints sort");
         prop_assert_eq!(show(&list), once.clone());
         let mut sorted = items.clone();
         sorted.sort_unstable();
         prop_assert_eq!(once, show(&list_of_ints(&sorted)));
-        builtin_method(&list, "reverse", Vec::new(), &mut no_key).expect("a List reverses");
+        builtin_method(&list, "reverse", Vec::new().into(), &mut no_key).expect("a List reverses");
         sorted.reverse();
         prop_assert_eq!(show(&list), show(&list_of_ints(&sorted)));
     }
@@ -205,7 +205,7 @@ proptest! {
         ], 0..10),
     ) {
         let list = Value::list(items);
-        builtin_method(&list, "sort", Vec::new(), &mut |_, _| Ok(Value::None))
+        builtin_method(&list, "sort", Vec::new().into(), &mut |_, _| Ok(Value::None))
             .expect("Ints and Floats sort together");
         let sorted: Vec<Value> = doge_runtime::iter_value(list).expect("a List iterates").collect();
         for pair in sorted.windows(2) {

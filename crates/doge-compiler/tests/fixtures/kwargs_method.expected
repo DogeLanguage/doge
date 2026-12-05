@@ -1,7 +1,0 @@
-very keyword. much dynamic. (error E0408)
-
-  tests/fixtures/kwargs_method.doge:2:1
-  2 | xs.append(x = 2)
-    | ^^^^^^^^^^^^^^^^ keyword arguments only work when doge knows the function at compile time
-
-such fix: pass these arguments positionally

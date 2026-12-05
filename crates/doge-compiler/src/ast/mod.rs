@@ -276,6 +276,7 @@ pub enum Expr {
     SuperCall {
         method: String,
         args: Vec<Expr>,
+        kwargs: Vec<(String, Expr)>,
         span: Span,
     },
     StrInterp {

@@ -1,7 +1,7 @@
-very keyword. much dynamic. (error E0408)
+very keyword. much unknown. (error E0407)
 
   tests/fixtures/kwargs_local_function.doge:5:12
-  5 |     return inner(a = 1)
-    |            ^^^^^^^^^^^^ keyword arguments only work when doge knows the function at compile time
+  5 |     return inner(b = 1)
+    |            ^^^^^^^^^^^^ inner has no parameter b
 
-such fix: call inner without keyword arguments
+such fix: inner(a)

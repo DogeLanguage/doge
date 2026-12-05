@@ -121,7 +121,7 @@ struct Template {
 /// A builtin or stdlib module function, as the compiler table wires it.
 struct Native {
     name: String,
-    arity: (usize, usize),
+    signature: dc::NativeSignature,
     target: NativeTarget,
 }
 
