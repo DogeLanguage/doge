@@ -79,6 +79,7 @@ fixtures! {
     after_wow,
     alias_missing,
     alias_reserved,
+    alias_taken,
     anyway_colon,
     anyway_escape,
     anyway_lost,

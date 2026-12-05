@@ -96,6 +96,9 @@ impl Loader<'_> {
                 continue;
             };
             let module = imported_name(bound, alias.as_ref());
+            // A second import of one name is the checker's duplicate-name error, and
+            // the first binding stands, so later checks read that one.
+            let rebound = seen.iter().any(|(_, first, _)| *first == bound.as_str());
 
             // A stdlib module's name binds only that module: an alias may not take
             // one, and neither may a path import's stem.
@@ -119,7 +122,9 @@ impl Loader<'_> {
             let imported = match path {
                 None => match stdlib::module(module) {
                     Some(entry) => {
-                        stdlib_imports.push((bound.clone(), entry));
+                        if !rebound {
+                            stdlib_imports.push((bound.clone(), entry));
+                        }
                         Some(Imported::Stdlib(entry.name))
                     }
                     None => None,
@@ -159,7 +164,9 @@ impl Loader<'_> {
                         *span,
                     ) {
                         Ok(target_id) => {
-                            user_imports.push((bound.clone(), target_id));
+                            if !rebound {
+                                user_imports.push((bound.clone(), target_id));
+                            }
                             Imported::User(target_id)
                         }
                         Err(diag) => {

@@ -212,7 +212,12 @@ impl Checker<'_> {
                 Stmt::FuncDef { name, span, .. } | Stmt::ObjDef { name, span, .. } => {
                     (name.as_str(), *span)
                 }
-                Stmt::Import { module, span, .. } => (module.as_str(), *span),
+                Stmt::Import {
+                    module,
+                    alias,
+                    span,
+                    ..
+                } => (module.as_str(), alias.as_ref().map_or(*span, |alias| alias.span)),
                 _ => continue,
             };
             if seen.contains_key(name) || hoisted.contains(name) {

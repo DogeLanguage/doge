@@ -519,6 +519,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - E0215 (a statement in a `much` function) names the function after the variable it is
   assigned to (`such double much x: … wow`), and `much x: return x * 2` gets the quick fix to drop
   `return`.
+- Two imports bound to one alias (`so nerd aka n`, then `so fetch aka n`): E0302 points at
+  the alias, and the rest of the file reads `n` as the first import, as the error says, instead of
+  reporting made-up member errors against the second.
 
 ### Security
 

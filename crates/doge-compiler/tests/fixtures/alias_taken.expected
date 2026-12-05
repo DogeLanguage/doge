@@ -1,0 +1,9 @@
+very twice. much name. (error E0302)
+
+  tests/fixtures/alias_taken.doge:2:14
+  1 | so nerd aka n
+    |             - first defined here
+  2 | so fetch aka n
+    |              ^ n is already defined
+
+such fix: pick a different name
