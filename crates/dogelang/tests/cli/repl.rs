@@ -305,10 +305,15 @@ fn terminal_repl(history: &Path) -> Option<(std::process::Child, impl FnMut(&str
     };
     let mut stdin = child.stdin.take().expect("piped stdin");
     let send = move |text: &str, wait: u64| {
-        stdin
+        match stdin
             .write_all(text.as_bytes())
-            .expect("write to the terminal");
-        stdin.flush().expect("flush");
+            .and_then(|()| stdin.flush())
+        {
+            Err(err) if err.kind() != std::io::ErrorKind::BrokenPipe => {
+                panic!("write to the terminal: {err}")
+            }
+            _ => {}
+        }
         std::thread::sleep(std::time::Duration::from_millis(wait));
     };
     Some((child, send))

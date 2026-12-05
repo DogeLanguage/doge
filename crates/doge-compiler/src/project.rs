@@ -93,7 +93,7 @@ pub fn discover_root(start: &Path) -> Option<PathBuf> {
 pub fn read_manifest(root: &Path) -> Result<Manifest, Diagnostic> {
     let path = root.join(MANIFEST_NAME);
     let source = std::fs::read_to_string(&path).map_err(|err| {
-        let (cause, fix) = crate::diagnostics::io_problem(&err);
+        let (cause, fix) = crate::diagnostics::read_problem(&path, &err);
         let fix = match err.kind() {
             std::io::ErrorKind::NotFound => "every project has a doge.toml at its root",
             _ => fix,

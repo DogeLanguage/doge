@@ -146,7 +146,7 @@ fn compile(
         crate::style::eprint_block(&format!("{COMPILING}\n"));
     }
     let mut cargo = Command::new("cargo");
-    cargo.args(["build", "--release", "--quiet"]);
+    cargo.args(["build", "--release", "--quiet", "--color", "never"]);
     if let Some(triple) = target {
         cargo.arg("--target").arg(triple);
     }

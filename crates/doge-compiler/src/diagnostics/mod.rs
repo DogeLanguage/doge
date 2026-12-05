@@ -165,6 +165,16 @@ pub(crate) fn io_problem(err: &std::io::Error) -> (&'static str, &'static str) {
     }
 }
 
+pub(crate) fn read_problem(
+    path: &std::path::Path,
+    err: &std::io::Error,
+) -> (&'static str, &'static str) {
+    if path.is_dir() {
+        return io_problem(&std::io::Error::from(std::io::ErrorKind::IsADirectory));
+    }
+    io_problem(err)
+}
+
 /// How many arguments a callee accepts, as every arity message phrases it: `2 arguments`
 /// when exact, `1 or 2 arguments` when one is optional, `1 to 3 arguments` for a wider
 /// range, and `at least 1 argument` when a variadic leaves it unbounded. The runtime's

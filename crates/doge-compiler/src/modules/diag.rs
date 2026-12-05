@@ -103,7 +103,7 @@ pub(super) fn read_error_diag(
     err: &std::io::Error,
     span: Span,
 ) -> Diagnostic {
-    let (cause, fix) = crate::diagnostics::io_problem(err);
+    let (cause, fix) = crate::diagnostics::read_problem(target, err);
     diag(
         codes::IMPORT_UNREADABLE,
         path,

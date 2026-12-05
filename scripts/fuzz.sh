@@ -97,8 +97,6 @@ if ! cargo "+$nightly" metadata --locked --format-version 1 --manifest-path fuzz
   exit 2
 fi
 
-# A prebuilt cargo-fuzz (the one CI installs is a musl build) defaults to the target it was built
-# for, which the nightly may not have; build for the nightly's own host instead.
 host=$(rustc "+$nightly" -vV | sed -n 's/^host: //p')
 
 crashed=()

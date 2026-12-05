@@ -73,7 +73,8 @@ fn bark_with_env(name: &str, vars: &[(&str, &str)]) -> (Option<i32>, String) {
     let mut doge = Command::new(env!("CARGO_BIN_EXE_doge"));
     doge.arg("bark")
         .arg(&script)
-        .env("DOGE_CACHE_DIR", root.join("cache"));
+        .env("DOGE_CACHE_DIR", root.join("cache"))
+        .env("CARGO_TERM_COLOR", "always");
     for (var, value) in vars {
         doge.env(var, value);
     }

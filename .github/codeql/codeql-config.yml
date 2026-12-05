@@ -1,0 +1,4 @@
+name: Doge
+paths-ignore:
+  - "**/tests.rs"
+  - "**/tests/**"
