@@ -22,6 +22,8 @@ mod http;
 mod http;
 #[cfg(feature = "http")]
 mod proxy;
+#[cfg(feature = "http")]
+mod redirect;
 mod wait;
 
 pub use http::{howl_get, howl_post, howl_request};

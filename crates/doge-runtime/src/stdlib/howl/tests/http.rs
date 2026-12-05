@@ -2,7 +2,7 @@ use std::io::{Read, Write};
 use std::thread;
 
 use super::*;
-use crate::stdlib::howl::http::MAX_REDIRECTS;
+use crate::stdlib::howl::redirect::MAX_REDIRECTS;
 
 #[test]
 fn http_get_returns_status_and_body() {

@@ -13,6 +13,7 @@ use crate::ordered_map::OrderedMap;
 use crate::value::Value;
 
 use super::proxy::{proxy_for, PROXY_HINT};
+use super::redirect::{Hop, MAX_REDIRECTS};
 
 /// Bounds every HTTP request unless `opts` says otherwise, so a script never
 /// hangs forever on a stalled server. Raw TCP reads, by contrast, block until a
@@ -265,74 +266,12 @@ struct Reply {
     /// At most one byte past the cap, so a body over it shows.
     body: io::Result<Vec<u8>>,
 }
-
-/// The most redirects one request follows, the Fetch standard's limit.
-pub(super) const MAX_REDIRECTS: usize = 20;
-
-/// The statuses whose `Location` a request follows (RFC 9110 §15.4).
-const REDIRECT_STATUSES: [u16; 5] = [301, 302, 303, 307, 308];
-
-/// Dropped on a redirect to another origin, so credentials meant for one server
-/// never reach another.
-const CREDENTIAL_HEADERS: [&str; 3] = ["authorization", "cookie", "proxy-authorization"];
-
-/// Dropped with the body when a redirect turns a request into a GET.
-const BODY_HEADERS: [&str; 4] = [
-    "content-encoding",
-    "content-language",
-    "content-location",
-    "content-type",
-];
-
 /// What a request sends after its head.
 #[derive(Clone)]
-enum Payload {
+pub(super) enum Payload {
     Empty,
     Text(String),
     Raw(Vec<u8>),
-}
-
-/// One request of a fetch: the first, or one a redirect asked for.
-struct Hop {
-    method: String,
-    url: String,
-    headers: Vec<(String, String)>,
-    payload: Payload,
-}
-
-impl Hop {
-    fn new(method: &str, url: &str, headers: Vec<(String, String)>, payload: Payload) -> Hop {
-        Hop {
-            method: method.to_string(),
-            url: url.to_string(),
-            headers,
-            payload,
-        }
-    }
-
-    /// The request a redirect from this one with `status` to `next` makes, as
-    /// the Fetch standard does it: a 303, or a 301 or 302 answering a POST,
-    /// becomes a GET without its body; a 307 or 308 repeats the method and body.
-    fn redirected(mut self, status: u16, next: String, same_origin: bool) -> Hop {
-        let to_get = match status {
-            303 => !matches!(self.method.as_str(), "GET" | "HEAD"),
-            301 | 302 => self.method == "POST",
-            _ => false,
-        };
-        if to_get {
-            self.method = "GET".to_string();
-            self.payload = Payload::Empty;
-            self.headers
-                .retain(|(name, _)| !BODY_HEADERS.contains(&name.to_ascii_lowercase().as_str()));
-        }
-        if !same_origin {
-            self.headers.retain(|(name, _)| {
-                !CREDENTIAL_HEADERS.contains(&name.to_ascii_lowercase().as_str())
-            });
-        }
-        self.url = next;
-        self
-    }
 }
 
 /// Sends each request of a fetch, following redirects, and reads the final
@@ -369,25 +308,10 @@ fn fetch(mut hop: Hop, limits: &Limits) -> DogeResult {
             .iter()
             .find(|(name, _)| name == "location")
             .and_then(|(_, values)| values.first());
-        let (Some(location), Some(base), true) =
-            (location, base, REDIRECT_STATUSES.contains(&reply.status))
-        else {
-            return response_dict(&shown, reply, limits);
-        };
-        let from = base.as_url();
-        let next = from.join(location).map_err(|_| {
-            DogeError::io_error(format!(
-                "cannot fetch {shown}: the server redirected to {}, which is not a valid URL",
-                Quoted(location)
-            ))
-        })?;
-        if !matches!(next.scheme(), "http" | "https") {
-            return Err(DogeError::io_error(format!(
-                "cannot fetch {shown}: the server redirected to {next}, and howl speaks only http:// and https://"
-            )));
+        match hop.follow(reply.status, location.map(String::as_str), base, &shown)? {
+            Some(next) => hop = next,
+            None => return response_dict(&shown, reply, limits),
         }
-        let same_origin = next.origin() == from.origin();
-        hop = hop.redirected(reply.status, next.to_string(), same_origin);
     }
     Err(DogeError::io_error(format!(
         "cannot fetch {first}: the server redirected more than {MAX_REDIRECTS} times"
