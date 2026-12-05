@@ -14,8 +14,37 @@ permissions:
   contents: read
 
 jobs:
+  proof:
+    name: already verified
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      verified: ${{ steps.find.outputs.verified }}
+    steps:
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          verified=false
+          if tree=$(gh api "repos/$REPO/commits/$SHA" --jq .commit.tree.sha) &&
+            passed=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?status=success&per_page=100" \
+              --jq "[.workflow_runs[] | select(.head_commit.tree_id == \"$tree\")] | length") &&
+            ((passed > 0)); then
+            echo "a green CI run already tested tree $tree"
+            verified=true
+          fi
+          echo "verified=$verified" >>"$GITHUB_OUTPUT"
+
   fmt:
     name: rustfmt
+    needs: proof
+    if: ${{ !cancelled() && needs.proof.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -30,6 +59,8 @@ jobs:
 
   clippy:
     name: clippy
+    needs: proof
+    if: ${{ !cancelled() && needs.proof.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -46,6 +77,8 @@ jobs:
 
   guards:
     name: guards
+    needs: proof
+    if: ${{ !cancelled() && needs.proof.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -61,6 +94,8 @@ jobs:
 
   dup:
     name: duplication (jscpd)
+    needs: proof
+    if: ${{ !cancelled() && needs.proof.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -76,6 +111,8 @@ jobs:
 
   doc:
     name: rustdoc
+    needs: proof
+    if: ${{ !cancelled() && needs.proof.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -91,6 +128,8 @@ jobs:
 
   test:
     name: test (${{ matrix.os }})
+    needs: proof
+    if: ${{ !cancelled() && needs.proof.outputs.verified != 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -113,6 +152,8 @@ jobs:
 
   optimized:
     name: tests (release build)
+    needs: proof
+    if: ${{ !cancelled() && needs.proof.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -128,6 +169,8 @@ jobs:
 
   fuzz:
     name: fuzz (30 s per target)
+    needs: proof
+    if: ${{ !cancelled() && needs.proof.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -154,6 +197,8 @@ jobs:
 
   package:
     name: package (crates.io dry run)
+    needs: proof
+    if: ${{ !cancelled() && needs.proof.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -169,6 +214,8 @@ jobs:
 
   deny:
     name: dependencies (cargo-deny)
+    needs: proof
+    if: ${{ !cancelled() && needs.proof.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -185,6 +232,8 @@ jobs:
 
   actionlint:
     name: actionlint
+    needs: proof
+    if: ${{ !cancelled() && needs.proof.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -195,6 +244,8 @@ jobs:
 
   zizmor:
     name: workflow security (zizmor)
+    needs: proof
+    if: ${{ !cancelled() && needs.proof.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -205,6 +256,8 @@ jobs:
 
   msrv:
     name: msrv (1.86)
+    needs: proof
+    if: ${{ !cancelled() && needs.proof.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -225,6 +278,8 @@ jobs:
 
   vscode:
     name: vscode extension
+    needs: proof
+    if: ${{ !cancelled() && needs.proof.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -250,6 +305,8 @@ jobs:
 
   vscode-smoke:
     name: vscode extension smoke test
+    needs: proof
+    if: ${{ !cancelled() && needs.proof.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -279,7 +336,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     if: always()
-    needs: [fmt, clippy, guards, dup, doc, test, optimized, fuzz, package, deny, actionlint, zizmor, msrv, vscode, vscode-smoke]
+    needs: [proof, fmt, clippy, guards, dup, doc, test, optimized, fuzz, package, deny, actionlint, zizmor, msrv, vscode, vscode-smoke]
     steps:
       - name: Verify all jobs passed
         if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')

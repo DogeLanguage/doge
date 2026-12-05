@@ -85,6 +85,7 @@ jobs:
     needs: guard
     if: github.event_name == 'push'
     permissions:
+      actions: read # the CI proof job reads past runs
       contents: read
     uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository] actionlint 1.7.12 rejects `$/`
 

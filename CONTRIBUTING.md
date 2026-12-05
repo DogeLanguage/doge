@@ -63,7 +63,8 @@ Maintainers only. A release is an annotated tag `vX.Y.Z` on `main`; the
    `CHANGELOG.md`. Merge it.
 2. Tag the merge commit on `main` and push the tag:
    `git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z`.
-3. The workflow checks the tag against both versions and both changelogs, runs CI, drafts the
+3. The workflow checks the tag against both versions and both changelogs, runs CI (skipped when a
+   green CI run already tested the same files, such as the merged pull request), drafts the
    GitHub release, builds, smoke-tests, and attests every target and the extension, publishes
    the crates to crates.io (skipping any already there), uploads the archives and `SHA256SUMS`,
    and publishes the release. The `publish to crates.io` job waits for approval in the

@@ -10,6 +10,7 @@ const HOME: &str = "crates/doge-guards/tests/workspace.rs";
 const CI: &str = ".github/workflows/ci.yml";
 const VERIFY: &str = "scripts/verify.sh";
 const AGGREGATE_JOB: &str = "ci";
+const PROOF_JOB: &str = "proof";
 const MSRV_JOB: &str = "msrv";
 const PACKAGE_JOB: &str = "package";
 const PACKAGE_DRY_RUN: &str = "scripts/package-dry-run.sh";
@@ -394,7 +395,7 @@ fn ci_commands_run_in_verify_script() {
     let script_lines = normalize(&executable_lines(&script));
     let missing: Vec<String> = workflow_jobs(CI)
         .iter()
-        .filter(|job| job.id != AGGREGATE_JOB)
+        .filter(|job| job.id != AGGREGATE_JOB && job.id != PROOF_JOB)
         .flat_map(|job| job.steps.iter().filter_map(|step| step.run.as_deref()))
         .flat_map(normalize)
         .filter(|command| {
