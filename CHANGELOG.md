@@ -148,7 +148,8 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - An uncaught runtime error names its type, points a caret at the expression that failed with its
   `file:line:column`, lists the calls that led there (recursion collapsed), and ends with a
   `such fix:` hint where one exists, coloured like a compile error on a terminal. A runtime
-  argument-count error carries the call shape as its hint.
+  argument-count error carries the call shape as its hint, and `" ".join(xs)` or a Str method
+  read without its call (`s.upper`) hints the fix.
 - Code nested more than 200 levels deep is a compile error (`very deep. much nest.`, E0212).
 
 #### Distribution and docs
@@ -269,8 +270,8 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - `roll` seeds itself from the operating system's random source, and `roll.int` takes bounds of
   any size.
 - `chase.run` reports a program killed by a signal as minus the signal number (`-9`).
-- `pack.zoom` copies only the globals the pup's code can reach; one that cannot be copied is a catchable error
-  naming it.
+- `pack.zoom` copies only the globals the pup's code can reach; one that cannot be copied is a
+  catchable error naming it.
 - Output to a file or pipe is buffered, and written out before every wait and at a line end once
   a tenth of a second has passed, so a program stopped by Ctrl-C keeps what it printed.
 - Faster programs: Strs append in place, Str indexing takes constant time even with non-ASCII
