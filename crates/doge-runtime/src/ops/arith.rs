@@ -1,8 +1,12 @@
+use std::borrow::Cow;
 use std::rc::Rc;
 
-use bigdecimal::{BigDecimal, ToPrimitive};
+use num_traits::ToPrimitive;
 
-use super::decimal::{decimal_divmod, decimal_pow, decimal_product, decimal_quotient, decimal_sum};
+use super::decimal::{
+    decimal_difference, decimal_divmod, decimal_neg, decimal_pow, decimal_product,
+    decimal_quotient, decimal_sum,
+};
 use super::float::{float_operands, int_negative_power, int_quotient};
 use super::int::{int_add, int_divmod, int_mul, int_neg, int_pow, int_sub};
 use super::{as_decimal, is_decimal, is_float, is_numeric};
@@ -10,7 +14,7 @@ use crate::display::{brief_int, display};
 use crate::error::{DogeError, DogeResult};
 use crate::functions::Engine;
 use crate::hooks::NoHooks;
-use crate::value::{Int, Value};
+use crate::value::{Decimal, Int, Value};
 
 fn type_err_binop(sym: &str, a: &Value, b: &Value) -> DogeError {
     DogeError::type_error(format!(
@@ -70,11 +74,11 @@ fn mix_float_decimal(sym: &str, a: &Value, b: &Value) -> DogeError {
 
 /// The two operands as Decimals when either is one (and neither is a Float),
 /// `None` when neither is a Decimal.
-fn decimal_operands(
+fn decimal_operands<'a>(
     sym: &str,
-    a: &Value,
-    b: &Value,
-) -> DogeResult<Option<(BigDecimal, BigDecimal)>> {
+    a: &'a Value,
+    b: &'a Value,
+) -> DogeResult<Option<(Cow<'a, Decimal>, Cow<'a, Decimal>)>> {
     if !is_decimal(a) && !is_decimal(b) {
         return Ok(None);
     }
@@ -93,11 +97,11 @@ fn numeric_binop(
     sym: &str,
     a: &Value,
     b: &Value,
-    dec_op: impl Fn(BigDecimal, BigDecimal) -> DogeResult<BigDecimal>,
+    dec_op: impl Fn(&Decimal, &Decimal) -> DogeResult<Decimal>,
     float_op: impl Fn(f64, f64) -> f64,
 ) -> DogeResult {
     if let Some((x, y)) = decimal_operands(sym, a, b)? {
-        return dec_op(x, y).map(Value::decimal);
+        return dec_op(&x, &y).map(Value::decimal);
     }
     match float_operands(sym, a, b)? {
         Some((x, y)) => Ok(Value::Float(float_op(x, y))),
@@ -128,13 +132,7 @@ pub fn add(a: &Value, b: &Value, engine: &mut dyn Engine) -> DogeResult {
             joined.extend(y.borrow().iter().cloned());
             Ok(Value::list(joined))
         }
-        _ => numeric_binop(
-            "+",
-            a,
-            b,
-            |x, y| decimal_sum("the result of +", x, y, |x, y| x + y),
-            |x, y| x + y,
-        ),
+        _ => numeric_binop("+", a, b, decimal_sum, |x, y| x + y),
     }
 }
 
@@ -199,13 +197,7 @@ pub fn sub(a: &Value, b: &Value) -> DogeResult {
     if let Some(difference) = super::sets::set_binop(super::sets::SetOp::Difference, a, b) {
         return difference;
     }
-    numeric_binop(
-        "-",
-        a,
-        b,
-        |x, y| decimal_sum("the result of -", x, y, |x, y| x - y),
-        |x, y| x - y,
-    )
+    numeric_binop("-", a, b, decimal_difference, |x, y| x - y)
 }
 
 /// Str/List repetition accepts the Int on either side.
@@ -237,13 +229,7 @@ pub fn mul(a: &Value, b: &Value) -> DogeResult {
         }
         _ => {}
     }
-    numeric_binop(
-        "*",
-        a,
-        b,
-        |x, y| decimal_product("the result of *", &x, &y),
-        |x, y| x * y,
-    )
+    numeric_binop("*", a, b, decimal_product, |x, y| x * y)
 }
 
 /// Always a Float for integers (`5 / 2 == 2.5`), the exact quotient rounded
@@ -353,7 +339,7 @@ pub fn neg(a: &Value) -> DogeResult {
     match a {
         Value::Int(n) => Ok(Value::Int(int_neg(n))),
         Value::Float(f) => Ok(Value::Float(-f)),
-        Value::Decimal(d) => Ok(Value::decimal(-BigDecimal::clone(d))),
+        Value::Decimal(d) => Ok(Value::decimal(decimal_neg(d))),
         _ => Err(DogeError::type_error(format!(
             "cannot negate {}",
             a.describe()

@@ -1,4 +1,5 @@
 # such money. much exact. very decimal.
+so nerd
 
 # Binary floats cannot represent 0.1 + 0.2 exactly; an exact Decimal can.
 bark dec("0.1") + dec("0.2")
@@ -19,9 +20,13 @@ bark dec("2.50")
 bark dec("2.50") == dec("2.5")
 bark [dec("0.00"), dec("5.00") * 0]
 
-# A product's scale is the sum of its operands', even when one is 1, and
-# d ** n has n times d's, so a scaled 1 to a huge power is past the size limit.
+# Each operation has one scale rule, even with a 0 or a 1: + - % keep the
+# larger scale, * adds the scales, d ** n has n times d's, a terminating /
+# keeps the dividend's minus the divisor's, and rounding keeps the places
+# asked for. So a scaled 1 to a huge power is past the size limit.
+bark [dec("2.5") + dec("0.00"), dec("2.5") - dec("0.00"), dec("7.50") % 2]
 bark [dec("2.50") * 1, dec("1.00") * dec("2.50"), dec("1.00") ** 2]
+bark [dec("0.00") / 5, dec("7.50") // 2, nerd.round(dec("0.0001"), 2)]
 pls
     bark dec("1.00") ** 4000000000
 oh no err!

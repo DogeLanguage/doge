@@ -11,13 +11,12 @@
 use std::borrow::Cow;
 use std::rc::Rc;
 
-use bigdecimal::BigDecimal;
 use num_bigint::BigInt;
 
 use crate::error::{DogeError, DogeResult, ErrorDetail, ErrorKind, Frame, Instance};
 use crate::error_object::PackedErrorState;
 use crate::ordered_map::{KeySet, OrderedMap};
-use crate::value::{Key, ObjectData, Range, Shared, SocketData, SocketState, Value};
+use crate::value::{Decimal, Key, ObjectData, Range, Shared, SocketData, SocketState, Value};
 
 /// Turns a self-referential value into a catchable error instead of unbounded
 /// recursion. Far below the call recursion limit because packing may run on the
@@ -38,7 +37,7 @@ pub enum PackMode {
 pub enum Packed {
     Int(BigInt),
     Float(f64),
-    Decimal(BigDecimal),
+    Decimal(Decimal),
     Str(String),
     Bytes(Vec<u8>),
     Bool(bool),
@@ -164,7 +163,7 @@ fn pack_at(value: &Value, mode: PackMode, depth: usize) -> DogeResult<Packed> {
     Ok(match value {
         Value::Int(n) => Packed::Int(n.to_bigint()),
         Value::Float(f) => Packed::Float(*f),
-        Value::Decimal(d) => Packed::Decimal(BigDecimal::clone(d)),
+        Value::Decimal(d) => Packed::Decimal(Decimal::clone(d)),
         Value::Str(s) => Packed::Str(s.to_string()),
         Value::Bytes(b) => Packed::Bytes(b.to_vec()),
         Value::Bool(b) => Packed::Bool(*b),
@@ -330,7 +329,7 @@ mod tests {
         let value = Value::list(vec![
             Value::int(7),
             Value::Float(2.5),
-            Value::decimal(bigdecimal::BigDecimal::from(3)),
+            Value::decimal(Decimal::from(3)),
             Value::str("wow"),
             Value::Bool(true),
             Value::None,

@@ -5,12 +5,11 @@ use std::net::{TcpListener, TcpStream};
 use std::rc::Rc;
 use std::sync::mpsc::Receiver;
 
-use bigdecimal::{BigDecimal, Zero};
-
 use crate::error_object::ErrorState;
 use crate::ordered_map::{KeySet, OrderedMap};
 use crate::pack::{BowlHandle, Packed, PackedError};
 
+mod decimal;
 mod int;
 pub(crate) mod int_text;
 mod key;
@@ -18,6 +17,8 @@ mod range;
 mod shared;
 mod str;
 
+pub(crate) use decimal::ten_to;
+pub use decimal::Decimal;
 pub use int::Int;
 pub use key::Key;
 pub use range::{Range, RangeIter};
@@ -39,7 +40,7 @@ pub enum Value {
     /// `dec("0.1") + dec("0.2")` is exactly `dec("0.3")`. It mixes with `Int`
     /// (both exact) but not with `Float`: a `Float`/`Decimal` arithmetic mix is a
     /// catchable `TypeError`.
-    Decimal(Rc<BigDecimal>),
+    Decimal(Rc<Decimal>),
     Str(Str),
     /// Immutable binary data. Where `Str` indexing and `len` count characters,
     /// `Bytes` counts bytes: `bytes[i]` is an `Int` 0-255.
@@ -165,7 +166,7 @@ impl Value {
         )
     }
 
-    pub fn decimal(d: BigDecimal) -> Value {
+    pub fn decimal(d: Decimal) -> Value {
         Value::Decimal(Rc::new(d))
     }
 
@@ -377,8 +378,8 @@ mod tests {
         assert!(Value::int(1).truthy());
         assert!(!Value::Float(0.0).truthy());
         assert!(Value::Float(0.1).truthy());
-        assert!(!Value::decimal(BigDecimal::from(0)).truthy());
-        assert!(Value::decimal(BigDecimal::from(1)).truthy());
+        assert!(!Value::decimal(Decimal::from(0)).truthy());
+        assert!(Value::decimal(Decimal::from(1)).truthy());
         assert!(!Value::str("").truthy());
         assert!(Value::str("dog").truthy());
         assert!(!Value::Bool(false).truthy());
@@ -395,7 +396,7 @@ mod tests {
     fn type_names_match_design() {
         assert_eq!(Value::int(1).type_name(), "Int");
         assert_eq!(Value::Float(1.0).type_name(), "Float");
-        assert_eq!(Value::decimal(BigDecimal::from(1)).type_name(), "Decimal");
+        assert_eq!(Value::decimal(Decimal::from(1)).type_name(), "Decimal");
         assert_eq!(Value::str("x").type_name(), "Str");
         assert_eq!(Value::Bool(true).type_name(), "Bool");
         assert_eq!(Value::None.type_name(), "None");

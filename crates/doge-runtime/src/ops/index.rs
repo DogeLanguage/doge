@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::num::NonZeroI128;
 
-use bigdecimal::ToPrimitive;
+use num_traits::ToPrimitive;
 
 use super::try_vec_with_capacity;
 use crate::display::brief_int;

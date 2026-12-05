@@ -5,9 +5,9 @@ Generated Rust is thin glue over this crate (root rule 5).
 
 ## Layout
 
-- `value/`: `mod` (`Value`) + `int` (`i64` or `BigInt`) + `int_text` + `str` (`Str`, with its
-  character count) + `key` (Dict keys, Set elements) + `range` + `shared` (cells freed without
-  recursion).
+- `value/`: `mod` (`Value`) + `int` (`i64` or `BigInt`) + `decimal` +
+  `int_text` + `str` (`Str`, with its char count) + `key` (Dict keys, Set elements) +
+  `range` + `shared` (cells freed without recursion).
   `ordered_map.rs`: Dict/Set insertion-ordered map.
 - `display.rs`: printing. `hooks.rs`: show, equals. `format.rs`: specs.
   `stdout.rs`, `stdin.rs`: stdio.

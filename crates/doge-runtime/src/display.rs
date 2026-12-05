@@ -6,7 +6,7 @@ use std::rc::Rc;
 use crate::error::{DogeError, DogeResult};
 use crate::functions::Engine;
 use crate::ordered_map::KeySet;
-use crate::value::{Int, Key, Shared, Value};
+use crate::value::{Decimal, Int, Key, Shared, Value};
 
 /// An instance shows its class (`<method Shibe.speak>`), a collection its type
 /// (`<method List.append>`).
@@ -62,8 +62,8 @@ const PLAIN_DECIMAL_CEILING: i64 = 16;
 /// A Decimal in plain digits at its own scale, every fraction digit kept
 /// (`0.10`, `0.00`). Far from 1 (see the bounds above) it is scientific notation
 /// in a Float's style, every digit kept: `1e-7`, `1.50e-7`, `1.5e30`.
-pub(crate) fn write_decimal(out: &mut impl fmt::Write, d: &bigdecimal::BigDecimal) -> fmt::Result {
-    let (unscaled, scale) = d.as_bigint_and_exponent();
+pub(crate) fn write_decimal(out: &mut impl fmt::Write, d: &Decimal) -> fmt::Result {
+    let (unscaled, scale) = (d.unscaled(), d.scale());
     let digits = unscaled.magnitude().to_string();
     let sign = if unscaled.sign() == num_bigint::Sign::Minus {
         "-"
@@ -508,15 +508,14 @@ mod tests {
 
     #[test]
     fn decimals_print_at_their_own_scale() {
-        use std::str::FromStr;
-        let d = Value::decimal(bigdecimal::BigDecimal::from_str("0.10").unwrap());
+        let d = Value::decimal(Decimal::parse("0.10").unwrap());
         assert_eq!(d.to_string(), "0.10");
         assert_eq!(Value::list(vec![d]).to_string(), "[0.10]");
     }
 
     #[test]
     fn decimals_print_plain_and_switch_to_doge_scientific_far_out() {
-        let shown = |text: &str| Value::decimal(text.parse().unwrap()).to_string();
+        let shown = |text: &str| Value::decimal(Decimal::parse(text).unwrap()).to_string();
         let cases = [
             ("0.00", "0.00"),
             ("-0.0", "0.0"),
@@ -539,10 +538,9 @@ mod tests {
         ];
         for (text, want) in cases {
             assert_eq!(shown(text), want, "dec(\"{text}\")");
-            let back: bigdecimal::BigDecimal = want.parse().unwrap();
             assert_eq!(
-                back,
-                text.parse::<bigdecimal::BigDecimal>().unwrap(),
+                Decimal::parse(want).unwrap(),
+                Decimal::parse(text).unwrap(),
                 "{want} reads back"
             );
         }

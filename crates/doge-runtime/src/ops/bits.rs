@@ -1,5 +1,5 @@
-use bigdecimal::ToPrimitive;
 use num_bigint::BigInt;
+use num_traits::ToPrimitive;
 
 use super::sets::{set_binop, SetOp};
 use super::size::{check_int_bits, shift_bits, too_large};

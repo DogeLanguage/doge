@@ -436,6 +436,41 @@ fn check_codegen_isolated() {
     );
 }
 
+/// The Decimal type, the one user of `bigdecimal`, and the arithmetic that alone picks a
+/// computed Decimal's scale.
+const DECIMAL_TYPE: &str = "crates/doge-runtime/src/value/decimal.rs";
+const DECIMAL_ARITHMETIC: &str = "crates/doge-runtime/src/ops/decimal.rs";
+const DECIMAL_SCALE_CONSTRUCTOR: &str = "Decimal::from_parts";
+
+#[test]
+fn decimal_scale_has_one_home() {
+    let mut offenders = Vec::new();
+    for source in sources() {
+        if source.rel == DECIMAL_TYPE {
+            continue;
+        }
+        let code = doge_guards::rust_src::scan(&source.text).code;
+        for line in module_path_mentions(&code, "bigdecimal") {
+            offenders.push(format!("{}:{line} uses `bigdecimal`", source.rel));
+        }
+        if source.rel == DECIMAL_ARITHMETIC {
+            continue;
+        }
+        for (at, _) in code.match_indices(DECIMAL_SCALE_CONSTRUCTOR) {
+            let line = code[..at].matches('\n').count() + 1;
+            offenders.push(format!("{}:{line} picks a Decimal's scale", source.rel));
+        }
+    }
+    assert!(
+        offenders.is_empty(),
+        "A Decimal shows its scale, so one place picks it: {DECIMAL_ARITHMETIC} computes every \
+         result at the scale SYNTAX.md §3 gives, over the Decimal type in {DECIMAL_TYPE}, the \
+         only user of `bigdecimal` (whose own arithmetic picks scales by rules of its own). Add \
+         the operation to {DECIMAL_ARITHMETIC} with its scale rule and call that instead:\n  {}",
+        offenders.join("\n  ")
+    );
+}
+
 struct Manifest {
     rel: String,
     text: String,

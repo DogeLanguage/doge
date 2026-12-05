@@ -1,6 +1,3 @@
-use std::str::FromStr;
-
-use bigdecimal::BigDecimal;
 use num_bigint::BigInt;
 
 use super::*;
@@ -18,7 +15,7 @@ fn float(f: f64) -> Value {
     Value::Float(f)
 }
 fn dec(s: &str) -> Value {
-    Value::decimal(BigDecimal::from_str(s).unwrap())
+    Value::decimal(crate::value::Decimal::parse(s).unwrap())
 }
 
 #[test]

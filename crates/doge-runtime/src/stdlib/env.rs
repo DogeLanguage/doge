@@ -2,7 +2,7 @@ use std::io::{self, Write as _};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::OnceLock;
 
-use bigdecimal::ToPrimitive;
+use num_traits::ToPrimitive;
 
 use crate::args::needs;
 use crate::display::brief_int;

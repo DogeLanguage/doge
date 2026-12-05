@@ -2,11 +2,11 @@
 //! large for memory must be refused before it is computed, from a cheap upper
 //! bound on its size. Every function here returns such a bound.
 
-use bigdecimal::{BigDecimal, ToPrimitive};
 use num_bigint::BigInt;
+use num_traits::ToPrimitive;
 
 use crate::error::{DogeError, DogeResult};
-use crate::value::Int;
+use crate::value::{Decimal, Int};
 
 /// The largest Int magnitude, in bits: 32 MiB.
 pub(crate) const MAX_INT_BITS: u64 = 1 << 28;
@@ -98,18 +98,17 @@ fn written_digits(digits: u128, scale: i128) -> u128 {
     whole.saturating_add(fraction).unsigned_abs()
 }
 
-fn parts(d: &BigDecimal) -> (u128, i128) {
-    let (m, scale) = d.as_bigint_and_scale();
-    (int_digits(&m), i128::from(scale))
+fn parts(d: &Decimal) -> (u128, i128) {
+    (int_digits(d.unscaled()), i128::from(d.scale()))
 }
 
-pub(crate) fn decimal_digits(d: &BigDecimal) -> u128 {
+pub(crate) fn decimal_digits(d: &Decimal) -> u128 {
     let (digits, scale) = parts(d);
     written_digits(digits, scale)
 }
 
 /// Also for `x - y`. Both operands are aligned to the larger scale first.
-pub(crate) fn decimal_sum_digits(x: &BigDecimal, y: &BigDecimal) -> u128 {
+pub(crate) fn decimal_sum_digits(x: &Decimal, y: &Decimal) -> u128 {
     let (x_digits, x_scale) = parts(x);
     let (y_digits, y_scale) = parts(y);
     let scale = x_scale.max(y_scale);
@@ -121,7 +120,7 @@ pub(crate) fn decimal_sum_digits(x: &BigDecimal, y: &BigDecimal) -> u128 {
     written_digits(digits, scale)
 }
 
-pub(crate) fn decimal_product_digits(x: &BigDecimal, y: &BigDecimal) -> u128 {
+pub(crate) fn decimal_product_digits(x: &Decimal, y: &Decimal) -> u128 {
     let (x_digits, x_scale) = parts(x);
     let (y_digits, y_scale) = parts(y);
     written_digits(
@@ -132,13 +131,13 @@ pub(crate) fn decimal_product_digits(x: &BigDecimal, y: &BigDecimal) -> u128 {
 
 /// `exp` must be non-negative: the unscaled integer is raised to `exp` and the
 /// scale multiplied by it.
-pub(crate) fn decimal_power_digits(base: &BigDecimal, exp: &Int) -> u128 {
-    let (m, scale) = base.as_bigint_and_scale();
+pub(crate) fn decimal_power_digits(base: &Decimal, exp: &Int) -> u128 {
+    let (m, scale) = (base.unscaled(), base.scale());
     let exp = saturating_u128(exp);
     let digits = if m.bits() <= 1 {
         1
     } else {
-        int_digits(&m).saturating_mul(exp)
+        int_digits(m).saturating_mul(exp)
     };
     let scale = i128::from(scale).saturating_mul(i128::try_from(exp).unwrap_or(i128::MAX));
     written_digits(digits, scale)
@@ -148,8 +147,8 @@ pub(crate) fn decimal_power_digits(base: &BigDecimal, exp: &Int) -> u128 {
 mod tests {
     use super::*;
 
-    fn dec(s: &str) -> BigDecimal {
-        s.parse().unwrap()
+    fn dec(s: &str) -> Decimal {
+        Decimal::parse(s).unwrap()
     }
 
     fn int(n: impl Into<Int>) -> Int {

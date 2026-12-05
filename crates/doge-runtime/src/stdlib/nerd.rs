@@ -1,11 +1,12 @@
 use std::cmp::Ordering;
 
-use bigdecimal::{BigDecimal, RoundingMode, Signed, ToPrimitive, Zero};
+use num_traits::{Signed, ToPrimitive};
 
 use crate::args::{finite_float, float_to_int, needs};
 use crate::display::brief;
 use crate::error::{DogeError, DogeResult};
-use crate::value::Value;
+use crate::ops::{decimal_abs, round_places, round_to_scale, Rounding};
+use crate::value::{Decimal, Value};
 
 /// An Int this long is shifted down before `log` reads it as a Float, so a
 /// number past the largest Float still has a logarithm.
@@ -30,21 +31,13 @@ fn ensure_number(fname: &str, v: &Value) -> DogeResult<()> {
 }
 
 /// A Decimal rounds exactly with `mode`; a Float goes through `float_op`.
-fn round_like(
-    fname: &str,
-    x: &Value,
-    float_op: impl Fn(f64) -> f64,
-    mode: RoundingMode,
-) -> DogeResult {
+fn round_like(fname: &str, x: &Value, float_op: impl Fn(f64) -> f64, mode: Rounding) -> DogeResult {
     match x {
         Value::Int(n) => Ok(Value::Int(n.clone())),
         Value::Float(f) => {
             float_to_int(Some(&format_args!("nerd.{fname}")), float_op(*f)).map(Value::Int)
         }
-        Value::Decimal(d) => {
-            let (digits, _) = d.with_scale_round(0, mode).into_bigint_and_exponent();
-            Ok(Value::int(digits))
-        }
+        Value::Decimal(d) => Ok(Value::int(round_to_scale(d, 0, mode).unscaled().clone())),
         _ => Err(needs(format_args!("nerd.{fname}"), "a number", x)),
     }
 }
@@ -191,7 +184,7 @@ pub fn nerd_abs(x: &Value) -> DogeResult {
     match x {
         Value::Int(n) => Ok(Value::Int(n.abs())),
         Value::Float(f) => Ok(Value::Float(f.abs())),
-        Value::Decimal(d) => Ok(Value::decimal(d.abs())),
+        Value::Decimal(d) => Ok(Value::decimal(decimal_abs(d))),
         _ => Err(needs("nerd.abs", "a number", x)),
     }
 }
@@ -206,11 +199,11 @@ pub fn nerd_sqrt(x: &Value) -> DogeResult {
 }
 
 pub fn nerd_floor(x: &Value) -> DogeResult {
-    round_like("floor", x, f64::floor, RoundingMode::Floor)
+    round_like("floor", x, f64::floor, Rounding::Floor)
 }
 
 pub fn nerd_ceil(x: &Value) -> DogeResult {
-    round_like("ceil", x, f64::ceil, RoundingMode::Ceiling)
+    round_like("ceil", x, f64::ceil, Rounding::Ceiling)
 }
 
 /// Half away from zero. Without `digits` the result is an Int; with them it
@@ -220,7 +213,7 @@ pub fn nerd_ceil(x: &Value) -> DogeResult {
 pub fn nerd_round(x: &Value, digits: &Value) -> DogeResult {
     ensure_number("round", x)?;
     let digits = match digits {
-        Value::None => return round_like("round", x, f64::round, RoundingMode::HalfUp),
+        Value::None => return round_like("round", x, f64::round, Rounding::HalfUp),
         Value::Int(n) => n
             .to_i64()
             .unwrap_or(if n.is_negative() { i64::MIN } else { i64::MAX }),
@@ -229,14 +222,13 @@ pub fn nerd_round(x: &Value, digits: &Value) -> DogeResult {
     match x {
         Value::Int(n) if digits >= 0 => Ok(Value::Int(n.clone())),
         Value::Int(n) => {
-            let (rounded, _) = round_places(&n.to_decimal(), digits).into_bigint_and_exponent();
-            Ok(Value::int(rounded))
+            let rounded = round_places(&Decimal::from(n), digits);
+            Ok(Value::int(rounded.unscaled().clone()))
         }
         Value::Float(f) if !f.is_finite() => Ok(x.clone()),
         Value::Float(f) => {
-            let shortest: BigDecimal = format!("{f}")
-                .parse()
-                .map_err(|_| DogeError::value_error(format!("nerd.round cannot read {f}")))?;
+            let shortest = Decimal::from_shortest_float(*f)
+                .ok_or_else(|| DogeError::value_error(format!("nerd.round cannot read {f}")))?;
             let rounded = round_places(&shortest, digits).to_f64().unwrap_or(*f);
             Ok(Value::Float(if rounded == 0.0 {
                 rounded.copysign(*f)
@@ -246,29 +238,6 @@ pub fn nerd_round(x: &Value, digits: &Value) -> DogeResult {
         }
         Value::Decimal(d) => Ok(Value::decimal(round_places(d, digits))),
         _ => Err(needs("nerd.round", "a number", x)),
-    }
-}
-
-/// `d` rounded half away from zero to `digits` places after the point, never
-/// written with an exponent. Places it already lacks are not added, and a
-/// rounding far left of its first digit is zero without dividing at all.
-fn round_places(d: &BigDecimal, digits: i64) -> BigDecimal {
-    let (unscaled, scale) = d.as_bigint_and_exponent();
-    if digits >= scale {
-        return d.clone();
-    }
-    let most_digits = (unscaled.bits().saturating_mul(302) / 1000).saturating_add(1);
-    let whole_digits = i64::try_from(most_digits)
-        .unwrap_or(i64::MAX)
-        .saturating_sub(scale);
-    if digits < whole_digits.saturating_neg() {
-        return BigDecimal::zero();
-    }
-    let rounded = d.with_scale_round(digits, RoundingMode::HalfUp);
-    if digits < 0 {
-        rounded.with_scale(0)
-    } else {
-        rounded
     }
 }
 
@@ -325,7 +294,7 @@ mod tests {
     use num_bigint::BigInt;
 
     fn dec(s: &str) -> Value {
-        Value::decimal(s.parse().unwrap())
+        Value::decimal(Decimal::parse(s).unwrap())
     }
 
     #[test]

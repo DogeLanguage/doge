@@ -316,7 +316,7 @@ fn utc_offset(rest: &str) -> Result<i32, Unreadable> {
 mod tests {
     use super::*;
     use crate::error::ErrorKind;
-    use bigdecimal::ToPrimitive;
+    use num_traits::ToPrimitive;
 
     fn stamp(secs: i64) -> String {
         match nap_stamp(&Value::int(secs), &Value::None).unwrap() {

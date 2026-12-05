@@ -258,7 +258,7 @@ fn fisher_yates(rng: &mut Xoshiro256ss, items: &mut [Value], count: usize) {
 mod tests {
     use super::*;
     use crate::error::ErrorKind;
-    use bigdecimal::ToPrimitive;
+    use num_traits::ToPrimitive;
 
     fn seed(n: i64) {
         roll_seed(&Value::int(n)).unwrap();

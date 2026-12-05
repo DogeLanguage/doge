@@ -3,8 +3,6 @@
 
 use std::fmt::Write;
 
-use bigdecimal::BigDecimal;
-
 use crate::args::{needs, str_arg};
 use crate::display::Quoted;
 use crate::error::{DogeError, DogeResult};
@@ -15,7 +13,7 @@ use crate::stdlib::serialize::{
     MAX_DEPTH,
 };
 use crate::value::int_text::parse_int_text;
-use crate::value::Value;
+use crate::value::{Decimal, Value};
 
 const NUMBER_WHAT: &str = "json.parse: a number in this JSON";
 const NUMBER_HINT: &str = "store it as a JSON string instead";
@@ -329,9 +327,7 @@ impl Parser<'_> {
         }
         if self.decimal_numbers {
             check_decimal_digits(literal.len() as u128, NUMBER_WHAT, NUMBER_HINT)?;
-            let d = literal
-                .parse::<BigDecimal>()
-                .map_err(|_| self.error("invalid number"))?;
+            let d = Decimal::parse(literal).ok_or_else(|| self.error("invalid number"))?;
             check_decimal_digits(decimal_digits(&d), NUMBER_WHAT, NUMBER_HINT)?;
             return Ok(Value::decimal(d));
         }
@@ -579,7 +575,7 @@ mod tests {
             matches!(parse_decimal("2.50").unwrap(), Value::Decimal(d) if d.to_string() == "2.50")
         );
         assert!(
-            matches!(parse_decimal("-1.5e-3").unwrap(), Value::Decimal(d) if *d == "-0.0015".parse::<BigDecimal>().unwrap())
+            matches!(parse_decimal("-1.5e-3").unwrap(), Value::Decimal(d) if *d == Decimal::parse("-0.0015").unwrap())
         );
     }
 

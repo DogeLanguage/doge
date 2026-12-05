@@ -7,8 +7,8 @@ use std::cmp::Ordering;
 use std::fmt;
 use std::rc::Rc;
 
-use bigdecimal::{BigDecimal, Signed, ToPrimitive};
 use num_bigint::{BigInt, Sign};
+use num_traits::{Signed, ToPrimitive};
 
 #[derive(Clone)]
 pub struct Int(Repr);
@@ -72,13 +72,6 @@ impl Int {
         match &self.0 {
             Repr::Small(n) => Int::from(i128::from(*n).abs()),
             Repr::Big(b) => Int::from(b.abs()),
-        }
-    }
-
-    pub fn to_decimal(&self) -> BigDecimal {
-        match &self.0 {
-            Repr::Small(n) => BigDecimal::from(*n),
-            Repr::Big(b) => BigDecimal::from(BigInt::clone(b)),
         }
     }
 }
