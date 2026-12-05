@@ -58,18 +58,22 @@ impl BuiltinFn {
     /// What it accepts: its optional parameters by position or name, except
     /// `range`'s, whose first argument means its end when it is alone.
     pub fn signature(&self) -> NativeSignature {
+        let native = NativeSignature {
+            hint: Some(self.hint),
+            ..NativeSignature::native(self.params, self.min_arity)
+        };
         match self.shape {
             BuiltinShape::Variadic => NativeSignature {
                 names: &[],
-                required: self.min_arity,
                 positional_only: 0,
                 rest: self.params.first().copied(),
+                ..native
             },
             BuiltinShape::Range => NativeSignature {
                 positional_only: self.max_arity,
-                ..NativeSignature::native(self.params, self.min_arity)
+                ..native
             },
-            _ => NativeSignature::native(self.params, self.min_arity),
+            _ => native,
         }
     }
 
@@ -99,6 +103,8 @@ pub struct NativeSignature {
     pub required: usize,
     pub positional_only: usize,
     pub rest: Option<&'static str>,
+    /// The call shape its hints show, from its table entry.
+    pub hint: Option<&'static str>,
 }
 
 impl NativeSignature {
@@ -109,6 +115,7 @@ impl NativeSignature {
             required,
             positional_only: required,
             rest: None,
+            hint: None,
         }
     }
 
@@ -154,8 +161,10 @@ impl NativeSignature {
             }
             slots[at] = Some(positional + index);
         }
-        if slots.iter().take(self.required).any(Option::is_none) {
-            return Err(BindError::TooFew { got });
+        let filled = self.names.iter().zip(&slots).take(self.required);
+        let filled = filled.map(|(name, slot)| (*name, slot.is_some()));
+        if let Some(err) = BindError::unfilled(filled, self.required, got) {
+            return Err(err);
         }
         slots.extend((named..positional).map(Some));
         Ok(slots)
@@ -261,7 +270,10 @@ mod tests {
             sorted.bind(1, &["nope"]),
             Err(BindError::UnknownKw { index: 0, .. })
         ));
-        assert_eq!(sorted.bind(0, &["key"]), Err(BindError::TooFew { got: 1 }));
+        assert!(matches!(
+            sorted.bind(0, &["key"]),
+            Err(BindError::Missing { .. })
+        ));
         assert_eq!(sorted.bind(4, &[]), Err(BindError::TooMany { got: 4 }));
         let zip = builtin("zip").unwrap();
         assert_eq!(zip.bind(3, &[]), Ok(vec![Some(0), Some(1), Some(2)]));

@@ -1,0 +1,7 @@
+very much. much colon. (error E0216)
+
+  tests/fixtures/interp_lambda_hole.doge:1:8
+  1 | bark "{much: 1}"
+    |        ^^^^ in a {…} hole the : after a much function starts a format spec
+
+such fix: put the much function in parentheses: {(much x: x + 1)(2)}

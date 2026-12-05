@@ -345,6 +345,11 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - `cargo binstall dogelang` on Linux installs the static musl build, which runs on every
   distribution. The x86_64 glibc archive is built on Ubuntu 22.04 and needs glibc 2.35 or newer
   (was 2.39).
+- **Breaking:** `x.name(args)` calls what reading `x.name` gives: a field holding a function
+  (`self.cb = much n: n + 1`, then `s.cb(1)`) or a class constant read through an object
+  (`self.MAKE(3)`) is called through its value, before the method of that name. Before, such a
+  call was an `AttrError`, and a field named like a method was skipped. Rename a field that
+  shares a method's name to keep calling the method.
 
 ### Deprecated
 
@@ -461,6 +466,37 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - The README on crates.io shows its banner, and its links resolve.
 - `docs/PACKAGING.md` says how to clear the macOS quarantine mark on a binary downloaded with a
   browser (the binaries are not notarized).
+- Reassigning a top-level loop variable, loop-body `such`, or caught name that a lambda captures
+  (`i = -i`, `i = f()`, `i *= 3`) no longer fails to build when the new value reads the name or
+  calls a function.
+- A loop variable or caught error's name that takes a builtin's name (`for max in xs:`,
+  `oh no type!`) hides the builtin only inside its loop or handler: before and after the block,
+  and in functions written outside it, the builtin works again. W0303 now says "in this loop" or
+  "in this handler".
+- A keyword call that passes enough arguments but leaves a required parameter unfilled now says
+  `k is missing parameter a` (E0401 at compile time, a `TypeError` through a value) instead of
+  the contradictory `k takes 1 or 2 arguments, got 1`.
+- A class constant's initializer is checked like a top-level `so`: reading a name set below the
+  `many` line (or an unknown name), or a constant of the same class defined below it, is a compile
+  error (E0301, E0311) instead of a `NameError` on every run.
+- A lambda inside a function that calls itself through the variable it is assigned to gets a
+  hint to define a function instead, not "did you mean" or "declare it first".
+- `many Oops much Error:` after a top-level `such Error = 5` is E0501 instead of quietly
+  inheriting the built-in `Error` the warning said was shadowed.
+- E0215's hint writes the function out with the `much` function's own parameters and a neutral
+  name (`such action much x: … wow`, `such action: … wow`), not always `such show much x:`, which
+  is the display hook's name.
+- `bonk kind` where `kind` holds a class (`such kind = KeyError`) is a catchable `TypeError`
+  ("bonk raises an error value, and KeyError is the class itself") instead of a `Bonk` whose
+  message is `<class KeyError>`.
+- A nested function that reads a local declared below it gets one E0301, not also an E0311 at
+  each call for the same cause.
+- A lambda written in an imported module names its file (`much (utils.doge line 1)`) in its
+  display and in errors, so it is not mistaken for a lambda of the main script.
+- `"{much: 1}"` reports that the `:` after a `much` function in a `{…}` hole starts a format
+  spec and to parenthesise it (E0216), instead of "found the end of the script".
+- A keyword error on a builtin or stdlib function called through a value hints the same call
+  shape as the compile-time error (`range(n), range(a, b), or range(a, b, step)`).
 
 ### Security
 

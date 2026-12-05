@@ -24,4 +24,4 @@ TypeError: List.index_of takes item by position, not by keyword
 List.index_of(item, start = …)
 TypeError: sorted has no parameter rev
 TypeError: guests is the many parameter and cannot be given by keyword
-TypeError: much (line 30) takes 1 or 2 arguments, got 1
+TypeError: much (line 30) is missing parameter x

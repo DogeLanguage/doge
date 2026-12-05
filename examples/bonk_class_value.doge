@@ -1,0 +1,14 @@
+# such bonk. much class. very value.
+
+# `bonk` raises an error value. A class held in a variable is not one: raising
+# it is a catchable TypeError, as `bonk KeyError` is a compile error.
+such kind = KeyError
+pls
+    bonk kind
+oh no err!
+    bark [err.type, err.message, err.hint]
+pls
+    bonk kind("missing key")
+oh no err!
+    bark [err.type, err.message]
+wow

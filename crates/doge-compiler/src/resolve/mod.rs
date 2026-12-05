@@ -9,7 +9,8 @@
 //! in order, a top-level function, a global variable, an object, a module, or
 //! a builtin: any binding shadows a builtin of its name in its whole scope. A
 //! loop variable or a caught error's name lives only inside its loop or
-//! handler; every other binding of the top level is a global of the file.
+//! handler, so only there does it shadow a builtin; every other binding of the
+//! top level is a global of the file.
 
 use std::collections::{HashMap, HashSet};
 
@@ -199,6 +200,13 @@ impl Globals {
 
     fn slot(&self, name: &str) -> Option<u32> {
         self.by_name.get(name).copied()
+    }
+
+    /// Whether the top level binds `name` only as a loop variable or a caught
+    /// error's name.
+    fn block_only(&self, name: &str) -> bool {
+        self.slot(name)
+            .is_some_and(|slot| self.slots[slot as usize].scoped)
     }
 
     /// Where the file's globals hold `name`, if they do.

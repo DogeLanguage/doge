@@ -31,7 +31,7 @@ impl Codegen {
             out.push_str(
                 "\nfn call_method(recv: Value, name: &str, args: impl Into<CallArgs>, env: &mut Env) -> DogeResult<Value> {\n",
             );
-            out.push_str("    DISPATCH.call_method(recv, name, args.into(), env)\n}\n");
+            out.push_str("    let member = member_value(&recv, name, &ClassConsts::NONE);\n    DISPATCH.call_member((recv, name), member, args.into(), env)\n}\n");
         }
         if uses_call_value {
             out.push_str(
@@ -243,11 +243,12 @@ fn signature_literal(signature: &NativeSignature) -> String {
         .map(|name| format!("\"{name}\""))
         .collect();
     format!(
-        "Signature {{ names: &[{}], required: {}, positional_only: {}, rest: {} }}",
+        "Signature {{ names: &[{}], required: {}, positional_only: {}, rest: {}, shape: {} }}",
         names.join(", "),
         signature.required,
         signature.positional_only,
         optional_str(signature.rest),
+        optional_str(signature.hint.map(escape_str).as_deref()),
     )
 }
 

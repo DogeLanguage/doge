@@ -1,0 +1,9 @@
+very unknown. much name. (error E0301)
+
+  tests/fixtures/nested_reads_later_local.doge:3:16
+  3 |         return y
+    |                ^ doge does not know the name y
+  6 |     such y = 2
+    |          - y is declared here, on line 6
+
+such fix: move this use below line 6

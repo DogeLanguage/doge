@@ -210,6 +210,23 @@ fn function_named_like_a_builtin_shadows_it_with_a_warning() {
 }
 
 #[test]
+fn loop_variable_and_error_name_shadow_a_builtin_only_in_their_block() {
+    let found = all(
+        "such n = len([1])\nfor len in [1]:\n    bark len\nfor len in [2]:\n    bark len\npls\n    bonk \"a\"\noh no type!\n    bark type\nbark len([n]) + type(1)\nwow\n",
+    );
+    assert_eq!(
+        found,
+        [
+            ("W0303", "len shadows the builtin len in this loop".into()),
+            ("W0303", "len shadows the builtin len in this loop".into()),
+            (
+                "W0303",
+                "type shadows the builtin type in this handler".into()
+            ),
+        ]
+    );
+}
+#[test]
 fn duplicate_class_names_are_an_error() {
     let err =
             check_src("many Shibe:\n    such a:\n        bark 1\n    wow\nwow\nmany Shibe:\n    such b:\n        bark 2\n    wow\nwow\nwow\n")

@@ -1,0 +1,9 @@
+very unset. much maybe. (error E0311)
+
+  tests/fixtures/class_const_later_sibling.doge:2:12
+  2 |     so X = P.Y + 1
+    |            ^^^ P.Y is not set yet here
+  3 |     so Y = 1
+    |     ---- P.Y is set here
+
+such fix: move so Y above so X

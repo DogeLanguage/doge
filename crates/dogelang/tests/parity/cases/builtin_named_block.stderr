@@ -1,0 +1,24 @@
+very shadow. much builtin. (warning W0303)
+
+  builtin_named_block.doge:4:9
+  4 |     for len in [10, 20]:
+    |         ^^^ len shadows the builtin len in this loop
+
+such fix: rename it to keep using the builtin len
+
+very shadow. much builtin. (warning W0303)
+
+  builtin_named_block.doge:12:5
+  12 | for max in [7]:
+     |     ^^^ max shadows the builtin max in this loop
+
+such fix: rename it to keep using the builtin max
+
+very shadow. much builtin. (warning W0303)
+
+  builtin_named_block.doge:18:7
+  18 | oh no sum!
+     |       ^^^ sum shadows the builtin sum in this handler
+
+such fix: rename it to keep using the builtin sum
+

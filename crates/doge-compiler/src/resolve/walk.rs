@@ -353,6 +353,7 @@ impl Walk<'_> {
             return None;
         }
         match self.frames.last() {
+            Some(outer) if self.outside_block(name) && outer.block_only(name) => None,
             Some(outer) => outer.capturable(name),
             None if self
                 .regions

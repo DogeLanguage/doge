@@ -123,3 +123,30 @@ fn arity_wording_parity() {
          `doge_compiler::arity_phrase` and the runtime's `arity_phrase`, kept equal.",
     );
 }
+
+#[test]
+fn missing_parameter_wording_parity() {
+    let source = "such k much a, b, c = 0:\n    return a\nwow\nk(c = 1, b = 2)\nwow\n";
+    let compiled = compile_error(source).unwrap_or_default();
+    let signature = doge_runtime::Signature::named(&["a", "b", "c"], 2, None);
+    let keywords = vec![
+        ("c", doge_runtime::Value::None),
+        ("b", doge_runtime::Value::None),
+    ];
+    let runtime = signature
+        .bind("k", doge_runtime::CallArgs::keyed(Vec::new(), keywords))
+        .err()
+        .map(|err| err.message)
+        .unwrap_or_default();
+    let expected = "k is missing parameter a";
+    let problems: Vec<String> = [("compiler", compiled), ("runtime", runtime)]
+        .into_iter()
+        .filter(|(_, said)| said != expected)
+        .map(|(engine, said)| format!("{engine}: {said:?}, expected {expected:?}"))
+        .collect();
+    fail_unless(
+        problems,
+        "A keyword call that passes enough arguments but leaves a required parameter unfilled \
+         reads `k is missing parameter a` in the checker and the runtime alike.",
+    );
+}

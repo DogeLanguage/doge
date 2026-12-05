@@ -412,11 +412,16 @@ import; the list and their exact behaviour are in
 builtin's name, and then means the binding in its whole scope: after a top-level
 `such len = 3`, `len` is that variable everywhere in the file (functions
 included), and a parameter named `range` is the parameter throughout its
-function. Shadowing a builtin is a warning (`very shadow. much builtin.`), since
-the builtin is out of reach there. The built-in classes (`Error`, `KeyError`, …)
+function. A loop variable, a caught error's name, and a comprehension variable
+are in scope only inside their loop, handler, or comprehension, so only there
+do they hide the builtin: `max` before and after `for max in xs:` is the
+builtin, as it is in a function written outside the loop. Shadowing a builtin
+is a warning (`very shadow. much builtin.`), since the builtin is out of reach
+there. The built-in classes (`Error`, `KeyError`, …)
 follow the same rule: a class, function, or variable of that name shadows the
 class in its scope, with the same warning, while runtime errors still raise the
-built-in class.
+built-in class. A `much Error` parent means that binding too, so after `such
+Error = 5`, `many Oops much Error:` is a compile error.
 
 ### 3.1 Equality and ordering
 
@@ -715,7 +720,11 @@ Parameters, defaults, keyword arguments, and variadics:
   what the function accepts: `add2 takes 2 arguments, got 1` when exact,
   `greet takes 1 or 2 arguments, got 0` when one is optional, `pick takes 1 to 3
   arguments, got 4` for a wider range, or `party takes at least 1 argument, got 0`
-  for a variadic function.
+  for a variadic function. A call with keywords that passes enough arguments but
+  leaves a required parameter unfilled names it instead: with `such greet much
+  name, mood = "happy":`, `greet(mood = "sleepy")` is `greet is missing parameter
+  name` (a compile error when doge knows the callee, else a catchable `TypeError`),
+  with the call shape as the hint.
 - A positional argument written `many xs` **spreads** a List into separate
   arguments, the mirror of a `many rest` parameter: `add3(many [1, 2, 3])`,
   `party("kabosu", many friends)`. A call may hold any number of spreads anywhere
@@ -800,9 +809,14 @@ bark (much x, by = 10: x * by)(4)        # 40
   sees the names declared where it is written, counts toward the recursion limit,
   and has its argument count checked when called (always through a value). What it
   reads from its scope must be set where it is made. Inside a method it may use
-  `self`; `super` is a compile error inside it.
+  `self`; `super` is a compile error inside it. Inside a function, a lambda
+  cannot call itself through the variable it is assigned to (`such walk = much
+  n: … walk(n - 1)` reads `walk` before that line finishes, a compile error):
+  write a recursive function as `such walk much n:` … `wow`.
 - It prints as `<function much (line 4)>`, after the line it is written on, and an
-  arity error names it the same way: `much (line 4) takes 1 argument, got 2`.
+  arity error names it the same way: `much (line 4) takes 1 argument, got 2`. A
+  lambda written in an imported module also names its file, as error reports
+  show it: `<function much (utils.doge line 4)>`.
 
 Functions are values:
 
@@ -915,7 +929,9 @@ oh no err!
   `Bonk` whose message is `<expr>`'s display form, the text `bark` would print
   (through the `show` hook of every object it holds), so
   `bonk "much fail"` caught by `oh no err!` gives `err.message == "much fail"`.
-  `bonk DogMissing` (the class itself) is a compile error, and `bonk Shibe(…)` of
+  `bonk DogMissing` (the class itself) is a compile error, and raising a class
+  held in a variable (`such kind = KeyError`, then `bonk kind`) is a catchable
+  `TypeError` with the same words; `bonk Shibe(…)` of
   a class that does not inherit `Error` warns that it raises a plain `Bonk`.
 - `amaze <cond>` asserts that `<cond>` is truthy. When it holds, `amaze` does
   nothing; when it is falsy it raises a catchable `AssertError`. An optional message
@@ -996,6 +1012,12 @@ Fields + methods, `self`, `init` constructor, and single inheritance. The rules:
   count is checked there too: a wrong count is a catchable `TypeError` and an
   unknown method a catchable `AttrError`. Calling a method counts against the
   1000-call recursion limit, exactly like a function.
+- A call `x.name(args)` calls what reading `x.name` gives, so a call and a read
+  of one member agree: a field (or a class constant read through the object)
+  holding a function is called through its value, and only when there is none
+  does the method `name` run. After `self.cb = much n: n + 1`, `s.cb(1)` is `2`,
+  and after `s.speak = much: "field"`, `s.speak()` calls the field, not the
+  method. `(x.name)(args)` is the same call.
 - `self` names the receiver inside a method; it is a local, not a parameter
   you declare.
 - Objects compare by identity (two instances are equal only when they are the
@@ -1034,16 +1056,19 @@ bark Point.ORIGIN                 # origin
   defined, like a top-level `so`: at program start in a module, and when the
   `many` line is reached in the main script or a REPL entry (a function that reads
   one before that is a catchable `NameError`). The initializer sees the file's top
-  level, not the class's other constants: write `Point.ORIGIN`. Read a constant as
+  level, not the class's other constants: write `Point.ORIGIN`. Like a top-level
+  `so`, it may read only what is set by then: a top-level name set below the
+  `many` line, or a constant of the same class defined below this one (`so X =
+  Point.Y + 1` above `so Y`), is a compile error. Read a constant as
   `Point.ORIGIN`, `self.ORIGIN`, any instance's `p.ORIGIN`, a module's
   `shapes.Square.SIDES`, or a class held in a variable (`such c = Point`, then
   `c.ORIGIN`). A subclass inherits its parent's constants and may define
   its own of the same name, which its instances then read. `Point.NAME` naming no
   constant is a compile error, and so is assigning `self.ORIGIN = …` or
   `Point.ORIGIN = …`; assigning one through any other instance is a catchable
-  `AttrError`. A constant holding a function is called through the class,
-  `Point.MAKE(1)` or `c.MAKE(1)`. Within one class chain a name is either a method or a constant,
-  never both. A mutable class-level variable (`such x = …` in a class body) does
+  `AttrError`. A constant holding a function is called through the class or an
+  instance, `Point.MAKE(1)`, `c.MAKE(1)`, or `self.MAKE(1)`. Within one class
+  chain a name is either a method or a constant, never both. A mutable class-level variable (`such x = …` in a class body) does
   not exist; give each instance a field instead.
 - **Display hook `show`.** A method named `show`, taking no parameters, decides how
   an object prints: `bark`, `str()`, interpolation (with or without a format spec),

@@ -247,7 +247,8 @@ static DISPATCH: Dispatch<Env> = Dispatch {
 };
 
 fn call_method(recv: Value, name: &str, args: impl Into<CallArgs>, env: &mut Env) -> DogeResult<Value> {
-    DISPATCH.call_method(recv, name, args.into(), env)
+    let member = member_value(&recv, name, &ClassConsts::NONE);
+    DISPATCH.call_member((recv, name), member, args.into(), env)
 }
 
 fn class_has_method(class_id: u32, name: &str) -> bool {

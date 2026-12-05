@@ -1,6 +1,7 @@
 //! Binding the arguments of a call that runs through a value: a method, a
 //! closure, a lambda, a bound method, or a builtin passed around. The compiler
-//! binds a call it can see by the same rules and words (guard `binding_parity`).
+//! binds a call it can see by the same rules and words (guard
+//! `run_time_binding_agrees_with_compile_time_binding`).
 
 use std::borrow::Cow;
 
@@ -51,6 +52,10 @@ pub struct Signature<'a> {
     pub required: usize,
     pub positional_only: usize,
     pub rest: Option<&'a str>,
+    /// The call shape a keyword error's hint shows when the callee's table
+    /// writes one out (a builtin's or stdlib function's), as the compiler's
+    /// hint does; otherwise it is rendered from the parameters.
+    pub shape: Option<&'a str>,
 }
 
 /// A bound call: per named parameter its argument, `None` when omitted, then
@@ -72,6 +77,7 @@ impl Signature<'_> {
             required,
             positional_only: 0,
             rest,
+            shape: None,
         }
     }
 
@@ -84,6 +90,7 @@ impl Signature<'_> {
             required,
             positional_only: required,
             rest: None,
+            shape: None,
         }
     }
 
@@ -133,8 +140,25 @@ impl Signature<'_> {
             };
             return Err(DogeError::type_error(wrong).with_hint(self.render(label)));
         }
-        if slots.iter().take(self.required).any(Option::is_none) {
-            return Err(self.arity_error(label, got));
+        let missing: Vec<&str> = self
+            .names
+            .iter()
+            .zip(&slots)
+            .take(self.required)
+            .filter(|(_, slot)| slot.is_none())
+            .map(|(name, _)| *name)
+            .collect();
+        if !missing.is_empty() {
+            if got < self.required {
+                return Err(self.arity_error(label, got));
+            }
+            let noun = if missing.len() == 1 {
+                "parameter"
+            } else {
+                "parameters"
+            };
+            let message = format!("{label} is missing {noun} {}", missing.join(", "));
+            return Err(DogeError::type_error(message).with_hint(self.render(label)));
         }
         Ok(Bound { slots, rest })
     }
@@ -181,6 +205,9 @@ impl Signature<'_> {
     /// `greet(name, mood = …, many rest)`; an optional parameter only a
     /// position fills shows as `[step]`.
     fn render(&self, label: &str) -> String {
+        if let Some(shape) = self.shape {
+            return shape.to_string();
+        }
         let mut parts: Vec<String> = self
             .names
             .iter()
@@ -309,12 +336,13 @@ mod tests {
             (message.as_str(), hint),
             ("greet takes 1 or 2 arguments, got 3", None)
         );
-        let (message, _) = error(
+        let (message, hint) = error(
             &GREET,
             "greet",
             CallArgs::keyed(Vec::new(), vec![("mood", Value::None)]),
         );
-        assert_eq!(message, "greet takes 1 or 2 arguments, got 1");
+        assert_eq!(message, "greet is missing parameter name");
+        assert_eq!(hint.as_deref(), Some("greet(name, mood = …)"));
     }
 
     #[test]

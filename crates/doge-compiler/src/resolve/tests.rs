@@ -163,6 +163,25 @@ fn a_builtin_named_global_shadows_the_builtin_in_the_whole_file() {
 }
 
 #[test]
+fn a_builtin_named_loop_variable_or_error_name_hides_the_builtin_only_in_its_block() {
+    let (script, _) = resolved(
+        "such f much xs:\n    such n = len(xs)\n    for len in [1]:\n        bark len\n    such g = much: len(xs)\n    return len(xs) + n + g()\nwow\nfor max in [7]:\n    bark max\nbark max([1, 9])\npls\n    bonk \"a\"\noh no sum!\n    bark sum\nsuch h:\n    return sum([max(1, 2)])\nwow\nwow\n",
+    );
+    let shape = |name: &str| -> Vec<&'static str> {
+        res_of(&script.stmts, name)
+            .into_iter()
+            .map(|res| match res {
+                Res::Builtin(_) => "builtin",
+                Res::Local(_) | Res::Cell(_) | Res::Global(_) | Res::GlobalCell(_) => "binding",
+                other => panic!("{name} resolved to {other:?}"),
+            })
+            .collect()
+    };
+    assert_eq!(shape("len"), ["builtin", "binding", "builtin", "builtin"]);
+    assert_eq!(shape("max"), ["binding", "builtin", "builtin"]);
+    assert_eq!(shape("sum"), ["binding", "builtin"]);
+}
+#[test]
 fn a_top_level_loop_variable_is_a_global_only_inside_its_loop() {
     let (script, names) =
         resolved("for i in [1]:\n    such seen = i\nsuch f:\n    return seen\nwow\nwow\n");

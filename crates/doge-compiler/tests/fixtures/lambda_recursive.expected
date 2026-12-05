@@ -1,0 +1,8 @@
+very unknown. much name. (error E0301)
+
+  tests/fixtures/lambda_recursive.doge:2:42
+  2 |     such walk = much n: 0 if n == 0 else walk(n - 1)
+    |                                          ^^^^ doge does not know the name walk
+    |          ---- walk is set only once this line finishes
+
+such fix: a much function cannot call itself through the variable it is assigned to: define it as a function instead, such walk much …: … wow

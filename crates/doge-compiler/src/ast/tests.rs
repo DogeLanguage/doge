@@ -241,6 +241,20 @@ fn bind_plan_reports_errors_in_reading_order() {
     assert_eq!(one.bind_plan(0, &[]), Err(BindError::TooFew { got: 0 }));
     let two = header(&["a", "b"], &[], None);
     assert_eq!(two.bind_plan(0, &["b"]), Err(BindError::TooFew { got: 1 }));
+    let skipped = header(&["a", "b"], &["c", "d"], None);
+    assert_eq!(
+        skipped.bind_plan(0, &["c", "d"]),
+        Err(BindError::Missing {
+            names: vec!["a".into(), "b".into()]
+        })
+    );
+    assert_eq!(
+        BindError::Missing {
+            names: vec!["a".into()]
+        }
+        .describe("k", String::new),
+        "k is missing parameter a"
+    );
     let unknown = BindError::UnknownKw {
         index: 1,
         name: "zz".into(),

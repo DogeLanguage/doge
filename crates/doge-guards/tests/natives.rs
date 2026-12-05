@@ -317,6 +317,7 @@ fn run_time_binding_agrees_with_compile_time_binding() {
             required: table.required,
             positional_only: table.positional_only,
             rest: table.rest,
+            shape: table.hint,
         };
         let mut pool: Vec<&'static str> = table.names.to_vec();
         pool.extend(table.rest);

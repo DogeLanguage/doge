@@ -405,4 +405,60 @@ impl Flow<'_, '_> {
                 .push(diag.with_hint(format!("define {name} below the line that sets {captured}")));
         }
     }
+
+    /// Class `class`'s constants, set in order where the class is defined, like
+    /// top-level `so` lines: each initializer reads only what is set there, a
+    /// constant of the class itself included once its own line has run.
+    pub(super) fn class_consts(&mut self, class: &str, consts: &[Stmt], state: &State) {
+        let decls: Vec<(&str, &Expr, Span)> = consts
+            .iter()
+            .filter_map(|constant| match constant {
+                Stmt::ConstDecl {
+                    name, expr, span, ..
+                } => Some((name.as_str(), expr, *span)),
+                _ => None,
+            })
+            .collect();
+        for (at, (own, expr, _)) in decls.iter().enumerate() {
+            self.expr(expr, state);
+            let mut reads = Vec::new();
+            own_const_reads(expr, class, &mut reads);
+            for (name, span) in reads {
+                let Some((_, _, set_at)) = decls[at..].iter().find(|(n, _, _)| *n == name) else {
+                    continue;
+                };
+                let checker = self.checker;
+                let diag = checker
+                    .diag(
+                        codes::NOT_SET,
+                        span,
+                        format!("{class}.{name} is not set yet here"),
+                    )
+                    .with_label(
+                        checker.lines,
+                        *set_at,
+                        format!("{class}.{name} is set here"),
+                    )
+                    .with_hint(format!("move so {name} above so {own}"));
+                self.found.push(diag);
+            }
+        }
+    }
+}
+
+/// Each `class.NAME` that `expr` reads right where it runs (a lambda's body runs
+/// later), with its span.
+fn own_const_reads<'e>(expr: &'e Expr, class: &str, out: &mut Vec<(&'e str, Span)>) {
+    match expr {
+        Expr::Lambda { .. } => {}
+        Expr::Attr { obj, name, span } if matches!(&**obj, Expr::Ident { name: base, res: Res::Class, .. } if base == class) =>
+        {
+            out.push((name.as_str(), *span));
+        }
+        _ => {
+            for child in child_exprs(expr) {
+                own_const_reads(child, class, out);
+            }
+        }
+    }
 }

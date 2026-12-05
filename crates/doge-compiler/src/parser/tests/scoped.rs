@@ -33,6 +33,15 @@ fn a_lambda_body_is_never_a_statement() {
     }
     let err = parse_err("such f = much x: y = x\nwow\n");
     assert_eq!(err.headline(), "very inline. much statement.");
+    let hint = |source: &str| parse_err(source).hint.clone();
+    assert_eq!(
+        hint("such f = much: total = 1\nwow\n").as_deref(),
+        Some("give it a name and a body: such action: … wow")
+    );
+    assert_eq!(
+        hint("such f = much a, b = 1, many rest: bark a\nwow\n").as_deref(),
+        Some("give it a name and a body: such action much a, b = …, many rest: … wow")
+    );
     assert_eq!(
         parse_err("such f = much x x\nwow\n").headline(),
         "very much. much colon."

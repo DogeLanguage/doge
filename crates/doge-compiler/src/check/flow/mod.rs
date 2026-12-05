@@ -302,7 +302,13 @@ impl Flow<'_, '_> {
                 self.function(&binding, itself, body, frame);
                 state
             }
-            Stmt::ObjDef { methods, .. } => {
+            Stmt::ObjDef {
+                name,
+                methods,
+                consts,
+                ..
+            } => {
+                self.class_consts(name, consts, &state);
                 for method in methods {
                     if let Stmt::FuncDef {
                         params,

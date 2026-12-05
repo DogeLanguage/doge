@@ -1,0 +1,6 @@
+such wrap:
+    such walk = much n: 0 if n == 0 else walk(n - 1)
+    return walk(3)
+wow
+bark wrap()
+wow

@@ -521,11 +521,11 @@ A `much x: …` function value holds one expression, its result. A statement (`b
 `such`, `bonk`, an `if` block, an assignment, …) cannot be its body.
 
 ```doge
-such show = much x: bark x
+such action = much x: bark x
 wow
 ```
 
-Fix: give it a name and a body (`such show much x:`, the statements, then `wow`), or make the body
+Fix: give it a name and a body (`such action much x:`, the statements, then `wow`), or make the body
 an expression.
 
 ### E0216: much without a colon
@@ -540,7 +540,8 @@ wow
 ```
 
 Fix: put a `:` after the parameters (`much x: x * 2`), or right after `much` when there are none
-(`much: 42`).
+(`much: 42`). In a `{…}` hole the `:` starts a format spec, so a `much` function written bare
+there is reported here too: put it in parentheses (`"{(much x: x + 1)(2)}"`).
 
 ### E0217: filter before the for
 
@@ -644,6 +645,10 @@ builtin.
 bark nmae
 wow
 ```
+
+A `much` function inside a function that calls itself through the variable it is being assigned to
+(`such walk = much n: … walk(n - 1)`) reads that variable before its line finishes; the hint says
+to define it as a function, `such walk much n:` … `wow`, instead.
 
 Fix: declare it first (`such nmae = …`), or fix the spelling.
 
@@ -794,11 +799,14 @@ Headline: `very unset. much maybe.`
 A function's variable, or a top-level one, is read where some path to the read has not set it:
 it is set only inside an `if`, a loop that may run zero times, or a `pls` that may fail before
 setting it, or the read comes before the line that sets it. A nested function counts as reading
-every variable it captures wherever it is used, and a function defined in a top-level loop keeps
+every variable it captures wherever it is used (a variable declared only below the nested function
+is already an unknown name inside it, E0301, and is not reported again here), and a function defined in a top-level loop keeps
 that pass's variables, so they must be set where it is defined. A `much` function value captures
 where it is made, so what it reads from its scope must be set there, and a comprehension reads as
 it runs, including its own variables, which a `for` clause sets only for the clauses after it. A
-global read inside a function is checked when it runs instead (a `NameError`).
+global read inside a function is checked when it runs instead (a `NameError`). A class constant's
+initializer reads like a top-level `so` on its `many` line, and reading a constant of the same class
+that is defined below it is reported too.
 
 ```doge
 such pick much c:
@@ -880,9 +888,11 @@ it is unused on purpose.
 
 Headline: `very shadow. much builtin.`
 
-A warning: a variable, constant, parameter, function, object, loop variable, or import takes the
-name of a builtin, which then means the binding in the whole scope (the whole file for a top-level
-name, the whole function for a local).
+A warning: a variable, constant, parameter, function, object, loop variable, caught error's name,
+or import takes the name of a builtin, which then means the binding in the whole scope (the whole
+file for a top-level name, the whole function for a local). A loop variable, a caught error's
+name, and a comprehension variable hide the builtin only inside their loop, handler, or
+comprehension.
 
 ```doge
 such len = 3
@@ -900,6 +910,8 @@ A call passes more or fewer arguments than the function, method, constructor, or
 The message states what it accepts and the hint shows its parameters. A call with a `many xs`
 spread is counted when it runs (a catchable `TypeError` with the same wording), so here it is
 reported only when the arguments written without a spread are already too many ("got at least").
+A keyword call that passes enough arguments but leaves a required parameter unfilled names it:
+`greet is missing parameter name`.
 
 ```doge
 bark len(1, 2, 3)
@@ -1034,7 +1046,8 @@ Headline: `very parent. much unknown.`
 
 An object inherits from a name that is not an object defined in the same file (or a built-in
 class), or from `module.Class` where the file imports no user module of that name, or that module
-defines no such class.
+defines no such class. A built-in class name that the file binds to a variable, function, or import
+at the top level is not a class there either.
 
 ```doge
 many Pup much Dog:

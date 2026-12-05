@@ -2,8 +2,8 @@ pub(super) use std::cell::{Cell, RefCell};
 pub(super) use std::collections::{HashMap, HashSet};
 
 pub(super) use crate::ast::{
-    contains_call, self_append, BinOp, Catch, Expr, FormatSpec, FrameLayout, InterpPart, LambdaRef,
-    Params, Res, Slot, Stmt, UnOp,
+    contains_call, self_append, BinOp, Catch, Expr, FormatSpec, FrameLayout, InterpPart, Params,
+    Res, Slot, Stmt, UnOp,
 };
 pub(super) use crate::builtins::BuiltinShape;
 pub(super) use crate::modules::Program;

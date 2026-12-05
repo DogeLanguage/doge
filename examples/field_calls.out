@@ -1,0 +1,11 @@
+2
+11
+21
+6
+8
+10
+method
+<function much (line 30)>
+field
+["TypeError", "cannot call a Str: it is not a function"]
+["AttrError", "a Button has no method missing"]

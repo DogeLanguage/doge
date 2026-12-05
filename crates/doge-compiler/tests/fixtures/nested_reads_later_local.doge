@@ -1,0 +1,10 @@
+such c9:
+    such f:
+        return y
+    wow
+    such r = f()
+    such y = 2
+    return r
+wow
+bark c9()
+wow
