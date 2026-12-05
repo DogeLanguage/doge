@@ -873,12 +873,12 @@ oh no err!
   `type(err) == err.type` always holds. Catch by kind with `err.type ==
   "KeyError"` (exactly that class) or `isa(err, KeyError)` (that class or one
   inheriting it), so one handler can catch a whole family. An error displays (and
-  interpolates, and `str()`s) as its `message`, and concatenates with a `Str` as
-  that message, so `bark "caught: " + err` and `"caught: {err}"` both read the
-  message; inside a List or Dict it shows as `<KeyError: no such key: "x">`. Two
-  errors are equal only when they are the same object. Any other field is the
-  object's own, set by its class; reading a missing one is a catchable
-  `AttrError`.
+  interpolates, and `str()`s) as its `message`, or as its class's `show` hook
+  gives it (§8), and concatenates with a `Str` (`+` and `+=`) as that same text,
+  so `bark "caught: " + err` and `"caught: {err}"` always read alike; inside a
+  List or Dict it shows as `<KeyError: no such key: "x">`. Two errors are equal
+  only when they are the same object. Any other field is the object's own, set
+  by its class; reading a missing one is a catchable `AttrError`.
 - A user error is a class that inherits `Error`, or a built-in kind:
 
   ```doge
@@ -907,7 +907,8 @@ oh no err!
   and `line`. Re-raising a caught error with `bonk err` keeps its class, message,
   hint, and first raise location, so you can handle some errors and re-raise the
   rest: `if isa(err, KeyError): … else: bonk err`. Any other value raises a
-  `Bonk` whose message is `<expr>`'s display form, the text `bark` would print, so
+  `Bonk` whose message is `<expr>`'s display form, the text `bark` would print
+  (through the `show` hook of every object it holds), so
   `bonk "much fail"` caught by `oh no err!` gives `err.message == "much fail"`.
   `bonk DogMissing` (the class itself) is a compile error, and `bonk Shibe(…)` of
   a class that does not inherit `Error` warns that it raises a plain `Bonk`.

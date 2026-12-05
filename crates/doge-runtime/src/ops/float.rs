@@ -363,7 +363,10 @@ mod tests {
             assert_eq!(err.kind, ErrorKind::Overflow);
             assert!(err.message.ends_with("so it cannot mix with a Float"));
         }
-        assert_eq!(as_float(add(&ten_to(300), &float(0.5))), 1e300);
+        assert_eq!(
+            as_float(add(&ten_to(300), &float(0.5), &mut crate::NoHooks)),
+            1e300
+        );
     }
 
     #[test]

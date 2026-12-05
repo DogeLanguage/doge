@@ -91,8 +91,8 @@ pub use objects::{
 pub(crate) use ops::values_equal;
 pub use ops::{
     add, add_assign, bitand, bitnot, bitor, bitxor, div, eq, floordiv, ge, gt, in_, index_get,
-    index_set, iter_value, le, lt, mul, ne, neg, not_, not_in, pow, rem, shl, shr, slice_get, sub,
-    try_values_equal, unpack_value, Walk,
+    index_set, iter_value, le, lt, mul, ne, neg, not_, not_in, pow, rem, shl, shown_operands, shr,
+    slice_get, sub, try_values_equal, unpack_value, Walk,
 };
 pub use ordered_map::{KeySet, OrderedMap};
 pub use pack::{

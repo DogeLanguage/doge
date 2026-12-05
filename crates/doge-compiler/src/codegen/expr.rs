@@ -310,7 +310,7 @@ impl Codegen {
                 "{{ let l = {l}; if {decided} {{ Value::Bool({value}) }} else {{ Value::Bool(({r}).truthy()) }} }}"
             );
         }
-        if matches!(op, BinOp::Eq | BinOp::NotEq | BinOp::In | BinOp::NotIn) {
+        if takes_engine(op) {
             let l = self.operand(lhs, emit, emit.hooks || contains_call(rhs));
             let r = self.operand(rhs, emit, emit.hooks);
             let call = format!("{}({l}, {r}, {})", binop_call(op), emit.engine());

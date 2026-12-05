@@ -84,4 +84,34 @@ pls
     bark Odd() == 1
 oh no err!
     bark "{err.type}: {err.message}"
+
+# bonk of a collection, + with a Str, and += all show items through their hooks
+many Paw:
+    such show:
+        return "paw!"
+    wow
+wow
+
+many Gone much Error:
+    such show:
+        return "gone<{self.message}>"
+    wow
+wow
+
+pls
+    bonk [Paw(), {"k": Paw()}]
+oh no err!
+    bark err.message
+such gone = Gone("bone")
+bark "found: " + gone
+bark gone + " :("
+such note = "note: "
+note += gone
+bark note
+such tail = gone
+tail += "!"
+bark tail
+such notes = ["n: "]
+notes[0] += gone
+bark notes[0]
 wow

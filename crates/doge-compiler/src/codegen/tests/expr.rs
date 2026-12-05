@@ -59,7 +59,7 @@ fn literals_are_built_once_from_a_constant_pool() {
         out.contains("static STRS: [&str; 1] = [\n    \"wow\",\n];"),
         "{out}"
     );
-    assert!(out.contains("add(&str_const(0), &str_const(0))"), "{out}");
+    assert!(out.contains("add(&str_const(0), &str_const(0), &mut NoHooks)"), "{out}");
     assert!(out.contains("static INTS: [&str; 1] = [\n    \"123456789012345678901234567890\",\n];"));
     assert!(out.contains("bark(&int_const(0), &mut NoHooks)"), "{out}");
     assert_eq!(

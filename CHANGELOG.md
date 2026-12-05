@@ -359,6 +359,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Fixed
 
+- The `show` hook now decides every place a value is shown: `bonk` of a List or Dict holding
+  objects (`bonk [P()]` was `[<P>]`), `env.whine`, and an Error joined to a Str with `+` or `+=`
+  (`"caught: " + err` now reads as `"caught: {err}"`).
 - A Decimal prints in Doge's own notation, never the library's: a zero keeps its scale
   (`dec("0.00")` shows `0.00`, was `0`), and scientific notation, used only far from 1, has
   a Float's style (`dec("0.0000001")` shows `1e-7`, was `1E-7`; `dec("1.5e30")` shows

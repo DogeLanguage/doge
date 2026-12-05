@@ -35,7 +35,9 @@ pub fn sum(items: &Value) -> DogeResult {
     let mut total = Value::int(0);
     for (at, element) in walk_arg("sum", items.clone())?.enumerate() {
         match element {
-            Value::Int(_) | Value::Float(_) | Value::Decimal(_) => total = add(&total, &element)?,
+            Value::Int(_) | Value::Float(_) | Value::Decimal(_) => {
+                total = add(&total, &element, &mut crate::NoHooks)?
+            }
             Value::Str(_) => {
                 return Err(DogeError::type_error(format!(
                     "sum adds numbers, but element {at} is a Str"
@@ -97,7 +99,7 @@ pub fn enumerate(items: &Value, start: &Value) -> DogeResult {
     let mut pairs = Vec::with_capacity(elements.len());
     let mut index = first;
     for element in elements {
-        let next = add(&index, &Value::int(1))?;
+        let next = add(&index, &Value::int(1), &mut crate::NoHooks)?;
         pairs.push(Value::list(vec![index, element]));
         index = next;
     }

@@ -173,7 +173,6 @@ natives! {
         env_args();
         env_get(name);
         env_exit(; code);
-        env_whine(x);
         env_slurp();
         howl_listen(host, port);
         howl_connect(host, port; secs);
@@ -221,6 +220,7 @@ natives! {
         crypto_verify_password(password, hash);
     }
     engine {
+        env_whine(x);
         sorted(items; key, reverse);
         min(items; key);
         max(items; key);

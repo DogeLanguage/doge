@@ -337,7 +337,12 @@ impl Codegen {
             }
         };
         let get = self.fail(emit, get, at);
-        let combine = format!("{}(&cur{n}, &{rhs})", binop_call(op));
+        let engine = if takes_engine(op) {
+            format!(", {}", emit.engine())
+        } else {
+            String::new()
+        };
+        let combine = format!("{}(&cur{n}, &{rhs}{engine})", binop_call(op));
         let combine = self.fail(emit, combine, whole);
         let set = self.fail(emit, set, at);
         out.push_str(&format!("{inner}let cur{n} = {get};\n"));
@@ -370,10 +375,16 @@ impl Codegen {
             ),
             _ => format!("env.{field}.get_or_insert(Value::None)"),
         };
+        let shown = if emit.hooks {
+            let call = format!("shown_operands(old{n}, tail{n}, {})", emit.engine());
+            format!("let (old{n}, tail{n}) = {}; ", self.fail(emit, call, whole))
+        } else {
+            String::new()
+        };
         let call = format!("add_assign({place}, old{n}, &tail{n})");
         let call = self.fail(emit, call, whole);
         out.push_str(&format!(
-            "{pad}{{ let old{n} = {old}; let tail{n} = {tail}; {call}; }}\n"
+            "{pad}{{ let old{n} = {old}; let tail{n} = {tail}; {shown}{call}; }}\n"
         ));
     }
 

@@ -153,11 +153,11 @@ impl Codegen {
         );
         if !kwargs.is_empty() {
             let (prelude, refs) = self.bound_refs(func.signature(), (args, kwargs), emit);
-            let call = self.fail(
-                emit,
-                format!("{}({})", func.runtime_fn, or_none(refs)),
-                span,
-            );
+            let mut parts = or_none(refs);
+            if func.engine {
+                parts = format!("{parts}, {}", emit.engine());
+            }
+            let call = self.fail(emit, format!("{}({parts})", func.runtime_fn), span);
             return format!("{{ {prelude}{call} }}");
         }
         let max_arity = func.max_arity();
@@ -180,6 +180,9 @@ impl Codegen {
         // An omitted trailing optional argument reaches the runtime as `Value::None`.
         while parts.len() < max_arity {
             parts.push("&Value::None".to_string());
+        }
+        if func.engine {
+            parts.push(emit.engine().to_string());
         }
         let call = format!("{}({})", func.runtime_fn, parts.join(", "));
         self.fail(emit, call, span)

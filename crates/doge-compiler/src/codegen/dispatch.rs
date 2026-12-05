@@ -222,11 +222,17 @@ fn dispatch_table(ids: &[u32], emit: &Emit) -> String {
     )
 }
 
-/// Whether the builtin wired to `runtime_fn` takes the engine running it.
+/// Whether the builtin or stdlib member wired to `runtime_fn` takes the engine
+/// running it.
 fn needs_engine(runtime_fn: &str) -> bool {
-    crate::builtins::BUILTINS.iter().any(|b| {
+    let builtin = crate::builtins::BUILTINS.iter().any(|b| {
         b.runtime_fn == runtime_fn && matches!(b.shape, BuiltinShape::Engine | BuiltinShape::Shows)
-    })
+    });
+    let member = crate::stdlib::MODULES
+        .iter()
+        .flat_map(|module| module.funcs)
+        .any(|func| func.engine && func.runtime_fn == runtime_fn);
+    builtin || member
 }
 
 /// The runtime `Signature` a native's arm binds its arguments to.
