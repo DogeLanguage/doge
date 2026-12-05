@@ -151,7 +151,7 @@ fn decimal(value: &Value, letter: char, precision: Option<u16>) -> DogeResult<Nu
         return Ok(digits.scientific(precision, matches!(value, Value::Int(_))));
     }
     if letter == '%' {
-        digits.exp = digits.exp.saturating_add(2);
+        digits.shift(2);
     }
     let fraction = match precision {
         Some(places) => {
@@ -206,10 +206,21 @@ impl Digits {
             Value::Int(n) => (n.is_negative(), n.abs().to_string(), 0),
             _ => (false, "0".to_string(), 0),
         };
-        Digits {
+        let mut digits = Digits {
             negative,
             digits: text.into_bytes(),
-            exp,
+            exp: 0,
+        };
+        digits.shift(exp);
+        digits
+    }
+
+    /// Multiply by `10^by`. A zero keeps no positive exponent, which would only
+    /// write zeros before the point (`000%`).
+    fn shift(&mut self, by: i64) {
+        self.exp = self.exp.saturating_add(by);
+        if self.digits.iter().all(|digit| *digit == b'0') {
+            self.exp = self.exp.min(0);
         }
     }
 
@@ -498,6 +509,19 @@ mod tests {
         assert_eq!(shown(float(0.25), "%"), "25%");
         assert_eq!(shown(float(f64::INFINITY), ".2f"), "inf");
         assert_eq!(shown(float(f64::NEG_INFINITY), "%"), "-inf%");
+    }
+
+    #[test]
+    fn zero_never_grows_zeros_before_the_point() {
+        assert_eq!(shown(float(0.0), "%"), "0%");
+        assert_eq!(shown(int(0), "%"), "0%");
+        assert_eq!(shown(float(0.0), ".1%"), "0.0%");
+        assert_eq!(shown(float(-0.0), "%"), "-0%");
+        assert_eq!(shown(dec("-0.0"), "%"), "0%");
+        assert_eq!(shown(dec("0.000"), "%"), "0.0%");
+        assert_eq!(shown(dec("0e3"), "f"), "0");
+        assert_eq!(shown(dec("0e3"), ".1f"), "0.0");
+        assert_eq!(shown(dec("0e3"), "e"), "0e0");
     }
 
     #[test]

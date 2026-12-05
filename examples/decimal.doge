@@ -21,6 +21,11 @@ bark dec("2.50") == dec("2.5")
 # dec() from a Float uses the float's shortest form, not binary noise.
 bark dec(0.1)
 
+# A Decimal and a Float compare by their exact values. The Float 0.1 is the
+# binary fraction nearest 0.1, a hair above it; 0.5 is exact in binary.
+bark [dec("0.1") == 0.1, dec("0.1") < 0.1, dec("0.5") == 0.5]
+bark dec("1e400") == float("inf")
+
 # Mixing an exact Decimal with an inexact Float is a catchable type error.
 pls
     bark dec("0.1") + 0.2

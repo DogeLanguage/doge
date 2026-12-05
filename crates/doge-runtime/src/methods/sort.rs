@@ -15,8 +15,6 @@ use crate::value::Value;
 enum Unsortable {
     /// What was wrong, e.g. `an Int and a Str at position [1]`.
     Mixed(String),
-    /// A Decimal beside a Float, with the position as in `Mixed`.
-    Inexact(String),
     /// Lists nested past [`NESTING_LIMIT`], as a List that contains itself is.
     TooDeep,
 }
@@ -127,8 +125,6 @@ fn keyed(
         match problem {
             Unsortable::TooDeep => nested_too_deep("sort"),
             Unsortable::Mixed(what) => mixed(&what),
-            Unsortable::Inexact(at) => mixed(&format!("a Decimal and a Float{at}"))
-                .with_hint("convert one with dec() or float()"),
         }
     })?;
     Ok(pairs)
@@ -142,10 +138,6 @@ pub(crate) fn list_order(a: &Value, b: &Value) -> DogeResult<Ordering> {
         Unsortable::Mixed(what) => {
             DogeError::type_error(format!("cannot compare these Lists: they hold {what}"))
         }
-        Unsortable::Inexact(at) => DogeError::type_error(format!(
-            "cannot compare these Lists: they hold a Decimal and a Float{at}"
-        ))
-        .with_hint("convert one with dec() or float()"),
     })?;
     Ok(sort_order(a, b))
 }
@@ -181,9 +173,6 @@ fn validate_keys(column: &[Value], path: &mut Vec<usize>) -> Result<(), Unsortab
             None => return Err(mixed(value.describe())),
         }
     }
-    if class == SortClass::Number && mixes_exactness(column) {
-        return Err(Unsortable::Inexact(at()));
-    }
     if class != SortClass::List {
         return Ok(());
     }
@@ -203,14 +192,6 @@ fn validate_keys(column: &[Value], path: &mut Vec<usize>) -> Result<(), Unsortab
         path.pop();
     }
     Ok(())
-}
-
-/// A Decimal beside a Float compares through `f64`, which is not a total order
-/// (two different Decimals can both equal one Float), so a column mixing them is
-/// rejected.
-fn mixes_exactness(column: &[Value]) -> bool {
-    column.iter().any(|v| matches!(v, Value::Decimal(_)))
-        && column.iter().any(|v| matches!(v, Value::Float(_)))
 }
 
 fn sort_class(value: &Value) -> Option<SortClass> {
@@ -367,22 +348,37 @@ mod tests {
     }
 
     #[test]
-    fn a_decimal_beside_a_float_is_rejected() {
-        let err = sorted(vec![dec("1.5"), Value::int(1), Value::Float(0.5)]).unwrap_err();
-        assert_eq!(err.kind, ErrorKind::TypeError);
-        assert_eq!(
-            err.message,
-            "List.sort needs all numbers, all Strs, all Bytes, or all Lists, but found a Decimal and a Float"
-        );
-        assert_eq!(err.hint(), Some("convert one with dec() or float()"));
-        let err = sorted(vec![
-            Value::list(vec![dec("1")]),
-            Value::list(vec![Value::Float(1.0)]),
+    fn decimals_and_floats_sort_together_exactly() {
+        let got = sorted(vec![
+            dec("1.5"),
+            Value::int(1),
+            Value::Float(0.5),
+            dec("0.1"),
+            Value::Float(0.1),
         ])
-        .unwrap_err();
-        assert!(err
-            .message
-            .ends_with("a Decimal and a Float at position [0]"));
+        .unwrap();
+        assert!(same(
+            &got,
+            &[
+                dec("0.1"),
+                Value::Float(0.1),
+                Value::Float(0.5),
+                Value::int(1),
+                dec("1.5")
+            ]
+        ));
+        let got = sorted(vec![
+            Value::list(vec![Value::Float(1.0)]),
+            Value::list(vec![dec("0.5")]),
+        ])
+        .unwrap();
+        assert!(same(
+            &got,
+            &[
+                Value::list(vec![dec("0.5")]),
+                Value::list(vec![Value::Float(1.0)])
+            ]
+        ));
     }
 
     #[test]

@@ -162,10 +162,9 @@ their original order, unlike sorting and then calling `xs.reverse()`. `reverse`
 must be a Bool.
 
 Keys (or the elements, without a key) must be all numbers, all Strs, all Bytes,
-or all Lists. Numbers sort by value across Int, Float, and Decimal, except that a
-Decimal and a Float never sort together; convert one with `dec()` or `float()`,
-as in arithmetic. A NaN has no order, so every NaN sorts after all the other
-numbers. Strs and Bytes sort lexicographically. Lists compare item by
+or all Lists. Numbers sort by exact value across Int, Float, and Decimal, the order
+`<` gives them ([SYNTAX.md](SYNTAX.md#31-equality-and-ordering)). A NaN has no
+order, so every NaN sorts after all the other numbers. Strs and Bytes sort lexicographically. Lists compare item by
 item: first items, then second items, and so on; a List that is a prefix of a
 longer one sorts first, and nested Lists compare the same way. Items at the same
 position follow the same rules. Anything else (a Str beside an Int, a Dict, a

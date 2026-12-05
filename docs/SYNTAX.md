@@ -421,10 +421,12 @@ mismatch: values of different types are unequal (`1 == "1"`, `true == 1`, and
 `none == false` are all `false`), with one exception, numbers.
 
 - **Numbers** compare by value across Int, Float, and Decimal: `1 == 1.0`,
-  `1 == dec("1")`, and `dec("1.0") == dec("1")` are `true`. Int against Int, Float, or
-  Decimal, and Decimal against Decimal, is exact. A Float against a Decimal compares
-  the Decimal rounded to the nearest Float, so `0.1 == dec("0.1")` is `true`; to
-  compare exactly, make the Float a Decimal first (`dec("0.1")`).
+  `1 == dec("1")`, and `dec("1.0") == dec("1")` are `true`. Every pair compares exactly,
+  with nothing rounded first: a Float is the binary fraction it holds, so
+  `dec("0.5") == 0.5` is `true` but `0.1 == dec("0.1")` is `false` (the Float `0.1` is a
+  hair above one tenth), just as `2 ** 53 + 1 == 2.0 ** 53` is `false`. An infinity
+  equals no Int or Decimal (`dec("1e400") == float("inf")` is `false`). To compare in
+  one type, convert first: `dec(0.1) == dec("0.1")` or `0.1 == float(dec("0.1"))`.
 - **NaN** equals nothing, itself included: `nan == nan`, `[nan] == [nan]`, and
   `nan in [nan]` are `false`, even for the very same List (`xs == xs` with a NaN in
   `xs`).
@@ -449,8 +451,9 @@ A Dict key or Set element is matched the same way, but only Int, Str, Bool, and
 
 **Ordering.** `<`, `<=`, `>`, and `>=` order:
 
-- two **numbers** by value, with the same exactness as `==` (a Float against a
-  Decimal goes through the Float); with a NaN on either side the answer is `false`;
+- two **numbers** by exact value, as `==` compares them (`dec("0.1") < 0.1` is `true`,
+  and an infinity lies past every Int and Decimal); with a NaN on either side the
+  answer is `false`;
 - two **Strs** by Unicode code point, character by character, so `"B" < "a"`
   (compare `s.lower()` for a case-blind order); two **Bytes** byte by byte;
 - two **Lists** in the order `sort` puts them in, item by item, a shorter List that
@@ -463,17 +466,13 @@ ordering hook.
 **`<` versus sort order.** `sorted`, `List.sort`, `min`, and `max` need one
 consistent order for the whole List, so they check every key first: all numbers,
 all Strs, all Bytes, or all Lists, else a catchable `TypeError`
-([STDLIB.md](STDLIB.md#sorting)). Two numbers sort exactly as `<` orders them, with
-two differences that keep the order total:
+([STDLIB.md](STDLIB.md#sorting)). Two numbers sort exactly as `<` orders them (Int,
+Float, and Decimal together), with one difference that keeps the order total:
 
 - A NaN sorts after every other number (`sorted([nan, 1, -1])` is `[-1, 1, NaN]`),
   where `<` with a NaN is `false`. Because List `<` uses the sort order, a NaN
   inside a List compares after every number: `[1] < [nan]` is `true`, and
   `[nan] <= [nan]` is `true` though `[nan] == [nan]` is `false`.
-- A Float and a Decimal never sort together (nor sit at one position of two Lists
-  compared with `<`): ordering them through the Float would not agree with the
-  exact order each has against an Int. Convert one with `dec()` or `float()`. `<`
-  on a single Float and Decimal still works.
 
 ## 4. Variables and constants
 

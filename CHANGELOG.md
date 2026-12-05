@@ -183,6 +183,11 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Changed
 
+- **Breaking:** a Decimal and a Float compare exactly, as an Int and a Float already did:
+  `dec("0.1") == 0.1` is now `false` (the Float is a hair above one tenth) and
+  `dec("1e400") == float("inf")` is `false`. To compare in one type, convert first
+  (`dec(0.1) == dec("0.1")`). Since the order is now exact, `sorted`, `List.sort`, `min`,
+  `max`, and List `<` accept Decimals beside Floats instead of raising a `TypeError`.
 - **Breaking:** `aka` is a reserved word; rename a variable or function called `aka`. A method
   named `show` with parameters, or `equals` without exactly one, no longer compiles, and a `show`
   that prints instead of returning its text makes `bark obj` a `TypeError`: rename the method or
@@ -354,6 +359,8 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Fixed
 
+- The `%`, `f`, and `e` formats of a zero no longer grow zeros before the point: `"{0.0:%}"`
+  is `0%` (was `000%`) and `"{dec("0e3"):f}"` is `0` (was `0000`).
 - In the REPL, a line typed right after the `wow` that closes a function or class is an entry
   of its own and its value is echoed, instead of joining the definition's entry.
 - `range(0, step = 2)` passed the checker and then crashed the compiler; `range` takes its

@@ -5,4 +5,6 @@
 2.50
 true
 0.1
+[false, true, true]
+false
 TypeError

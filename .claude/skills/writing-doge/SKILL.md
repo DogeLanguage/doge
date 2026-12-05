@@ -108,8 +108,8 @@ bark s.speak()
   (right-assoc). Int literals also come as `0xff`, `0o755`, `0b1010`, `1_000_000`. A Float literal
   may take an exponent (`2.5e-3`, `1E5`), and a Float prints as the shortest text that reads back.
   Floats are IEEE 754 doubles (`inf`, `NaN`; NaN equals nothing and sorts last). `Decimal` (exact,
-  via `dec("19.99")`) is for money; it mixes with Int but **mixing Decimal with Float is a
-  catchable `TypeError`**.
+  via `dec("19.99")`) is for money; it mixes with Int but **mixing Decimal with Float in arithmetic is a
+  catchable `TypeError`**; comparing and sorting them is exact (`dec("0.1") == 0.1` is `false`).
 - **Strings** are character-indexed (`"héllo"[1]` is `"é"`); `Bytes` (via `bytes(x)`) are
   byte-indexed. Negative indices and slices work: `xs[-1]`, `xs[1:3]`, `xs[::-1]`.
 - **Interpolation** `"{expr}"` holes render any expression with its display form. Write `\{` for a
