@@ -1,8 +1,13 @@
 //! A seeded generator of small, well-formed Doge programs: typed expressions over
-//! Int, Float, Str, Bool, List and Dict, lambdas, comprehensions, and spreads,
-//! control flow, closures that capture and mutate, and `pls`/`oh no`. Each seed yields one self-contained case: its
-//! globals, a `case_<seed>` function, and a guarded call that prints the result
-//! or the caught error, so a batch of cases can share one compiled program.
+//! Int, Float, Str, Bool, List and Dict, Sets, Decimals, format specs, raw and
+//! multiline strings, lambdas, comprehensions, and spreads; control flow,
+//! closures that capture and mutate, keyword and default arguments called
+//! directly and through values, `pls`/`oh no`/`anyway`; and a class with a
+//! constant, `show` and `equals` hooks, a subclass calling `super` in a lambda,
+//! and an error class caught by `isa`. Each seed yields one self-contained case:
+//! its globals and classes, a `case_<seed>` function, and a guarded call that
+//! prints the result or the caught error, so a batch of cases can share one
+//! compiled program.
 
 /// Constructs the engines are known to disagree on, kept out of generated
 /// programs until the audit item is fixed. Flip one to `true` when its fix lands.
@@ -15,7 +20,7 @@ pub struct Knobs {
 }
 
 pub const KNOBS: Knobs = Knobs {
-    assignment_side_effects: false,
+    assignment_side_effects: true,
     huge_slice_steps: true,
 };
 
@@ -81,6 +86,10 @@ struct Case {
     vars: Vec<Var>,
     /// Closures taking and returning an Int.
     funcs: Vec<String>,
+    /// Closures taking an Int `a` and an Int `b` that defaults, returning an Int.
+    keyword_funcs: Vec<String>,
+    /// Whether the case defines its classes.
+    classes: bool,
     /// Loop nesting, so `bork`/`continue` appear only inside a loop.
     loops: usize,
     fresh: usize,
@@ -94,6 +103,8 @@ pub fn case(seed: u64) -> String {
         seed,
         vars: Vec::new(),
         funcs: Vec::new(),
+        keyword_funcs: Vec::new(),
+        classes: false,
         loops: 0,
         fresh: 0,
         out: String::new(),
@@ -126,6 +137,9 @@ impl Case {
         self.line(1, "bark \"tap {v}\"");
         self.line(1, "return v");
         self.line(0, "wow");
+        if self.rng.chance(50) {
+            self.classes();
+        }
         let globals = self.rng.int_in(0, 2);
         for _ in 0..globals {
             let ty = *self.rng.pick(&TYPES);
@@ -173,6 +187,14 @@ impl Case {
     fn declare(&mut self, indent: usize) {
         let ty = *self.rng.pick(&TYPES);
         let name = self.name("v");
+        if ty == Ty::Str && self.rng.chance(15) {
+            self.line(indent, &format!("such {name} = \"\"\""));
+            self.line(indent + 1, "much \\{ {1 + 1}");
+            self.line(indent + 2, "wow \\t");
+            self.line(indent + 1, "\"\"\"");
+            self.vars.push(Var { name, ty });
+            return;
+        }
         let value = self.expr(ty, 0);
         self.line(indent, &format!("such {name} = {value}"));
         self.vars.push(Var { name, ty });
@@ -188,7 +210,7 @@ impl Case {
 
     fn statement(&mut self, indent: usize, depth: usize) {
         let nested = depth < MAX_BLOCK_DEPTH;
-        match self.rng.below(16) {
+        match self.rng.below(20) {
             0 | 1 => {
                 let ty = *self.rng.pick(&TYPES);
                 let value = self.expr(ty, 0);
@@ -225,6 +247,17 @@ impl Case {
                 let cond = self.expr(Ty::Bool, 1);
                 self.line(indent, &format!("if {cond}:"));
                 self.line(indent + 1, &format!("bonk {message}"));
+            }
+            15 => self.keyword_closure(indent),
+            16 if nested && self.classes => self.raise_own(indent, depth),
+            17 if nested => self.cleanup(indent, depth),
+            18 if self.classes => {
+                let shown = match self.rng.below(3) {
+                    0 => self.object(1),
+                    1 => format!("[{}, {}]", self.object(1), self.object(1)),
+                    _ => format!("\"{{{}}}\"", self.object(1)),
+                };
+                self.line(indent, &format!("bark {shown}"));
             }
             _ => self.declare(indent),
         }
@@ -265,13 +298,15 @@ impl Case {
 
     /// Names declared in a block stay inside it: after the block they may be unset.
     fn block(&mut self, indent: usize, depth: usize) {
-        let (vars, funcs) = (self.vars.len(), self.funcs.len());
+        let (vars, funcs, keyword_funcs) =
+            (self.vars.len(), self.funcs.len(), self.keyword_funcs.len());
         let count = self.rng.int_in(1, 3);
         for _ in 0..count {
             self.statement(indent, depth);
         }
         self.vars.truncate(vars);
         self.funcs.truncate(funcs);
+        self.keyword_funcs.truncate(keyword_funcs);
     }
 
     fn if_chain(&mut self, indent: usize, depth: usize) {
@@ -342,6 +377,7 @@ impl Case {
         let param = self.name("a");
         self.line(indent, &format!("such {name} much {param}:"));
         let (vars, funcs, loops) = (self.vars.len(), self.funcs.len(), self.loops);
+        let keyword_funcs = self.keyword_funcs.len();
         self.loops = 0;
         self.vars.push(Var {
             name: param.clone(),
@@ -358,6 +394,7 @@ impl Case {
         let result = self.expr(Ty::Int, 1);
         self.line(indent + 1, &format!("return {result}"));
         self.vars.truncate(vars);
+        self.keyword_funcs.truncate(keyword_funcs);
         self.funcs.truncate(funcs);
         self.loops = loops;
         self.line(indent, "wow");
@@ -422,316 +459,7 @@ impl Case {
         }
         self.declare(indent);
     }
-
-    fn expr(&mut self, ty: Ty, depth: usize) -> String {
-        if depth >= MAX_EXPR_DEPTH || self.rng.chance(30) {
-            return self.leaf(ty);
-        }
-        let deeper = depth + 1;
-        if self.rng.chance(8) {
-            let inner = self.expr(ty, deeper);
-            return format!("{}({inner})", self.tap());
-        }
-        if self.rng.chance(8) {
-            let cond = self.expr(Ty::Bool, deeper);
-            let (a, b) = (self.expr(ty, deeper), self.expr(ty, deeper));
-            return format!("({a} if {cond} else {b})");
-        }
-        match ty {
-            Ty::Int => self.int_expr(deeper),
-            Ty::Float => self.float_expr(deeper),
-            Ty::Str => self.str_expr(deeper),
-            Ty::Bool => self.bool_expr(deeper),
-            Ty::List => self.list_expr(deeper),
-            Ty::Dict => self.leaf(Ty::Dict),
-        }
-    }
-
-    fn leaf(&mut self, ty: Ty) -> String {
-        if self.rng.chance(50) {
-            if let Some(name) = self.var_of(ty) {
-                return name;
-            }
-        }
-        match ty {
-            Ty::Int => self.int_literal(),
-            Ty::Float => self.float_literal(),
-            Ty::Str => self.str_literal(),
-            Ty::Bool => self.rng.pick(&["true", "false"]).to_string(),
-            Ty::List => {
-                let items = self.rng.int_in(0, 4);
-                let items: Vec<String> = (0..items).map(|_| self.int_literal()).collect();
-                format!("[{}]", items.join(", "))
-            }
-            Ty::Dict => {
-                let entries = self.rng.int_in(0, 3);
-                let entries: Vec<String> = (0..entries)
-                    .map(|_| format!("{}: {}", self.str_literal(), self.int_literal()))
-                    .collect();
-                format!("{{{}}}", entries.join(", "))
-            }
-        }
-    }
-
-    fn int_literal(&mut self) -> String {
-        match self.rng.below(10) {
-            0 => "0".to_string(),
-            1 => format!("-{}", self.rng.int_in(1, 9)),
-            2 => format!("{}", self.rng.int_in(9_223_372_036_854_775_000, i64::MAX)),
-            3 => "123456789012345678901234567890".to_string(),
-            _ => format!("{}", self.rng.int_in(1, 12)),
-        }
-    }
-
-    fn float_literal(&mut self) -> String {
-        self.rng
-            .pick(&[
-                "0.0", "0.5", "-1.25", "2.0", "0.1", "1e16", "1e-7", "3.14159", "1e300", "-0.0",
-            ])
-            .to_string()
-    }
-
-    fn str_literal(&mut self) -> String {
-        let plain = ["\"\"", "\"a\"", "\"doge\"", "\"much wow\""];
-        let escaped = [
-            "\"h\\u{e9}llo\"",
-            "\"tab\\there\"",
-            "\"q\\\"q\"",
-            "\"\\{x\\}\"",
-            "\"line\\nbreak\"",
-        ];
-        if self.rng.chance(50) {
-            self.rng.pick(&plain).to_string()
-        } else {
-            self.rng.pick(&escaped).to_string()
-        }
-    }
-
-    fn int_expr(&mut self, depth: usize) -> String {
-        match self.rng.below(13) {
-            0..=2 => {
-                let op = *self.rng.pick(&["+", "-", "*", "//", "%"]);
-                let (a, b) = (self.expr(Ty::Int, depth), self.expr(Ty::Int, depth));
-                format!("({a} {op} {b})")
-            }
-            3 => {
-                let op = *self.rng.pick(&["&", "|", "^"]);
-                let (a, b) = (self.expr(Ty::Int, depth), self.expr(Ty::Int, depth));
-                format!("({a} {op} {b})")
-            }
-            4 => {
-                let op = *self.rng.pick(&["<<", ">>"]);
-                let a = self.expr(Ty::Int, depth);
-                format!("({a} {op} {})", self.rng.int_in(0, 8))
-            }
-            5 => {
-                let base = self.leaf(Ty::Int);
-                format!("({base} ** {})", self.rng.int_in(0, 3))
-            }
-            6 => {
-                let op = *self.rng.pick(&["-", "~"]);
-                format!("({op}{})", self.expr(Ty::Int, depth))
-            }
-            7 => {
-                let ty = *self.rng.pick(&[Ty::Str, Ty::List, Ty::Dict]);
-                format!("len({})", self.expr(ty, depth))
-            }
-            8 => match self.rng.below(3) {
-                0 => format!("int({})", self.expr(Ty::Float, depth)),
-                1 => format!("int({})", self.expr(Ty::Bool, depth)),
-                _ => format!("int(str({}))", self.expr(Ty::Int, depth)),
-            },
-            9 => {
-                let (list, index) = (self.expr(Ty::List, depth), self.expr(Ty::Int, depth));
-                format!("{list}[{index}]")
-            }
-            10 if !self.funcs.is_empty() => {
-                let func = self.rng.pick(&self.funcs).clone();
-                let arg = self.expr(Ty::Int, depth);
-                if self.rng.chance(30) {
-                    format!("{func}(many [{arg}])")
-                } else {
-                    format!("{func}({arg})")
-                }
-            }
-            11 => {
-                let param = self.name("p");
-                let arg = self.expr(Ty::Int, depth);
-                let body = self.with_int(&param, |case| case.expr(Ty::Int, depth));
-                format!("(much {param}: {body})({arg})")
-            }
-            _ => self.leaf(Ty::Int),
-        }
-    }
-
-    fn float_expr(&mut self, depth: usize) -> String {
-        match self.rng.below(6) {
-            0 | 1 => {
-                let op = *self.rng.pick(&["+", "-", "*", "/", "//", "%"]);
-                let a = self.expr(Ty::Float, depth);
-                let other = *self.rng.pick(&[Ty::Int, Ty::Float]);
-                let b = self.expr(other, depth);
-                format!("({a} {op} {b})")
-            }
-            2 => {
-                let (a, b) = (self.expr(Ty::Int, depth), self.expr(Ty::Int, depth));
-                format!("({a} / {b})")
-            }
-            3 => {
-                let ty = *self.rng.pick(&[Ty::Int, Ty::Float]);
-                format!("float(str({}))", self.expr(ty, depth))
-            }
-            4 => {
-                let base = self.leaf(Ty::Float);
-                format!("({base} ** {})", self.rng.int_in(0, 3))
-            }
-            _ => self.leaf(Ty::Float),
-        }
-    }
-
-    fn str_expr(&mut self, depth: usize) -> String {
-        match self.rng.below(7) {
-            0 => {
-                let (a, b) = (self.expr(Ty::Str, depth), self.expr(Ty::Str, depth));
-                format!("({a} + {b})")
-            }
-            1 => {
-                let ty = *self.rng.pick(&TYPES);
-                format!("str({})", self.expr(ty, depth))
-            }
-            2 => {
-                let (ta, tb) = (*self.rng.pick(&TYPES), *self.rng.pick(&TYPES));
-                let (a, b) = (self.expr(ta, depth), self.expr(tb, depth));
-                format!("\"<{{{a}}}|{{{b}}}>\"")
-            }
-            3 => {
-                let (s, index) = (self.expr(Ty::Str, depth), self.expr(Ty::Int, depth));
-                format!("{s}[{index}]")
-            }
-            4 => {
-                let s = self.expr(Ty::Str, depth);
-                format!("{s}[{}]", self.slice())
-            }
-            5 => {
-                let s = self.expr(Ty::Str, depth);
-                format!("({s} * {})", self.rng.int_in(0, 3))
-            }
-            _ => self.leaf(Ty::Str),
-        }
-    }
-
-    fn slice(&mut self) -> String {
-        let bound = |rng: &mut Rng| {
-            if rng.chance(30) {
-                String::new()
-            } else {
-                rng.int_in(-5, 6).to_string()
-            }
-        };
-        let (start, stop) = (bound(&mut self.rng), bound(&mut self.rng));
-        if self.rng.chance(40) {
-            let steps: &[i64] = if KNOBS.huge_slice_steps {
-                &[-3, -2, -1, 1, 2, 3, i64::MAX, i64::MIN]
-            } else {
-                &[-3, -2, -1, 1, 2, 3]
-            };
-            let step = *self.rng.pick(steps);
-            format!("{start}:{stop}:{step}")
-        } else {
-            format!("{start}:{stop}")
-        }
-    }
-
-    fn bool_expr(&mut self, depth: usize) -> String {
-        match self.rng.below(6) {
-            0 | 1 => {
-                let ty = *self.rng.pick(&[Ty::Int, Ty::Float, Ty::Str]);
-                let other = if ty == Ty::Str {
-                    Ty::Str
-                } else {
-                    *self.rng.pick(&[Ty::Int, Ty::Float])
-                };
-                let op = *self.rng.pick(&["==", "!=", "<", "<=", ">", ">="]);
-                let (a, b) = (self.expr(ty, depth), self.expr(other, depth));
-                format!("({a} {op} {b})")
-            }
-            2 => {
-                let op = *self.rng.pick(&["and", "or"]);
-                let (a, b) = (self.expr(Ty::Bool, depth), self.expr(Ty::Bool, depth));
-                format!("({a} {op} {b})")
-            }
-            3 => format!("(not {})", self.expr(Ty::Bool, depth)),
-            4 => {
-                let op = *self.rng.pick(&["in", "not in"]);
-                match self.rng.below(3) {
-                    0 => {
-                        let (x, xs) = (self.expr(Ty::Int, depth), self.expr(Ty::List, depth));
-                        format!("({x} {op} {xs})")
-                    }
-                    1 => {
-                        let (k, d) = (self.expr(Ty::Str, depth), self.expr(Ty::Dict, depth));
-                        format!("({k} {op} {d})")
-                    }
-                    _ => {
-                        let (a, b) = (self.expr(Ty::Str, depth), self.expr(Ty::Str, depth));
-                        format!("({a} {op} {b})")
-                    }
-                }
-            }
-            _ => {
-                let ty = *self.rng.pick(&[Ty::List, Ty::Dict]);
-                let (a, b) = (self.expr(ty, depth), self.expr(ty, depth));
-                format!("({a} == {b})")
-            }
-        }
-    }
-
-    /// `make`'s result with an Int variable `name` in scope.
-    fn with_int(&mut self, name: &str, make: impl FnOnce(&mut Self) -> String) -> String {
-        self.vars.push(Var {
-            name: name.to_string(),
-            ty: Ty::Int,
-        });
-        let made = make(self);
-        self.vars.retain(|var| var.name != name);
-        made
-    }
-
-    fn list_expr(&mut self, depth: usize) -> String {
-        match self.rng.below(6) {
-            0 => {
-                let (a, b) = (self.expr(Ty::List, depth), self.expr(Ty::List, depth));
-                format!("({a} + {b})")
-            }
-            1 => {
-                let list = self.expr(Ty::List, depth);
-                format!("{list}[{}]", self.slice())
-            }
-            2 => format!(
-                "range({}, {})",
-                self.rng.int_in(-2, 2),
-                self.rng.int_in(0, 5)
-            ),
-            3 => {
-                let item = self.expr(Ty::Int, depth);
-                format!("([{item}] * {})", self.rng.int_in(0, 3))
-            }
-            4 => {
-                let source = self.expr(Ty::List, depth);
-                let name = self.name("_c");
-                self.with_int(&name, |case| {
-                    let item = case.expr(Ty::Int, depth);
-                    let filter = match case.rng.chance(50) {
-                        true => format!(" if {}", case.expr(Ty::Bool, depth)),
-                        false => String::new(),
-                    };
-                    format!("[{item} for {name} in {source}{filter}]")
-                })
-            }
-            _ => match self.var_of(Ty::Dict) {
-                Some(dict) => format!("{dict}.values()"),
-                None => self.leaf(Ty::List),
-            },
-        }
-    }
 }
+
+mod expr;
+mod features;

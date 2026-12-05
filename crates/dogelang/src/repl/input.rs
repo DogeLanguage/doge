@@ -144,7 +144,7 @@ impl Input {
         Vec::new()
     }
 
-    /// After the lines of an entry that is not yet a construct: runs it once
+    /// After a line of an entry that is not a construct: runs the entry once
     /// it is complete (or broken) with nothing left open.
     fn settle(&mut self) -> Vec<Step> {
         if self.lexer.is_open() {

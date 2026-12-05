@@ -216,7 +216,7 @@ impl Interp {
 
     /// The session's constants after the snippet `stmts` ran, up to the
     /// statement that `failed`: a name a `so` anywhere at its top level declares
-    /// is one, and a name it binds any other way no longer is.
+    /// is one, and a name it binds any other way is not.
     fn track_consts(&mut self, stmts: &[dc::Stmt], failed: Option<usize>) {
         let mut consts = Vec::new();
         let mut plain = Vec::new();
