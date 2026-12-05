@@ -318,3 +318,18 @@ fn explain_finds_codes_in_any_case_and_runtime_kinds() {
     assert_eq!(explain("E9999"), None);
     assert_eq!(explain(""), None);
 }
+
+#[test]
+fn an_io_problem_reads_in_plain_words_without_the_os_text() {
+    use std::io::{Error, ErrorKind};
+    assert_eq!(
+        super::io_problem(&Error::from(ErrorKind::NotFound)),
+        ("it does not exist", "check the path")
+    );
+    #[cfg(unix)]
+    for code in [2, 13, 20, 21] {
+        let (cause, fix) = super::io_problem(&Error::from_raw_os_error(code));
+        assert_ne!(cause, "the operating system refused", "os error {code}");
+        assert!(!fix.is_empty());
+    }
+}

@@ -525,6 +525,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - A call with the wrong number of arguments that only fails when it runs (through a function
   value, a method, or a builtin) carries the call shape as `err.hint`, as the compile-time E0401
   does: `greet(name, mood = …)`.
+- A manifest, project directory, or module doge cannot read, and REPL input it cannot read,
+  are reported in plain words with a fix (`it does not exist`, `it is a directory, not a file`,
+  `the data is not valid UTF-8 text`), never the operating system's text and `(os error N)`.
 
 ### Security
 

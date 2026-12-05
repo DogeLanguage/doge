@@ -22,6 +22,8 @@ const BANNER: &str = "much doge. very repl. type :help for help; wow, :quit or c
 const PROMPT: &str = "doge> ";
 const CONTINUE: &str = "...   ";
 const READ_HEADLINE: &str = "very input. much unreadable.";
+const EDITOR_FIX: &str =
+    "run doge repl in a working terminal, or pipe the lines in: doge repl < lines.doge";
 
 pub fn run() -> ExitCode {
     doge_runtime::trap_exit(true);
@@ -60,7 +62,13 @@ fn quiet() -> ExitCode {
             Ok(0) => break,
             Ok(_) => {}
             Err(err) => {
-                unreadable_input(&format!("doge could not read the repl's input: {err}"));
+                let cause = doge_runtime::os_problem(&err);
+                let detail = format!("doge could not read the repl's input: {cause}");
+                let fix = match err.kind() {
+                    io::ErrorKind::InvalidData => "send the repl UTF-8 text",
+                    _ => "check what feeds the repl its input, then try again",
+                };
+                unreadable_input(&detail, fix);
                 return ExitCode::FAILURE;
             }
         }
@@ -81,8 +89,20 @@ fn quiet() -> ExitCode {
     exit_code(&session)
 }
 
-fn unreadable_input(detail: &str) {
-    crate::style::eprint_report(&format!("{READ_HEADLINE}\n\n  {detail}"));
+fn unreadable_input(detail: &str, fix: &str) {
+    crate::style::eprint_report(&format!("{READ_HEADLINE}\n\n  {detail}\n\nsuch fix: {fix}"));
+}
+
+/// Why the line editor failed, in plain words: never the system's own error text.
+fn editor_problem(err: &ReadlineError) -> String {
+    match err {
+        ReadlineError::Io(err) => doge_runtime::os_problem(err),
+        #[cfg(unix)]
+        ReadlineError::Errno(errno) => {
+            doge_runtime::os_problem(&io::Error::from_raw_os_error(*errno as i32))
+        }
+        _ => "the terminal reported a problem".to_string(),
+    }
 }
 
 fn exit_code(session: &Session) -> ExitCode {
@@ -97,7 +117,9 @@ fn interactive() -> ExitCode {
     let editor = match editor::new_editor() {
         Ok(editor) => Rc::new(RefCell::new(editor)),
         Err(err) => {
-            unreadable_input(&format!("doge could not start the line editor: {err}"));
+            let cause = editor_problem(&err);
+            let detail = format!("doge could not start the line editor: {cause}");
+            unreadable_input(&detail, EDITOR_FIX);
             return ExitCode::FAILURE;
         }
     };
@@ -159,7 +181,11 @@ fn interactive() -> ExitCode {
                 break;
             }
             Err(err) => {
-                unreadable_input(&format!("doge could not read the next line: {err}"));
+                let detail = format!(
+                    "doge could not read the next line: {}",
+                    editor_problem(&err)
+                );
+                unreadable_input(&detail, EDITOR_FIX);
                 break;
             }
         }

@@ -84,14 +84,19 @@ pub fn discover_root(start: &Path) -> Option<PathBuf> {
 pub fn read_manifest(root: &Path) -> Result<Manifest, Diagnostic> {
     let path = root.join(MANIFEST_NAME);
     let source = std::fs::read_to_string(&path).map_err(|err| {
+        let (cause, fix) = crate::diagnostics::io_problem(&err);
+        let fix = match err.kind() {
+            std::io::ErrorKind::NotFound => "every project has a doge.toml at its root",
+            _ => fix,
+        };
         Diagnostic::new(
             codes::MANIFEST_INVALID,
             path.to_string_lossy(),
             Span::default(),
             "",
-            format!("doge could not read the manifest: {err}"),
+            format!("doge could not read the manifest: {cause}"),
         )
-        .with_hint("every project has a doge.toml at its root")
+        .with_hint(fix)
     })?;
     manifest::parse(&path.to_string_lossy(), &source)
 }
@@ -171,14 +176,15 @@ where
     E: Into<FetchError>,
 {
     let canon = std::fs::canonicalize(pkg).map_err(|err| {
+        let (cause, fix) = crate::diagnostics::io_problem(&err);
         Diagnostic::new(
             codes::DEPENDENCY_UNRESOLVED,
             pkg.to_string_lossy(),
             Span::default(),
             "",
-            format!("doge could not open the project directory: {err}"),
+            format!("doge could not open the project directory: {cause}"),
         )
-        .with_hint("check the project path")
+        .with_hint(fix)
     })?;
     // Reserve the slot before recursing so a dependency cycle terminates instead
     // of looping; the real entry map replaces it once the deps are resolved.
@@ -467,5 +473,19 @@ mod tests {
         .expect_err("a missing path dep should fail");
         assert_eq!(err.code, codes::DEPENDENCY_UNRESOLVED);
         assert!(err.message.contains("no package"));
+    }
+
+    #[test]
+    fn a_missing_manifest_reads_in_plain_words() {
+        let dir = TempDir::new("no-manifest");
+        let err = read_manifest(&dir.0).expect_err("there is no doge.toml");
+        assert_eq!(
+            err.message,
+            "doge could not read the manifest: it does not exist"
+        );
+        assert_eq!(
+            err.hint.as_deref(),
+            Some("every project has a doge.toml at its root")
+        );
     }
 }

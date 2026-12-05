@@ -103,14 +103,15 @@ pub(super) fn read_error_diag(
     err: &std::io::Error,
     span: Span,
 ) -> Diagnostic {
+    let (cause, fix) = crate::diagnostics::io_problem(err);
     diag(
         codes::IMPORT_UNREADABLE,
         path,
         source,
         span,
-        format!("doge found {name}.doge but could not read it: {err}"),
+        format!("doge found {name}.doge but could not read it: {cause}"),
     )
-    .with_hint(format!("check the file at {}", target.display()))
+    .with_hint(format!("{fix}: {}", target.display()))
 }
 
 /// A user file whose name collides with a stdlib module: the import would always

@@ -5,7 +5,7 @@ use std::process::{Output, Stdio};
 use crate::common::doge;
 
 /// A `doge repl` fed `input` on a pipe, in `dir`.
-fn repl_in(dir: &Path, input: &str) -> Output {
+fn repl_in(dir: &Path, input: impl AsRef<[u8]>) -> Output {
     let mut child = doge()
         .arg("repl")
         .current_dir(dir)
@@ -19,7 +19,7 @@ fn repl_in(dir: &Path, input: &str) -> Output {
         .stdin
         .take()
         .expect("piped stdin")
-        .write_all(input.as_bytes())
+        .write_all(input.as_ref())
         .expect("write the session");
     child.wait_with_output().expect("the repl should finish")
 }
@@ -427,4 +427,16 @@ fn a_line_right_after_a_definition_is_an_entry_of_its_own() {
     assert_eq!(stdout, "2\n3\n");
     assert_eq!(stderr, "");
     assert_eq!(code, Some(0));
+}
+
+#[test]
+fn input_that_is_not_utf8_is_reported_in_plain_words() {
+    let output = repl_in(Path::new(env!("CARGO_TARGET_TMPDIR")), b"bark 1\n\xff\n");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "1\n");
+    assert_eq!(
+        String::from_utf8_lossy(&output.stderr),
+        "very input. much unreadable.\n\n  doge could not read the repl's input: the data is not \
+         valid UTF-8 text\n\nsuch fix: send the repl UTF-8 text\n"
+    );
+    assert_eq!(output.status.code(), Some(1));
 }
