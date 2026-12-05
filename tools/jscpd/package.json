@@ -4,6 +4,6 @@
   "description": "Pins jscpd, the Rust duplication check scripts/verify.sh and CI run.",
   "license": "Apache-2.0",
   "devDependencies": {
-    "jscpd": "4.3.0"
+    "jscpd": "5.4.3"
   }
 }
