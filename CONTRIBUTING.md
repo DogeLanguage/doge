@@ -31,8 +31,10 @@ rules and crate map before your first change.
 ## Making a change
 
 1. Branch from `main`; `main` only takes merges through pull requests.
-2. Make the change, with tests: unit tests next to the code, and an `examples/*.doge` program with
-   its `.out` for anything a Doge program can observe.
+2. Make the change, with tests: unit tests next to the code, an `examples/*.doge` program with its
+   `.out` that shows a reader the feature, and for a bug fix or an error path a case in
+   `crates/dogelang/tests/parity/cases` (its `.stdout` and `.stderr` pin the output on both
+   engines).
 3. Run `scripts/verify.sh --fast` while iterating and `scripts/verify.sh` before you push. It runs
    everything CI runs, in the same order.
 4. Add a line under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for anything a user can
