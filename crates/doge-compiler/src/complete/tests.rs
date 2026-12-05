@@ -141,8 +141,19 @@ fn a_loop_variable_and_a_caught_error_are_offered_only_inside_their_block() {
     assert!(has(6, 12, "aa"));
 }
 
-/// A scratch project: `main.doge` beside `helper.doge`, and a dependency `greet`.
-fn project(tag: &str) -> (std::path::PathBuf, DependencyMap) {
+/// A scratch project, removed on drop: `main.doge` beside `helper.doge`, and a dependency `greet`.
+struct Project {
+    root: PathBuf,
+    deps: DependencyMap,
+}
+
+impl Drop for Project {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
+fn project(tag: &str) -> Project {
     let root = std::env::temp_dir().join(format!("doge-complete-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("lib/greet")).expect("create the project");
@@ -168,16 +179,20 @@ fn project(tag: &str) -> (std::path::PathBuf, DependencyMap) {
             ..Default::default()
         },
     );
-    (root, deps)
+    Project { root, deps }
 }
 
 #[test]
 fn a_project_offers_its_modules_dependencies_and_their_members() {
-    let (root, deps) = project("members");
-    let main = root.join("main.doge").to_string_lossy().into_owned();
+    let project = project("members");
+    let main = project
+        .root
+        .join("main.doge")
+        .to_string_lossy()
+        .into_owned();
     let overlay = HashMap::new();
     let around = Surroundings {
-        deps: &deps,
+        deps: &project.deps,
         overlay: &overlay,
     };
     let at = |source: &str, line, col| -> Vec<String> {
@@ -198,5 +213,4 @@ fn a_project_offers_its_modules_dependencies_and_their_members() {
     );
     assert!(!modules.contains(&"main".to_string()));
     assert!(complete(&main, "so helper\nbark helper.\n", 2, 13).is_empty());
-    let _ = std::fs::remove_dir_all(&root);
 }
