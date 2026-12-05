@@ -429,7 +429,7 @@ impl Walk<'_> {
             Expr::SuperCall { args, .. } => self.exprs(args),
             Expr::StrInterp { parts, .. } => {
                 for part in parts {
-                    if let InterpPart::Expr(hole) = part {
+                    if let InterpPart::Expr(hole, _) = part {
                         self.expr(hole);
                     }
                 }

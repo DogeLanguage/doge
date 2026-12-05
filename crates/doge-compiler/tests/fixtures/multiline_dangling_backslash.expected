@@ -1,0 +1,7 @@
+very escape. much confuse. (error E0106)
+
+  tests/fixtures/multiline_dangling_backslash.doge:2:25
+  2 |     ends in a backslash \
+    |                         ^ a \ at the end of a line escapes nothing
+
+such fix: write \\ for a backslash

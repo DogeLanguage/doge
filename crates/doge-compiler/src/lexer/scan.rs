@@ -16,6 +16,9 @@ impl Lexer {
     /// Returns the index just past the consumed token.
     pub(super) fn lex_word(&mut self, chars: &[char], ln: u32, start: usize) -> usize {
         let end = word_end(chars, start);
+        if end == start + 1 && chars[start] == 'r' && chars.get(end) == Some(&'"') {
+            return self.lex_raw_string(chars, ln, start);
+        }
         let word: String = chars[start..end].iter().collect();
 
         // `oh no` fusion: after reading `oh`, peek the next word on this line.

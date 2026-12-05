@@ -1,0 +1,7 @@
+very multiline. much crowded. (error E0115)
+
+  tests/fixtures/multiline_crowded.doge:1:9
+  1 | bark """much text"""
+    |         ^^^^^^^^^^^^ text after an opening """ is not allowed
+
+such fix: start the text on the next line, and close the string with """ on a line of its own

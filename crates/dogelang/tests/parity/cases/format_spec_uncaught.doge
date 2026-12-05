@@ -1,0 +1,5 @@
+such price = 2.5
+bark "before"
+bark "total: {price:>8x}"
+bark "never"
+wow

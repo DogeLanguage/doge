@@ -286,7 +286,7 @@ impl Resolver<'_> {
             Expr::SuperCall { method, args, span } => self.super_call(method, args, *span, scope),
             Expr::StrInterp { parts, .. } => {
                 for part in parts {
-                    if let InterpPart::Expr(hole) = part {
+                    if let InterpPart::Expr(hole, _) = part {
                         self.expr(hole, scope)?;
                     }
                 }

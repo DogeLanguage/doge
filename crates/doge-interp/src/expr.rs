@@ -3,9 +3,9 @@
 
 use doge_compiler as dc;
 use doge_runtime::{
-    add, attr_get_or_bind, bitand, bitnot, bitor, bitxor, div, eq, floordiv, ge, gt, in_,
-    index_get, interp, le, lt, mul, ne, neg, not_, not_in, not_set, pow, rem, shl, shr, slice_get,
-    sub, DogeError, DogeResult, Value,
+    add, attr_get_or_bind, bitand, bitnot, bitor, bitxor, div, eq, floordiv, format_value, ge, gt,
+    in_, index_get, interp, le, lt, mul, ne, neg, not_, not_in, not_set, pow, rem, shl, shr,
+    slice_get, sub, DogeError, DogeResult, FormatSpec, Value,
 };
 
 use crate::Interp;
@@ -164,7 +164,12 @@ impl Interp {
         for part in parts {
             match part {
                 dc::InterpPart::Lit(text) => rendered.push(self.str_literal(text)),
-                dc::InterpPart::Expr(hole) => rendered.push(self.eval(hole, cx)?),
+                dc::InterpPart::Expr(hole, None) => rendered.push(self.eval(hole, cx)?),
+                dc::InterpPart::Expr(hole, Some(spec)) => {
+                    let value = self.eval(hole, cx)?;
+                    let formatted = format_value(&value, &runtime_spec(spec));
+                    rendered.push(self.at(formatted, cx, spec.span)?);
+                }
             }
         }
         Ok(interp(&rendered))
@@ -335,5 +340,30 @@ impl Interp {
                     .ok_or_else(|| not_set(&format!("{base}.{member}")))
             }
         }
+    }
+}
+
+/// The runtime's copy of a spec the compiler read.
+fn runtime_spec(spec: &dc::FormatSpec) -> FormatSpec {
+    let dc::FormatSpec {
+        fill,
+        align,
+        sign,
+        zero,
+        width,
+        grouping,
+        precision,
+        kind,
+        span: _,
+    } = *spec;
+    FormatSpec {
+        fill,
+        align,
+        sign,
+        zero,
+        width,
+        grouping,
+        precision,
+        kind,
     }
 }

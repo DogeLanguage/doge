@@ -71,7 +71,7 @@ impl Parser<'_> {
         for segment in segments {
             match segment {
                 StrSegment::Lit(text) => parts.push(InterpPart::Lit(text)),
-                StrSegment::Hole(mut tokens) => {
+                StrSegment::Hole { mut tokens, spec } => {
                     let end_span = tokens.last().map(|t| t.span).unwrap_or(span);
                     tokens.push(Token {
                         kind: TokenKind::Eof,
@@ -84,7 +84,7 @@ impl Parser<'_> {
                     if !sub.is(&TokenKind::Eof) {
                         return Err(sub.unexpected("one expression in this {…} hole"));
                     }
-                    parts.push(InterpPart::Expr(expr));
+                    parts.push(InterpPart::Expr(expr, spec));
                 }
             }
         }

@@ -1,0 +1,15 @@
+very format. much wide. (error E0121)
+
+  tests/fixtures/format_too_wide.doge:1:11
+  1 | bark "{3:>100000}"
+    |           ^^^^^^ a width of 100000 is more than doge pads to (65535 at most)
+
+such fix: use a width of at most 65535
+
+very format. much wide. (error E0121)
+
+  tests/fixtures/format_too_wide.doge:2:11
+  2 | bark "{3:.70000f}"
+    |           ^^^^^ a precision of 70000 is more than doge writes (65535 at most)
+
+such fix: use a precision of at most 65535

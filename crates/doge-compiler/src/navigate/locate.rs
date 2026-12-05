@@ -75,8 +75,8 @@ fn flatten(tokens: Vec<Token>, out: &mut Vec<Token>) {
     for token in tokens {
         if let TokenKind::StrInterp(segments) = &token.kind {
             for segment in segments {
-                if let StrSegment::Hole(hole) = segment {
-                    flatten(hole.clone(), out);
+                if let StrSegment::Hole { tokens, .. } = segment {
+                    flatten(tokens.clone(), out);
                 }
             }
         }

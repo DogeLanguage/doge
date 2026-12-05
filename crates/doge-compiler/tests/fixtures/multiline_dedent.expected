@@ -1,0 +1,7 @@
+very multiline. much dedent. (error E0116)
+
+  tests/fixtures/multiline_dedent.doge:3:3
+  3 |   such less
+    |   ^^^^^^^^^ this line is indented less than the closing """
+
+such fix: indent it at least as far as the closing """

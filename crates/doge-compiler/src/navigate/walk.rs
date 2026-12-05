@@ -167,7 +167,7 @@ impl<'p> Binder<'p> {
             }
             Expr::StrInterp { parts, .. } => {
                 for part in parts {
-                    if let InterpPart::Expr(hole) = part {
+                    if let InterpPart::Expr(hole, _) = part {
                         self.walk_expr(at, hole);
                     }
                 }

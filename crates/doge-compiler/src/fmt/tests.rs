@@ -119,3 +119,14 @@ fn number_literals_keep_their_spelling() {
         "bark 0XFF + 0o17\nbark 1_000_000 * 0b1010\nbark [2.5E-3, 1e1_0]\nwow\n"
     );
 }
+
+#[test]
+fn keeps_multiline_strings_and_specs_as_written() {
+    let source = "if true:\n  such s = \"\"\"\n      much {x:>5}\n\n    wow\n    \"\"\".upper()  # done\n  bark   r\"\\d\"\nwow\n";
+    assert_eq!(
+        fmt(source),
+        "if true:\n    such s = \"\"\"\n      much {x:>5}\n\n    wow\n    \"\"\".upper()  # done\n    bark r\"\\d\"\nwow\n"
+    );
+    let call = "such xs = [\"\"\"\n    a\n    \"\"\", \"{1:03}\"]\nwow\n";
+    assert_eq!(fmt(call), call);
+}

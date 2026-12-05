@@ -1,6 +1,6 @@
 use num_bigint::BigInt;
 
-use crate::ast::BinOp;
+use crate::ast::{BinOp, FormatSpec};
 
 /// A source range: `start..end` are byte offsets into the file, `line`/`col` the
 /// 1-based position of its first character and `end_line`/`end_col` the position
@@ -61,11 +61,15 @@ pub struct Token {
 
 /// One piece of an interpolated string literal (`"a {b} c"`): either literal
 /// text or a `{…}` hole already lexed into its own token stream (with real
-/// source spans, so downstream diagnostics point at the right column).
+/// source spans, so downstream diagnostics point at the right column) and its
+/// format spec, if it has one.
 #[derive(Debug, Clone, PartialEq)]
 pub enum StrSegment {
     Lit(String),
-    Hole(Vec<Token>),
+    Hole {
+        tokens: Vec<Token>,
+        spec: Option<FormatSpec>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]

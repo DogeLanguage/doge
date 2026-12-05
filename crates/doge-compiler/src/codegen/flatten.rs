@@ -76,6 +76,15 @@ pub(super) fn later_may_fail<'e>(exprs: impl IntoIterator<Item = &'e Expr>) -> b
     exprs.into_iter().skip(1).any(may_fail)
 }
 
+/// Whether an interpolation part can fail: a hole whose expression can, or one
+/// with a format spec, which the value may not suit.
+pub(super) fn part_may_fail(part: &InterpPart) -> bool {
+    match part {
+        InterpPart::Lit(_) => false,
+        InterpPart::Expr(hole, spec) => spec.is_some() || may_fail(hole),
+    }
+}
+
 /// Whether the code emitted for `expr` can fail, conservatively: only literals,
 /// names, and what is built from them alone never do.
 pub(super) fn may_fail(expr: &Expr) -> bool {
@@ -99,9 +108,7 @@ pub(super) fn may_fail(expr: &Expr) -> bool {
             otherwise,
             ..
         } => may_fail(cond) || may_fail(then) || may_fail(otherwise),
-        Expr::StrInterp { parts, .. } => parts
-            .iter()
-            .any(|part| matches!(part, InterpPart::Expr(hole) if may_fail(hole))),
+        Expr::StrInterp { parts, .. } => parts.iter().any(part_may_fail),
         _ => true,
     }
 }
