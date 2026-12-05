@@ -1129,7 +1129,10 @@ Fix: use a member the hint lists.
 
 Headline: `very module. much confuse.`
 
-A module is used as a value or called, or a module constant is called like a function.
+A module is used as a value or called, or a module constant is called like a function: a stdlib
+constant, or a user module's constant whose value is a literal, a comprehension, or an operator's
+result. A user module's constant that may hold a function (`so TRIPLE = much x: x * 3`) is called
+through its value, like a variable.
 
 ```doge
 so nerd

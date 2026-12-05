@@ -308,7 +308,8 @@ impl Resolver<'_> {
     }
 
     /// `utils.member(…)` on a user module: a constructor for one of its classes,
-    /// or one of its functions, bound like a local call.
+    /// one of its functions, bound like a local call, or a call through the value
+    /// of one of its constants.
     fn user_module_call<'s>(
         &self,
         module_name: &str,
@@ -323,8 +324,12 @@ impl Resolver<'_> {
         }
         let table = self.index.file(fid);
         let Some(params) = table.funcs.get(member) else {
-            if table.consts.contains(member) {
+            if table.plain_consts.contains(member) {
                 return Err(self.constant_called(module_name, member, site.span));
+            }
+            if table.consts.contains(member) {
+                self.positional_only(site, DYNAMIC_CALLEE_HINT)?;
+                return self.exprs(site.args, scope);
             }
             return Err(self.unknown_user_member(module_name, fid, member, site.span));
         };

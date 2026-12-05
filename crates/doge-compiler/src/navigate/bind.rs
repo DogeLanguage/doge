@@ -131,7 +131,7 @@ impl<'p> Binder<'p> {
 
     /// Where `res`, as the resolver wrote it for `name` in the innermost frame
     /// of file `file`, lives: a captured cell is followed out to the frame that
-    /// owns it.
+    /// owns it, or the global cell of a top-level loop.
     pub(super) fn binding(&self, file: u32, name: &str, res: Res) -> Option<Binding> {
         match res {
             Res::Local(_) | Res::Cell(_) => {
@@ -144,6 +144,9 @@ impl<'p> Binder<'p> {
                         _ => None,
                     };
                     match captured {
+                        Some((_, outer)) if !outer.is_frame() => {
+                            return self.binding(file, name, *outer)
+                        }
                         Some((_, outer)) => {
                             depth = depth.checked_sub(1)?;
                             res = *outer;

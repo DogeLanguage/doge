@@ -894,6 +894,9 @@ and its own imports. A loose top-level statement (a `bark`, a loop, a bare
 expression) is a compile error: importing a module never runs its code, it only
 makes its definitions available. A module's constants are evaluated once, at
 program start, in dependency order (a module before anything that imports it).
+A constant may hold a `much` function (`so TRIPLE = much x: x * 3`), and
+`utils.TRIPLE(5)` calls it through its value; calling a constant whose value is a
+literal, a comprehension, or an operator's result is a compile error.
 
 A module may import other user modules (and the built-in modules). A circular
 import — two files that import each other — is a compile error naming the cycle.

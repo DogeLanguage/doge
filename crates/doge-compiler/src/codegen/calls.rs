@@ -224,7 +224,8 @@ impl Codegen {
     }
 
     /// A user module member call `utils.square(args)`: a constructor for one of
-    /// the module's classes, or a direct call to its function's mangled wrapper.
+    /// the module's classes, a direct call to its function's mangled wrapper, or a
+    /// call through one of its constants' values.
     pub(super) fn user_module_call(
         &self,
         fid: u32,
@@ -235,6 +236,16 @@ impl Codegen {
     ) -> String {
         if let Some(class) = emit.index.class_in(fid, member) {
             return self.constructor_call(class, arguments, span, emit);
+        }
+        if emit.index.file(fid).consts.contains(member) {
+            positional_only(arguments.1);
+            let read = format!(
+                "global_get(&env.{}, \"{}\")",
+                field_name(fid, member),
+                escape_str(member)
+            );
+            let callee = self.fail(emit, read, span);
+            return self.indirect_call(&callee, arguments.0, span, emit);
         }
         let params = emit.index.file(fid).funcs.get(member).expect(
             "compiler bug: the checker rejects calling a module member that is not a function",

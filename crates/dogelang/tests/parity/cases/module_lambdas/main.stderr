@@ -1,0 +1,9 @@
+very error. much broken. (TypeError)
+
+  helpers.doge:6:13 in apply_all
+  6 |     return [f(x) for f in fs]
+    |             ^^^^ much (line 12) takes 0 arguments, got 1
+
+  from main.doge:12:6
+  12 | bark helpers.apply_all([much: 0], 1)
+     |      -------------------------------
