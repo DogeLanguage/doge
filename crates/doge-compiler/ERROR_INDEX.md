@@ -650,7 +650,8 @@ A `much` function inside a function that calls itself through the variable it is
 (`such walk = much n: … walk(n - 1)`) reads that variable before its line finishes; the hint says
 to define it as a function, `such walk much n:` … `wow`, instead.
 
-Fix: declare it first (`such nmae = …`), or fix the spelling.
+Fix: declare it first (`such nmae = …`), or fix the spelling. A standard library module used without
+its import (`nerd.sqrt(4)`) gets the import to add: `so nerd`.
 
 ### E0302: name defined twice
 
@@ -1545,8 +1546,8 @@ Fix: write the call in its new form, here `"wow".upper()`, then delete `so strin
 
 Headline: `very manifest. much confuse.`
 
-A project's `doge.toml` is missing, unreadable, or not in the shape doge reads; the message names
-the line and the problem.
+A project's `doge.toml` is missing, unreadable, or not in the shape doge reads, or the `entry` it
+names does not exist; the message names the line and the problem.
 
 Fix: follow the manifest format in docs/PACKAGING.md.
 

@@ -79,7 +79,7 @@ pub struct UsageError {
 }
 
 impl UsageError {
-    fn new(command: Option<&'static Command>, problem: String) -> UsageError {
+    pub fn new(command: Option<&'static Command>, problem: String) -> UsageError {
         UsageError {
             command,
             problem,
@@ -87,7 +87,7 @@ impl UsageError {
         }
     }
 
-    fn fix(mut self, fix: Option<String>) -> UsageError {
+    pub fn fix(mut self, fix: Option<String>) -> UsageError {
         self.fix = fix;
         self
     }
@@ -132,6 +132,14 @@ pub fn usage_line(command: &Command) -> String {
 }
 
 pub fn parse(args: &[OsString]) -> Result<Invocation, UsageError> {
+    let invocation = parse_top(args);
+    if invocation.is_err() && asks_for_help(args, &[GLOBAL_FLAGS, TOP_FLAGS], true) {
+        return Ok(Invocation::Help(None));
+    }
+    invocation
+}
+
+fn parse_top(args: &[OsString]) -> Result<Invocation, UsageError> {
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         if arg == OPTIONS_END {
@@ -173,6 +181,21 @@ pub fn lookup_command(name: &OsStr) -> Result<&'static Command, UsageError> {
 }
 
 fn parse_command(command: &'static Command, args: &[OsString]) -> Result<Invocation, UsageError> {
+    let forwards = command
+        .operands
+        .iter()
+        .any(|operand| operand.arity == Arity::Forwarded);
+    let invocation = parse_command_args(command, args);
+    if asks_for_help(args, &[command.flags, GLOBAL_FLAGS], forwards) {
+        return Ok(Invocation::Help(Some(command)));
+    }
+    invocation
+}
+
+fn parse_command_args(
+    command: &'static Command,
+    args: &[OsString],
+) -> Result<Invocation, UsageError> {
     let mut parsed = Parsed {
         command,
         values: Vec::new(),
@@ -230,10 +253,15 @@ fn check_operands(parsed: &Parsed) -> Result<(), UsageError> {
         .operands
         .iter()
         .filter(|operand| operand.arity == Arity::Required);
+    let actions: Vec<&str> = command.actions.iter().map(|known| known.name).collect();
     if let Some(missing) = required.clone().nth(parsed.operands.len()) {
+        let what = match actions.as_slice() {
+            [] => missing.help.to_string(),
+            names => one_of(names),
+        };
         return Err(parsed.usage_error(format!(
-            "doge {} needs <{}>: {}",
-            command.name, missing.name, missing.help
+            "doge {} needs <{}>: {what}",
+            command.name, missing.name
         )));
     }
     let unbounded = command
@@ -256,22 +284,57 @@ fn check_operands(parsed: &Parsed) -> Result<(), UsageError> {
         };
         return Err(parsed.usage_error(problem));
     }
-    if let (false, Some(action)) = (command.actions.is_empty(), parsed.operand(0)) {
+    if let (false, Some(action)) = (actions.is_empty(), parsed.operand(0)) {
         let action = action.to_string_lossy();
-        if !command.actions.iter().any(|known| known.name == action) {
-            let names: Vec<&str> = command.actions.iter().map(|known| known.name).collect();
-            let fix = doge_compiler::best_match(&action, names.iter().copied())
+        if !actions.contains(&action.as_ref()) {
+            let fix = doge_compiler::best_match(&action, actions.iter().copied())
                 .map(|name| format!("did you mean doge {} {name}?", command.name));
             return Err(parsed
                 .usage_error(format!(
                     "doge {} takes {}, not {action}",
                     command.name,
-                    one_of(&names)
+                    one_of(&actions)
                 ))
                 .fix(fix));
         }
     }
     Ok(())
+}
+
+/// `-h`/`--help` among a command's own arguments wins over any mistake in them,
+/// as the help text promises: up to `--`, and with `stop_at_operand`, up to the
+/// first operand (a forwarding command's script, or `doge`'s command name).
+fn asks_for_help(args: &[OsString], flags: &[&'static [Flag]], stop_at_operand: bool) -> bool {
+    let takes_value = |text: &str| {
+        let separate = |flag: &&Flag| {
+            flag.value.is_some()
+                && (text.strip_prefix("--") == Some(&flag.long[2..])
+                    || (text.len() == 2 && text[1..].chars().next() == flag.short))
+        };
+        flags
+            .iter()
+            .flat_map(|group| group.iter())
+            .any(|flag| separate(&flag))
+    };
+    let mut value_next = false;
+    for arg in args {
+        if arg == OPTIONS_END {
+            return false;
+        }
+        let text = arg.to_string_lossy();
+        if text == "-h" || text == HELP.long {
+            return true;
+        }
+        if std::mem::take(&mut value_next) {
+            continue;
+        }
+        match option_text(arg) {
+            Some(text) => value_next = takes_value(&text),
+            None if stop_at_operand => return false,
+            None => {}
+        }
+    }
+    false
 }
 
 /// `arg` as option text when it is one: starts with `-` and is more than `-`
@@ -332,9 +395,11 @@ fn read_option(
         }
         return Ok((flag, None));
     };
-    let value = match inline {
-        Some(value) => OsString::from(value),
-        None => rest.next().cloned().ok_or_else(|| {
+    let value = inline
+        .map(OsString::from)
+        .or_else(|| rest.next().cloned())
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| {
             UsageError::new(
                 command,
                 format!(
@@ -343,8 +408,7 @@ fn read_option(
                     flag.long
                 ),
             )
-        })?,
-    };
+        })?;
     if !flag.choices.is_empty() {
         let given = value.to_string_lossy();
         if !flag.choices.contains(&given.as_ref()) {
@@ -428,6 +492,17 @@ mod tests {
     }
 
     #[test]
+    fn an_empty_value_is_refused() {
+        for list in [
+            &["build", "--target", ""][..],
+            &["build", "--target="],
+            &["build", "-o", ""],
+        ] {
+            assert!(problem(list).contains("needs a value"), "{list:?}");
+        }
+    }
+
+    #[test]
     fn a_repeated_option_is_refused() {
         assert!(problem(&["build", "-oout", "--output=x"]).contains("-o/--output is given twice"));
     }
@@ -458,6 +533,24 @@ mod tests {
         ));
         let parsed = run(&["bark", "s.doge", "--help"]);
         assert_eq!(parsed.forwarded, args(&["--help"]));
+        for list in [
+            &["check", "--bogus", "--help"][..],
+            &["check", "--format", "xml", "--help"],
+            &["fmt", "--check", "--check", "-h"],
+            &["bark", "--bogus", "--help"],
+            &["test", "--filter", "--help"],
+            &["--bogus", "--help"],
+        ] {
+            assert!(
+                matches!(parse(&args(list)), Ok(Invocation::Help(_))),
+                "{list:?}"
+            );
+        }
+        assert!(
+            parse(&args(&["check", "--", "--help"])).is_ok_and(|i| matches!(i, Invocation::Run(_)))
+        );
+        let parsed = run(&["bark", "--color", "never", "s.doge", "-h"]);
+        assert_eq!(parsed.forwarded, args(&["-h"]));
     }
 
     #[test]

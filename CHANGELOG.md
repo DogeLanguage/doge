@@ -350,6 +350,19 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   (`self.MAKE(3)`) is called through its value, before the method of that name. Before, such a
   call was an `AttrError`, and a field named like a method was skipped. Rename a field that
   shares a method's name to keep calling the method.
+- **Breaking:** `doge.toml` refuses a dependency alias that is a standard library module's name
+  (it could never be imported: the module wins) and an `entry` outside the project (absolute or
+  with `..`). Rename the alias, and keep the entry inside the project.
+- `doge fmt` keeps a file's CRLF line endings (rustfmt's `Auto` style) and refuses a file you
+  may not write instead of replacing it.
+- `doge lsp` exits 1 when `exit` comes without `shutdown`, as the protocol asks, and exits when
+  its client closes stdin instead of running on.
+- `-h`/`--help` wins over any mistake among a command's options (`doge check --bogus --help`
+  prints help), and an empty option value (`--target ''`) is a usage error.
+- `doge build -` names the binary `doge_program`, not `<stdin>`.
+- A doge bug report from a generated program that failed to build exits 101, as a panic does.
+- An unknown name that is a standard library module (`nerd.sqrt(4)` without `so nerd`) suggests
+  the import, as a fix editors can apply.
 
 ### Deprecated
 
@@ -399,6 +412,21 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 - `doge test` says "the only test was left out" for a single filtered test, warns about a
   `test` function with parameters instead of skipping it silently, and shows files from a
   project subdirectory through `..` instead of as absolute paths.
+- `doge build` refuses to write the binary over a file of the program (`doge build -o s.doge
+  s.doge`, or `doge build hi` for a script named `hi`) instead of destroying the source.
+- A relative `DOGE_CACHE_DIR` is taken from the current directory; before, every build after the
+  first compile failed.
+- File-system failures in `doge build`, `fmt`, `new`, `test --junit`, `cache`, and dependency
+  fetches name the cause in plain words with a fix, never raw OS error text.
+- A missing project entry is reported at the `entry` line of `doge.toml`, with a fix there.
+- Language server: renaming to a built-in class name (`Error`) is refused, as a builtin's name is.
+- Language server completion offers the user modules and dependencies a file can import (after
+  `so `) and their members (after `helper.` and `helper.Point.`), and no longer offers a loop
+  variable or a caught error's name outside its block. Hover, go to definition, and references
+  work through `module.Class.CONST`.
+- `doge init <dir>` says to `cd <dir>` first; `doge cache` with no action lists `clean` and `dir`;
+  `doge update` outside a project says to cd into one.
+- JUnit: a test file that does not compile reports `time="0.000"`, not `-0.000`.
 - In the REPL, a line typed right after the `wow` that closes a function or class is an entry
   of its own and its value is echoed, instead of joining the definition's entry.
 - `range(0, step = 2)` passed the checker and then crashed the compiler; `range` takes its

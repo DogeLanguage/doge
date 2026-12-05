@@ -40,6 +40,69 @@ pub fn is_plain_file_name(name: &str) -> bool {
         && !name.contains(['/', '\\'])
 }
 
+/// Whether `a` and `b` are one existing file, through any links or spelling.
+pub fn same_file(a: &Path, b: &Path) -> bool {
+    match (std::fs::metadata(a), std::fs::metadata(b)) {
+        (Ok(first), Ok(second)) => same_identity(a, &first, b, &second),
+        _ => false,
+    }
+}
+
+#[cfg(unix)]
+fn same_identity(_: &Path, a: &std::fs::Metadata, _: &Path, b: &std::fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    a.dev() == b.dev() && a.ino() == b.ino()
+}
+
+#[cfg(not(unix))]
+fn same_identity(a: &Path, _: &std::fs::Metadata, b: &Path, _: &std::fs::Metadata) -> bool {
+    matches!(
+        (std::fs::canonicalize(a), std::fs::canonicalize(b)),
+        (Ok(a), Ok(b)) if a == b
+    )
+}
+
+/// The report for a file `doge` could not write, with the operating system's
+/// reason and the fix for it.
+pub fn write_problem(path: &Path, err: &std::io::Error) -> String {
+    use std::io::ErrorKind;
+    let (headline, fix) = match err.kind() {
+        ErrorKind::NotFound => (
+            "very folder. much missing.",
+            "create the missing directory first, or pick another path",
+        ),
+        ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => (
+            "very file. much locked.",
+            "change its permissions so you may write there, or pick another path",
+        ),
+        ErrorKind::IsADirectory => (
+            "very folder. much confuse.",
+            "move that directory out of the way, or pick another path",
+        ),
+        ErrorKind::NotADirectory => (
+            "very folder. much confuse.",
+            "a part of the path is a file, not a directory: fix the path",
+        ),
+        ErrorKind::StorageFull => (
+            "very disk. much full.",
+            "free some disk space, then try again",
+        ),
+        ErrorKind::ResourceBusy | ErrorKind::ExecutableFileBusy => (
+            "very file. much busy.",
+            "stop whatever is using it, then try again",
+        ),
+        _ => (
+            "very disk. much sad.",
+            "check the path and its permissions, then try again",
+        ),
+    };
+    format!(
+        "{headline}\n\n  doge could not write {}: {}\n\nsuch fix: {fix}",
+        path.display(),
+        doge_runtime::os_problem(err)
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -92,6 +155,26 @@ mod tests {
         assert!(is_plain_file_name("my-app.exe"));
         for name in ["", ".", "..", "../app", "a/b", "/abs", r"a\b"] {
             assert!(!is_plain_file_name(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_file_problem_names_the_cause_and_its_fix_without_os_codes() {
+        use std::io::{Error, ErrorKind};
+        let path = Path::new("out/x");
+        let missing = write_problem(path, &Error::from(ErrorKind::NotFound));
+        assert_eq!(
+            missing,
+            "very folder. much missing.\n\n  doge could not write out/x: not found\n\n\
+             such fix: create the missing directory first, or pick another path"
+        );
+        let locked = write_problem(path, &Error::from(ErrorKind::PermissionDenied));
+        assert!(locked.starts_with("very file. much locked."), "{locked}");
+        #[cfg(unix)]
+        for code in [2, 13, 20, 21] {
+            let report = write_problem(path, &Error::from_raw_os_error(code));
+            assert!(!report.contains("os error"), "{report}");
+            assert!(!report.starts_with("very disk. much sad."), "{report}");
         }
     }
 }

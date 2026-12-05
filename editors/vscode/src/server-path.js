@@ -1,8 +1,8 @@
 'use strict';
 
 // Finds the doge executable the way a shell would, so a missing one is reported
-// with install instructions before the language client tries to spawn it. Kept
-// vscode-free so it is unit-testable.
+// with install instructions before the language client tries to spawn it, and names
+// the documents it serves. Kept vscode-free so it is unit-testable.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -38,4 +38,11 @@ function resolveCommand(command, env = process.env, platform = process.platform)
   return null;
 }
 
-module.exports = { serverCommand, resolveCommand };
+// The documents the server checks: files on disk and unsaved buffers. Other schemes, such as
+// the old revision in a git diff, are not the user's program.
+const DOCUMENT_SELECTOR = [
+  { scheme: 'file', language: 'doge' },
+  { scheme: 'untitled', language: 'doge' },
+];
+
+module.exports = { serverCommand, resolveCommand, DOCUMENT_SELECTOR };

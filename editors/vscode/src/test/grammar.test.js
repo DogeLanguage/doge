@@ -138,3 +138,19 @@ test('raw, multiline, and format-spec scopes', () => {
   }
   assert.equal(matchAt(spec, '{xs[1:2]}'), -1, 'a slice colon is not a spec');
 });
+
+test('a hole balances nested braces, so a set or dict inside it does not end it', () => {
+  const includes = (rule) => rule.patterns.map((p) => p.include);
+  const hole = grammar.repository['string-content'].patterns.find(
+    (p) => p.name === 'meta.interpolation.doge'
+  );
+  assert.deepEqual(includes(hole), ['#format-spec', '#hole-code']);
+  const code = grammar.repository['hole-code'];
+  assert.ok(includes(code).includes('#strings'), 'a hole may hold a string');
+  assert.ok(includes(code).includes('#hole-braces'));
+  assert.ok(!includes(code).includes('#format-spec'), 'a dict colon is not a spec');
+  const braces = grammar.repository['hole-braces'];
+  assert.equal(braces.begin, '\\{');
+  assert.equal(braces.end, '\\}');
+  assert.deepEqual(includes(braces), ['#hole-code']);
+});

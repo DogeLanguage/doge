@@ -255,14 +255,21 @@ impl<'p> Binder<'p> {
         .then_some(id)
     }
 
-    /// What `obj.name` names statically: a module's member, or a method of the
-    /// object a method's `self` is.
+    /// What `obj.name` names statically: a module's member, a method of the
+    /// object a method's `self` is, or a constant of a class (`Point.ORIGIN`,
+    /// `shapes.Point.ORIGIN`).
     pub(super) fn member(&self, at: At, obj: &Expr, name: &str) -> Option<Target> {
-        let Expr::Ident {
-            name: base, res, ..
-        } = obj
-        else {
-            return None;
+        let (base, res) = match obj {
+            Expr::Ident { name, res, .. } => (name, res),
+            Expr::Attr {
+                obj: inner,
+                name: class,
+                ..
+            } => match self.member(at, inner, class)? {
+                Target::Symbol(class) => return self.class_constant(class, name),
+                _ => return None,
+            },
+            _ => return None,
         };
         let binding = self.binding(at.file, base, *res)?;
         if let Some(&class) = self.receivers.get(&binding) {
@@ -270,9 +277,7 @@ impl<'p> Binder<'p> {
         }
         let id = *self.bindings.get(&binding)?;
         if self.nav.symbols[id].kind == SymbolKind::Object {
-            let member = self.method_of(id, name)?;
-            let constant = self.nav.symbols[member].kind == SymbolKind::Constant;
-            return constant.then_some(Target::Symbol(member));
+            return self.class_constant(id, name);
         }
         match self.nav.symbols[id].import? {
             ImportOf::Stdlib(module) => {
@@ -286,6 +291,17 @@ impl<'p> Binder<'p> {
             }
             ImportOf::File(file) => self.exported(file, name).map(Target::Symbol),
         }
+    }
+
+    /// The constant `name` of the class `class` (its own or inherited), if `class`
+    /// is a class and has one.
+    fn class_constant(&self, class: usize, name: &str) -> Option<Target> {
+        if self.nav.symbols[class].kind != SymbolKind::Object {
+            return None;
+        }
+        let member = self.method_of(class, name)?;
+        let constant = self.nav.symbols[member].kind == SymbolKind::Constant;
+        constant.then_some(Target::Symbol(member))
     }
 
     /// The parameters a keyword argument to `callee` may name: a function's, or

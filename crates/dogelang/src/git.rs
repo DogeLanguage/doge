@@ -33,7 +33,10 @@ fn failed(message: String, hint: &str) -> FetchError {
 fn disk(err: std::io::Error) -> FetchError {
     FetchError {
         code: codes::DEPENDENCY_CACHE_UNWRITABLE,
-        message: format!("doge could not write its dependency cache: {err}"),
+        message: format!(
+            "doge could not write its dependency cache: {}",
+            doge_runtime::os_problem(&err)
+        ),
         hint: "free some disk space, or set DOGE_CACHE_DIR to a writable directory".to_string(),
     }
 }
@@ -164,7 +167,7 @@ fn commit_of(repo: &Path, spec: &str) -> Option<String> {
 fn run(command: &mut Command) -> Result<Output, String> {
     let output = command
         .output()
-        .map_err(|err| format!("git could not run: {err}"))?;
+        .map_err(|err| format!("git could not run: {}", doge_runtime::os_problem(&err)))?;
     if output.status.success() {
         return Ok(output);
     }

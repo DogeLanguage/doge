@@ -139,3 +139,10 @@ fn a_much_function_s_colon_keeps_its_space_even_in_brackets() {
         "bark [much x: x * 2 for x in xs if x]\nbark f(much: 1, many xs)\nbark xs[much x: x]\nbark xs[1:2]\nwow\n"
     );
 }
+
+#[test]
+fn keeps_the_line_endings_of_the_file() {
+    assert_eq!(fmt("bark \"hi\"\r\nwow\r\n"), "bark \"hi\"\r\nwow\r\n");
+    assert_eq!(fmt("bark  1\r\n\r\nwow\r\n"), "bark 1\r\n\r\nwow\r\n");
+    assert_eq!(fmt("bark  1\nwow\n"), "bark 1\nwow\n");
+}

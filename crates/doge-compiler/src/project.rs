@@ -46,6 +46,15 @@ impl DependencyMap {
     pub fn package(&self, root: &Path) -> Option<&ResolvedPackage> {
         self.packages.get(root)
     }
+
+    /// The root of the package that owns the canonical directory `home`: the
+    /// nearest ancestor (or `home` itself) in the map. `None` outside every
+    /// package (a bare script with no project).
+    pub(crate) fn owner_root(&self, home: &Path) -> Option<PathBuf> {
+        home.ancestors()
+            .find(|candidate| self.packages.contains_key(*candidate))
+            .map(Path::to_path_buf)
+    }
 }
 
 /// Why a `git_dir` closure could not provide a git dependency, reported at the
@@ -236,10 +245,10 @@ where
         DependencySource::Path(rel) => Ok(pkg.join(rel)),
         DependencySource::Git { url, rev } => git_dir(url, rev).map_err(|failure| {
             let failure = failure.into();
-            dependency_diag(
+            manifest_diag(
                 failure.code,
                 manifest_path,
-                dep,
+                Some(dep.line),
                 &failure.message,
                 &failure.hint,
             )
@@ -267,33 +276,62 @@ fn read_dep_manifest(
 }
 
 fn resolve_diag(manifest_path: &str, dep: &Dependency, message: &str, hint: &str) -> Diagnostic {
-    dependency_diag(
+    manifest_diag(
         codes::DEPENDENCY_UNRESOLVED,
         manifest_path,
-        dep,
+        Some(dep.line),
         message,
         hint,
     )
 }
 
-/// A dependency diagnostic anchored at the dependency's line in the declaring
-/// `doge.toml`.
-fn dependency_diag(
+/// A diagnostic at `line` of the `doge.toml` at `manifest_path` (a dependency's
+/// declaration, the `entry` key), or on the whole file without one.
+fn manifest_diag(
     code: Code,
     manifest_path: &str,
-    dep: &Dependency,
+    line: Option<u32>,
     message: &str,
     hint: &str,
 ) -> Diagnostic {
     let source = std::fs::read_to_string(manifest_path).unwrap_or_default();
-    Diagnostic::at(
-        code,
-        manifest_path,
-        &split_source_lines(&source),
-        line_span(&source, dep.line),
-        message,
-    )
-    .with_hint(hint)
+    let diag = match line {
+        Some(line) => Diagnostic::at(
+            code,
+            manifest_path,
+            &split_source_lines(&source),
+            line_span(&source, line),
+            message,
+        ),
+        None => Diagnostic::new(code, manifest_path, Span::default(), "", message),
+    };
+    diag.with_hint(hint)
+}
+
+/// The project's entry script, `[package].entry` under `root`, or E0701 at the
+/// `entry` line (on the whole manifest for the default) when nothing is there.
+pub fn entry_script(root: &Path, manifest: &Manifest) -> Result<PathBuf, Diagnostic> {
+    let entry = root.join(&manifest.entry);
+    if entry.exists() {
+        return Ok(entry);
+    }
+    let hint = match manifest.entry_line {
+        Some(_) => format!(
+            "fix [package].entry, which is relative to the project root, or create {}",
+            manifest.entry
+        ),
+        None => format!(
+            "create {}, or set entry = \"…\" under [package]",
+            manifest.entry
+        ),
+    };
+    Err(manifest_diag(
+        codes::MANIFEST_INVALID,
+        &root.join(MANIFEST_NAME).to_string_lossy(),
+        manifest.entry_line,
+        &format!("the project's entry {} does not exist", manifest.entry),
+        &hint,
+    ))
 }
 
 #[cfg(test)]

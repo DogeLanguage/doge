@@ -10,7 +10,7 @@ The `doge` binary and its build cache. Internals of the compile pipeline it driv
 | `doge new <name>` | create a project in a new directory: `doge.toml`, `main.doge`, a `greeting.doge` module with its test `test_greeting.doge`, `README.md`, `.gitignore`; starts a git repository ([Projects](#projects-and-dependencies)) |
 | `doge init [path] [--name <name>]` | the same in an existing directory (default `.`), keeping every file already there |
 | `doge bark [--locked] [script.doge \| -] [args…]` | compile (cached) and run, forwarding `args…` to the script (`env.args()`); exits with the script's own code. `-` reads the script from stdin; with no path, runs the current project's entry. Options go before the path |
-| `doge build [--locked] [-o/--output <path>] [--target <triple>] [script.doge \| -]` | compile (cached) and write the binary to `./<name>` (the package name, or the script stem; `.exe` for Windows), to `<path>`, or into `<path>` when it is a directory. `--target` builds for an installed Rust target (`rustup target add <triple>`) |
+| `doge build [--locked] [-o/--output <path>] [--target <triple>] [script.doge \| -]` | compile (cached) and write the binary to `./<name>` (the package name, or the script stem, or `doge_program` for stdin; `.exe` for Windows), to `<path>`, or into `<path>` when it is a directory. A destination that is one of the program's own files is a usage error, so the binary never replaces its source. `--target` builds for an installed Rust target (`rustup target add <triple>`) |
 | `doge check [--locked] [--format text\|json] [--deny-warnings] [paths… \| -]` | parse + checks only, no build: reports every compile error and warning a build would and prints nothing for a clean script. Takes scripts and directories (searched for `*.doge` as [`doge fmt`](#formatting) searches them; a directory with none gets a warning), each diagnostic printed once even when several checked scripts import its file; `-` checks stdin; with no path, the project's entry. With `--format json`, prints each diagnostic as a JSON line on stdout instead ([Diagnostics](#diagnostics)); with `--deny-warnings`, a warning fails the check too (exit 1) |
 | `doge fmt [--check] [--diff] [paths… \| -]` | format files and directories in place to canonical style ([Formatting](#formatting)) |
 | `doge test [--locked] [--filter <text>] [--nocapture] [--junit <file>] [paths…]` | discover and run test functions, reporting aggregate pass/fail ([Testing](#testing)) |
@@ -24,7 +24,8 @@ The `doge` binary and its build cache. Internals of the compile pipeline it driv
 ## Arguments and options
 
 - **Help and version.** `-h`/`--help` on `doge` or after any command prints its help to stdout
-  and exits 0, whatever else is on the line, so `doge new --help` creates nothing. `-V`/`--version`
+  and exits 0, whatever else is on the line (up to `--`, or `bark`'s script, whose arguments are
+  its own), so `doge new --help` creates nothing and `doge check --bogus --help` is no usage error. `-V`/`--version`
   prints `doge <version>`.
 - **Option syntax.** A long option takes its value after a space or an `=` (`--format json`,
   `--format=json`), a short one after a space or attached (`-o out`, `-oout`). Options may come
@@ -43,7 +44,7 @@ The `doge` binary and its build cache. Internals of the compile pipeline it driv
 - **Symbols.** `doge test` marks results with `✓`/`✗` when stdout is a terminal that shows
   Unicode: a Windows console, or elsewhere a locale (the first set of `LC_ALL`, `LC_CTYPE`, `LANG`)
   naming UTF-8. Otherwise, including in pipes and CI logs, it prints `ok`/`FAILED`.
-- **Mistakes.** An unknown command or option, a missing or extra argument, or a bad value is a
+- **Mistakes.** An unknown command or option, a missing or extra argument, or a bad or empty value is a
   usage error: `very usage. much confuse.` on stderr with the command's usage line and, for a near
   miss, a `did you mean` fix (`doge barc` suggests `doge bark`; a `.doge` file suggests `doge bark`).
   A path that is a directory, missing, unreadable, or not UTF-8 is reported as exactly that.
@@ -55,7 +56,7 @@ The `doge` binary and its build cache. Internals of the compile pipeline it driv
 | `0` | success: the script ran cleanly, the check passed, every test passed, nothing needed formatting |
 | `1` | failure: a compile error (or a warning under `check --deny-warnings`), an uncaught runtime error, a failed or missing test, a file `fmt --check`/`--diff` would change, a project, file, or toolchain problem |
 | `2` | usage error: the arguments do not fit the command |
-| `101` | a doge bug (`very bug. much sorry.`) |
+| `101` | a doge bug (`very bug. much sorry.`): a panic, or generated Rust that failed to build |
 | `128 + N` | `doge bark`'s script was killed by signal `N`; `141` when the reader of its output went away |
 | any other | `doge bark` exits with the script's own code (`env.exit(code)`) |
 
@@ -232,7 +233,8 @@ With no path it formats the project around the current directory (the directory 
 prints `such format: <path>` for each file it changed and never touches an already formatted
 one. A file is replaced whole: the new text goes to a temporary file in the same directory, which
 is renamed over the old one with its permissions (through a symbolic link, the target is
-replaced and the link stays).
+replaced and the link stays). A file you may not write is reported, not replaced. Line endings
+are kept: a file whose first line ends in CRLF stays CRLF, any other is written with LF.
 
 - `doge fmt -` formats stdin to stdout (and takes no other path).
 - `--check` writes nothing; it exits 1 and lists every file that needs formatting, for CI.
@@ -313,7 +315,9 @@ test fails, any file fails to compile, or no tests are found at all
 
 `doge lsp` runs the Doge language server, speaking the Language Server Protocol
 over stdin/stdout (`doge lsp --stdio` is the same: LSP clients conventionally
-append that flag). Editors spawn it to get:
+append that flag). It exits 0 after the client's `shutdown` and `exit`, and 1 when
+`exit` comes without `shutdown` or the client closes stdin, as the protocol asks. Editors
+spawn it to get:
 
 - **Diagnostics**: the same front end `doge check` runs (`load` + checks), so an
   editor squiggle matches exactly what the CLI reports: every error and warning.
@@ -323,28 +327,32 @@ append that flag). Editors spawn it to get:
   defined here`) is related information. A problem in an imported file is shown
   on that file, and cleared there once fixed; editing a module checks every open
   file that imports it again.
-- **Completion**: Doge keywords, the always-in-scope builtins, `so`-imported
-  module members (after `nerd.`, a deprecated one struck through), module names
-  (after `so `), and the names in scope at the cursor. Candidates come from the
-  same tables the compiler uses.
+- **Completion**: Doge keywords, the always-in-scope builtins, the members of an
+  imported stdlib module, user module, or dependency (after `nerd.` or `helper.`, a
+  deprecated one struck through; after `helper.Point.` or `Point.`, a class's
+  constants), module names after `so ` (the stdlib, the `.doge` files beside the
+  file, the project's dependencies), and the names in scope at the cursor (a loop
+  variable only in its loop, a caught error's name only in its handler). Candidates
+  come from the same tables and loader the compiler uses.
 - **Hover**: a function's or method's header (`such greet much name, mood = "happy"`)
   with the `#` comment lines just above its definition, an object's header and
   `init`, a constant's value, and for a builtin or stdlib member its call shape,
   what it returns, and its STDLIB.md description.
 - **Go to definition**, **find references**, and **document highlights**: every
-  name means what the compiler's resolver binds it to, into imported files through `module.name` and keyword
-  arguments. References to a top-level function, object, or constant cover every
+  name means what the compiler's resolver binds it to, into imported files through `module.name`,
+  `module.Class.CONST`, and keyword arguments. References to a top-level function, object, or constant cover every
   `.doge` file in the workspace folders. A method is found through `self.` and
   `super.`; a call on any other value is decided at run time, so it is not listed.
   Highlights mark each place in the file that binds or assigns the name as a write
   and every other use as a read.
 - **Rename**: a variable, parameter, function, object, or constant, in every file
   that names it (keyword arguments included). Doge refuses to rename a builtin, a
-  stdlib member, an import (rename the file instead), or a method (its calls are
-  found at run time), and refuses a new name that is not a plain name, is a
-  builtin or `self`, is already defined in that scope, would make a use of the
-  renamed name mean another binding, or would make a use of another binding of
-  the new name mean the renamed one.
+  stdlib member, an import (rename the file instead), a method, or a class
+  constant (calls and reads through an object are found at run time), and refuses
+  a new name that is not a plain name, is a builtin, a built-in class (`Error`),
+  or `self`, is already defined in that scope, would make a use of the renamed
+  name mean another binding, or would make a use of another binding of the new
+  name mean the renamed one.
 - **Outline** (document symbols): functions with their nested functions, objects
   with their methods, constants, and top-level variables.
 - **Formatting**: the whole document, exactly as `doge fmt` formats it.
@@ -404,7 +412,7 @@ Concurrent builds of one script are serialized by an OS lock on `build.lock`,
 released if its holder dies; late arrivals reuse the binary (on a terminal, doge
 says it is waiting, and prints `such compile. much wait.` before a build).
 
-The cache lives at `$DOGE_CACHE_DIR`, else the platform cache directory:
+The cache lives at `$DOGE_CACHE_DIR` (a relative one is taken from the current directory), else the platform cache directory:
 `~/Library/Caches/doge` on macOS, `%LOCALAPPDATA%\doge` on Windows,
 `$XDG_CACHE_HOME/doge` or `~/.cache/doge` elsewhere (`doge cache dir` prints it).
 At most once a day a build removes script entries, with their binaries, unused for

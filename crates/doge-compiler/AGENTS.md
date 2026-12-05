@@ -28,8 +28,8 @@ value *means* belongs in `doge-runtime`, not here.
   `BuiltinFn` table `BUILTINS`. Both are the single source for check, codegen, and the interpreter.
 - `codegen/` (Rust): `mod` + `program` + `names` + `analysis` + `callable` + `stmt` + `control` + `classes`
   + `assign` + `expr` + `scoped` + `flatten` + `calls` + `dispatch` + `zoom`.
-- `fmt/`: the formatter (`doge fmt`).
-- `complete.rs`: LSP completion over the keyword, builtin, module tables and AST scope facts.
+- `fmt/`: the formatter.
+- `complete/`: LSP completion: `mod` (keyword, builtin, module tables; imported modules) + `scope`.
 - `navigate/`: `mod` (`Navigation`) + `bind` + `declare` + `walk` + `locate` + `outline` + `hover`
   + `docs` (`stdlib_docs.tsv`: guard `hover_docs` writes it).
 - `diagnostics/`: `mod` (`Diagnostic`, `Suggestion`), `list` (`Diagnostics`), `codes`, `render`

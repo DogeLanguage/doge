@@ -34,7 +34,7 @@ pub use ast::{
 };
 pub use builtins::{builtin, is_builtin, BuiltinFn, BuiltinShape, NativeSignature, BUILTINS};
 pub use check::check_snippet;
-pub use complete::{complete, Completion, CompletionKind};
+pub use complete::{complete, complete_in_project, Completion, CompletionKind, Surroundings};
 pub use diagnostics::{
     arity_phrase, best_match, codes, explain, index_keys, split_source_lines, Code, Diagnostic,
     DiagnosticData, Diagnostics, Label, Severity, Suggestion, ERROR_LIMIT,
@@ -53,7 +53,8 @@ pub use navigate::{
 };
 pub use parser::{parse_repl, ReplParse, FRONT_END_STACK_BYTES, MAX_NESTING};
 pub use project::{
-    discover_root, read_manifest, resolve_project, DependencyMap, FetchError, ResolvedPackage,
+    discover_root, entry_script, read_manifest, resolve_project, DependencyMap, FetchError,
+    ResolvedPackage,
 };
 pub use resolve::{resolve_snippet, FileNames, GlobalSlot};
 pub use session::{ClassInfo, FuncInfo, ModuleInfo, SessionScope};

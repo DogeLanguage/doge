@@ -6,7 +6,14 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { serverCommand, resolveCommand } = require('../server-path');
+const { serverCommand, resolveCommand, DOCUMENT_SELECTOR } = require('../server-path');
+
+test('the server sees saved and unsaved doge files, never other schemes like git diffs', () => {
+  assert.deepEqual(DOCUMENT_SELECTOR, [
+    { scheme: 'file', language: 'doge' },
+    { scheme: 'untitled', language: 'doge' },
+  ]);
+});
 
 test('the setting names the command, defaulting to doge', () => {
   assert.equal(serverCommand(undefined), 'doge');

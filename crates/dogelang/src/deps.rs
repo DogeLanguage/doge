@@ -21,7 +21,7 @@ very project. much missing.
 
   doge found no doge.toml here or in any parent directory.
 
-such fix: run doge new <name>, or pass a script path";
+such fix: ";
 
 const LOCKED_FIX: &str = "run doge update (or build without --locked), then commit doge.lock";
 
@@ -92,7 +92,8 @@ pub fn locate<P: AsRef<Path> + ?Sized>(explicit: Option<&P>) -> Result<Located, 
             }
         }
         None => {
-            let root = current_root()?;
+            let root = current_root("run doge new <name>, or pass a script path")?;
+            doge_compiler::entry_script(&root, &doge_compiler::read_manifest(&root)?)?;
             resolve_at(&root, None, &Refresh::Nothing).map(|(located, _)| located)
         }
     }
@@ -115,17 +116,23 @@ pub fn locate_stdin(name: &str) -> Result<Located, Problem> {
     }
 }
 
-fn current_root() -> Result<PathBuf, String> {
+/// The project around the current directory; without one, a report ending in `fix`.
+fn current_root(fix: &str) -> Result<PathBuf, String> {
     let cwd = std::env::current_dir().map_err(|err| {
-        format!("very lost. much confuse.\n\n  doge could not read the current directory: {err}")
+        format!(
+            "very lost. much confuse.\n\n  doge could not read the current directory: {}\n\n\
+             such fix: cd into a directory that exists, then run it again",
+            doge_runtime::os_problem(&err)
+        )
     })?;
-    doge_compiler::discover_root(&cwd).ok_or_else(|| NO_PROJECT.to_string())
+    doge_compiler::discover_root(&cwd).ok_or_else(|| format!("{NO_PROJECT}{fix}"))
 }
 
 /// `doge update [alias]`: resolves every git dependency of the current project
 /// again (or the one the root `doge.toml` names `alias`) and rewrites `doge.lock`.
 pub fn update(alias: Option<&str>) -> Result<(), Problem> {
-    let root = current_root()?;
+    let root =
+        current_root("cd into the project whose doge.lock to update, then run doge update again")?;
     let refresh = match alias {
         None => Refresh::All,
         Some(alias) => {

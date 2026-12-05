@@ -60,6 +60,29 @@ fn completion_reads_a_utf16_cursor_past_an_astral_character() {
 }
 
 #[test]
+fn completion_offers_user_modules_and_their_members() {
+    let (workspace, mut client, _, main, _) = project("user-members");
+    let labels = |items: Value| -> Vec<String> {
+        items
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|item| item["label"].as_str().map(str::to_string))
+            .collect()
+    };
+    let members = client.at("textDocument/completion", &main, 2, 19, json!({}));
+    assert_eq!(labels(members), ["pad"]);
+    let scratch = workspace.file("scratch.doge", "");
+    client.open(&scratch, "so \nwow\n");
+    let modules = labels(client.at("textDocument/completion", &scratch, 0, 3, json!({})));
+    for name in ["nerd", "main", "other", "utils"] {
+        assert!(modules.contains(&name.to_string()), "{modules:?}");
+    }
+    assert!(!modules.contains(&"scratch".to_string()));
+    client.shutdown();
+}
+
+#[test]
 fn hover_shows_user_signatures_with_docs_and_stdlib_text() {
     let (_workspace, mut client, _, main, _) = project("hover");
     let pad = client.at("textDocument/hover", &main, 2, 20, json!({}));

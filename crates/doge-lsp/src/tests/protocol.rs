@@ -108,8 +108,18 @@ fn requests_after_shutdown_are_refused() {
         lsp_server::ErrorCode::InvalidRequest as i32
     );
     client.notify("exit", Value::Null);
-    let server = client.server.take().expect("the server thread");
-    server.join().expect("joins").expect("exits cleanly");
+    assert_eq!(client.end(), Ending::AfterShutdown);
+}
+
+#[test]
+fn ending_without_shutdown_is_reported_whether_exit_comes_or_the_client_goes() {
+    let client = Client::start(json!({}), None);
+    client.notify("exit", Value::Null);
+    assert_eq!(client.end(), Ending::WithoutShutdown);
+    assert_eq!(
+        Client::start(json!({}), None).end(),
+        Ending::WithoutShutdown
+    );
 }
 
 #[test]

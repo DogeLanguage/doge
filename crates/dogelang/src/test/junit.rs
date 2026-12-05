@@ -9,14 +9,8 @@ use super::{Case, Suite};
 
 /// Writes the report to `path`, replacing any file there.
 pub fn write(path: &Path, suites: &[Suite]) -> Result<(), String> {
-    crate::atomic_write::write(path, render(suites).as_bytes(), None).map_err(|err| {
-        format!(
-            "very disk. much sad.\n\n  doge could not write the JUnit report {}: {}\n\n\
-             such fix: check that its directory exists and is writable",
-            path.display(),
-            doge_runtime::os_problem(&err)
-        )
-    })
+    crate::atomic_write::write(path, render(suites).as_bytes(), None)
+        .map_err(|err| crate::paths::write_problem(path, &err))
 }
 
 fn render(suites: &[Suite]) -> String {
@@ -52,7 +46,11 @@ fn totals(suite: &Suite) -> (usize, usize, usize, f64) {
         .filter(|case| case.failure.is_some())
         .count();
     let broken = usize::from(suite.broken.is_some());
-    let time = suite.cases.iter().map(|case| case.seconds).sum();
+    // Not sum(): an empty f64 sum is -0.0, which prints as "-0.000".
+    let time = suite
+        .cases
+        .iter()
+        .fold(0.0, |total, case| total + case.seconds);
     (
         suite.cases.len() + broken,
         failures,
@@ -196,6 +194,10 @@ mod tests {
             "{xml}"
         );
         assert!(xml.contains("<error message=\"the file did not load\" type=\"CompileError\">very unknown. &lt;x&gt;</error>"), "{xml}");
+        assert!(
+            xml.contains("<testsuite name=\"test_b.doge\" tests=\"1\" failures=\"0\" errors=\"1\" skipped=\"0\" time=\"0.000\""),
+            "{xml}"
+        );
         assert!(xml.ends_with("</testsuites>\n"));
     }
 }

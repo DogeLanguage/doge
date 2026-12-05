@@ -89,6 +89,10 @@ fn rename_conflicts_name_the_problem() {
     );
     assert!(nav.rename_conflict(total, "wow").is_some());
     assert!(nav.rename_conflict(total, "len").is_some());
+    assert_eq!(
+        nav.rename_conflict(total, "Error").as_deref(),
+        Some("Error is a built-in class")
+    );
     assert!(nav.rename_conflict(total, "two words").is_some());
     assert!(nav.rename_conflict(total, "sum").is_some());
     assert_eq!(nav.rename_conflict(total, "summed"), None);
@@ -303,6 +307,23 @@ fn an_imported_member_and_a_local_of_the_same_name_stay_apart() {
     let local = symbol_at(&nav, 0, offset(main, "pad", 2));
     assert_eq!(nav.symbols[local].file_id, 0);
     assert_eq!(reference_lines(&nav, local), vec![2, 3]);
+}
+
+#[test]
+fn a_class_constant_resolves_through_its_module() {
+    let shapes = "many Point:\n    so ORIGIN = 0\nwow\nmany Dot much Point:\nwow\nwow\n";
+    let main = "so shapes\nbark shapes.Point.ORIGIN\nbark shapes.Dot.ORIGIN\nwow\n";
+    let project = Project::new(
+        "class-const",
+        &[("shapes.doge", shapes), ("main.doge", main)],
+    );
+    let program = crate::load(&project.path("main.doge"), main).expect("the project loads");
+    let nav = Navigation::build(&program);
+    let origin = symbol_at(&nav, 0, offset(main, "ORIGIN", 0));
+    assert_eq!(nav.symbols[origin].file_id, 1);
+    assert_eq!(symbol_at(&nav, 0, offset(main, "ORIGIN", 1)), origin);
+    let files: Vec<u32> = nav.references(origin).iter().map(|o| o.file_id).collect();
+    assert_eq!(files, vec![0, 0, 1]);
 }
 
 #[test]

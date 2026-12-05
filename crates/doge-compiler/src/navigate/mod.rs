@@ -207,7 +207,7 @@ impl Navigation {
     }
 
     /// Why renaming `symbol` to `new_name` would break or change the program, if
-    /// it would: not a name, a builtin or `self`, a name its frame already binds,
+    /// it would: not a name, a builtin, a built-in class or `self`, a name its frame already binds,
     /// a use of it that a closer binding of `new_name` would capture, or a use
     /// of another `new_name` that it would capture.
     pub fn rename_conflict(&self, symbol: usize, new_name: &str) -> Option<String> {
@@ -216,6 +216,9 @@ impl Navigation {
         }
         if builtins::is_builtin(new_name) {
             return Some(format!("{new_name} is a builtin"));
+        }
+        if crate::symbols::BUILTIN_CLASSES.contains(&new_name) {
+            return Some(format!("{new_name} is a built-in class"));
         }
         if new_name == "self" {
             return Some("self is the name of a method's object".to_string());

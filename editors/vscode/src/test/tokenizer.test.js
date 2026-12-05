@@ -256,3 +256,10 @@ test('a spread is its own group and leaves the spread List its own colour', () =
   assert.equal(c.get('xs')[1], xsColour, 'the spread List keeps its declaration colour');
   assert.notEqual(c.get('many')[0], xsColour);
 });
+
+test('a string ends after its holes, even when a hole holds a string or braces', () => {
+  const words = (line) => scanLine(line).map((t) => t.text);
+  assert.deepEqual(words('bark "{d["such"]} {"wow".upper()} {len({1, 2})}" + x'), ['bark', '+', 'x']);
+  assert.deepEqual(words('bark "\\{ such } wow" + y'), ['bark', '+', 'y']);
+  assert.deepEqual(words('bark r"{" + z'), ['bark', '+', 'z']);
+});

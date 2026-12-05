@@ -28,8 +28,24 @@ pub struct Request<'a> {
     pub target: Option<&'a str>,
 }
 
+/// A failed build: its report, and the exit code it ends with (101 for a doge
+/// bug, as for a panic).
+pub struct Failure {
+    pub report: String,
+    pub code: u8,
+}
+
+impl From<String> for Failure {
+    fn from(report: String) -> Failure {
+        Failure {
+            report,
+            code: crate::EXIT_FAILURE,
+        }
+    }
+}
+
 /// Every error is a fully rendered, doge-flavored message ready to print.
-pub fn ensure_binary(request: &Request) -> Result<PathBuf, String> {
+pub fn ensure_binary(request: &Request) -> Result<PathBuf, Failure> {
     let source = script_crate::runtime_source();
     let runtime = source.path();
     let manifest_shape = script_crate::cargo_manifest("", runtime, request.features);
@@ -56,7 +72,7 @@ fn build(
     request: &Request,
     runtime: Option<&Path>,
     stale_checkout: bool,
-) -> Result<PathBuf, String> {
+) -> Result<PathBuf, Failure> {
     detect_toolchain()?;
     // Two concurrent `cargo build`s of one cache entry can relink the binary under
     // each other ("os error 2"), so the lock holder builds and late arrivals reuse
@@ -82,7 +98,9 @@ pub fn spawn(binary: &Path, args: &[OsString]) -> Result<u8, String> {
     match command.args(args).status() {
         Ok(status) => Ok(crate::signal::exit_code(status)),
         Err(err) => Err(format!(
-            "very run. much fail.\n\n  doge built your script but could not run it: {err}"
+            "very run. much fail.\n\n  doge built your script but could not run it: {}\n\n\
+             such fix: run doge cache clean, then build it again",
+            doge_runtime::os_problem(&err)
         )),
     }
 }
@@ -96,12 +114,7 @@ pub fn install_binary(binary: &Path, dest: &Path) -> Result<(), String> {
             let permissions = std::fs::metadata(binary)?.permissions();
             crate::atomic_write::write(dest, &bytes, Some(permissions))
         })
-        .map_err(|err| {
-            format!(
-                "very disk. much sad.\n\n  doge could not write {}: {err}",
-                dest.display()
-            )
-        })
+        .map_err(|err| crate::paths::write_problem(dest, &err))
 }
 
 fn detect_toolchain() -> Result<(), String> {
@@ -128,7 +141,7 @@ fn compile(
     target: Option<&str>,
     runtime: Option<&Path>,
     stale_checkout: bool,
-) -> Result<(), String> {
+) -> Result<(), Failure> {
     if std::io::stderr().is_terminal() {
         crate::style::eprint_block(&format!("{COMPILING}\n"));
     }
@@ -145,7 +158,7 @@ fn compile(
             rustflags::encoded(&paths.entry_dir, &paths.root, runtime),
         )
         .output()
-        .map_err(|_| RUST_MISSING.to_string())?;
+        .map_err(|_| Failure::from(RUST_MISSING.to_string()))?;
     if output.status.success() {
         return Ok(());
     }

@@ -192,7 +192,7 @@ impl Loader<'_> {
     /// the package owning the importer's directory `home`, or `None` when it
     /// names no dependency.
     fn dep_entry(&self, home: Option<&Path>, alias: &str) -> Option<PathBuf> {
-        let pkg = self.owning_package(home?)?;
+        let pkg = self.deps.owner_root(home?)?;
         self.deps.package(&pkg)?.aliases.get(alias).cloned()
     }
 
@@ -200,7 +200,7 @@ impl Loader<'_> {
     /// from git, so its warnings stay hidden.
     fn is_from_git(&self, key: &Path) -> bool {
         key.parent()
-            .and_then(|home| self.owning_package(home))
+            .and_then(|home| self.deps.owner_root(home))
             .and_then(|pkg| self.deps.package(&pkg))
             .is_some_and(|package| package.from_git)
     }
@@ -209,7 +209,7 @@ impl Loader<'_> {
     /// relative to its package's root under the package's
     /// [`crate::ResolvedPackage::shown_as`], or `given` outside every package.
     pub(super) fn shown_path(&self, key: &Path, given: &str) -> String {
-        let owner = key.parent().and_then(|home| self.owning_package(home));
+        let owner = key.parent().and_then(|home| self.deps.owner_root(home));
         let Some((package, inside)) = owner
             .as_deref()
             .and_then(|root| Some((self.deps.package(root)?, key.strip_prefix(root).ok()?)))
@@ -229,15 +229,6 @@ impl Loader<'_> {
     /// The entry's [`Loader::shown_path`].
     pub(super) fn entry_shown_path(&self, given: &str) -> String {
         self.shown_path(&self.entry_key, given)
-    }
-
-    /// The canonical root of the package that owns the canonical directory `home`:
-    /// the nearest ancestor (or `home` itself) present in the dependency map.
-    /// `None` outside every resolved package (e.g. a bare script with no project).
-    fn owning_package(&self, home: &Path) -> Option<PathBuf> {
-        home.ancestors()
-            .find(|candidate| self.deps.package(candidate).is_some())
-            .map(Path::to_path_buf)
     }
 
     /// Resolve one user-module import to a file id: canonicalize its path (which

@@ -23,6 +23,8 @@ pub struct Manifest {
     pub doge: Option<String>,
     /// The entry script, relative to the project root. Defaults to `main.doge`.
     pub entry: String,
+    /// The line that sets `entry`, if one does.
+    pub entry_line: Option<u32>,
     /// Declared dependencies, in file order.
     pub dependencies: Vec<Dependency>,
 }
@@ -90,7 +92,7 @@ fn parse_for(path: &str, source: &str, running: &str) -> Result<Manifest, Diagno
     let mut section = Section::None;
     let mut name: Option<(String, u32)> = None;
     let mut version: Option<String> = None;
-    let mut entry: Option<String> = None;
+    let mut entry: Option<(String, u32)> = None;
     let mut doge: Option<String> = None;
     let mut dependencies: Vec<Dependency> = Vec::new();
     let mut seen_sections = HashSet::new();
@@ -182,7 +184,12 @@ fn parse_for(path: &str, source: &str, running: &str) -> Result<Manifest, Diagno
                         })?;
                         version = Some(string);
                     }
-                    "entry" => entry = Some(string),
+                    "entry" if !inside_project(&string) => {
+                        let why = format!("the entry {string:?} is not a path inside the project");
+                        let fix = "write a path relative to the project root with /, e.g. entry = \"src/main.doge\"";
+                        return Err(err(line_no, &why, fix));
+                    }
+                    "entry" => entry = Some((string, line_no)),
                     "doge" => {
                         check_doge(&string, running)
                             .map_err(|(code, why, hint)| diag(code, line_no, &why, &hint))?;
@@ -229,7 +236,8 @@ fn parse_for(path: &str, source: &str, running: &str) -> Result<Manifest, Diagno
     Ok(Manifest {
         name,
         version: version.unwrap_or_else(|| "0.0.0".to_string()),
-        entry: entry.unwrap_or_else(|| "main.doge".to_string()),
+        entry_line: entry.as_ref().map(|(_, line)| *line),
+        entry: entry.map_or_else(|| "main.doge".to_string(), |(entry, _)| entry),
         doge,
         dependencies,
     })
@@ -260,8 +268,24 @@ pub fn check_package_name(name: &str) -> Result<(), String> {
     ))
 }
 
-/// An alias is the name `so <alias>` binds, so it must lex as one identifier.
+/// Whether `entry` is a path inside the project, so a package never builds a
+/// file outside its own directory (or its git checkout).
+fn inside_project(entry: &str) -> bool {
+    use std::path::Component::{CurDir, Normal};
+    let mut parts = std::path::Path::new(entry).components();
+    !entry.is_empty()
+        && !entry.contains('\\')
+        && parts.all(|part| matches!(part, Normal(_) | CurDir))
+}
+
+/// An alias is the name `so <alias>` binds, so it must lex as one identifier
+/// that no standard library module already claims (that module would win).
 fn check_alias(alias: &str) -> Result<(), String> {
+    if crate::stdlib::module(alias).is_some() {
+        return Err(format!(
+            "the dependency name {alias:?} is a standard library module, which so {alias} would import instead"
+        ));
+    }
     if crate::parser::is_ident(alias) && crate::keywords::lookup(alias).is_none() {
         return Ok(());
     }
@@ -689,5 +713,39 @@ mod tests {
     fn an_unknown_package_key_is_an_error() {
         let err = parse("doge.toml", "[package]\nname = \"a\"\nauthor = \"me\"\n").unwrap_err();
         assert!(err.message.contains("author"));
+    }
+
+    #[test]
+    fn the_entry_stays_inside_the_project() {
+        let entry = |value: &str| format!("[package]\nname = \"a\"\nentry = \"{value}\"\n");
+        let m = parse_ok(&entry("src/app.doge"));
+        assert_eq!((m.entry.as_str(), m.entry_line), ("src/app.doge", Some(3)));
+        assert_eq!(parse_ok("[package]\nname = \"a\"\n").entry_line, None);
+        for outside in [
+            "../main.doge",
+            "/etc/passwd",
+            "src/../../x.doge",
+            "",
+            r"..\\x.doge",
+        ] {
+            let err = parse_err(&entry(outside));
+            assert_eq!(err.code, codes::MANIFEST_INVALID, "{outside}");
+            assert!(
+                err.message.contains("not a path inside the project"),
+                "{outside}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_alias_may_not_be_a_standard_library_module() {
+        let err =
+            parse_err("[package]\nname = \"a\"\n[dependencies]\nnerd = { path = \"lib/nerd\" }\n");
+        assert_eq!(err.code, codes::MANIFEST_INVALID);
+        assert!(
+            err.message.contains("is a standard library module"),
+            "{}",
+            err.message
+        );
     }
 }
