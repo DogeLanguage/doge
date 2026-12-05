@@ -7,3 +7,5 @@ very error. much broken. (TypeError)
   from traceback_spread.doge:10:6
   10 | bark sum_of([1, 2, 3])
      |      -----------------
+
+such fix: add(a, b)

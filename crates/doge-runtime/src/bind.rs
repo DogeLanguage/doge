@@ -225,6 +225,14 @@ impl Signature<'_> {
             })
             .collect();
         parts.extend(self.rest.map(|rest| format!("many {rest}")));
+        // A much function's label, `much (line 4)`, is no name to call it by:
+        // `much` is a keyword, so no named function's label starts that way.
+        if label.starts_with("much (") {
+            return match parts.is_empty() {
+                true => "call it with no arguments".to_string(),
+                false => format!("call it with ({})", parts.join(", ")),
+            };
+        }
         format!("{label}({})", parts.join(", "))
     }
 }
@@ -348,6 +356,8 @@ mod tests {
         );
         assert_eq!(message, "greet is missing parameter name");
         assert_eq!(hint.as_deref(), Some("greet(name, mood = …)"));
+        let (_, hint) = error(&GREET, "much (line 4)", CallArgs::default());
+        assert_eq!(hint.as_deref(), Some("call it with (name, mood = …)"));
     }
 
     #[test]

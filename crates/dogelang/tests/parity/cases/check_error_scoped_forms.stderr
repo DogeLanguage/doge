@@ -36,8 +36,8 @@ such fix: g(a, b)
 
 very keyword. much unknown. (error E0407)
 
-  check_error_scoped_forms.doge:10:6
+  check_error_scoped_forms.doge:10:17
   10 | bark g(many xs, c = 2)
-     |      ^^^^^^^^^^^^^^^^^ g has no parameter c
+     |                 ^ g has no parameter c
 
 such fix: g(a, b)

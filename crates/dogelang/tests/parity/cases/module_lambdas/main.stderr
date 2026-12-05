@@ -7,3 +7,5 @@ very error. much broken. (TypeError)
   from main.doge:17:6
   17 | bark helpers.apply_all([much: 0], 1)
      |      -------------------------------
+
+such fix: call it with no arguments
