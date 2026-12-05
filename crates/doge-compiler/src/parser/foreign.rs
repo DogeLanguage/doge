@@ -230,3 +230,120 @@ fn starts_value(kind: &TokenKind) -> bool {
             | TokenKind::None
     )
 }
+
+impl Parser<'_> {
+    /// `diag`, for a token doge did not expect where `expected` belongs, with a
+    /// fix when the token reads as a slip with one likely meaning: another
+    /// language's `is` or `lambda`, or two values with nothing between them.
+    pub(super) fn explain_unexpected(
+        &self,
+        expected: Option<&TokenKind>,
+        diag: Diagnostic,
+    ) -> Diagnostic {
+        let span = self.current_span();
+        let prev = self.pos.checked_sub(1).and_then(|at| self.tokens.get(at));
+        if let Some(Token {
+            kind: TokenKind::Ident(word),
+            span: at,
+        }) = prev
+        {
+            let starts_lambda = starts_value(self.peek()) || self.is(&TokenKind::Colon);
+            if word == "lambda" && starts_lambda {
+                let message = "doge writes a function value with much: much x: x * 2";
+                return diag.with_suggestion(self.lines, *at, "much", message);
+            }
+        }
+        match (self.peek(), expected) {
+            (TokenKind::Ident(word), _) if word == "is" => {
+                let (whole, doge) = match self.tokens.get(self.pos + 1) {
+                    Some(not) if not.kind == TokenKind::Not => (span.to(not.span), "!="),
+                    _ => (span, "=="),
+                };
+                let message = format!("doge compares with {doge}");
+                diag.with_suggestion(self.lines, whole, doge, message)
+            }
+            (TokenKind::Comma, Some(TokenKind::Newline)) => diag.with_hint(self.one_value_hint()),
+            (kind, Some(TokenKind::RBrace)) if starts_value(kind) => {
+                diag.with_hint("separate the items with a comma, or a key from its value with :")
+            }
+            (kind, Some(TokenKind::RBracket | TokenKind::RParen)) if starts_value(kind) => {
+                match prev {
+                    Some(prev) if prev.span.end_line == span.line => {
+                        let gap = Span {
+                            start: prev.span.end,
+                            col: prev.span.end_col,
+                            line: prev.span.end_line,
+                            ..span
+                        };
+                        let gap = Span {
+                            end: span.start,
+                            end_col: span.col,
+                            ..gap
+                        };
+                        diag.with_suggestion(
+                            self.lines,
+                            gap,
+                            ", ",
+                            "separate the items with a comma",
+                        )
+                    }
+                    _ => diag.with_hint("separate the items with a comma"),
+                }
+            }
+            (kind, Some(TokenKind::Newline)) if starts_value(kind) => {
+                let text =
+                    |kind: &TokenKind| matches!(kind, TokenKind::Str(_) | TokenKind::StrInterp(_));
+                if prev.is_some_and(|prev| text(&prev.kind)) && text(kind) {
+                    diag.with_hint(
+                        "doge does not join text written side by side: join it with +, or write one string",
+                    )
+                } else {
+                    diag.with_hint(
+                        "two values need an operator between them (+, ==, and, …), or a list around them: [a, b]",
+                    )
+                }
+            }
+            _ => diag,
+        }
+    }
+
+    /// What to write when a `,` follows the one value a statement takes.
+    fn one_value_hint(&self) -> &'static str {
+        let start = self.tokens[..self.pos]
+            .iter()
+            .rposition(|t| {
+                matches!(
+                    t.kind,
+                    TokenKind::Newline | TokenKind::Indent | TokenKind::Dedent
+                )
+            })
+            .map_or(0, |at| at + 1);
+        match self.tokens.get(start).map(|t| &t.kind) {
+            Some(TokenKind::Bark) => {
+                "bark prints one value: wrap the values in a list, bark [a, b], or in one string, bark \"{a} {b}\""
+            }
+            Some(TokenKind::Return) => {
+                "return gives back one value: wrap the values in a list, return [a, b]"
+            }
+            _ => "doge keeps several values in a list: wrap them in [ ]",
+        }
+    }
+}
+
+impl Parser<'_> {
+    /// Another language's `*xs` or `**kw` where a call argument belongs.
+    pub(super) fn reject_star_spread(&self) -> Result<(), Diagnostic> {
+        let diag = || self.unexpected("an argument");
+        match self.peek() {
+            TokenKind::Star => Err(diag().with_suggestion(
+                self.lines,
+                self.current_span(),
+                "many ",
+                "doge spreads a List into a call with many: f(many xs)",
+            )),
+            TokenKind::StarStar => Err(diag()
+                .with_hint("doge has no ** spread: pass each keyword argument by name, f(a = 1)")),
+            _ => Ok(()),
+        }
+    }
+}

@@ -771,3 +771,10 @@ fn a_hole_with_only_a_spec_is_empty() {
         [("E0109", "this {} has nothing to show".to_string())]
     );
 }
+
+#[test]
+fn a_question_mark_points_at_the_doge_conditional() {
+    let lexed = super::lex("test.doge", "bark x ? 1 : 2\n");
+    let hint = lexed.diags[0].hint.clone().unwrap_or_default();
+    assert!(hint.contains("if") && hint.contains("else"), "{hint}");
+}

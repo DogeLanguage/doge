@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::ast::{
     child_exprs, child_funcdefs, comprehension_exprs, comprehension_names, hoisted_names,
-    push_unique, CompClause, CompKind, Expr, FrameLayout, FuncDefRef, Res, Stmt,
+    CompClause, CompKind, Expr, FrameLayout, FuncDefRef, Res, Stmt, UniqueNames,
 };
 use crate::token::Span;
 
@@ -362,20 +362,20 @@ fn scan_regions(stmts: &[Stmt], regions: &mut Vec<Vec<String>>, out: &mut HashSe
 /// The names a loop body declares with `such` or as a nested function,
 /// crossing blocks but not function bodies: what each pass binds afresh.
 pub(super) fn declared_in(body: &[Stmt]) -> Vec<String> {
-    let mut out = Vec::new();
+    let mut out = UniqueNames::default();
     collect_declared(body, &mut out);
-    out
+    out.into_vec()
 }
 
-fn collect_declared(stmts: &[Stmt], out: &mut Vec<String>) {
+fn collect_declared(stmts: &[Stmt], out: &mut UniqueNames) {
     for stmt in stmts {
         match stmt {
             Stmt::Decl { names, rest, .. } => {
                 for name in names.iter().chain(rest) {
-                    push_unique(out, name);
+                    out.push(name);
                 }
             }
-            Stmt::FuncDef { name, .. } => push_unique(out, name),
+            Stmt::FuncDef { name, .. } => out.push(name),
             _ => {}
         }
         crate::ast::for_each_child_block(stmt, &mut |block| collect_declared(block, out));

@@ -65,6 +65,8 @@ struct CodeLine {
     /// The block-nesting depth of the enclosing statement (used to place
     /// own-line comments; equal for every physical line of one statement).
     depth: usize,
+    /// It continues the statement of the code line before it, inside brackets.
+    continues: bool,
     text: String,
     /// A `#` comment that trailed these tokens on the same source line.
     trailing: Option<String>,
@@ -157,7 +159,7 @@ fn build_code_lines(tokens: &[Token], src_lines: &[String], comments: &[Comment]
                     &mut buf,
                     (line_src, line_last),
                     line_indent,
-                    block_depth,
+                    (block_depth, is_continuation),
                 );
                 prev_kind = None;
                 prev_unary = false;
@@ -172,7 +174,7 @@ fn build_code_lines(tokens: &[Token], src_lines: &[String], comments: &[Comment]
                         &mut buf,
                         (line_src, line_last),
                         line_indent,
-                        block_depth,
+                        (block_depth, is_continuation),
                     );
                     is_continuation = true;
                 }
@@ -247,7 +249,7 @@ fn flush(
     buf: &mut String,
     (src_line, last_line): (u32, u32),
     indent: usize,
-    depth: usize,
+    (depth, continues): (usize, bool),
 ) {
     if !buf.is_empty() {
         lines.push(CodeLine {
@@ -255,6 +257,7 @@ fn flush(
             last_line,
             indent,
             depth,
+            continues,
             text: std::mem::take(buf),
             trailing: None,
         });
@@ -408,15 +411,14 @@ fn is_value(kind: &TokenKind) -> bool {
 /// The indentation for an own-line comment: its original indentation snapped to
 /// the four-space grid, clamped to the block depths of the code lines that
 /// surround it, so a comment keeps sitting with the code it was written against.
+/// Inside brackets, where the next line continues a statement, it is clamped to
+/// the indentation of the lines around it instead.
 fn own_line_comment_depth(comment: &Comment, code_lines: &[CodeLine]) -> usize {
-    let prev = code_lines
-        .iter()
-        .rfind(|l| l.src_line < comment.line)
-        .map(|l| l.depth);
-    let next = code_lines
-        .iter()
-        .find(|l| l.src_line > comment.line)
-        .map(|l| l.depth);
+    let prev = code_lines.iter().rfind(|l| l.src_line < comment.line);
+    let next = code_lines.iter().find(|l| l.src_line > comment.line);
+    let inside = next.is_some_and(|l| l.continues);
+    let level = |line: &CodeLine| if inside { line.indent } else { line.depth };
+    let (prev, next) = (prev.map(level), next.map(level));
     let (lo, hi) = match (prev, next) {
         (Some(p), Some(n)) => (p.min(n), p.max(n)),
         (Some(d), None) | (None, Some(d)) => (d, d),

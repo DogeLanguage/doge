@@ -126,6 +126,9 @@ struct Parser<'src> {
     /// The lexer hit end-of-input inside a bracket, so a parse error at the end
     /// only repeats that.
     cut_off: bool,
+    /// The name `such name = much …` binds the much function about to be
+    /// parsed, so its hints can name it.
+    lambda_name: Option<String>,
 }
 
 impl<'src> Parser<'src> {
@@ -140,6 +143,7 @@ impl<'src> Parser<'src> {
             errors: Vec::new(),
             poisoned_lines: Vec::new(),
             cut_off: false,
+            lambda_name: None,
         }
     }
 
@@ -208,7 +212,8 @@ impl<'src> Parser<'src> {
         if self.peek() == &kind {
             Ok(self.advance())
         } else {
-            Err(self.unexpected(&kind.describe()))
+            let diag = self.unexpected(&kind.describe());
+            Err(self.explain_unexpected(Some(&kind), diag))
         }
     }
 
@@ -219,7 +224,7 @@ impl<'src> Parser<'src> {
             self.advance();
             Ok((name, span))
         } else {
-            Err(self.unexpected(what))
+            Err(self.explain_unexpected(None, self.unexpected(what)))
         }
     }
 

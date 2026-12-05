@@ -117,7 +117,7 @@ fn failures_are_located_at_static_sites() {
         assert_eq!(out.matches(site).count(), 1, "{site} once:\n{out}");
     }
     assert!(
-        out.contains("f_f(Value::int(1i64), Value::dict_from_pairs(vec![]).at(&SITES[0])?, &mut *env).at(&SITES[0])?"),
+        out.contains("f_f(Value::int(1i64), Value::dict_from_pairs(Vec::new()).at(&SITES[0])?, &mut *env).at(&SITES[0])?"),
         "{out}"
     );
     assert!(

@@ -322,7 +322,9 @@ bark )
 wow
 ```
 
-Fix: write what the message says doge expected there.
+Fix: write what the message says doge expected there. A common slip gets its own fix: two items
+without a comma (`[1 2]`), a second value after `bark` or `return` (`bark 1, 2`: wrap them in a
+List), `is` for `==`, `lambda` for `much`, and `*xs` for `many xs` in a call.
 
 ### E0202: missing wow
 
@@ -526,7 +528,8 @@ wow
 ```
 
 Fix: give it a name and a body (`such action much x:`, the statements, then `wow`), or make the body
-an expression.
+an expression. A `return` in front of the expression is dropped: `much x: x * 2` already returns
+`x * 2`.
 
 ### E0216: much without a colon
 

@@ -170,18 +170,36 @@ impl Resolver<'_> {
             | BindError::PositionalOnly { .. } => codes::KEYWORD_UNKNOWN,
             BindError::Repeated { .. } => codes::KEYWORD_REPEAT,
         };
+        let keyword = match &err {
+            BindError::UnknownKw { index, .. }
+            | BindError::VarargKw { index, .. }
+            | BindError::Repeated { index, .. }
+            | BindError::PositionalOnly { index, .. } => site
+                .kwargs
+                .get(*index)
+                .and_then(|(name, value)| keyword_before(self.source, value.span(), name)),
+            _ => None,
+        };
+        let message = err.describe(callee.label, || callee.takes.clone());
+        let diag = self.diag(code, keyword.unwrap_or(site.span), message);
         let close = match &err {
             BindError::UnknownKw { name, .. } => {
                 crate::diagnostics::best_match(name, callee.names.iter().copied())
             }
             _ => None,
         };
-        let hint = match close {
-            Some(close) => format!("did you mean {close}? {}", callee.signature),
-            None => callee.signature.clone(),
-        };
-        let message = err.describe(callee.label, || callee.takes.clone());
-        Err(self.diag(code, site.span, message).with_hint(hint))
+        Err(match (close, keyword) {
+            (Some(close), Some(at)) => diag.with_suggestion(
+                self.lines,
+                at,
+                close,
+                format!("did you mean {close}? {}", callee.signature),
+            ),
+            (Some(close), None) => {
+                diag.with_hint(format!("did you mean {close}? {}", callee.signature))
+            }
+            (None, _) => diag.with_hint(callee.signature.clone()),
+        })
     }
 }
 
@@ -196,4 +214,33 @@ fn keyword_error(err: Option<BindError>) -> Option<BindError> {
         )
     };
     err.filter(|err| !mendable(err))
+}
+
+/// Where the keyword `name` is written in `name = value`, `value` at `value`:
+/// on the value's line, with only spaces around the `=`. `None` when the
+/// source does not read that way there, such as with a line break in between.
+fn keyword_before(source: &str, value: Span, name: &str) -> Option<Span> {
+    let value_start = value.start as usize;
+    let before = source.get(..value_start)?;
+    let head = before
+        .trim_end_matches([' ', '\t'])
+        .strip_suffix('=')?
+        .trim_end_matches([' ', '\t']);
+    let start = head.strip_suffix(name)?.len();
+    let joined = head[..start]
+        .chars()
+        .next_back()
+        .is_some_and(|c| c.is_alphanumeric() || c == '_');
+    if joined {
+        return None;
+    }
+    let gap = source[start..value_start].chars().count();
+    let col = (value.col as usize).checked_sub(gap)?;
+    Some(Span::on_line(
+        value.line,
+        col,
+        start,
+        name.chars().count(),
+        name.len(),
+    ))
 }

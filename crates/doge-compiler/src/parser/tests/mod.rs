@@ -4,6 +4,7 @@ use crate::ast::dump;
 mod classes;
 mod recover;
 mod scoped;
+mod slips;
 
 fn parse_ok(source: &str) -> Script {
     parse("test.doge", source).expect("expected a clean parse")

@@ -9,6 +9,7 @@ use super::*;
 use crate::ast::Res;
 use crate::keywords::lookup;
 use crate::stdlib::{Module, Successor};
+use crate::symbols::Class;
 use crate::token::TokenKind;
 
 /// One call's arguments and the span its diagnostics point at.
@@ -58,13 +59,14 @@ impl Resolver<'_> {
     ) -> Result<(), Diagnostic> {
         match callee {
             Expr::Ident { name, res, .. } => self.call_name(name, *res, site, scope),
-            Expr::Attr { obj, name, .. } => {
+            Expr::Attr { obj, name, span } => {
+                let member = (name.as_str(), *span);
                 match self.import(obj) {
                     Some((base, Import::Stdlib(module))) => {
-                        return self.stdlib_call(base, module, name, site, scope);
+                        return self.stdlib_call(base, module, member, site, scope);
                     }
                     Some((base, Import::User(fid))) => {
-                        return self.user_module_call(base, fid, name, site, scope);
+                        return self.user_module_call(base, fid, member, site, scope);
                     }
                     None => {}
                 }
@@ -123,7 +125,7 @@ impl Resolver<'_> {
             return self.bind(name, params, site, scope);
         }
         if let (Res::Class, Some(class)) = (res, self.class(name)) {
-            return self.bind(name, self.index.init_params(class), site, scope);
+            return self.construct(name, class, site, scope);
         }
         if let (Res::Module, Some(member)) = (res, self.first_member(name)) {
             return Err(self
@@ -143,7 +145,7 @@ impl Resolver<'_> {
         &self,
         module_name: &str,
         module: &Module,
-        member: &str,
+        (member, attr): (&str, Span),
         site: CallSite<'s>,
         scope: &Scope<'s>,
     ) -> Result<(), Diagnostic> {
@@ -151,7 +153,7 @@ impl Resolver<'_> {
             if module.const_fn(member).is_some() {
                 return Err(self.constant_called(module_name, member, site.span));
             }
-            return Err(self.unknown_member(module_name, member, module, site.span));
+            return Err(self.unknown_member(module_name, member, module, attr));
         };
         let label = format!("{module_name}.{member}");
         self.bind_native(&label, func.signature(), func.hint, site, scope)?;
@@ -300,13 +302,13 @@ impl Resolver<'_> {
         &self,
         module_name: &str,
         fid: u32,
-        member: &str,
+        (member, attr): (&str, Span),
         site: CallSite<'s>,
         scope: &Scope<'s>,
     ) -> Result<(), Diagnostic> {
         let label = format!("{module_name}.{member}");
         if let Some(class) = self.index.class_in(fid, member) {
-            return self.bind(&label, self.index.init_params(class), site, scope);
+            return self.construct(&label, class, site, scope);
         }
         let table = self.index.file(fid);
         let Some(params) = table.funcs.get(member) else {
@@ -316,9 +318,24 @@ impl Resolver<'_> {
             if table.consts.contains(member) {
                 return self.arguments(site, scope);
             }
-            return Err(self.unknown_user_member(module_name, fid, member, site.span));
+            return Err(self.unknown_user_member(module_name, fid, member, attr));
         };
         self.bind(&label, params, site, scope)
+    }
+
+    /// A call that constructs `class`, bound against its `init`, unless a parent
+    /// that does not resolve may be the one defining it.
+    fn construct<'s>(
+        &self,
+        label: &str,
+        class: &Class,
+        site: CallSite<'s>,
+        scope: &Scope<'s>,
+    ) -> Result<(), Diagnostic> {
+        if !self.index.lineage_known(class) {
+            return self.arguments(site, scope);
+        }
+        self.bind(label, self.index.init_params(class), site, scope)
     }
 
     /// `super.method(…)`: only inside a method of a class with a parent, naming a
@@ -348,6 +365,9 @@ impl Resolver<'_> {
                 )
                 .with_hint("use super inside a method of a class with a parent"));
         };
+        if !self.index.lineage_known(class) {
+            return self.arguments(site, scope);
+        }
         let Some(parent) = class.parent.and_then(|id| self.index.class(id)) else {
             let name = &class.name;
             return Err(self
@@ -359,19 +379,56 @@ impl Resolver<'_> {
                 .with_hint(format!("give it a parent: many {name} much Parent:")));
         };
         let Some((def, params)) = self.index.resolve_method(parent, method) else {
+            let named = self.super_method_at(span, method);
             let diag = self.diag(
                 codes::SUPER_UNKNOWN_METHOD,
-                span,
+                named.unwrap_or(span),
                 format!("no parent of {} has a method {method}", class.name),
             );
             let methods = self.index.effective_methods(parent);
-            let names = methods.iter().map(|(name, ..)| *name);
-            return Err(match crate::diagnostics::best_match(method, names) {
-                Some(close) => diag.with_hint(format!("did you mean super.{close}(…)?")),
-                None => diag.with_hint(format!("check the method name: super.{method}(…)")),
+            let names: Vec<&str> = methods.iter().map(|(name, ..)| *name).collect();
+            let close = crate::diagnostics::best_match(method, names.iter().copied());
+            return Err(match (close, named) {
+                (Some(close), Some(at)) => diag.with_suggestion(
+                    self.lines,
+                    at,
+                    close,
+                    format!("did you mean super.{close}(…)?"),
+                ),
+                (Some(close), None) => diag.with_hint(format!("did you mean super.{close}(…)?")),
+                (None, _) if names.is_empty() => diag.with_hint(format!(
+                    "{} has no methods: define such {method}: … wow in it",
+                    parent.name
+                )),
+                (None, _) => diag.with_hint(format!(
+                    "super reaches the methods of {}: {}",
+                    parent.name,
+                    names.join(", ")
+                )),
             });
         };
         self.bind(&format!("{}.{method}", def.name), params, site, scope)
+    }
+
+    /// Where `method` is written in the `super.method(…)` at `span`.
+    fn super_method_at(&self, span: Span, method: &str) -> Option<Span> {
+        let text = self.source.get(span.start as usize..)?;
+        let name = text
+            .strip_prefix("super")?
+            .trim_start_matches([' ', '\t'])
+            .strip_prefix('.')?
+            .trim_start_matches([' ', '\t']);
+        if !name.starts_with(method) {
+            return None;
+        }
+        let skipped = text.len() - name.len();
+        Some(Span::on_line(
+            span.line,
+            span.col as usize + text[..skipped].chars().count(),
+            span.start as usize + skipped,
+            method.chars().count(),
+            method.len(),
+        ))
     }
 
     fn constant_called(&self, module_name: &str, member: &str, span: Span) -> Diagnostic {

@@ -1,0 +1,5 @@
+for dog in ["kabosu"]:
+    bark dog
+such dog = "shiba"
+bark dog
+wow

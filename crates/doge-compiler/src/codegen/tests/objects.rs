@@ -48,7 +48,9 @@ fn attr_in_try_breaks_to_label() {
 fn method_call_is_dynamic() {
     let out =
         gen("many S:\n    such go:\n        bark 1\n    wow\nwow\nsuch a = S()\na.go()\nwow\n");
-    assert!(out.contains("call_method(global_get(&env.v_a, \"a\")?, \"go\", vec![], &mut *env)?"));
+    assert!(
+        out.contains("call_method(global_get(&env.v_a, \"a\")?, \"go\", Vec::new(), &mut *env)?")
+    );
     assert!(out.contains("    DISPATCH.call_member((recv, name), member, args.into(), env)\n"));
 }
 

@@ -20,8 +20,10 @@ such fix: did you mean len?
 
 very module. much unknown. (error E0611)
 
-  tests/fixtures/did_you_mean.doge:5:6
+  tests/fixtures/did_you_mean.doge:5:11
   5 | bark nerd.sqr(4)
-    |      ^^^^^^^^^^^ nerd has no member sqr
+    |           ^^^ nerd has no member sqr
 
 such fix: did you mean nerd.sqrt?
+  5 | bark nerd.sqrt(4)
+    |           ~~~~

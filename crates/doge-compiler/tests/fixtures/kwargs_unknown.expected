@@ -1,7 +1,9 @@
 very keyword. much unknown. (error E0407)
 
-  tests/fixtures/kwargs_unknown.doge:4:6
+  tests/fixtures/kwargs_unknown.doge:4:12
   4 | bark greet(nme = "kabosu")
-    |      ^^^^^^^^^^^^^^^^^^^^^ greet has no parameter nme
+    |            ^^^ greet has no parameter nme
 
 such fix: did you mean name? greet(name)
+  4 | bark greet(name = "kabosu")
+    |            ~~~~

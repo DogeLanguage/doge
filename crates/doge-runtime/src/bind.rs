@@ -99,9 +99,11 @@ impl Signature<'_> {
         self.rest.is_none().then_some(self.names.len())
     }
 
-    /// The arity error for a call to `label` with `got` arguments.
+    /// The arity error for a call to `label` with `got` arguments, its call
+    /// shape as the hint.
     pub fn arity_error(&self, label: &str, got: usize) -> DogeError {
         DogeError::type_error(arity_phrase(label, self.required, self.max(), got))
+            .with_hint(self.render(label))
     }
 
     /// Binds positional arguments to the parameters in order, any surplus to
@@ -223,6 +225,14 @@ impl Signature<'_> {
             })
             .collect();
         parts.extend(self.rest.map(|rest| format!("many {rest}")));
+        // A much function's label, `much (line 4)`, is no name to call it by:
+        // `much` is a keyword, so no named function's label starts that way.
+        if label.starts_with("much (") {
+            return match parts.is_empty() {
+                true => "call it with no arguments".to_string(),
+                false => format!("call it with ({})", parts.join(", ")),
+            };
+        }
         format!("{label}({})", parts.join(", "))
     }
 }
@@ -334,7 +344,10 @@ mod tests {
         let (message, hint) = error(&GREET, "greet", ints(&[1, 2, 3]).into());
         assert_eq!(
             (message.as_str(), hint),
-            ("greet takes 1 or 2 arguments, got 3", None)
+            (
+                "greet takes 1 or 2 arguments, got 3",
+                Some("greet(name, mood = …)".to_string())
+            )
         );
         let (message, hint) = error(
             &GREET,
@@ -343,6 +356,8 @@ mod tests {
         );
         assert_eq!(message, "greet is missing parameter name");
         assert_eq!(hint.as_deref(), Some("greet(name, mood = …)"));
+        let (_, hint) = error(&GREET, "much (line 4)", CallArgs::default());
+        assert_eq!(hint.as_deref(), Some("call it with (name, mood = …)"));
     }
 
     #[test]

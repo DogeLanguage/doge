@@ -136,6 +136,35 @@ pub(crate) fn line_span(source: &str, line: u32) -> Span {
     )
 }
 
+/// Why a file or directory could not be read, in plain words, and what to do
+/// about it. Never the operating system's own text, which differs by platform
+/// and locale and carries an `(os error N)` code (root rule 11).
+pub(crate) fn io_problem(err: &std::io::Error) -> (&'static str, &'static str) {
+    use std::io::ErrorKind;
+    match err.kind() {
+        ErrorKind::NotFound => ("it does not exist", "check the path"),
+        ErrorKind::PermissionDenied => (
+            "permission was denied",
+            "change its permissions so doge may read it",
+        ),
+        ErrorKind::IsADirectory => ("it is a directory, not a file", "point at a file"),
+        ErrorKind::NotADirectory => (
+            "a part of the path is a file, not a directory",
+            "fix the path",
+        ),
+        ErrorKind::InvalidData => ("it is not UTF-8 text", "save it as UTF-8"),
+        ErrorKind::ResourceBusy => ("it is busy", "stop whatever is using it, then try again"),
+        ErrorKind::OutOfMemory => (
+            "there is not enough memory",
+            "free some memory, then try again",
+        ),
+        _ => (
+            "the operating system refused",
+            "check the path and its permissions, then try again",
+        ),
+    }
+}
+
 /// How many arguments a callee accepts, as every arity message phrases it: `2 arguments`
 /// when exact, `1 or 2 arguments` when one is optional, `1 to 3 arguments` for a wider
 /// range, and `at least 1 argument` when a variadic leaves it unbounded. The runtime's

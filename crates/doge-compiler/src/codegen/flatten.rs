@@ -57,11 +57,21 @@ impl Codegen {
     }
 }
 
-/// A `Vec<Value>` of `parts`, in order: a `vec!`, or, when a part after the first
+/// A `Vec` holding `parts` in order. It never emits `vec!`: generated code
+/// nests one of these per nested literal or call, and a macro there would run
+/// into rustc's recursion limit long before the parser's nesting cap.
+pub(super) fn vec_literal(parts: &[String]) -> String {
+    if parts.is_empty() {
+        return "Vec::new()".to_string();
+    }
+    format!("Vec::from([{}])", parts.join(", "))
+}
+
+/// A `Vec<Value>` of `parts`, in order: a [`vec_literal`], or, when a part after the first
 /// can fail while earlier ones are held, pushed one statement per part.
 pub(super) fn sequence(parts: Vec<String>, later_may_fail: bool) -> String {
     if !later_may_fail {
-        return format!("vec![{}]", parts.join(", "));
+        return vec_literal(&parts);
     }
     let mut out = format!("{{ let mut items = Vec::with_capacity({}); ", parts.len());
     for part in parts {

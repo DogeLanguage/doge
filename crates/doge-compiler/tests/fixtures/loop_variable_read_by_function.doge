@@ -1,0 +1,7 @@
+such last_seen:
+    return dog
+wow
+for dog in ["kabosu"]:
+    bark dog
+bark last_seen()
+wow

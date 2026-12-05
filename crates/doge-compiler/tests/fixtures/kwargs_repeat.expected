@@ -1,7 +1,7 @@
 very keyword. much repeat. (error E0406)
 
-  tests/fixtures/kwargs_repeat.doge:4:6
+  tests/fixtures/kwargs_repeat.doge:4:22
   4 | bark greet("kabosu", name = "cheems")
-    |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ greet got parameter name twice
+    |                      ^^^^ greet got parameter name twice
 
 such fix: greet(name)

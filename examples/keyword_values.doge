@@ -105,4 +105,9 @@ pls
     scale(by = 2)
 oh no err!
     bark "{err.type}: {err.message}"
+
+pls
+    scale()
+oh no err!
+    bark "{err.type}: {err.message} ({err.hint})"
 wow

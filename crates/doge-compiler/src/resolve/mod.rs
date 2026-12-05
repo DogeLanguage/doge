@@ -75,6 +75,9 @@ pub(crate) struct Unknown {
     pub(crate) sees_self: bool,
     /// The functions around the use, outermost first, by their spans.
     pub(crate) owners: Vec<Span>,
+    /// In a constant initializer of a class: the class, and whether the name is
+    /// one of its own constants.
+    pub(crate) class_const: Option<(String, bool)>,
 }
 
 /// One name a file binds: where, the function it belongs to (`None` for the
@@ -161,11 +164,15 @@ impl Globals {
     fn declare(&mut self, stmts: &[Stmt]) {
         let cells = frame::celled_globals(stmts);
         let plain = plain_names(stmts);
+        let functions: HashSet<&str> = stmts
+            .iter()
+            .filter_map(|stmt| match stmt {
+                Stmt::FuncDef { name, .. } => Some(name.as_str()),
+                _ => None,
+            })
+            .collect();
         for name in hoisted_names(stmts) {
-            let function = stmts
-                .iter()
-                .any(|stmt| matches!(stmt, Stmt::FuncDef { name: def, .. } if *def == name));
-            let slot = self.add(&name, function);
+            let slot = self.add(&name, functions.contains(name.as_str()));
             let global = &mut self.slots[slot as usize];
             global.cell = cells.contains(&name);
             global.scoped = !plain.contains(&name);

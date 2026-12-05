@@ -421,3 +421,18 @@ fn an_unknown_import_close_to_a_stdlib_module_names_it() {
     };
     assert_eq!(diags[0].hint.as_deref(), Some("did you mean so nerd?"));
 }
+
+#[test]
+fn an_unreadable_module_reads_in_plain_words() {
+    let dir = TempDir::new("unreadable-module");
+    std::fs::create_dir_all(dir.0.join("pup.doge")).expect("create the directory");
+    let main = dir.write("main.doge", "so pup\nwow\n");
+    let Err(err) = load(&main) else {
+        panic!("a directory is no module");
+    };
+    assert_eq!(
+        err.message,
+        "doge found pup.doge but could not read it: it is a directory, not a file"
+    );
+    assert!(!err.hint.clone().unwrap_or_default().contains("os error"));
+}

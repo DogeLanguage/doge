@@ -146,3 +146,11 @@ fn keeps_the_line_endings_of_the_file() {
     assert_eq!(fmt("bark  1\r\n\r\nwow\r\n"), "bark 1\r\n\r\nwow\r\n");
     assert_eq!(fmt("bark  1\nwow\n"), "bark 1\nwow\n");
 }
+
+#[test]
+fn own_line_comment_inside_brackets_keeps_the_continuation_indentation() {
+    let source = "such d = {\n    \"a\": 1,\n    # note\n    \"b\": [\n        2,\n        # inner\n    ],\n}\nsuch g = much x: (\n    # body\n    x + 1\n)\nwow\n";
+    assert_eq!(fmt(source), source);
+    let deeper = fmt("such xs = [\n    1,\n            # far\n    2,\n]\nwow\n");
+    assert_eq!(deeper, "such xs = [\n    1,\n    # far\n    2,\n]\nwow\n");
+}

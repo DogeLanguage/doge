@@ -121,9 +121,9 @@ impl Codegen {
                 .map(|c| format!("{NAME_PREFIX}{c}.clone()"))
                 .collect();
             let value = format!(
-                "Value::function({id}u32, \"{}\", vec![{}])",
+                "Value::function({id}u32, \"{}\", {})",
                 escape_str(&label),
-                own.join(", ")
+                vec_literal(&own)
             );
             let value = match frame.itself {
                 Res::Cell(_) => format!("new_cell({value})"),

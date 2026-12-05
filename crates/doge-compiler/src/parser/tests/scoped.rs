@@ -36,12 +36,27 @@ fn a_lambda_body_is_never_a_statement() {
     let hint = |source: &str| parse_err(source).hint.clone();
     assert_eq!(
         hint("such f = much: total = 1\nwow\n").as_deref(),
-        Some("give it a name and a body: such action: … wow")
+        Some("give it a name and a body: such f: … wow")
     );
     assert_eq!(
         hint("such f = much a, b = 1, many rest: bark a\nwow\n").as_deref(),
-        Some("give it a name and a body: such action much a, b = …, many rest: … wow")
+        Some("give it a name and a body: such f much a, b = …, many rest: … wow")
     );
+    assert_eq!(
+        hint("bark [much x: bark x]\nwow\n").as_deref(),
+        Some("give it a name and a body: such action much x: … wow")
+    );
+    let fix = parse_err("such f = much x: return x\nwow\n")
+        .suggestion
+        .clone();
+    let fix = fix.expect("return before an expression has a fix");
+    assert_eq!(
+        (fix.span.col, fix.span.end_col, fix.replacement.as_str()),
+        (18, 25, "")
+    );
+    assert!(parse_err("such f = much: return\nwow\n")
+        .suggestion
+        .is_none());
     assert_eq!(
         parse_err("such f = much x x\nwow\n").headline(),
         "very much. much colon."

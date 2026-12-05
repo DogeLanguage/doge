@@ -32,7 +32,7 @@ use analysis::*;
 use assign::{Bind, Names};
 use classes::any_class_const;
 use control::Cleanup;
-use flatten::{later_may_fail, may_fail, part_may_fail, sequence};
+use flatten::{later_may_fail, may_fail, part_may_fail, sequence, vec_literal};
 use names::*;
 use zoom::emit_zoom_table;
 

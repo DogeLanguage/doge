@@ -333,7 +333,10 @@ impl Lexer {
                         span,
                         format!("'{other}' means nothing to doge here"),
                     )
-                    .with_hint("remove it, or check for a typo");
+                    .with_hint(match other {
+                        '?' => "doge chooses between two values with if and else: yes if condition else no",
+                        _ => "remove it, or check for a typo",
+                    });
                 self.report(diag, true);
                 return i + 1;
             }

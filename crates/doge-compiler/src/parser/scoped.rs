@@ -9,6 +9,7 @@ impl Parser<'_> {
     /// `much params: body` or `much: body`, with `much` at the cursor. The body
     /// is one expression and as greedy as any: parentheses end it early.
     pub(super) fn parse_lambda(&mut self, start: Span) -> Result<Expr, Diagnostic> {
+        let name = self.lambda_name.take();
         self.advance(); // much
         let params = if self.is(&TokenKind::Colon) {
             Params::default()
@@ -26,16 +27,26 @@ impl Parser<'_> {
         }
         self.advance();
         if let Some(word) = statement_word(self.peek()) {
-            return Err(self.inline_statement(
+            let diag = self.inline_statement(
                 self.current_span(),
                 &format!("{word} is a statement"),
-                &params,
-            ));
+                (&params, name.as_deref()),
+            );
+            return Err(match self.drop_return() {
+                Some(word) => diag.with_suggestion(
+                    self.lines,
+                    word,
+                    "",
+                    "a much function returns its one expression: drop return",
+                ),
+                None => diag,
+            });
         }
         let body = self.parse_expr()?;
         if matches!(self.peek(), TokenKind::Eq | TokenKind::AugAssign(_)) {
             let what = "an assignment is a statement";
-            return Err(self.inline_statement(self.current_span(), what, &params));
+            let span = self.current_span();
+            return Err(self.inline_statement(span, what, (&params, name.as_deref())));
         }
         let span = self.since(start);
         Ok(Expr::Lambda {
@@ -47,8 +58,14 @@ impl Parser<'_> {
     }
 
     /// A statement where a much function's one expression belongs; the hint
-    /// writes the function with `params` out in full.
-    fn inline_statement(&self, span: Span, what: &str, params: &Params) -> Diagnostic {
+    /// writes the function with `params` out in full, under the `name` it is
+    /// bound to, if any.
+    fn inline_statement(
+        &self,
+        span: Span,
+        what: &str,
+        (params, name): (&Params, Option<&str>),
+    ) -> Diagnostic {
         self.diag(
             codes::LAMBDA_STATEMENT,
             span,
@@ -56,8 +73,29 @@ impl Parser<'_> {
         )
         .with_hint(format!(
             "give it a name and a body: {} … wow",
-            params.header("action")
+            params.header(name.unwrap_or("action"))
         ))
+    }
+
+    /// With `return value` at the cursor on one line, the `return ` to delete.
+    fn drop_return(&self) -> Option<Span> {
+        let word = self.current_span();
+        let next = self.tokens.get(self.pos + 1)?;
+        let value = !matches!(
+            next.kind,
+            TokenKind::Newline
+                | TokenKind::Eof
+                | TokenKind::Comma
+                | TokenKind::RParen
+                | TokenKind::RBracket
+                | TokenKind::RBrace
+        );
+        let returns = matches!(self.peek(), TokenKind::Return);
+        (returns && value && next.span.line == word.line).then_some(Span {
+            end: next.span.start,
+            end_col: next.span.col,
+            ..word
+        })
     }
 
     /// The clauses of a comprehension, with its first `for` at the cursor: any

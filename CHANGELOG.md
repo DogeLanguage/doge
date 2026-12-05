@@ -542,6 +542,43 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   spec and to parenthesise it (E0216), instead of "found the end of the script".
 - A keyword error on a builtin or stdlib function called through a value hints the same call
   shape as the compile-time error (`range(n), range(a, b), or range(a, b, step)`).
+- `doge check` is linear in the number of bindings in a scope: 40 000 top-level `such` lines
+  took 16 s, a cost that grew with the square of the count.
+- A `"""` with text after it and no closing `"""` on its line reports only E0115: its body
+  lines and the closing `"""` no longer read as code and add made-up indentation and string
+  errors.
+- A class whose parent is not a class here (E0501) reports only that: its constants, its
+  constructor, and its `super` calls no longer add made-up E0514, E0401, or E0504 errors. The
+  caret sits on the parent's name, and a close name comes with a quick fix.
+- Did-you-mean hints carry a quick fix (a JSON `suggestion`) and the caret sits on the word
+  to change: a module member (E0611, `nerd.sqr`), a `super` method (E0505), and a keyword
+  argument (E0407). Every keyword error (E0406, E0407) points at the keyword instead of the
+  whole call. A `super` method with no close match lists the methods `super` reaches.
+- A class constant that reads a sibling bare (`so AREA = SIDE * SIDE`) gets the quick fix
+  `Box.SIDE`, and `self` outside a method says it works only inside one, instead of "declare it
+  first: such self = …".
+- A function that reads a top-level loop variable or caught error's name is told it exists only
+  inside its loop or handler, wherever the function stands; it was told to move the use below
+  the loop, or that a much function cannot call itself. A loop variable that reuses the name of
+  a later variable says so, instead of calling the later one "first declared here".
+- E0215 (a statement in a `much` function) names the function after the variable it is
+  assigned to (`such double much x: … wow`), and `much x: return x * 2` gets the quick fix to drop
+  `return`.
+- Two imports bound to one alias (`so nerd aka n`, then `so fetch aka n`): E0302 points at
+  the alias, and the rest of the file reads `n` as the first import, as the error says, instead of
+  reporting made-up member errors against the second.
+- A call with the wrong number of arguments that only fails when it runs (through a function
+  value, a method, or a builtin) carries the call shape as `err.hint`, as the compile-time E0401
+  does: `greet(name, mood = …)`.
+- A manifest, project directory, or module doge cannot read, and REPL input it cannot read,
+  are reported in plain words with a fix (`it does not exist`, `it is a directory, not a file`,
+  `the data is not valid UTF-8 text`), never the operating system's text and `(os error N)`.
+- `doge fmt` keeps an own-line comment inside brackets at the indentation of the lines around it,
+  instead of pulling it back to the indentation of the statement.
+- Common syntax slips get a fix instead of a bare "doge expected … but found": `[1 2]` (add the
+  comma), `bark 1, 2` and `return 1, 2` (one value: wrap them in a List), `bark "a" "b"` (join
+  with +), `bark x.`, `such = 3`, `x is none` and `x is not none` (`==`, `!=`), `lambda q: q`
+  (`much q: q`), `f(*xs)` (`f(many xs)`), `f(**kw)`, and `x ? 1 : 2` (`1 if x else 2`).
 
 ### Security
 

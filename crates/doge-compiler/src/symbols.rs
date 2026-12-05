@@ -77,6 +77,9 @@ pub(crate) struct Class {
     pub(crate) name: String,
     pub(crate) id: u32,
     pub(crate) parent: Option<u32>,
+    /// Its header names a parent that resolves to no class (E0501), so what it
+    /// inherits is unknown.
+    pub(crate) unresolved_parent: bool,
     /// Each method as `(name, params)`; `params` excludes the implicit `self`.
     pub(crate) methods: Vec<(String, Params)>,
     /// The names of its own `so NAME = e` constants, in source order.
@@ -155,6 +158,13 @@ impl ProgramIndex {
             |c: &'a Class| c.parent.and_then(|id| self.class(id)),
             self.classes.len(),
         )
+    }
+
+    /// Whether every class in `class`'s ancestry resolves its parent: when one
+    /// does not, a member or `init` missing from the known classes may come from
+    /// the unknown one, and checks against them would make up errors.
+    pub(crate) fn lineage_known(&self, class: &Class) -> bool {
+        !self.ancestry(class).any(|c| c.unresolved_parent)
     }
 
     /// The nearest definition of `method` in `class`'s ancestry: its defining
@@ -364,6 +374,7 @@ impl ClassTable {
             name,
             id: self.classes.len() as u32,
             parent: None,
+            unresolved_parent: false,
             methods,
             consts,
             header,
@@ -418,6 +429,7 @@ impl ClassTable {
                     .and_then(|&target| named(target)),
                 None => named(file_id).or_else(|| named(BUILTIN_FILE)),
             };
+            classes[id].unresolved_parent = classes[id].parent.is_none();
         }
         classes
     }

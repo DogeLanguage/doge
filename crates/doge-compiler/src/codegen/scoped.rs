@@ -68,10 +68,7 @@ impl Codegen {
             .iter()
             .map(|(name, value)| format!("(\"{}\", {})", escape_str(name), self.expr(value, emit)))
             .collect();
-        format!(
-            "CallArgs::keyed({positional}, vec![{}])",
-            keywords.join(", ")
-        )
+        format!("CallArgs::keyed({positional}, {})", vec_literal(&keywords))
     }
 
     /// The `Vec<Value>` of a call's arguments, each spread's List items in its
@@ -120,9 +117,9 @@ impl Codegen {
             .map(|(name, at)| self.captured_cell(name, *at, span, emit))
             .collect();
         format!(
-            "Value::function({id}u32, \"{}\", vec![{}])",
+            "Value::function({id}u32, \"{}\", {})",
             escape_str(label),
-            caps.join(", ")
+            vec_literal(&caps)
         )
     }
 

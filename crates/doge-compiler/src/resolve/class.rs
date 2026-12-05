@@ -22,7 +22,9 @@ impl Walk<'_> {
         if let Some(module) = parent.as_ref().and_then(|p| p.module.as_ref()) {
             self.names.usage.imports.insert(module.clone());
         }
+        self.const_class = Some(name.clone());
         self.class_consts(name, consts);
+        self.const_class = None;
         self.class = Some(name.clone());
         for method in methods {
             if let Stmt::FuncDef {

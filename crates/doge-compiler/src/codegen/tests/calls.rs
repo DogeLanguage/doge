@@ -12,7 +12,7 @@ fn variadic_packs_the_surplus_into_a_list() {
         "such party much host, many rest:\n    return host\nwow\nparty(\"a\", \"b\", \"c\")\nwow\n",
     );
     assert!(out.contains(
-        "f_party(str_const(0), Value::list(vec![str_const(1), str_const(2)]), &mut *env)"
+        "f_party(str_const(0), Value::list(Vec::from([str_const(1), str_const(2)])), &mut *env)"
     ));
 }
 
@@ -69,13 +69,13 @@ fn zip_passes_its_arguments_as_one_slice() {
 #[test]
 fn function_as_value_constructs_a_function_value() {
     let out = gen("such greet:\n    bark 1\nwow\nsuch g = greet\nwow\n");
-    assert!(out.contains("env.v_g = Some(Value::function(0u32, \"greet\", vec![]));"));
+    assert!(out.contains("env.v_g = Some(Value::function(0u32, \"greet\", Vec::new()));"));
 }
 
 #[test]
 fn builtin_as_value_constructs_a_function_value() {
     let out = gen("bark len\nwow\n");
-    assert!(out.contains("Value::function(0u32, \"len\", vec![])"));
+    assert!(out.contains("Value::function(0u32, \"len\", Vec::new())"));
 }
 
 #[test]
@@ -93,7 +93,7 @@ fn builtin_called_as_a_value_is_one_call_native() {
 #[test]
 fn indirect_call_goes_through_the_dispatcher() {
     let out = gen("such x = 1\nx()\nwow\n");
-    assert!(out.contains("call_value(global_get(&env.v_x, \"x\")?, vec![], &mut *env)?"));
+    assert!(out.contains("call_value(global_get(&env.v_x, \"x\")?, Vec::new(), &mut *env)?"));
     assert!(out.contains("    DISPATCH.call_value(callee, args.into(), env)\n"));
     assert!(!out.contains("fn call_method"));
 }
@@ -104,7 +104,7 @@ fn nested_funcdef_becomes_a_closure() {
     // The nested name is a hoisted cell, set to a closure value; the closure
     // body is emitted as a `c_`/`cb_` pair.
     assert!(out.contains("let mut v_inner: Cell = new_cell(Value::None);"));
-    assert!(out.contains("cell_set(&v_inner, Value::function(1u32, \"inner\", vec![]));"));
+    assert!(out.contains("cell_set(&v_inner, Value::function(1u32, \"inner\", Vec::new()));"));
     assert!(out.contains("fn c_1(env: &mut Env)"));
     assert!(out.contains("fn cb_1(env: &mut Env)"));
 }
@@ -120,9 +120,9 @@ fn closure_captures_an_enclosing_variable() {
     assert!(out.contains("fn cb_1(v_count: Cell, env: &mut Env)"));
     assert!(out.contains("let old0 = cell_get(&v_count); let tail0 = Value::int(1i64); add_assign(&mut v_count.borrow_mut(), old0, &tail0)?;"));
     // Construction threads the shared cell into the function value.
-    assert!(
-        out.contains("cell_set(&v_bump, Value::function(1u32, \"bump\", vec![v_count.clone()]));")
-    );
+    assert!(out.contains(
+        "cell_set(&v_bump, Value::function(1u32, \"bump\", Vec::from([v_count.clone()])));"
+    ));
 }
 
 #[test]
@@ -157,11 +157,11 @@ fn a_recursive_closure_rebuilds_itself_instead_of_capturing_its_cell() {
         "{out}"
     );
     assert!(
-        out.contains("let v_rec = Value::function(1u32, \"rec\", vec![]);"),
+        out.contains("let v_rec = Value::function(1u32, \"rec\", Vec::new());"),
         "{out}"
     );
     assert!(
-        out.contains("cell_set(&v_rec, Value::function(1u32, \"rec\", vec![]));"),
+        out.contains("cell_set(&v_rec, Value::function(1u32, \"rec\", Vec::new()));"),
         "{out}"
     );
 }
@@ -179,15 +179,20 @@ fn a_function_in_a_top_level_loop_captures_its_pass_s_global_cells() {
     let out = gen("such fs = []\nfor k in [1]:\n    such h:\n        return k\n    wow\n    fs.append(h)\nwow\n");
     assert!(out.contains("    v_k: Option<Cell>,\n"), "{out}");
     assert!(out.contains("env.v_k = Some(new_cell(item));"), "{out}");
-    assert!(out.contains("vec![global_cell(&env.v_k, \"k\")?]"), "{out}");
+    assert!(
+        out.contains("Vec::from([global_cell(&env.v_k, \"k\")?])"),
+        "{out}"
+    );
 }
 
 #[test]
 fn keyword_arguments_through_a_value_travel_by_name() {
     let out = gen("such xs = [2, 1]\nxs.sort(reverse = true)\nwow\n");
-    assert!(out.contains("CallArgs::keyed(vec![], vec![(\"reverse\", Value::Bool(true))])"));
-    let out = gen("such f = much a, b = 1: a + b\nbark f(1, b = 2)\nwow\n");
     assert!(
-        out.contains("CallArgs::keyed(vec![Value::int(1i64)], vec![(\"b\", Value::int(2i64))])")
+        out.contains("CallArgs::keyed(Vec::new(), Vec::from([(\"reverse\", Value::Bool(true))]))")
     );
+    let out = gen("such f = much a, b = 1: a + b\nbark f(1, b = 2)\nwow\n");
+    assert!(out.contains(
+        "CallArgs::keyed(Vec::from([Value::int(1i64)]), Vec::from([(\"b\", Value::int(2i64))]))"
+    ));
 }

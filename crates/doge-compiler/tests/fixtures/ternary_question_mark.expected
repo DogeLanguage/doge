@@ -1,0 +1,7 @@
+very error. much confuse. (error E0101)
+
+  tests/fixtures/ternary_question_mark.doge:2:8
+  2 | bark x ? 1 : 2
+    |        ^ '?' means nothing to doge here
+
+such fix: doge chooses between two values with if and else: yes if condition else no

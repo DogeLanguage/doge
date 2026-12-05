@@ -1,7 +1,7 @@
 very keyword. much unknown. (error E0407)
 
-  tests/fixtures/kwargs_user_module_unknown.doge:2:6
+  tests/fixtures/kwargs_user_module_unknown.doge:2:19
   2 | bark utils.square(y = 2)
-    |      ^^^^^^^^^^^^^^^^^^^ utils.square has no parameter y
+    |                   ^ utils.square has no parameter y
 
 such fix: utils.square(x)

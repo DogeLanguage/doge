@@ -180,7 +180,7 @@ fn main() -> std::process::ExitCode {
 
 fn run(env: &mut Env) -> DogeResult<()> {
     env.v_kabosu = Some(n_13(str_const(0), Value::int(18i64), &mut *env).at(&SITES[0])?);
-    let _ = call_method(global_get(&env.v_kabosu, "kabosu").at(&SITES[1])?, "speak", vec![], &mut *env).at(&SITES[2])?;
+    let _ = call_method(global_get(&env.v_kabosu, "kabosu").at(&SITES[1])?, "speak", Vec::new(), &mut *env).at(&SITES[2])?;
     Ok(())
 }
 

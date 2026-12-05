@@ -1,0 +1,8 @@
+such s = """ crowded
+    more text
+    """
+such t = """
+    ok
+    """
+bark s + t
+wow
