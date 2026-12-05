@@ -95,7 +95,7 @@ fn emit_float(x: f64, out: &mut String) -> Result<(), DogeError> {
             "dson.emit cannot serialize a Float that is not finite",
         ));
     }
-    if x.is_sign_negative() && x != 0.0 {
+    if x.is_sign_negative() {
         out.push('-');
     }
     let mut v = x.abs();

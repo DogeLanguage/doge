@@ -477,6 +477,8 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   `Authorization`, `Cookie`, and `Proxy-Authorization`. An error after a redirect names the URL
   that failed and the one asked for, the timeout covers the whole chain, and requests send
   `User-Agent: doge/<version>` instead of the HTTP library's name.
+- `dson.emit(-0.0)` keeps the sign (`-0.0`), as `json.emit` does. STDLIB now says that `json.emit`
+  writes a Decimal and `dson.emit` refuses one.
 
 ### Security
 

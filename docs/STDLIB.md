@@ -822,8 +822,9 @@ The mapping between the two is direct:
 `json.emit` produces the compact form: no spaces, keys in the dict's insertion
 order (`{"name":"kabosu","tags":["doge","shibe"]}`). A `Float` is written as `bark`
 prints it, so it re-parses as the same `Float`: a whole number keeps its point (`3.0`,
-not `3`), and a very large or small one is in exponent form (`1e300`, `2.5e-7`). Only
-`Dict`/`List`/`Str`/`Int`/`Float`/`Bool`/`none` have a JSON form: emitting a Set,
+not `3`), and a very large or small one is in exponent form (`1e300`, `2.5e-7`). A `Decimal`
+is written as the digits it prints (`1.50`; see [Decimal](#decimal)). Only
+`Dict`/`List`/`Str`/`Int`/`Float`/`Decimal`/`Bool`/`none` have a JSON form: emitting a Set,
 an object, function, socket, or any other type is a catchable `TypeError`, and so is
 a Dict with a key that is not a Str (JSON keys are text; convert the keys with
 `str` first). A non-finite `Float` (JSON has no `NaN`/infinity) is a catchable
@@ -887,7 +888,8 @@ doge-speak, and the `dson` module mirrors `json` member-for-member (`parse`,
 The value mapping, the catchable-error contract, and the 128-level depth cap are
 identical to [`json`](#json-json-parse-and-emit) (`dson.parse` takes no options;
 the `"numbers"` option is `json`-only); the two codecs are interchangeable but for
-how the text reads.
+how the text reads, and for a `Decimal`: octal cannot write one exactly, so `dson.emit` of a
+`Decimal` is a catchable `TypeError` where `json.emit` writes it.
 
 | Member | Returns | Meaning |
 |---|---|---|

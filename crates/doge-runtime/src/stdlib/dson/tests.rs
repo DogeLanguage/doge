@@ -189,3 +189,11 @@ fn error_offsets_count_characters_not_bytes() {
         "dson.parse: much invalid. expected a value at offset 11"
     );
 }
+
+#[test]
+fn negative_zero_keeps_its_sign_through_emit_and_parse() {
+    let text = emit_str(&Value::Float(-0.0));
+    assert_eq!(text, "-0.0");
+    assert!(float(&text).is_sign_negative());
+    assert_eq!(emit_str(&Value::Float(0.0)), "0.0");
+}
