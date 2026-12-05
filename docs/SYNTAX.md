@@ -326,9 +326,9 @@ Numeric semantics: `/` on Ints and Floats returns a Float (on a Decimal, a Decim
 `//` is integer division, Int and Float mix freely with automatic promotion.
 Comparing an Int with a Float (`==`, `<`, …) is exact, never rounded:
 `2 ** 53 + 1 > 2.0 ** 53` is `true`, though no Float holds that Int. An **Int is
-arbitrary precision**: arithmetic never overflows, it just keeps more digits
-(`2 ** 200`, a 60-digit factorial, and a literal larger than a machine word are all
-exact). The one place a whole number must still fit a machine
+arbitrary precision**: arithmetic never wraps, it just keeps more digits, up to the size
+limit below (`2 ** 200`, a 60-digit factorial, and a literal larger than a machine word are
+all exact). The one place a whole number must still fit a machine
 int is where the runtime unavoidably needs one: a list/string index or
 a `range` bound, and a value too large there is a **catchable** error (`IndexOutOfBounds`
 or `ValueError`), never a crash. Likewise `float()` of an Int or Decimal past the

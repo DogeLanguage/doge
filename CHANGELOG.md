@@ -323,6 +323,11 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   dependency's under `<name>-<version>/`) and a script outside any project as it was given, in
   both engines; a report's source line shows without its comment. Script builds pass doge's own
   rustflags plus your `RUSTFLAGS`, so rustflags set in a cargo config file no longer apply.
+- `docs/GRAMMAR.md` is the complete grammar in ISO EBNF, with a lexical section (source text,
+  comments, indentation, identifiers, number and string literals and the forms rejected), and
+  a guard keeps every rule defined and reachable. `docs/SYNTAX.md` gains §3.1, equality and
+  ordering (Int, Float, and Decimal mixing, NaN, collections, the `equals` hook, and how `<`
+  differs from sort order), and every catchable error in the docs names its kind.
 
 ### Deprecated
 

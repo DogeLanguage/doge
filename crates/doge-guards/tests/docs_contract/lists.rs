@@ -1,13 +1,14 @@
 //! Short lists the docs spell out that would otherwise drift from the code: the REPL's
-//! commands, a caught error's attributes, and the string escapes.
+//! commands, a caught error's attributes, the string escapes, and the diagnostic codes named.
 
 use std::collections::BTreeSet;
 
 use doge_guards::contract::{fail_unless, names, set_diff};
 use doge_guards::md::{backticked, lead, table_rows};
+use doge_guards::repo::doc_files;
 
 use super::arity::compile_error;
-use super::{read, required_section, CLI, SYNTAX};
+use super::{read, required_section, CLI, ERROR_INDEX, SYNTAX};
 
 const REPL_EDITOR: &str = "crates/dogelang/src/repl/editor.rs";
 const REPL_COMMANDS: &str = "const COMMANDS";
@@ -106,6 +107,39 @@ fn string_escapes() {
         &format!(
             "{SYNTAX} §3's escape table names exactly the escapes the lexer accepts \
              (crates/doge-compiler/src/lexer/escapes.rs); docs/GRAMMAR.md's `escape` rule too."
+        ),
+    );
+}
+
+/// Every `E0123`/`W0123`-shaped word in `text`.
+fn code_words(text: &str) -> BTreeSet<String> {
+    text.split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|word| {
+            word.len() == 5
+                && word.starts_with(['E', 'W'])
+                && word[1..].bytes().all(|b| b.is_ascii_digit())
+        })
+        .map(str::to_string)
+        .collect()
+}
+
+#[test]
+fn named_codes_exist() {
+    let live = names(doge_compiler::codes::ALL.iter().map(|code| code.id));
+    let mut problems = Vec::new();
+    for doc in doc_files().expect("list doc files") {
+        if doc == ERROR_INDEX {
+            continue;
+        }
+        for code in code_words(&read(&doc)).difference(&live) {
+            problems.push(format!("{doc} names {code}, which is no diagnostic code"));
+        }
+    }
+    fail_unless(
+        problems,
+        &format!(
+            "Docs name only live codes from crates/doge-compiler/src/diagnostics/codes.rs; \
+             {ERROR_INDEX} alone keeps the retired ones."
         ),
     );
 }

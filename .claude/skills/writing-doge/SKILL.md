@@ -33,7 +33,7 @@ These are the ones Python instinct gets wrong. Internalize them before writing:
   `such x = none` first. Loop and `oh no` names live only in their block, with a name of their own.
 - **Indent with spaces, never tabs.** A tab in leading whitespace is a compile error.
 - **`pls` and `anyway` open bare (no `:`)**; the catch is `oh no name!` (or bare `oh no!`), not `:`.
-- **`/` always returns a Float** (`5 / 2` is `2.5`); use `//` for integer division. Comparisons do not
+- **`/` on Ints returns a Float** (`5 / 2` is `2.5`; a Decimal stays a Decimal); use `//` for integer division. Comparisons do not
   chain: write `1 < x and x < 10`.
 
 ## Keyword map

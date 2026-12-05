@@ -18,7 +18,7 @@ Your script is translated to Rust and built ahead of time, so you write short, r
 - **No sharp edges.** There is one string type, indexed by character. Integers grow instead of wrapping, up to
   32 MiB per number, and compare exactly with floats. Values are reference counted, so there is no garbage collector, no `unsafe`, and no ownership rules to learn.
 - **Robust by default.** Every runtime error can be caught with `pls`/`oh no`, so one bad value doesn't take the whole program down. Static checks catch mistakes before a build even starts.
-- **Helpful errors.** Errors point at the exact line with a caret and suggest a concrete fix. You debug Doge, not Rust.
+- **Helpful errors.** Errors point at the exact line and column with a caret, name the error, and suggest a concrete fix when there is one. You debug Doge, not Rust.
 
 ## Example
 
