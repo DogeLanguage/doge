@@ -230,36 +230,17 @@ use u_1::*;
 
 static DISPATCH: Dispatch<Env> = Dispatch {
     classes: &[
-        &[Method::new("init", ma_0_init)],
-        &[Method::new("init", ma_0_init)],
-        &[Method::new("init", ma_0_init)],
-        &[Method::new("init", ma_0_init)],
-        &[Method::new("init", ma_0_init)],
-        &[Method::new("init", ma_0_init)],
-        &[Method::new("init", ma_0_init)],
-        &[Method::new("init", ma_0_init)],
-        &[Method::new("init", ma_0_init)],
-        &[Method::new("init", ma_0_init)],
-        &[Method::new("init", ma_0_init)],
-        &[Method::new("init", ma_0_init)],
-        &[Method::new("init", ma_0_init)],
-        &[Method::new("init", ma_13_init), Method::new("speak", ma_13_speak)],
+"#,
+        &builtin_rows(r#"        &[Method::new("init", ma_0_init)],"#, |_| String::new()),
+        r#"        &[Method::new("init", ma_13_init), Method::new("speak", ma_13_speak)],
     ],
     lineage: &[
-        Lineage { parent: None, ctor: 20u32 },
-        Lineage { parent: Some(0u32), ctor: 21u32 },
-        Lineage { parent: Some(0u32), ctor: 22u32 },
-        Lineage { parent: Some(0u32), ctor: 23u32 },
-        Lineage { parent: Some(0u32), ctor: 24u32 },
-        Lineage { parent: Some(0u32), ctor: 25u32 },
-        Lineage { parent: Some(0u32), ctor: 26u32 },
-        Lineage { parent: Some(0u32), ctor: 27u32 },
-        Lineage { parent: Some(0u32), ctor: 28u32 },
-        Lineage { parent: Some(0u32), ctor: 29u32 },
-        Lineage { parent: Some(0u32), ctor: 30u32 },
-        Lineage { parent: Some(0u32), ctor: 31u32 },
-        Lineage { parent: Some(0u32), ctor: 32u32 },
-        Lineage { parent: None, ctor: 19u32 },
+"#,
+        &builtin_rows("        Lineage { parent: ", |id| {
+            let parent = if id == 0 { "None".to_string() } else { "Some(0u32)".to_string() };
+            format!("{parent}, ctor: {}u32 }},", 20 + id)
+        }),
+        r#"        Lineage { parent: None, ctor: 19u32 },
     ],
     functions: &[],
 };
@@ -297,6 +278,13 @@ fn lines_static_escapes_quotes() {
     let out = gen("bark \"hi\"\nwow\n");
     assert!(out.contains("static L0: &[&str] = &["));
     assert!(out.contains(r#"    "bark \"hi\"","#));
+}
+
+/// One line per built-in error class: `head`, then what `tail` gives for its id.
+fn builtin_rows(head: &str, tail: impl Fn(usize) -> String) -> String {
+    (0..crate::symbols::BUILTIN_CLASSES.len())
+        .map(|id| format!("{head}{}\n", tail(id)))
+        .collect()
 }
 
 /// The Str constant pool a generated program emits for `texts`.
