@@ -333,11 +333,12 @@ append that flag). Editors spawn it to get:
   and every other use as a read.
 - **Rename**: a variable, parameter, function, object, or constant, in every file
   that names it (keyword arguments included). Doge refuses to rename a builtin, a
-  stdlib member, an import (rename the file instead), or a method (its calls are
-  found at run time), and refuses a new name that is not a plain name, is a
-  builtin or `self`, is already defined in that scope, would make a use of the
-  renamed name mean another binding, or would make a use of another binding of
-  the new name mean the renamed one.
+  stdlib member, an import (rename the file instead), a method, or a class
+  constant (calls and reads through an object are found at run time), and refuses
+  a new name that is not a plain name, is a builtin, a built-in class (`Error`),
+  or `self`, is already defined in that scope, would make a use of the renamed
+  name mean another binding, or would make a use of another binding of the new
+  name mean the renamed one.
 - **Outline** (document symbols): functions with their nested functions, objects
   with their methods, constants, and top-level variables.
 - **Formatting**: the whole document, exactly as `doge fmt` formats it.

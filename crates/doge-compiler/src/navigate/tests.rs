@@ -89,6 +89,10 @@ fn rename_conflicts_name_the_problem() {
     );
     assert!(nav.rename_conflict(total, "wow").is_some());
     assert!(nav.rename_conflict(total, "len").is_some());
+    assert_eq!(
+        nav.rename_conflict(total, "Error").as_deref(),
+        Some("Error is a built-in class")
+    );
     assert!(nav.rename_conflict(total, "two words").is_some());
     assert!(nav.rename_conflict(total, "sum").is_some());
     assert_eq!(nav.rename_conflict(total, "summed"), None);
