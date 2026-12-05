@@ -2,6 +2,56 @@ use super::*;
 use crate::ast::{CompClause, CompFor, CompKind};
 
 impl Codegen {
+    /// A call with a `many` spread among its arguments binds them when it runs:
+    /// a method through `call_method`, any other callee through its value.
+    pub(super) fn spread_call(
+        &self,
+        callee: &Expr,
+        args: &[Expr],
+        span: Span,
+        emit: &Emit,
+    ) -> String {
+        if let Expr::Attr { obj, name, .. } = callee {
+            if emit.import(obj).is_none() {
+                emit.uses_method_call.set(true);
+                let recv = self.expr(obj, emit);
+                let call = format!(
+                    "call_method({recv}, \"{}\", {}, &mut *env)",
+                    escape_str(name),
+                    self.spread_values(args, emit)
+                );
+                return self.fail(emit, call, span);
+            }
+        }
+        let callee_val = self.expr(callee, emit);
+        self.value_call(&callee_val, &self.spread_values(args, emit), span, emit)
+    }
+
+    /// The `Vec<Value>` of a call's arguments, each spread's List items in its
+    /// place. A spread of anything but a List fails at the spread.
+    pub(super) fn spread_values(&self, args: &[Expr], emit: &Emit) -> String {
+        let mut out = format!("{{ let mut __args = Vec::with_capacity({}); ", args.len());
+        for arg in args {
+            match arg {
+                Expr::Spread { expr, span } => {
+                    let value = self.expr(expr, emit);
+                    let spread = self.fail(
+                        emit,
+                        "spread_into(&mut __args, __spread)".to_string(),
+                        *span,
+                    );
+                    out.push_str(&format!("let __spread = {value}; {spread}; "));
+                }
+                _ => out.push_str(&format!(
+                    "let __arg = {}; __args.push(__arg); ",
+                    self.expr(arg, emit)
+                )),
+            }
+        }
+        out.push_str("__args }");
+        out
+    }
+
     /// A closure's function value: its arm's id, and the cells it captures
     /// from here, in its frame's order.
     pub(super) fn closure_value(
@@ -149,4 +199,9 @@ impl Codegen {
 /// The indentation of a generated line `level` deep.
 fn pad(level: usize) -> String {
     "    ".repeat(level)
+}
+
+/// Whether a `many` spread passes some of a call's arguments.
+pub(super) fn spreads(args: &[Expr]) -> bool {
+    args.iter().any(|arg| matches!(arg, Expr::Spread { .. }))
 }
