@@ -2,7 +2,8 @@ pub(super) use std::cell::{Cell, RefCell};
 pub(super) use std::collections::{HashMap, HashSet};
 
 pub(super) use crate::ast::{
-    contains_call, self_append, BinOp, Expr, FrameLayout, InterpPart, Params, Res, Slot, Stmt, UnOp,
+    contains_call, self_append, BinOp, Expr, FormatSpec, FrameLayout, InterpPart, Params, Res,
+    Slot, Stmt, UnOp,
 };
 pub(super) use crate::builtins::BuiltinShape;
 pub(super) use crate::modules::Program;
@@ -26,7 +27,7 @@ mod zoom;
 
 use analysis::*;
 use assign::{Bind, Names};
-use flatten::{later_may_fail, may_fail, sequence};
+use flatten::{later_may_fail, may_fail, part_may_fail, sequence};
 use names::*;
 use zoom::emit_zoom_table;
 

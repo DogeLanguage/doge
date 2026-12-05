@@ -50,7 +50,7 @@ pub(crate) fn child_exprs(expr: &Expr) -> Vec<&Expr> {
         Expr::StrInterp { parts, .. } => parts
             .iter()
             .filter_map(|part| match part {
-                InterpPart::Expr(hole) => Some(hole),
+                InterpPart::Expr(hole, _) => Some(hole),
                 InterpPart::Lit(_) => None,
             })
             .collect(),

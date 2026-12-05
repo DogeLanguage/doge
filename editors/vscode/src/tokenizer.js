@@ -102,16 +102,56 @@ function numberEnd(line, i) {
   return glued && !(RESERVED.has(glued) && glued !== 'oh' && glued !== 'no') ? end : i;
 }
 
+const TRIPLE_QUOTE = '"""';
+
+// The index just past the string literal whose opening quote is at `i`. A raw
+// string (`r"…"`, `raw`) has no escapes. A `"""` with nothing after it on its
+// line opens a multiline string: `state.multiline` records it, and the rest of
+// the line is its content.
+function stringEnd(line, i, raw, state) {
+  if (line.startsWith(TRIPLE_QUOTE, i)) {
+    const after = i + TRIPLE_QUOTE.length;
+    if (line.slice(after).trim() === '') {
+      state.multiline = true;
+      return line.length;
+    }
+    const close = line.indexOf(TRIPLE_QUOTE, after);
+    return close === -1 ? line.length : close + TRIPLE_QUOTE.length;
+  }
+  let j = i + 1;
+  while (j < line.length) {
+    if (line[j] === '\\' && !raw) {
+      j += 2;
+      continue;
+    }
+    if (line[j] === '"') {
+      return j + 1;
+    }
+    j++;
+  }
+  return j;
+}
+
 // Scan one line into tokens, skipping comments and string literals (their
 // contents can contain keyword-looking text and `{expr}` interpolation holes,
 // none of which should be rainbow-coloured). Each token is
 // { start, length, text, kind } where kind is 'word' (identifier) or 'other'
 // (a whole number, or a single operator/punctuation character, used only for
 // grouping). A number is one token so its exponent never reads as a name.
-function scanLine(line) {
+// `state` carries an open multiline string from one line to the next: until a
+// line that starts with the closing `"""`, a line is all string content.
+function scanLine(line, state = { multiline: false }) {
   const tokens = [];
   const n = line.length;
   let i = 0;
+  if (state.multiline) {
+    const close = line.length - line.trimStart().length;
+    if (!line.startsWith(TRIPLE_QUOTE, close)) {
+      return tokens;
+    }
+    state.multiline = false;
+    i = close + TRIPLE_QUOTE.length;
+  }
   while (i < n) {
     const ch = line[i];
     if (ch === ' ' || ch === '\t' || ch === '\r') {
@@ -122,18 +162,11 @@ function scanLine(line) {
       break; // comment runs to end of line
     }
     if (ch === '"') {
-      i++;
-      while (i < n) {
-        if (line[i] === '\\') {
-          i += 2;
-          continue;
-        }
-        if (line[i] === '"') {
-          i++;
-          break;
-        }
-        i++;
-      }
+      i = stringEnd(line, i, false, state);
+      continue;
+    }
+    if (ch === 'r' && line[i + 1] === '"') {
+      i = stringEnd(line, i + 1, true, state);
       continue;
     }
     if (isDigit(ch)) {
@@ -162,8 +195,9 @@ function scanLine(line) {
 function tokenize(text) {
   const lines = text.split('\n');
   const flat = [];
+  const state = { multiline: false };
   for (let ln = 0; ln < lines.length; ln++) {
-    for (const tok of scanLine(lines[ln])) {
+    for (const tok of scanLine(lines[ln], state)) {
       flat.push({ ...tok, line: ln });
     }
   }

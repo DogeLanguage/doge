@@ -10,6 +10,12 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
 
 ### Added
 
+- Raw strings `r"…"` (no escapes, no holes: `hunt.find(r"\d{3}", s)`), multiline strings
+  `"""…"""` and `r"""…"""` whose closing `"""` sets the indentation every line loses, and format
+  specs in interpolation holes: `"{price:,.2f}"`, `"{n:>6}"`, `"{x:08x}"`, `"{share:.1%}"` (fill,
+  align, sign, `0`, width, `,`/`_` grouping, precision, and the types `f e % x X o b`). A spec's
+  shape is checked at compile time (`E0117`–`E0121`); a spec the value cannot take is a catchable
+  `TypeError`. Multiline mistakes are `E0115` and `E0116`.
 - `NameError`, a catchable runtime error kind: a function, method, or module reading a global
   before the top-level line that sets it has run (`doge has not set later yet`).
 - Warning W0303 (`very shadow. much builtin.`) for a binding that takes a builtin's name.

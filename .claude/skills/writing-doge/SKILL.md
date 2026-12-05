@@ -103,23 +103,24 @@ bark s.speak()
 
 ## Semantics worth knowing
 
-- **Numbers.** `Int` is arbitrary precision (never wraps; past 32 MiB per Int/Decimal, e.g.
-  `(2 ** 62) ** 4000000000`, it is a catchable `Overflow`). `/` → Float, `//` → integer, `**` → power
+- **Numbers.** `Int` is arbitrary precision (never wraps; past 32 MiB per Int/Decimal it is a
+  catchable `Overflow`). `/` → Float, `//` → integer, `**` → power
   (right-assoc). Int literals also come as `0xff`, `0o755`, `0b1010`; a single `_` may separate digits
   (`1_000_000`); `9lives`, `1if`, and `010` are errors. A Float
   literal may take an exponent (`2.5e-3`, `1E5`, `1e300`; always a Float), and
   a Float prints as the shortest text that reads back, scientific below 0.0001 or from 1e16 (`1e-5`,
-  `1e16`), plain otherwise (`0.0001`, `3.0`). Floats are IEEE 754 doubles: `10.0 ** 400` is `inf`,
-  `(-1.0) ** 0.5` is `NaN`, and NaN equals nothing and has no order (`nan < 1` is `false`; sorting
-  puts NaN last). An Int never becomes `inf`: Int `/` Int rounds the exact quotient once, and an Int
-  past the largest Float (~1.8e308) mixed with a Float is a catchable `Overflow`. `Decimal` (exact,
+  `1e16`), plain otherwise (`0.0001`, `3.0`). Floats are IEEE 754 doubles (`inf`, `NaN`;
+  NaN equals nothing and sorts last). An Int never becomes `inf`: one past the largest Float mixed
+  with a Float is a catchable `Overflow`. `Decimal` (exact,
   via `dec("19.99")`, no literal) is for money; it mixes with Int but **mixing Decimal with Float is a
   catchable `TypeError`**; convert one side.
-- **Strings** are character-indexed (`"héllo"[1]` is `"é"`); `len` counts characters. `Bytes` (via
-  `bytes(x)`) is the byte-indexed counterpart. Negative indices and slices work: `xs[-1]`, `xs[1:3]`,
-  `xs[::-1]`.
+- **Strings** are character-indexed (`"héllo"[1]` is `"é"`); `Bytes` (via `bytes(x)`) are
+  byte-indexed. Negative indices and slices work: `xs[-1]`, `xs[1:3]`, `xs[::-1]`.
 - **Interpolation** `"{expr}"` holes render any expression with its display form. Write `\{` for a
-  literal brace. Regex `\d` must be `\\d` in a string.
+  literal brace. A spec formats a hole: `"{p:,.2f}"`, `"{n:>6}"`, `"{n:03}"`, `"{n:x}"`, `"{r:.1%}"`
+  (`[[fill]align][sign][0][width][,|_][.precision][type]`).
+- **Raw** `r"\d+"`: no escapes, no holes. **Multiline** `"""` ends its line; the closing `"""`
+  starts one, and its indentation is stripped from every line.
 - **Escapes** recognized in strings: `\n \t \r \0 \" \\ \{ \} \xNN \u{…}` (`\xNN` = two hex digits
   `00`–`7f`; `\u{…}` = 1–6 hex, a Unicode scalar). CRLF wire protocols write `"…\r\n"`; any other `\c`
   is a lex error.

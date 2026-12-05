@@ -1,0 +1,7 @@
+very string. much unfinished. (error E0105)
+
+  tests/fixtures/multiline_unterminated.doge:1:13
+  1 | such text = """
+    |             ^^^ this multiline string never closes
+
+such fix: close it with """ at the start of a line of its own

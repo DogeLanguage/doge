@@ -21,9 +21,32 @@
       "name": "comment.line.number-sign.doge"
     },
     "strings": {
-      "name": "string.quoted.double.doge",
-      "begin": "\"",
-      "end": "\"",
+      "patterns": [
+        {
+          "name": "string.quoted.triple.raw.doge",
+          "begin": "(?<![\\w])r\"\"\"",
+          "end": "^\\s*\"\"\""
+        },
+        {
+          "name": "string.quoted.triple.doge",
+          "begin": "\"\"\"",
+          "end": "^\\s*\"\"\"",
+          "patterns": [{ "include": "#string-content" }]
+        },
+        {
+          "name": "string.quoted.double.raw.doge",
+          "begin": "(?<![\\w])r\"",
+          "end": "\""
+        },
+        {
+          "name": "string.quoted.double.doge",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [{ "include": "#string-content" }]
+        }
+      ]
+    },
+    "string-content": {
       "patterns": [
         { "match": "\\\\.", "name": "constant.character.escape.doge" },
         {
@@ -33,6 +56,7 @@
           "beginCaptures": { "0": { "name": "punctuation.definition.interpolation.begin.doge" } },
           "endCaptures": { "0": { "name": "punctuation.definition.interpolation.end.doge" } },
           "patterns": [
+            { "include": "#format-spec" },
             { "include": "#strings" },
             { "include": "#numbers" },
             { "include": "#constants" },
@@ -44,6 +68,13 @@
           ]
         }
       ]
+    },
+    "format-spec": {
+      "match": "(:)((?:[^{}]?[<>^])?[-+ ]?0?[0-9]*[,_]?(?:\\.[0-9]+)?[fe%xXob]?)(?=\\})",
+      "captures": {
+        "1": { "name": "punctuation.separator.format-spec.doge" },
+        "2": { "name": "constant.other.format-spec.doge" }
+      }
     },
     "numbers": {
       "match": "\\b(?:0[xX]_?[0-9a-fA-F]+(?:_[0-9a-fA-F]+)*|0[oO]_?[0-7]+(?:_[0-7]+)*|0[bB]_?[01]+(?:_[01]+)*|[0-9]+(?:_[0-9]+)*(?:\\.[0-9]+(?:_[0-9]+)*)?(?:[eE][+-]?[0-9]+(?:_[0-9]+)*)?)\\b",

@@ -75,14 +75,16 @@ Fix: add the matching `)`, `]`, or `}`.
 
 Headline: `very string. much unfinished.`
 
-A string has no closing `"` on its line. A string never spans lines.
+A string has no closing `"` on its line, or a multiline string (`"""`) has no closing `"""` before
+the script ends. Only a multiline string spans lines.
 
 ```doge
 bark "hello
 wow
 ```
 
-Fix: close it on the same line; write `\n` for a line break inside it.
+Fix: close it on the same line, write `\n` for a line break inside it, or make it a multiline
+string that opens and closes with `"""`.
 
 ### E0106: unknown escape
 
@@ -206,6 +208,108 @@ wow
 ```
 
 Fix: write `0o10` for the octal number, or `10` for the decimal one.
+
+### E0115: text after an opening `"""`
+
+Headline: `very multiline. much crowded.`
+
+A multiline string's opening `"""` ends its line; its text starts on the next one, and its closing
+`"""` sits on a line of its own.
+
+```doge
+bark """much text"""
+wow
+```
+
+Fix: start the text on the next line and close the string with `"""` on a line of its own, or use a
+normal `"…"` string for one line.
+
+### E0116: multiline line indented less than its close
+
+Headline: `very multiline. much dedent.`
+
+The indentation of a multiline string's closing `"""` is removed from every content line, so no
+line with text may be indented less than it.
+
+```doge
+such text = """
+    much indent
+  such less
+    """
+wow
+```
+
+Fix: indent the line at least as far as the closing `"""`, or move the closing `"""` left.
+
+### E0117: unknown format spec
+
+Headline: `very format. much confuse.`
+
+A format spec after a hole's `:` is not of the shape
+`[[fill]align][sign][0][width][, or _][.precision][type]`: an unknown type letter, a part out of
+order, a `.` with no digits, or `,` grouping with a type that writes no decimal digits.
+
+```doge
+bark "{3:q}"
+wow
+```
+
+Fix: use a type from `f e % x X o b` and put the parts in order, like `{price:>10,.2f}`; group
+hex, octal, or binary digits with `_`.
+
+### E0118: hole inside a format spec
+
+Headline: `very format. much dynamic.`
+
+A format spec is fixed text checked when the script compiles, so it cannot hold a `{…}` hole.
+
+```doge
+such w = 8
+bark "{3:>{w}}"
+wow
+```
+
+Fix: pad with a method instead, like `str(x).pad_start(w)`.
+
+### E0119: precision without decimals
+
+Headline: `very format. much precision.`
+
+A `.precision` counts digits after the point, so the spec must end with a type that writes them:
+`f`, `e`, or `%`.
+
+```doge
+bark "{3.14159:.2}"
+wow
+```
+
+Fix: add the type, like `{x:.2f}`.
+
+### E0120: empty format spec
+
+Headline: `very format. much empty.`
+
+A `:` in a hole starts a format spec, and nothing follows it.
+
+```doge
+bark "{3:}"
+wow
+```
+
+Fix: drop the `:`, or add a spec like `{x:.2f}`.
+
+### E0121: format width too wide
+
+Headline: `very format. much wide.`
+
+A format spec's width or precision is past 65535.
+
+```doge
+bark "{3:>100000}"
+wow
+```
+
+Fix: use a width or precision of at most 65535.
 
 ### E0201: unexpected token
 

@@ -134,3 +134,28 @@ when the other operand is an Int; both operand orders use the same grammar.
   unclosed hole is a lex error. The recognized escapes are `\n \t \r \0 \" \\ \{
   \} \xNN \u{…}` (`\xNN` is two hex digits `00`–`7f`; `\u{…}` is 1–6 hex naming a
   Unicode scalar); any other `\c` is a lex error.
+- A hole's expression ends at the first `:` outside brackets and nested strings;
+  the text from there to the hole's closing `}` is its format spec, checked against
+
+  ```
+  spec      = [ [ fill ] align ] [ sign ] [ "0" ] [ width ] [ grouping ]
+              [ "." , digits ] [ type ] ;
+  align     = "<" | ">" | "^" ;
+  sign      = "+" | "-" | " " ;
+  grouping  = "," | "_" ;
+  type      = "f" | "e" | "%" | "x" | "X" | "o" | "b" ;
+  ```
+
+  where `fill` is any character but `{` and `}`, and `width` and the precision
+  are at most 65535. A precision needs `f`, `e`, or `%`, and `,` cannot go with
+  `x X o b`.
+- `r` directly followed by `"` starts a raw string: every character up to the
+  next `"` on the line is its text, with no escapes and no holes. (`r` alone is
+  an ordinary name.)
+- `"""` (or `r"""`) with nothing after it on its line opens a multiline
+  string. Its content lines are read verbatim (no indentation tokens, no comments)
+  until a line whose first non-blank characters are `"""`; lexing goes on
+  after that `"""`, inside the same logical line. The closing line's indentation
+  is removed from every content line, and the lines join with `\n`. Each content
+  line reads escapes and holes as a normal string does (a raw one reads none);
+  a `\` ending a content line is an error.

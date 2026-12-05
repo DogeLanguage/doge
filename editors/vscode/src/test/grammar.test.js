@@ -113,3 +113,19 @@ test('grammar lists every builtin name', () => {
     assert.ok(new RegExp(`\\b${name}\\b`).test(src), `builtin ${name} listed in grammar`);
   }
 });
+
+test('raw, multiline, and format-spec scopes', () => {
+  const strings = grammar.repository.strings.patterns;
+  const byName = (name) => strings.find((p) => p.name === name);
+  assert.ok(new RegExp(byName('string.quoted.double.raw.doge').begin).test('bark r"\\d"'));
+  assert.ok(!new RegExp(byName('string.quoted.double.raw.doge').begin).test('bark bar"x"'));
+  assert.ok(new RegExp(byName('string.quoted.triple.doge').begin).test('such s = """'));
+  const close = new RegExp(byName('string.quoted.triple.doge').end);
+  assert.ok(close.test('    """.upper()'), 'a closing """ begins its line');
+  assert.ok(!close.test('    much """ text'), 'a """ mid-line is text');
+  const spec = pattern('format-spec');
+  for (const hole of ['{price:,.2f}', '{n:>6}', '{"doge":*^10}', '{n:08_x}', '{r:.1%}']) {
+    assert.notEqual(matchAt(spec, hole), -1, `a spec in ${hole}`);
+  }
+  assert.equal(matchAt(spec, '{xs[1:2]}'), -1, 'a slice colon is not a spec');
+});

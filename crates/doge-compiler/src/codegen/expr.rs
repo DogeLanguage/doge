@@ -183,22 +183,26 @@ impl Codegen {
             }
             Expr::SuperCall { method, args, .. } => self.super_call(method, args, span, emit),
             Expr::StrInterp { parts, .. } => {
-                let holes = parts.iter().filter_map(|part| match part {
-                    InterpPart::Expr(hole) => Some(hole),
-                    InterpPart::Lit(_) => None,
-                });
-                let held = later_may_fail(holes);
+                let held = parts
+                    .iter()
+                    .filter(|part| matches!(part, InterpPart::Expr(..)))
+                    .skip(1)
+                    .any(part_may_fail);
                 let mut prelude = String::new();
                 let pieces: Vec<String> = parts
                     .iter()
                     .enumerate()
                     .map(|(at, part)| match part {
                         InterpPart::Lit(text) => str_const(text, emit),
-                        InterpPart::Expr(hole) if held => {
-                            prelude.push_str(&format!("let __h{at} = {}; ", self.expr(hole, emit)));
-                            format!("__h{at}")
+                        InterpPart::Expr(hole, spec) => {
+                            let piece = self.hole(hole, spec.as_ref(), emit);
+                            if held {
+                                prelude.push_str(&format!("let __h{at} = {piece}; "));
+                                format!("__h{at}")
+                            } else {
+                                piece
+                            }
                         }
-                        InterpPart::Expr(hole) => self.expr(hole, emit),
                     })
                     .collect();
                 let call = format!("interp(&[{}])", pieces.join(", "));
@@ -209,6 +213,31 @@ impl Codegen {
                 }
             }
         }
+    }
+
+    /// One interpolation hole's value: as it is, or formatted by its spec.
+    fn hole(&self, hole: &Expr, spec: Option<&FormatSpec>, emit: &Emit) -> String {
+        let Some(spec) = spec else {
+            return self.expr(hole, emit);
+        };
+        let FormatSpec {
+            fill,
+            align,
+            sign,
+            zero,
+            width,
+            grouping,
+            precision,
+            kind,
+            span,
+        } = spec;
+        let call = format!(
+            "format_value({}, &FormatSpec {{ fill: {fill:?}, align: {align:?}, sign: {sign:?}, \
+             zero: {zero}, width: {width:?}, grouping: {grouping:?}, precision: {precision:?}, \
+             kind: {kind:?} }})",
+            self.operand(hole, emit, false)
+        );
+        self.fail(emit, call, *span)
     }
 
     pub(super) fn binary(

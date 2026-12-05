@@ -33,6 +33,7 @@ mod color;
 mod display;
 mod entry;
 mod error;
+mod format;
 mod functions;
 mod interrupt;
 mod methods;
@@ -61,6 +62,7 @@ pub use error::{
     assert_error, bonk_error, enter_call, error_field, error_value, exit_call, os_problem, site,
     AtSite, DogeError, DogeResult, ErrorDetail, ErrorKind, Frame, BIG_STACK_BYTES,
 };
+pub use format::{format_value, FormatSpec};
 pub use functions::{
     bind_positional, callee_function, cell_get, cell_set, function_arity_error, global_cell,
     global_cell_get, global_cell_set, global_get, global_ref, new_cell, not_set, Dispatch,

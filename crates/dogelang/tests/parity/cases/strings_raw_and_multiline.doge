@@ -1,0 +1,9 @@
+such who = "pup"
+such page = """
+    <p class="{who}">\{literal}</p>
+    """ + "\n" + r"""
+    \d+ {who}
+    """
+bark page
+bark "{page.split("\n")[1]:-^30}"
+wow

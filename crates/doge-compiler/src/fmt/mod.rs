@@ -48,6 +48,9 @@ pub(crate) fn format(path: &str, source: &str) -> Result<String, Diagnostics> {
 struct CodeLine {
     /// The source line these tokens came from.
     src_line: u32,
+    /// The source line the last of them ends on: past `src_line` only after a
+    /// multiline string.
+    last_line: u32,
     /// Indentation, in [`INDENT`] units.
     indent: usize,
     /// The block-nesting depth of the enclosing statement (used to place
@@ -61,38 +64,43 @@ struct CodeLine {
 fn render(tokens: &[Token], comments: &[Comment], src_lines: &[String]) -> String {
     let mut code_lines = build_code_lines(tokens, src_lines, comments);
 
-    let code_src: std::collections::HashSet<u32> = code_lines.iter().map(|c| c.src_line).collect();
+    let code_src: std::collections::HashSet<u32> = code_lines.iter().map(|c| c.last_line).collect();
     for comment in comments {
-        if let Some(line) = code_lines.iter_mut().find(|l| l.src_line == comment.line) {
+        if let Some(line) = code_lines.iter_mut().find(|l| l.last_line == comment.line) {
             line.trailing = Some(comment.text.clone());
         }
     }
 
     // Merge code lines and own-line comments into one source-ordered list of
-    // (source line, indent units, rendered body).
-    let mut items: Vec<(u32, usize, String)> = Vec::new();
+    // (first source line, last source line, indent units, rendered body).
+    let mut items: Vec<(u32, u32, usize, String)> = Vec::new();
     for line in &code_lines {
         let body = match &line.trailing {
             Some(comment) => format!("{}  #{}", line.text, comment),
             None => line.text.clone(),
         };
-        items.push((line.src_line, line.indent, body));
+        items.push((line.src_line, line.last_line, line.indent, body));
     }
     for comment in comments {
         if code_src.contains(&comment.line) {
             continue; // trailing comment, already attached above
         }
         let depth = own_line_comment_depth(comment, &code_lines);
-        items.push((comment.line, depth, format!("#{}", comment.text)));
+        items.push((
+            comment.line,
+            comment.line,
+            depth,
+            format!("#{}", comment.text),
+        ));
     }
-    items.sort_by_key(|(line, _, _)| *line);
+    items.sort_by_key(|(line, _, _, _)| *line);
 
     // Assemble, capping runs of blank source lines at a single blank line (and so
     // trimming any leading or trailing blanks, since nothing precedes the first
     // item or follows the last).
     let mut out = String::new();
     let mut prev_line: Option<u32> = None;
-    for (src_line, indent, body) in &items {
+    for (src_line, last_line, indent, body) in &items {
         if let Some(prev) = prev_line {
             if *src_line > prev + 1 {
                 out.push('\n');
@@ -101,7 +109,7 @@ fn render(tokens: &[Token], comments: &[Comment], src_lines: &[String]) -> Strin
         out.push_str(&INDENT.repeat(*indent));
         out.push_str(body);
         out.push('\n');
-        prev_line = Some(*src_line);
+        prev_line = Some(*last_line);
     }
     out
 }
@@ -116,6 +124,7 @@ fn build_code_lines(tokens: &[Token], src_lines: &[String], comments: &[Comment]
 
     let mut buf = String::new();
     let mut line_src = 0u32;
+    let mut line_last = 0u32;
     let mut line_indent = 0usize;
     // Whether the physical line being built is a bracket continuation of an
     // earlier line of the same statement (not the statement's first line).
@@ -130,15 +139,27 @@ fn build_code_lines(tokens: &[Token], src_lines: &[String], comments: &[Comment]
             TokenKind::Indent => block_depth += 1,
             TokenKind::Dedent => block_depth = block_depth.saturating_sub(1),
             TokenKind::Newline | TokenKind::Eof => {
-                flush(&mut lines, &mut buf, line_src, line_indent, block_depth);
+                flush(
+                    &mut lines,
+                    &mut buf,
+                    (line_src, line_last),
+                    line_indent,
+                    block_depth,
+                );
                 prev_kind = None;
                 prev_unary = false;
                 is_continuation = false;
             }
             _ => {
-                let line_break = !buf.is_empty() && tok.span.line != line_src;
+                let line_break = !buf.is_empty() && tok.span.line != line_last;
                 if line_break {
-                    flush(&mut lines, &mut buf, line_src, line_indent, block_depth);
+                    flush(
+                        &mut lines,
+                        &mut buf,
+                        (line_src, line_last),
+                        line_indent,
+                        block_depth,
+                    );
                     is_continuation = true;
                 }
                 if buf.is_empty() {
@@ -162,6 +183,7 @@ fn build_code_lines(tokens: &[Token], src_lines: &[String], comments: &[Comment]
                     };
                 }
 
+                line_last = tok.span.end_line.max(tok.span.line);
                 let text = render_token_text(tokens, k, src_lines, comments);
                 if buf.is_empty() {
                     buf.push_str(&text);
@@ -195,10 +217,17 @@ fn build_code_lines(tokens: &[Token], src_lines: &[String], comments: &[Comment]
     lines
 }
 
-fn flush(lines: &mut Vec<CodeLine>, buf: &mut String, src_line: u32, indent: usize, depth: usize) {
+fn flush(
+    lines: &mut Vec<CodeLine>,
+    buf: &mut String,
+    (src_line, last_line): (u32, u32),
+    indent: usize,
+    depth: usize,
+) {
     if !buf.is_empty() {
         lines.push(CodeLine {
             src_line,
+            last_line,
             indent,
             depth,
             text: std::mem::take(buf),
@@ -232,6 +261,9 @@ fn render_token_text(
 fn slice_literal(tokens: &[Token], k: usize, src_lines: &[String], comments: &[Comment]) -> String {
     let tok = &tokens[k];
     let line = tok.span.line;
+    if tok.span.end_line > line {
+        return slice_multiline(tok.span, src_lines);
+    }
     let chars: Vec<char> = src_lines
         .get((line as usize).saturating_sub(1))
         .map(|l| l.chars().collect())
@@ -253,6 +285,32 @@ fn slice_literal(tokens: &[Token], k: usize, src_lines: &[String], comments: &[C
         .collect::<String>()
         .trim_end()
         .to_string()
+}
+
+/// A multiline string as written, content lines and their indentation
+/// untouched: they are the string's text.
+fn slice_multiline(span: Span, src_lines: &[String]) -> String {
+    let line = |number: u32| {
+        src_lines
+            .get((number as usize).saturating_sub(1))
+            .map_or("", String::as_str)
+    };
+    let opening: String = line(span.line)
+        .chars()
+        .skip(span.col.saturating_sub(1) as usize)
+        .collect();
+    let mut text = opening.trim_end().to_string();
+    for number in span.line + 1..span.end_line {
+        text.push('\n');
+        text.push_str(line(number));
+    }
+    text.push('\n');
+    text.extend(
+        line(span.end_line)
+            .chars()
+            .take(span.end_col.saturating_sub(1) as usize),
+    );
+    text
 }
 
 /// Whether a space separates two adjacent tokens on the same line. The default is
@@ -359,8 +417,20 @@ fn same_kind(a: &TokenKind, b: &TokenKind) -> bool {
 fn same_segment(a: &StrSegment, b: &StrSegment) -> bool {
     match (a, b) {
         (StrSegment::Lit(x), StrSegment::Lit(y)) => x == y,
-        (StrSegment::Hole(x), StrSegment::Hole(y)) => {
-            x.len() == y.len() && x.iter().zip(y).all(|(p, q)| same_kind(&p.kind, &q.kind))
+        (
+            StrSegment::Hole {
+                tokens: x,
+                spec: x_spec,
+            },
+            StrSegment::Hole {
+                tokens: y,
+                spec: y_spec,
+            },
+        ) => {
+            x.len() == y.len()
+                && x.iter().zip(y).all(|(p, q)| same_kind(&p.kind, &q.kind))
+                && x_spec.as_ref().map(ToString::to_string)
+                    == y_spec.as_ref().map(ToString::to_string)
         }
         _ => false,
     }

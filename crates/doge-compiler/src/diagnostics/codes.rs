@@ -40,6 +40,13 @@ codes! {
     MALFORMED_NUMBER = "E0112", "very number. much confuse.";
     EXPONENT_WITHOUT_DIGITS = "E0113", "very exponent. much empty.";
     LEADING_ZERO = "E0114", "very zero. much lead.";
+    MULTILINE_CROWDED = "E0115", "very multiline. much crowded.";
+    MULTILINE_DEDENT = "E0116", "very multiline. much dedent.";
+    FORMAT_CONFUSED = "E0117", "very format. much confuse.";
+    FORMAT_DYNAMIC = "E0118", "very format. much dynamic.";
+    FORMAT_PRECISION = "E0119", "very format. much precision.";
+    FORMAT_EMPTY = "E0120", "very format. much empty.";
+    FORMAT_TOO_WIDE = "E0121", "very format. much wide.";
 
     UNEXPECTED_TOKEN = "E0201", "very error. much confuse.";
     MISSING_WOW = "E0202", "very incomplete. such missing wow.";

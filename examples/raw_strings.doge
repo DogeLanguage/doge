@@ -1,0 +1,14 @@
+# Raw strings: r"…" keeps every character, with no escapes and no holes.
+so hunt
+
+bark hunt.find(r"\d{3}-\d{4}", "call 555-1234")
+bark r"C:\dogs\{kabosu}"
+bark r"\n stays two characters: " + str(len(r"\n"))
+bark r"" == ""
+
+such pattern = r"^(\w+)@(\w+)\.com$"
+bark hunt.groups(pattern, "kabosu@doge.com")
+
+such r = "a name, not a raw string"
+bark r
+wow

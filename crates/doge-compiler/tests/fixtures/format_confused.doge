@@ -1,0 +1,5 @@
+bark "{3:q}"
+bark "{3:.2f,}"
+bark "{3:.f}"
+bark "{255:,x}"
+wow

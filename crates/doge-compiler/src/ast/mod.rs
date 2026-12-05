@@ -5,6 +5,7 @@ use crate::token::Span;
 mod analysis;
 mod binding;
 mod dump;
+mod format;
 mod ops;
 mod params;
 #[cfg(test)]
@@ -16,6 +17,8 @@ pub(crate) use analysis::{
 pub use analysis::{child_funcdefs, hoisted_names, self_append, top_level_uses, FuncDefRef};
 pub use binding::{FrameLayout, Res};
 pub use dump::dump;
+pub use format::FormatSpec;
+pub(crate) use format::{DECIMAL_TYPES, FORMAT_TYPES};
 pub use ops::{BinOp, UnOp};
 pub use params::{BindError, BindPlan, Slot};
 
@@ -268,11 +271,12 @@ pub enum Expr {
 }
 
 /// One piece of a string-interpolation expression (`"a {b} c"`): literal text or
-/// an embedded expression whose display form is spliced in at runtime.
+/// an embedded expression spliced in at runtime, in its display form or as its
+/// format spec (`"{x:.2f}"`) says.
 #[derive(Debug, Clone, PartialEq)]
 pub enum InterpPart {
     Lit(String),
-    Expr(Expr),
+    Expr(Expr, Option<FormatSpec>),
 }
 
 impl Stmt {

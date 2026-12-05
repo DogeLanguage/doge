@@ -213,3 +213,14 @@ test('a parent class reuses the parent definition colour', () => {
     assert.equal(colour, shibeDef);
   }
 });
+
+test('raw and multiline strings are skipped like any string', () => {
+  assert.deepEqual(scanLine('bark r"C:\\" + such').map((t) => t.text), ['bark', '+', 'such']);
+  const doc = 'such s = """\n    such wow bark\n    """.upper()\nbark s\nwow';
+  const c = coloursByText(doc);
+  assert.equal(c.get('such').length, 1, 'such inside the multiline string is text');
+  assert.equal(c.get('bark').length, 1, 'bark inside the multiline string is text');
+  assert.equal(c.get('s').length, 2, 'the binding and its use after the string');
+  const raw = coloursByText('such p = r"""\n    bark\n    """\nbark p\nwow');
+  assert.equal(raw.get('bark').length, 1, 'a raw multiline string is text too');
+});

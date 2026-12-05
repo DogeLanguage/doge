@@ -2,7 +2,10 @@ pub(super) use crate::diagnostics::{codes, Code, Diagnostic};
 use crate::keywords;
 pub(super) use crate::token::{Span, StrSegment, Token, TokenKind};
 
+mod escapes;
+mod multiline;
 mod scan;
+mod spec;
 mod strings;
 #[cfg(test)]
 mod tests;
@@ -85,6 +88,8 @@ struct Lexer {
     /// True while lexing the inside of a `{…}` interpolation hole, where a `#` is
     /// not a comment (holes never contain comments) and must not be recorded.
     in_hole: bool,
+    /// The `"""` string whose closing line has not been reached yet.
+    multiline: Option<multiline::OpenMultiline>,
 }
 
 impl Lexer {
@@ -109,25 +114,24 @@ impl Lexer {
             tab_lines: 0,
             hole_depth: 0,
             in_hole: false,
+            multiline: None,
         }
     }
 
     fn run(mut self) -> Lexed {
-        // Clone the line list up front so the borrow checker lets us read a line
-        // while pushing tokens; lines never change during lexing.
-        let lines = self.lines.clone();
-        for (idx, text) in lines.iter().enumerate() {
+        for idx in 0..self.lines.len() {
             let ln = (idx + 1) as u32;
-            let chars: Vec<char> = text.chars().collect();
-            self.char_bytes.clear();
-            let mut at = self.line_starts[idx];
-            for c in &chars {
-                self.char_bytes.push(at);
-                at += c.len_utf8();
-            }
-            self.char_bytes.push(at);
+            let chars = self.load_line(idx);
 
-            let start = if self.bracket_stack.is_empty() {
+            let start = if let Some(open) = self.multiline.take() {
+                match multiline::closing_quotes(&chars) {
+                    Some(close) => self.close_multiline(open, ln, close),
+                    None => {
+                        self.multiline = Some(open);
+                        continue;
+                    }
+                }
+            } else if self.bracket_stack.is_empty() {
                 match self.begin_logical_line(&chars, ln) {
                     None => continue,
                     Some(start) => start,
@@ -150,13 +154,21 @@ impl Lexer {
 
             self.lex_line(&chars, ln, start);
 
-            // A logical line ends only when no bracket is open (implicit joining).
-            if self.bracket_stack.is_empty() {
+            // A logical line ends only when no bracket or multiline string is
+            // open (implicit joining).
+            if self.bracket_stack.is_empty() && self.multiline.is_none() {
                 let end = self.span(ln, chars.len(), chars.len());
                 self.push(TokenKind::Newline, end);
             }
         }
 
+        if let Some(open) = self.multiline.take() {
+            self.unclosed_multiline(open);
+            if self.bracket_stack.is_empty() {
+                let end = self.end;
+                self.push(TokenKind::Newline, end);
+            }
+        }
         if let Some(&open) = self.bracket_stack.first() {
             let diag = self.unclosed_bracket(open).at_end_of_input();
             self.report(diag, true);
@@ -187,6 +199,20 @@ impl Lexer {
             diags: self.diags,
             poisoned_lines: self.poisoned_lines,
         }
+    }
+
+    /// The characters of line `idx` (0-based), made the line being lexed: spans
+    /// map its character ranges to bytes from here on.
+    fn load_line(&mut self, idx: usize) -> Vec<char> {
+        let chars: Vec<char> = self.lines[idx].chars().collect();
+        self.char_bytes.clear();
+        let mut at = self.line_starts[idx];
+        for c in &chars {
+            self.char_bytes.push(at);
+            at += c.len_utf8();
+        }
+        self.char_bytes.push(at);
+        chars
     }
 
     /// Handle the indentation of a fresh logical line (bracket depth 0). Returns

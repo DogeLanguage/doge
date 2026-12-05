@@ -299,7 +299,10 @@ fn dump_expr(expr: &Expr, level: usize, out: &mut String) {
             for part in parts {
                 match part {
                     InterpPart::Lit(text) => line(level + 1, &format!("Lit {text:?}"), out),
-                    InterpPart::Expr(expr) => dump_block_expr("hole", expr, level + 1, out),
+                    InterpPart::Expr(expr, None) => dump_block_expr("hole", expr, level + 1, out),
+                    InterpPart::Expr(expr, Some(spec)) => {
+                        dump_block_expr(&format!("hole :{spec}"), expr, level + 1, out);
+                    }
                 }
             }
         }

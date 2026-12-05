@@ -1,0 +1,7 @@
+very format. much empty. (error E0120)
+
+  tests/fixtures/format_empty.doge:1:9
+  1 | bark "{3:}"
+    |         ^ this : starts a format spec but nothing follows it
+
+such fix: drop the :, or add a spec like {x:.2f}

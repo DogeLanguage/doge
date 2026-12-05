@@ -352,7 +352,7 @@ fn unicode_escape_inside_interpolation_hole() {
     let TokenKind::StrInterp(segments) = &toks[1] else {
         panic!("expected StrInterp, got {:?}", toks[1]);
     };
-    let StrSegment::Hole(hole) = &segments[0] else {
+    let StrSegment::Hole { tokens: hole, .. } = &segments[0] else {
         panic!("expected a hole");
     };
     assert_eq!(hole[0].kind, TokenKind::Ident("f".into()));
@@ -373,7 +373,7 @@ fn interpolated_string_splits_into_segments() {
     };
     assert_eq!(segments.len(), 3);
     assert_eq!(segments[0], StrSegment::Lit("hi ".into()));
-    let StrSegment::Hole(hole) = &segments[1] else {
+    let StrSegment::Hole { tokens: hole, .. } = &segments[1] else {
         panic!("expected a hole");
     };
     assert_eq!(hole[0].kind, TokenKind::Ident("name".into()));
@@ -388,7 +388,7 @@ fn hole_can_hold_a_nested_string() {
     let TokenKind::StrInterp(segments) = &toks[1] else {
         panic!("expected StrInterp");
     };
-    let StrSegment::Hole(hole) = &segments[0] else {
+    let StrSegment::Hole { tokens: hole, .. } = &segments[0] else {
         panic!("expected a hole");
     };
     // The hole's own token stream carries no Eof.
@@ -477,7 +477,7 @@ fn string_text(segments: &[StrSegment]) -> String {
         .iter()
         .map(|segment| match segment {
             StrSegment::Lit(text) => text.clone(),
-            StrSegment::Hole(tokens) => match &tokens[0].kind {
+            StrSegment::Hole { tokens, .. } => match &tokens[0].kind {
                 TokenKind::Str(inner) => format!("{{{inner}}}"),
                 TokenKind::StrInterp(inner) => format!("{{{}}}", string_text(inner)),
                 other => format!("{{{other:?}}}"),
@@ -597,5 +597,177 @@ fn report_lines_drop_every_comment_but_keep_hashes_in_strings() {
             "\tsuch y = 2",
             "wow"
         ]
+    );
+}
+
+#[test]
+fn a_raw_string_keeps_every_character() {
+    assert_eq!(
+        kinds(r#"bark r"\d{3}-\d{4} C:\dogs\{kabosu}""#)[1],
+        TokenKind::Str(r"\d{3}-\d{4} C:\dogs\{kabosu}".into())
+    );
+    let toks = lex("test.doge", "bark r\"\"\n").expect("an empty raw string");
+    assert_eq!(toks[1].kind, TokenKind::Str(String::new()));
+    assert_eq!((toks[1].span.col, toks[1].span.end_col), (6, 9));
+    assert_eq!(
+        kinds("such r = 1\nbark r\n")[1],
+        TokenKind::Ident("r".into())
+    );
+    assert_eq!(
+        errors("bark r\"open\n"),
+        [("E0105", "this raw string never closes".to_string())]
+    );
+}
+
+/// The one string token of a clean lex of `source`.
+fn only_string(source: &str) -> TokenKind {
+    lex("test.doge", source)
+        .expect("expected clean lex")
+        .into_iter()
+        .find(|t| matches!(t.kind, TokenKind::Str(_) | TokenKind::StrInterp(_)))
+        .expect("a string token")
+        .kind
+}
+
+#[test]
+fn a_multiline_string_drops_the_closing_indentation() {
+    let source =
+        "such s = \"\"\"\n    much {name},\n\n      indented \\t\"q\" # no comment\n    \"\"\"\n";
+    let TokenKind::StrInterp(segments) = only_string(source) else {
+        panic!("a hole makes an interpolated string");
+    };
+    assert_eq!(
+        string_text(&segments),
+        "much {Ident(\"name\")},\n\n  indented \t\"q\" # no comment"
+    );
+    assert_eq!(
+        only_string("bark r\"\"\"\n  \\d{3}\n  \"\"\"\n"),
+        TokenKind::Str(r"\d{3}".into())
+    );
+    assert_eq!(
+        only_string("bark \"\"\"\n\"\"\"\n"),
+        TokenKind::Str(String::new())
+    );
+    assert_eq!(
+        only_string("bark \"\"\"\n  a\n\n  \"\"\"\n"),
+        TokenKind::Str("a\n".into())
+    );
+}
+
+#[test]
+fn code_goes_on_after_a_closing_triple_quote() {
+    let toks = kinds("if x:\n    bark(\"\"\"\n        a\n        \"\"\".upper())\nwow\n");
+    assert_eq!(
+        toks,
+        [
+            TokenKind::If,
+            TokenKind::Ident("x".into()),
+            TokenKind::Colon,
+            TokenKind::Newline,
+            TokenKind::Indent,
+            TokenKind::Bark,
+            TokenKind::LParen,
+            TokenKind::Str("a".into()),
+            TokenKind::Dot,
+            TokenKind::Ident("upper".into()),
+            TokenKind::LParen,
+            TokenKind::RParen,
+            TokenKind::RParen,
+            TokenKind::Newline,
+            TokenKind::Dedent,
+            TokenKind::Wow,
+            TokenKind::Newline,
+            TokenKind::Eof,
+        ]
+    );
+    let spanned = lex("test.doge", "bark \"\"\"\n  {x}\n  \"\"\"\n").expect("clean");
+    assert_eq!(
+        (
+            spanned[1].span.line,
+            spanned[1].span.end_line,
+            spanned[1].span.end_col
+        ),
+        (1, 3, 6)
+    );
+    let TokenKind::StrInterp(segments) = &spanned[1].kind else {
+        panic!("a hole makes an interpolated string");
+    };
+    let StrSegment::Hole { tokens, .. } = &segments[0] else {
+        panic!("the hole comes first");
+    };
+    assert_eq!((tokens[0].span.line, tokens[0].span.col), (2, 4));
+}
+
+#[test]
+fn multiline_mistakes_are_reported() {
+    assert_eq!(
+        errors("bark \"\"\"text\"\"\"\n"),
+        [(
+            "E0115",
+            "text after an opening \"\"\" is not allowed".to_string()
+        )]
+    );
+    assert_eq!(
+        errors("bark \"\"\"\n    a\n  b\n    \"\"\"\n"),
+        [(
+            "E0116",
+            "this line is indented less than the closing \"\"\"".to_string()
+        )]
+    );
+    assert_eq!(
+        errors("bark \"\"\"\n  a\n"),
+        [("E0105", "this multiline string never closes".to_string())]
+    );
+    assert_eq!(
+        errors("bark \"{\"\"\" \"\"\"}\"\n")[0].0,
+        "E0115",
+        "a multiline string cannot open inside a hole"
+    );
+}
+
+/// The format spec of the first hole of the one string in `source`.
+fn first_spec(source: &str) -> Option<String> {
+    let TokenKind::StrInterp(segments) = only_string(source) else {
+        panic!("expected an interpolated string");
+    };
+    segments.iter().find_map(|segment| match segment {
+        StrSegment::Hole { spec, .. } => Some(spec.map(|spec| spec.to_string())),
+        StrSegment::Lit(_) => None,
+    })?
+}
+
+#[test]
+fn the_first_colon_outside_brackets_and_strings_starts_a_spec() {
+    assert_eq!(
+        first_spec(r#"bark "{price:,.2f}""#).as_deref(),
+        Some(",.2f")
+    );
+    assert_eq!(first_spec(r#"bark "{xs[1:2]}""#), None);
+    assert_eq!(first_spec(r#"bark "{ {1: 2}[1] }""#), None);
+    assert_eq!(first_spec(r#"bark "{f(a, "b:c")}""#), None);
+    assert_eq!(first_spec(r#"bark "{xs[1:2]:>5}""#).as_deref(), Some(">5"));
+    assert_eq!(
+        first_spec(r#"bark "{"{1:03}":*^9}""#).as_deref(),
+        Some("*^9")
+    );
+    assert_eq!(first_spec(r#"bark "{1:"^5}""#).as_deref(), Some("\"^5"));
+    assert_eq!(first_spec(r#"bark "{1::<5}""#).as_deref(), Some(":<5"));
+    let toks = lex("test.doge", r#"bark "{x:>6}""#).expect("clean");
+    let TokenKind::StrInterp(segments) = &toks[1].kind else {
+        panic!("expected an interpolated string");
+    };
+    let StrSegment::Hole { tokens, spec } = &segments[0] else {
+        panic!("the hole comes first");
+    };
+    assert_eq!(tokens.len(), 1, "the spec is not lexed as code");
+    let spec = spec.expect("a spec");
+    assert_eq!((spec.span.col, spec.span.end_col), (10, 12));
+}
+
+#[test]
+fn a_hole_with_only_a_spec_is_empty() {
+    assert_eq!(
+        errors(r#"bark "{:>5}""#),
+        [("E0109", "this {} has nothing to show".to_string())]
     );
 }
