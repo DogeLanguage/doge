@@ -29,6 +29,14 @@ such first, second = "hi"
 bark first
 bark second
 
+# So does anything a for loop walks: a Range, a Set, the bytes of a Bytes.
+such lo, hi = range(2)
+such one, two = {1, 2}
+such b0, b1 = bytes("ab")
+bark [lo, hi, one, two, b0, b1]
+for byte in bytes("hi"):
+    bark byte
+
 # Destructure each entry of a dict as the loop visits it.
 such ages = {"kabosu": 18, "cheems": 4}
 for name, age in ages.items():

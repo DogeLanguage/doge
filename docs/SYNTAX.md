@@ -545,8 +545,9 @@ p, q[0], dog.age = values             # any assignable target: name, item, field
 ```
 
 - The right-hand value is unpacked with the same rule a `for` loop iterates
-  (§5): a List's elements, a Str's characters, or a Dict's keys. Without a
-  collector the count must match exactly; a mismatch is a catchable `ValueError`
+  (§5): a List's elements, a Str's characters, a Dict's keys, a Set's elements,
+  a Range's Ints, or the bytes of a Bytes value as Ints. Without a collector the
+  count must match exactly; a mismatch is a catchable `ValueError`
   and a value that cannot be walked a catchable `TypeError`, not a compile error.
 - A trailing `many name` collector gathers every surplus value into a List (it
   must be the last target and needs at least one fixed target before it). With a
@@ -584,8 +585,11 @@ while hungry:
 ```
 
 A `for` loop walks a List's elements, a Str's characters (character-based,
-matching the indexing rules above), or a Dict's keys in insertion order (like
-`d.keys()`); looping over any other value is a catchable `TypeError`. The
+matching the indexing rules above), a Dict's keys in insertion order (like
+`d.keys()`), a Set's elements in insertion order, a Range's Ints (made one at a
+time, so `range(10 ** 12)` needs no memory up front), or the bytes of a Bytes value
+as Ints from 0 to 255; looping over any other value is a catchable `TypeError`
+(`cannot loop over an Int`). The
 sequence is a snapshot taken when the loop starts, so mutating the value inside
 the body does not change what the loop visits. `while` re-evaluates its condition
 before every pass.
