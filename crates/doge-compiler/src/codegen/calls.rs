@@ -1,5 +1,6 @@
 use super::scoped::spreads;
 use super::*;
+use crate::builtins::NativeSignature;
 
 /// Every call reaching codegen passed the checker (`check/calls.rs`): its callee
 /// resolves, and its arguments fit what that callee accepts. A broken invariant
@@ -14,8 +15,7 @@ impl Codegen {
         emit: &Emit,
     ) -> String {
         if spreads(args) {
-            positional_only(kwargs);
-            return self.spread_call(callee, args, span, emit);
+            return self.spread_call(callee, (args, kwargs), span, emit);
         }
         match callee {
             Expr::Ident { name, res, .. } => {
@@ -24,9 +24,8 @@ impl Codegen {
             Expr::Attr { obj, name, .. } => self.member_call(obj, name, (args, kwargs), span, emit),
             // `f()()`, `xs[0]()`: called through the value the callee evaluates to.
             _ => {
-                positional_only(kwargs);
                 let callee_val = self.expr(callee, emit);
-                self.indirect_call(&callee_val, args, span, emit)
+                self.indirect_call(&callee_val, (args, kwargs), span, emit)
             }
         }
     }
@@ -58,9 +57,8 @@ impl Codegen {
                 self.constructor_call(class, (args, kwargs), span, emit)
             }
             Res::Local(_) | Res::Cell(_) | Res::Global(_) | Res::GlobalCell(_) => {
-                positional_only(kwargs);
                 let callee_val = self.resolve_read(emit, name, res, span);
-                self.indirect_call(&callee_val, args, span, emit)
+                self.indirect_call(&callee_val, (args, kwargs), span, emit)
             }
             Res::Module | Res::Unresolved => {
                 unreachable!("compiler bug: the checker rejects calling {name}")
@@ -80,29 +78,14 @@ impl Codegen {
     ) -> String {
         match emit.import(obj) {
             Some(Import::Stdlib(module)) => {
-                positional_only(kwargs);
-                return self.module_call(module, name, args, span, emit);
+                return self.module_call(module, name, (args, kwargs), span, emit);
             }
             Some(Import::User(fid)) => {
                 return self.user_module_call(fid, name, (args, kwargs), span, emit);
             }
             None => {}
         }
-        positional_only(kwargs);
-        emit.uses_method_call.set(true);
-        let recv = self.expr(obj, emit);
-        let call = format!(
-            "call_method({recv}, \"{}\", {}, &mut *env)",
-            escape_str(name),
-            self.arg_values(args, emit)
-        );
-        self.fail(emit, call, span)
-    }
-
-    /// The `Vec<Value>` of a call's evaluated arguments.
-    fn arg_values(&self, args: &[Expr], emit: &Emit) -> String {
-        let parts = args.iter().map(|arg| self.expr(arg, emit)).collect();
-        sequence(parts, later_may_fail(args))
+        self.method_call(obj, name, (args, kwargs), span, emit)
     }
 
     /// Call a value through `call_value`. The call is fallible and routed through
@@ -110,14 +93,14 @@ impl Codegen {
     pub(super) fn indirect_call(
         &self,
         callee_val: &str,
-        args: &[Expr],
+        arguments: (&[Expr], &[(String, Expr)]),
         span: Span,
         emit: &Emit,
     ) -> String {
-        self.value_call(callee_val, &self.arg_values(args, emit), span, emit)
+        self.value_call(callee_val, &self.call_args(arguments, emit), span, emit)
     }
 
-    /// [`Codegen::indirect_call`] with the arguments' `Vec<Value>` already built.
+    /// [`Codegen::indirect_call`] with the arguments already built.
     pub(super) fn value_call(
         &self,
         callee_val: &str,
@@ -158,13 +141,22 @@ impl Codegen {
         &self,
         module: &Module,
         member: &str,
-        args: &[Expr],
+        (args, kwargs): (&[Expr], &[(String, Expr)]),
         span: Span,
         emit: &Emit,
     ) -> String {
         let func = module.func(member).expect(
             "compiler bug: the checker rejects calling a module member that is not a function",
         );
+        if !kwargs.is_empty() {
+            let (prelude, refs) = self.bound_refs(func.signature(), (args, kwargs), emit);
+            let call = self.fail(
+                emit,
+                format!("{}({})", func.runtime_fn, or_none(refs)),
+                span,
+            );
+            return format!("{{ {prelude}{call} }}");
+        }
         let max_arity = func.max_arity();
         if args.len() < func.arity || args.len() > max_arity {
             unreachable!("compiler bug: the checker rejects a module call with the wrong arity");
@@ -205,14 +197,13 @@ impl Codegen {
             return self.constructor_call(class, arguments, span, emit);
         }
         if emit.index.file(fid).consts.contains(member) {
-            positional_only(arguments.1);
             let read = format!(
                 "global_get(&env.{}, \"{}\")",
                 field_name(fid, member),
                 escape_str(member)
             );
             let callee = self.fail(emit, read, span);
-            return self.indirect_call(&callee, arguments.0, span, emit);
+            return self.indirect_call(&callee, arguments, span, emit);
         }
         let params = emit.index.file(fid).funcs.get(member).expect(
             "compiler bug: the checker rejects calling a module member that is not a function",
@@ -228,7 +219,7 @@ impl Codegen {
     pub(super) fn super_call(
         &self,
         method: &str,
-        args: &[Expr],
+        (args, kwargs): (&[Expr], &[(String, Expr)]),
         span: Span,
         emit: &Emit,
     ) -> String {
@@ -248,13 +239,13 @@ impl Codegen {
         if spreads(args) {
             emit.uses_method_call.set(true);
             let call = format!(
-                "{}({receiver}, {}, &mut *env)",
+                "{}({receiver}, CallArgs::from({}), &mut *env)",
                 method_arm(def.id, method),
-                self.spread_values(args, emit)
+                self.call_args((args, kwargs), emit)
             );
             return self.fail(emit, call, span);
         }
-        let (prelude, mut parts) = self.resolve_args(params, (args, &[]), span, emit);
+        let (prelude, mut parts) = self.resolve_args(params, (args, kwargs), span, emit);
         parts.insert(0, receiver);
         let target = format!("{METHOD_PREFIX}{}_{method}", def.id);
         self.finish_call(emit, &prelude, parts, &target, span)
@@ -331,9 +322,8 @@ impl Codegen {
         }
     }
 
-    /// A builtin call with keyword arguments, or one that needs the engine: each
-    /// argument is evaluated into a `let` in written order, then passed to the
-    /// parameter it binds, an omitted one as `none`.
+    /// A builtin call with keyword arguments, or one that needs the engine,
+    /// its arguments bound by [`Codegen::bound_refs`].
     fn bound_builtin_call(
         &self,
         builtin: &crate::builtins::BuiltinFn,
@@ -341,36 +331,19 @@ impl Codegen {
         span: Span,
         emit: &Emit,
     ) -> String {
-        let names: Vec<&str> = kwargs.iter().map(|(name, _)| name.as_str()).collect();
-        let Ok(slots) = builtin.bind(args.len(), &names) else {
-            unreachable!(
-                "compiler bug: the checker rejects a builtin call whose arguments do not bind"
-            );
-        };
-        let prelude: String = args
-            .iter()
-            .chain(kwargs.iter().map(|(_, value)| value))
-            .enumerate()
-            .map(|(i, arg)| format!("let __a{i} = {}; ", self.expr(arg, emit)))
-            .collect();
+        let (prelude, refs) = self.bound_refs(builtin.signature(), (args, kwargs), emit);
         let runtime_fn = builtin.runtime_fn;
-        let refs = || -> Vec<String> {
-            slots
-                .iter()
-                .map(|slot| slot.map_or("&Value::None".to_string(), |i| format!("&__a{i}")))
-                .collect()
-        };
         let call = match builtin.shape {
-            BuiltinShape::Fallible => format!("{runtime_fn}({})", refs().join(", ")),
+            BuiltinShape::Fallible => format!("{runtime_fn}({})", or_none(refs)),
             BuiltinShape::Engine => {
                 emit.uses_engine.set(true);
                 format!(
                     "{runtime_fn}({}, &mut DISPATCH.engine(&mut *env))",
-                    refs().join(", ")
+                    or_none(refs)
                 )
             }
-            BuiltinShape::Optional => match slots.first().copied().flatten() {
-                Some(i) => format!("{runtime_fn}(Some(&__a{i}))"),
+            BuiltinShape::Optional => match refs.into_iter().next().flatten() {
+                Some(arg) => format!("{runtime_fn}(Some({arg}))"),
                 None => format!("{runtime_fn}(None)"),
             },
             BuiltinShape::Infallible | BuiltinShape::Range | BuiltinShape::Variadic => {
@@ -379,6 +352,34 @@ impl Codegen {
         };
         let call = self.fail(emit, call, span);
         format!("{{ {prelude}{call} }}")
+    }
+
+    /// A native call's arguments bound to `signature` the way the checker bound
+    /// them: each is evaluated into a `let` in written order, then passed by
+    /// reference to the parameter it binds; `None` for an omitted one.
+    fn bound_refs(
+        &self,
+        signature: NativeSignature,
+        (args, kwargs): (&[Expr], &[(String, Expr)]),
+        emit: &Emit,
+    ) -> (String, Vec<Option<String>>) {
+        let names: Vec<&str> = kwargs.iter().map(|(name, _)| name.as_str()).collect();
+        let Ok(slots) = signature.bind(args.len(), &names) else {
+            unreachable!(
+                "compiler bug: the checker rejects a native call whose arguments do not bind"
+            );
+        };
+        let prelude = args
+            .iter()
+            .chain(kwargs.iter().map(|(_, value)| value))
+            .enumerate()
+            .map(|(i, arg)| format!("let __a{i} = {}; ", self.expr(arg, emit)))
+            .collect();
+        let refs = slots
+            .iter()
+            .map(|slot| slot.map(|i| format!("&__a{i}")))
+            .collect();
+        (prelude, refs)
     }
 
     /// Emit a call's arguments in binding order, as [`Params::bind_plan`] binds
@@ -456,10 +457,10 @@ impl Codegen {
     }
 }
 
-/// Keyword arguments only reach a callee known at compile time; the checker
-/// rejects them everywhere a call dispatches at runtime.
-fn positional_only(kwargs: &[(String, Expr)]) {
-    if !kwargs.is_empty() {
-        unreachable!("compiler bug: the checker rejects keyword arguments on a runtime call");
-    }
+/// Bound arguments as a native's parameter list, an omitted one as `none`.
+fn or_none(refs: Vec<Option<String>>) -> String {
+    refs.into_iter()
+        .map(|arg| arg.unwrap_or_else(|| "&Value::None".to_string()))
+        .collect::<Vec<_>>()
+        .join(", ")
 }

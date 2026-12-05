@@ -1,7 +1,7 @@
-very keyword. much dynamic. (error E0408)
+very keyword. much unknown. (error E0407)
 
   tests/fixtures/kwargs_stdlib.doge:2:6
   2 | bark nerd.sqrt(x = 4)
-    |      ^^^^^^^^^^^^^^^^ keyword arguments only work when doge knows the function at compile time
+    |      ^^^^^^^^^^^^^^^^ nerd.sqrt takes x by position, not by keyword
 
-such fix: nerd.sqrt takes positional arguments only
+such fix: nerd.sqrt(x)

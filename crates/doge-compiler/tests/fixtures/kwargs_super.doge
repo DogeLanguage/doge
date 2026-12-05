@@ -1,0 +1,12 @@
+many Shibe:
+    such init much name:
+        self.name = name
+    wow
+wow
+
+many Puppy much Shibe:
+    such init much name:
+        super.init(nam = name)
+    wow
+wow
+wow

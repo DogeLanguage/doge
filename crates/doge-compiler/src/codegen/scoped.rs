@@ -3,28 +3,68 @@ use crate::ast::{CompClause, CompFor, CompKind};
 
 impl Codegen {
     /// A call with a `many` spread among its arguments binds them when it runs:
-    /// a method through `call_method`, any other callee through its value.
+    /// a method call dispatches by name, anything else is called through its value.
     pub(super) fn spread_call(
         &self,
         callee: &Expr,
-        args: &[Expr],
+        arguments: (&[Expr], &[(String, Expr)]),
         span: Span,
         emit: &Emit,
     ) -> String {
         if let Expr::Attr { obj, name, .. } = callee {
             if emit.import(obj).is_none() {
-                emit.uses_method_call.set(true);
-                let recv = self.expr(obj, emit);
-                let call = format!(
-                    "call_method({recv}, \"{}\", {}, &mut *env)",
-                    escape_str(name),
-                    self.spread_values(args, emit)
-                );
-                return self.fail(emit, call, span);
+                return self.method_call(obj, name, arguments, span, emit);
             }
         }
         let callee_val = self.expr(callee, emit);
-        self.value_call(&callee_val, &self.spread_values(args, emit), span, emit)
+        self.value_call(&callee_val, &self.call_args(arguments, emit), span, emit)
+    }
+
+    /// `obj.name(args)` dispatched when it runs, on the value `obj` evaluates to.
+    pub(super) fn method_call(
+        &self,
+        obj: &Expr,
+        name: &str,
+        arguments: (&[Expr], &[(String, Expr)]),
+        span: Span,
+        emit: &Emit,
+    ) -> String {
+        emit.uses_method_call.set(true);
+        let recv = self.expr(obj, emit);
+        let call = format!(
+            "call_method({recv}, \"{}\", {}, &mut *env)",
+            escape_str(name),
+            self.call_args(arguments, emit)
+        );
+        self.fail(emit, call, span)
+    }
+
+    /// The arguments of a call that binds when it runs, evaluated in written
+    /// order: a `Vec<Value>` of the positional ones (each spread's List items in
+    /// its place), as `CallArgs` with the keyword ones when there are any.
+    pub(super) fn call_args(
+        &self,
+        (args, kwargs): (&[Expr], &[(String, Expr)]),
+        emit: &Emit,
+    ) -> String {
+        let positional = if spreads(args) {
+            self.spread_values(args, emit)
+        } else {
+            let parts = args.iter().map(|arg| self.expr(arg, emit)).collect();
+            let written = args.iter().chain(kwargs.iter().map(|(_, value)| value));
+            sequence(parts, later_may_fail(written))
+        };
+        if kwargs.is_empty() {
+            return positional;
+        }
+        let keywords: Vec<String> = kwargs
+            .iter()
+            .map(|(name, value)| format!("(\"{}\", {})", escape_str(name), self.expr(value, emit)))
+            .collect();
+        format!(
+            "CallArgs::keyed({positional}, vec![{}])",
+            keywords.join(", ")
+        )
     }
 
     /// The `Vec<Value>` of a call's arguments, each spread's List items in its

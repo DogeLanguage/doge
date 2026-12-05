@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use crate::ast::{child_funcdefs, lambdas, FrameLayout, FuncDefRef, LambdaRef, Params, Stmt};
-use crate::builtins::BUILTINS;
+use crate::builtins::{NativeSignature, BUILTINS};
 use crate::modules::{Program, ProgramFile};
 use crate::symbols::{BUILTIN_CLASSES, BUILTIN_FILE};
 use crate::token::Span;
@@ -64,11 +64,11 @@ pub(super) enum ArmSpec {
         captures: usize,
     },
     /// A builtin or stdlib module function used as a value: one runtime
-    /// `call_native` with its `(min, max)` arity and its `natives` wrapper.
+    /// `call_native` with its signature and its `natives` wrapper.
     Native {
         name: String,
         runtime_fn: &'static str,
-        arity: (usize, usize),
+        signature: NativeSignature,
     },
     /// A class name used as a value: call the class's constructor. `name` resolves
     /// to the class in `file_id`, whose `init` header drives the arm's arity check.
@@ -228,7 +228,7 @@ pub(super) fn analyze_program(program: &Program) -> Analysis {
         analyzer.registry.push(ArmSpec::Native {
             name: builtin.name.to_string(),
             runtime_fn: builtin.runtime_fn,
-            arity: builtin.arity_range(),
+            signature: builtin.signature(),
         });
         builtin_ids.push(id);
     }
@@ -249,7 +249,7 @@ pub(super) fn analyze_program(program: &Program) -> Analysis {
                 analyzer.registry.push(ArmSpec::Native {
                     name: format!("{module_name}.{}", func.name),
                     runtime_fn: func.runtime_fn,
-                    arity: func.arity_range(),
+                    signature: func.signature(),
                 });
                 module_fn_ids.insert((module_name.clone(), func.name.to_string()), id);
             }

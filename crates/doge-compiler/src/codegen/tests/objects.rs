@@ -22,7 +22,7 @@ fn calling_a_bound_method_routes_through_call_method() {
         "many Shibe:\n    such speak:\n        return 1\n    wow\nwow\nsuch a = Shibe()\nsuch f = a.speak\nf()\nwow\n",
     );
     assert!(out.contains("fn call_value(callee: Value"));
-    assert!(out.contains("fn ma_13_speak(recv: Value, args: Vec<Value>, env: &mut Env)"));
+    assert!(out.contains("fn ma_13_speak(recv: Value, args: CallArgs, env: &mut Env)"));
     assert!(!out.contains("fn call_method"));
 }
 
@@ -49,7 +49,7 @@ fn method_call_is_dynamic() {
     let out =
         gen("many S:\n    such go:\n        bark 1\n    wow\nwow\nsuch a = S()\na.go()\nwow\n");
     assert!(out.contains("call_method(global_get(&env.v_a, \"a\")?, \"go\", vec![], &mut *env)?"));
-    assert!(out.contains("    DISPATCH.call_method(recv, name, args, env)\n"));
+    assert!(out.contains("    DISPATCH.call_method(recv, name, args.into(), env)\n"));
 }
 
 #[test]
@@ -88,7 +88,7 @@ fn calling_a_class_value_dispatches_to_the_constructor() {
     let id = crate::builtins::BUILTINS.len();
     assert!(out.contains(&format!("Value::class({id}u32, \"Shibe\")")));
     assert!(out.contains(&format!("        ({id}u32, fa_{id}),\n")));
-    assert!(out.contains("let [b0] = bind_positional(\"Shibe\", args, 1usize, &[], false)?;"));
+    assert!(out.contains("let [b0] = bind_args(\"Shibe\", args, &[\"n\"], &[], None)?;"));
     assert!(out.contains("    n_13(b0, env)\n"));
 }
 
@@ -112,7 +112,7 @@ fn inherited_methods_dispatch_to_the_defining_class() {
     // An arity error names the class whose header the call binds to, as the
     // interpreter and the checker's `super` call do.
     assert!(
-        !out.contains("bind_positional(\"B.foo\"") && out.contains("bind_positional(\"A.foo\""),
+        !out.contains("bind_args(\"B.foo\"") && out.contains("bind_args(\"A.foo\""),
         "B's inherited foo binds as A.foo:\n{out}"
     );
 }

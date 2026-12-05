@@ -2,10 +2,10 @@ use std::cell::Cell;
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::Once;
 
-use doge_compiler::{BUILTINS, MODULES, PACK_ZOOM_RUNTIME_FN};
+use doge_compiler::{Expr, Param, Params, Slot, Span, BUILTINS, MODULES, PACK_ZOOM_RUNTIME_FN};
 use doge_guards::contract::fail_unless;
 use doge_runtime::natives::{engine_native, module_const, native};
-use doge_runtime::{DogeError, DogeResult, Engine, Value};
+use doge_runtime::{CallArgs, DogeError, DogeResult, Engine, Signature, Value};
 
 const MISCOUNTED: &str = "compiler bug: the native ";
 
@@ -200,5 +200,156 @@ fn builtin_classes_are_the_runtime_error_kinds() {
     fail_unless(
         problems,
         "Keep BUILTIN_CLASSES and ERROR_ATTRIBUTES in crates/doge-compiler/src/symbols.rs in step with ErrorKind::ALL and ERROR_ATTRIBUTES in doge-runtime.",
+    );
+}
+
+/// Each keyword list of up to two distinct names drawn from `pool`.
+fn keyword_lists(pool: &[&'static str]) -> Vec<Vec<&'static str>> {
+    let mut lists = vec![Vec::new()];
+    for (at, first) in pool.iter().enumerate() {
+        lists.push(vec![*first]);
+        for second in pool.iter().filter(|name| *name != first).take(at + 1) {
+            lists.push(vec![*first, *second]);
+        }
+    }
+    lists
+}
+
+/// The runtime's binding of `positional` Ints (`0`, `1`, …) and keywords
+/// valued `100`, `101`, …: per parameter its value, then what `rest` gathered,
+/// or the error message.
+fn runtime_binding(
+    signature: &Signature,
+    positional: usize,
+    keywords: &[&'static str],
+) -> Result<(Vec<Option<i64>>, Vec<i64>), String> {
+    let int = |value: &Value| value.to_string().parse().unwrap_or(-1);
+    let args = CallArgs::keyed(
+        (0..positional).map(Value::int).collect(),
+        (100..)
+            .zip(keywords)
+            .map(|(n, name)| (*name, Value::int(n)))
+            .collect(),
+    );
+    let bound = signature.bind("f", args).map_err(|err| err.message)?;
+    let slots = bound
+        .slots
+        .iter()
+        .map(|slot| slot.as_ref().map(int))
+        .collect();
+    Ok((slots, bound.rest.iter().map(int).collect()))
+}
+
+/// Where the compiler's binding puts argument `index` (positionals, then
+/// keywords), as [`runtime_binding`] values it.
+fn written(index: usize, positional: usize) -> i64 {
+    let index = index as i64;
+    if index < positional as i64 {
+        index
+    } else {
+        100 + index - positional as i64
+    }
+}
+
+#[test]
+fn run_time_binding_agrees_with_compile_time_binding() {
+    let mut problems = Vec::new();
+    let user: [(&[&'static str], usize, Option<&'static str>); 5] = [
+        (&["a"], 1, None),
+        (&["a", "b"], 1, None),
+        (&[], 0, Some("rest")),
+        (&["a", "b"], 1, Some("rest")),
+        (&["a", "b", "c"], 1, None),
+    ];
+    for (names, required, rest) in user {
+        let params = Params {
+            params: names
+                .iter()
+                .enumerate()
+                .map(|(at, name)| Param {
+                    name: name.to_string(),
+                    default: (at >= required).then_some(Expr::None {
+                        span: Span::default(),
+                    }),
+                    span: Span::default(),
+                })
+                .collect(),
+            vararg: rest.map(str::to_string),
+        };
+        let signature = Signature::named(names, required, rest);
+        for keywords in keyword_lists(&["a", "b", "c", "rest", "zz"]) {
+            for positional in 0..=4 {
+                let compiled = match params.bind_plan(positional, &keywords) {
+                    Ok(plan) => Ok((
+                        plan.slots
+                            .iter()
+                            .map(|slot| match slot {
+                                Slot::Arg(i) => Some(written(*i, positional)),
+                                Slot::Kw(j) => Some(100 + *j as i64),
+                                Slot::Default(_) => None,
+                            })
+                            .collect(),
+                        plan.rest.into_iter().flatten().map(|i| i as i64).collect(),
+                    )),
+                    Err(err) => Err(err.message("f", &params)),
+                };
+                let ran = runtime_binding(&signature, positional, &keywords);
+                if compiled != ran {
+                    problems.push(format!(
+                        "f{names:?} rest {rest:?} with {positional} and {keywords:?}: compiler {compiled:?}, runtime {ran:?}"
+                    ));
+                }
+            }
+        }
+    }
+    let natives = BUILTINS.iter().map(|b| b.signature()).chain(
+        MODULES
+            .iter()
+            .flat_map(|module| module.funcs.iter().map(|func| func.signature())),
+    );
+    for table in natives {
+        let signature = Signature {
+            names: table.names,
+            required: table.required,
+            positional_only: table.positional_only,
+            rest: table.rest,
+        };
+        let mut pool: Vec<&'static str> = table.names.to_vec();
+        pool.extend(table.rest);
+        pool.push("zz");
+        for keywords in keyword_lists(&pool) {
+            for positional in 0..=table.names.len() + 1 {
+                let compiled = match table.bind(positional, &keywords) {
+                    Ok(slots) => {
+                        let named = table.names.len();
+                        let value = |slot: &Option<usize>| slot.map(|i| written(i, positional));
+                        Ok((
+                            slots.iter().take(named).map(value).collect(),
+                            slots
+                                .iter()
+                                .skip(named)
+                                .flatten()
+                                .map(|i| *i as i64)
+                                .collect(),
+                        ))
+                    }
+                    Err(err) => Err(err.describe("f", || {
+                        doge_compiler::arity_phrase(table.required, table.max())
+                    })),
+                };
+                let ran = runtime_binding(&signature, positional, &keywords);
+                if compiled != ran {
+                    problems.push(format!(
+                        "native {:?} with {positional} and {keywords:?}: compiler {compiled:?}, runtime {ran:?}",
+                        table.names
+                    ));
+                }
+            }
+        }
+    }
+    fail_unless(
+        problems,
+        "a call through a value binds as a direct call does: crates/doge-runtime/src/bind.rs \
+         `Signature::bind` against the compiler's `Params::bind_plan` and `NativeSignature::bind`",
     );
 }

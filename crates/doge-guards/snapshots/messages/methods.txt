@@ -1,6 +1,7 @@
 [1, "a"].append() TypeError: List.append takes 1 argument, got 0
 [1, "a"].append(none, none) TypeError: List.append takes 1 argument, got 2
 [1, "a"].append(none, none, none) TypeError: List.append takes 1 argument, got 3
+[1, "a"].append(nope = none) TypeError: List.append has no parameter nope | such fix: List.append(item)
 [1, "a"].pop(none) TypeError: List.pop needs an Int index, got a None
 [1, "a"].pop(true) TypeError: List.pop needs an Int index, got a Bool
 [1, "a"].pop(3) IndexOutOfBounds: index 3 is out of bounds for length 2
@@ -22,6 +23,7 @@
 [1, "a"].pop(253402300800) IndexOutOfBounds: index 253402300800 is out of bounds for length 2
 [1, "a"].pop(none, none) TypeError: List.pop takes 0 or 1 arguments, got 2
 [1, "a"].pop(none, none, none) TypeError: List.pop takes 0 or 1 arguments, got 3
+[1, "a"].pop(nope = none) TypeError: List.pop has no parameter nope | such fix: List.pop(index = …)
 [1, "a"].insert() TypeError: List.insert takes 2 arguments, got 0
 [1, "a"].insert(none) TypeError: List.insert takes 2 arguments, got 1
 [1, "a"].insert(none, none) TypeError: List.insert needs an Int index, got a None
@@ -39,10 +41,12 @@
 [1, "a"].insert(10 ** 400, none) ValueError: List.insert needs an Int index, but 1000000000…0000000000 (401 digits) is too large
 [1, "a"].insert(253402300800, none) IndexOutOfBounds: index 253402300800 is out of bounds for length 2
 [1, "a"].insert(none, none, none) TypeError: List.insert takes 2 arguments, got 3
+[1, "a"].insert(nope = none) TypeError: List.insert has no parameter nope | such fix: List.insert(index, item)
 [1, "a"].remove() TypeError: List.remove takes 1 argument, got 0
 [1, "a"].remove(none) ValueError: List.remove: item not found
 [1, "a"].remove(none, none) TypeError: List.remove takes 1 argument, got 2
 [1, "a"].remove(none, none, none) TypeError: List.remove takes 1 argument, got 3
+[1, "a"].remove(nope = none) TypeError: List.remove has no parameter nope | such fix: List.remove(item)
 [1, "a"].index_of() TypeError: List.index_of takes 1 or 2 arguments, got 0
 [1, "a"].index_of(none, none) TypeError: List.index_of needs an Int start, got a None
 [1, "a"].index_of(none, true) TypeError: List.index_of needs an Int start, got a Bool
@@ -57,9 +61,11 @@
 [1, "a"].index_of(none, 2 ** 70) ValueError: List.index_of needs an Int start, but 1180591620717411303424 is too large
 [1, "a"].index_of(none, 10 ** 400) ValueError: List.index_of needs an Int start, but 1000000000…0000000000 (401 digits) is too large
 [1, "a"].index_of(none, none, none) TypeError: List.index_of takes 1 or 2 arguments, got 3
+[1, "a"].index_of(nope = none) TypeError: List.index_of has no parameter nope | such fix: List.index_of(item, start = …)
 [1, "a"].contains() TypeError: List.contains takes 1 argument, got 0
 [1, "a"].contains(none, none) TypeError: List.contains takes 1 argument, got 2
 [1, "a"].contains(none, none, none) TypeError: List.contains takes 1 argument, got 3
+[1, "a"].contains(nope = none) TypeError: List.contains has no parameter nope | such fix: List.contains(item)
 [1, "a"].sort() TypeError: List.sort needs all numbers, all Strs, all Bytes, or all Lists, but found an Int and a Str
 [1, "a"].sort(true) TypeError: List.sort key must be a function, got a Bool
 [1, "a"].sort(3) TypeError: List.sort key must be a function, got an Int
@@ -85,12 +91,15 @@
 [1, "a"].sort(none, {1}) TypeError: List.sort needs a Bool for reverse, got a Set
 [1, "a"].sort(none, Shibe()) TypeError: List.sort needs a Bool for reverse, got a Shibe
 [1, "a"].sort(none, none, none) TypeError: List.sort takes 0 to 2 arguments, got 3
+[1, "a"].sort(nope = none) TypeError: List.sort has no parameter nope | such fix: List.sort(key = …, reverse = …)
 [1, "a"].reverse(none) TypeError: List.reverse takes 0 arguments, got 1
 [1, "a"].reverse(none, none) TypeError: List.reverse takes 0 arguments, got 2
 [1, "a"].reverse(none, none, none) TypeError: List.reverse takes 0 arguments, got 3
+[1, "a"].reverse(nope = none) TypeError: List.reverse has no parameter nope | such fix: List.reverse()
 [1, "a"].clear(none) TypeError: List.clear takes 0 arguments, got 1
 [1, "a"].clear(none, none) TypeError: List.clear takes 0 arguments, got 2
 [1, "a"].clear(none, none, none) TypeError: List.clear takes 0 arguments, got 3
+[1, "a"].clear(nope = none) TypeError: List.clear has no parameter nope | such fix: List.clear()
 [1, "a"].extend() TypeError: List.extend takes 1 argument, got 0
 [1, "a"].extend(none) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a None
 [1, "a"].extend(true) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bool
@@ -105,12 +114,15 @@
 [1, "a"].extend(pack.bowl()) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bowl
 [1, "a"].extend(none, none) TypeError: List.extend takes 1 argument, got 2
 [1, "a"].extend(none, none, none) TypeError: List.extend takes 1 argument, got 3
+[1, "a"].extend(nope = none) TypeError: List.extend has no parameter nope | such fix: List.extend(items)
 [1, "a"].copy(none) TypeError: List.copy takes 0 arguments, got 1
 [1, "a"].copy(none, none) TypeError: List.copy takes 0 arguments, got 2
 [1, "a"].copy(none, none, none) TypeError: List.copy takes 0 arguments, got 3
+[1, "a"].copy(nope = none) TypeError: List.copy has no parameter nope | such fix: List.copy()
 [1, "a"].count() TypeError: List.count takes 1 argument, got 0
 [1, "a"].count(none, none) TypeError: List.count takes 1 argument, got 2
 [1, "a"].count(none, none, none) TypeError: List.count takes 1 argument, got 3
+[1, "a"].count(nope = none) TypeError: List.count has no parameter nope | such fix: List.count(item)
 [1, "a"].join() TypeError: List.join needs every item to be a Str, but the item at index 0 is an Int | such fix: turn each item into a Str first, with str(item)
 [1, "a"].join(none) TypeError: List.join needs a Str, got a None
 [1, "a"].join(true) TypeError: List.join needs a Str, got a Bool
@@ -129,12 +141,15 @@
 [1, "a"].join(pack.bowl()) TypeError: List.join needs a Str, got a Bowl
 [1, "a"].join(none, none) TypeError: List.join takes 0 or 1 arguments, got 2
 [1, "a"].join(none, none, none) TypeError: List.join takes 0 or 1 arguments, got 3
+[1, "a"].join(nope = none) TypeError: List.join has no parameter nope | such fix: List.join(sep = …)
 [].append() TypeError: List.append takes 1 argument, got 0
 [].append(none, none) TypeError: List.append takes 1 argument, got 2
 [].append(none, none, none) TypeError: List.append takes 1 argument, got 3
+[].append(nope = none) TypeError: List.append has no parameter nope | such fix: List.append(item)
 [].pop() IndexOutOfBounds: cannot pop from an empty List
 [].pop(none, none) TypeError: List.pop takes 0 or 1 arguments, got 2
 [].pop(none, none, none) TypeError: List.pop takes 0 or 1 arguments, got 3
+[].pop(nope = none) TypeError: List.pop has no parameter nope | such fix: List.pop(index = …)
 [].insert() TypeError: List.insert takes 2 arguments, got 0
 [].insert(none) TypeError: List.insert takes 2 arguments, got 1
 [].insert(none, none) TypeError: List.insert needs an Int index, got a None
@@ -153,10 +168,12 @@
 [].insert(10 ** 400, none) ValueError: List.insert needs an Int index, but 1000000000…0000000000 (401 digits) is too large
 [].insert(253402300800, none) IndexOutOfBounds: index 253402300800 is out of bounds for length 0
 [].insert(none, none, none) TypeError: List.insert takes 2 arguments, got 3
+[].insert(nope = none) TypeError: List.insert has no parameter nope | such fix: List.insert(index, item)
 [].remove() TypeError: List.remove takes 1 argument, got 0
 [].remove(none) ValueError: List.remove: item not found
 [].remove(none, none) TypeError: List.remove takes 1 argument, got 2
 [].remove(none, none, none) TypeError: List.remove takes 1 argument, got 3
+[].remove(nope = none) TypeError: List.remove has no parameter nope | such fix: List.remove(item)
 [].index_of() TypeError: List.index_of takes 1 or 2 arguments, got 0
 [].index_of(none, none) TypeError: List.index_of needs an Int start, got a None
 [].index_of(none, true) TypeError: List.index_of needs an Int start, got a Bool
@@ -171,9 +188,11 @@
 [].index_of(none, 2 ** 70) ValueError: List.index_of needs an Int start, but 1180591620717411303424 is too large
 [].index_of(none, 10 ** 400) ValueError: List.index_of needs an Int start, but 1000000000…0000000000 (401 digits) is too large
 [].index_of(none, none, none) TypeError: List.index_of takes 1 or 2 arguments, got 3
+[].index_of(nope = none) TypeError: List.index_of has no parameter nope | such fix: List.index_of(item, start = …)
 [].contains() TypeError: List.contains takes 1 argument, got 0
 [].contains(none, none) TypeError: List.contains takes 1 argument, got 2
 [].contains(none, none, none) TypeError: List.contains takes 1 argument, got 3
+[].contains(nope = none) TypeError: List.contains has no parameter nope | such fix: List.contains(item)
 [].sort(true) TypeError: List.sort key must be a function, got a Bool
 [].sort(3) TypeError: List.sort key must be a function, got an Int
 [].sort(2.5) TypeError: List.sort key must be a function, got a Float
@@ -197,12 +216,15 @@
 [].sort(none, {1}) TypeError: List.sort needs a Bool for reverse, got a Set
 [].sort(none, Shibe()) TypeError: List.sort needs a Bool for reverse, got a Shibe
 [].sort(none, none, none) TypeError: List.sort takes 0 to 2 arguments, got 3
+[].sort(nope = none) TypeError: List.sort has no parameter nope | such fix: List.sort(key = …, reverse = …)
 [].reverse(none) TypeError: List.reverse takes 0 arguments, got 1
 [].reverse(none, none) TypeError: List.reverse takes 0 arguments, got 2
 [].reverse(none, none, none) TypeError: List.reverse takes 0 arguments, got 3
+[].reverse(nope = none) TypeError: List.reverse has no parameter nope | such fix: List.reverse()
 [].clear(none) TypeError: List.clear takes 0 arguments, got 1
 [].clear(none, none) TypeError: List.clear takes 0 arguments, got 2
 [].clear(none, none, none) TypeError: List.clear takes 0 arguments, got 3
+[].clear(nope = none) TypeError: List.clear has no parameter nope | such fix: List.clear()
 [].extend() TypeError: List.extend takes 1 argument, got 0
 [].extend(none) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a None
 [].extend(true) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bool
@@ -217,12 +239,15 @@
 [].extend(pack.bowl()) TypeError: List.extend needs a List, Str, Dict, Set, Range, or Bytes to loop over, got a Bowl
 [].extend(none, none) TypeError: List.extend takes 1 argument, got 2
 [].extend(none, none, none) TypeError: List.extend takes 1 argument, got 3
+[].extend(nope = none) TypeError: List.extend has no parameter nope | such fix: List.extend(items)
 [].copy(none) TypeError: List.copy takes 0 arguments, got 1
 [].copy(none, none) TypeError: List.copy takes 0 arguments, got 2
 [].copy(none, none, none) TypeError: List.copy takes 0 arguments, got 3
+[].copy(nope = none) TypeError: List.copy has no parameter nope | such fix: List.copy()
 [].count() TypeError: List.count takes 1 argument, got 0
 [].count(none, none) TypeError: List.count takes 1 argument, got 2
 [].count(none, none, none) TypeError: List.count takes 1 argument, got 3
+[].count(nope = none) TypeError: List.count has no parameter nope | such fix: List.count(item)
 [].join(none) TypeError: List.join needs a Str, got a None
 [].join(true) TypeError: List.join needs a Str, got a Bool
 [].join(3) TypeError: List.join needs a Str, got an Int
@@ -240,15 +265,19 @@
 [].join(pack.bowl()) TypeError: List.join needs a Str, got a Bowl
 [].join(none, none) TypeError: List.join takes 0 or 1 arguments, got 2
 [].join(none, none, none) TypeError: List.join takes 0 or 1 arguments, got 3
+[].join(nope = none) TypeError: List.join has no parameter nope | such fix: List.join(sep = …)
 {a: 1}.keys(none) TypeError: Dict.keys takes 0 arguments, got 1
 {a: 1}.keys(none, none) TypeError: Dict.keys takes 0 arguments, got 2
 {a: 1}.keys(none, none, none) TypeError: Dict.keys takes 0 arguments, got 3
+{a: 1}.keys(nope = none) TypeError: Dict.keys has no parameter nope | such fix: Dict.keys()
 {a: 1}.values(none) TypeError: Dict.values takes 0 arguments, got 1
 {a: 1}.values(none, none) TypeError: Dict.values takes 0 arguments, got 2
 {a: 1}.values(none, none, none) TypeError: Dict.values takes 0 arguments, got 3
+{a: 1}.values(nope = none) TypeError: Dict.values has no parameter nope | such fix: Dict.values()
 {a: 1}.items(none) TypeError: Dict.items takes 0 arguments, got 1
 {a: 1}.items(none, none) TypeError: Dict.items takes 0 arguments, got 2
 {a: 1}.items(none, none, none) TypeError: Dict.items takes 0 arguments, got 3
+{a: 1}.items(nope = none) TypeError: Dict.items has no parameter nope | such fix: Dict.items()
 {a: 1}.has() TypeError: Dict.has takes 1 argument, got 0
 {a: 1}.has(2.5) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Float | such fix: convert it first: int(x) or str(x)
 {a: 1}.has(dec("1.5")) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Decimal | such fix: convert it first: int(x) or str(x)
@@ -264,6 +293,7 @@
 {a: 1}.has(pack.bowl()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Bowl | such fix: key it by something that names it: a Str, or an Int id
 {a: 1}.has(none, none) TypeError: Dict.has takes 1 argument, got 2
 {a: 1}.has(none, none, none) TypeError: Dict.has takes 1 argument, got 3
+{a: 1}.has(nope = none) TypeError: Dict.has has no parameter nope | such fix: Dict.has(key)
 {a: 1}.get() TypeError: Dict.get takes 1 or 2 arguments, got 0
 {a: 1}.get(2.5) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Float | such fix: convert it first: int(x) or str(x)
 {a: 1}.get(dec("1.5")) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Decimal | such fix: convert it first: int(x) or str(x)
@@ -278,6 +308,7 @@
 {a: 1}.get(err) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a ValueError | such fix: key it by something that names it: a Str, or an Int id
 {a: 1}.get(pack.bowl()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Bowl | such fix: key it by something that names it: a Str, or an Int id
 {a: 1}.get(none, none, none) TypeError: Dict.get takes 1 or 2 arguments, got 3
+{a: 1}.get(nope = none) TypeError: Dict.get has no parameter nope | such fix: Dict.get(key, default = …)
 {a: 1}.pop() TypeError: Dict.pop takes 1 or 2 arguments, got 0
 {a: 1}.pop(none) KeyError: no such key: none
 {a: 1}.pop(true) KeyError: no such key: true
@@ -305,6 +336,7 @@
 {a: 1}.pop("UTC") KeyError: no such key: "UTC"
 {a: 1}.pop("1very777") KeyError: no such key: "1very777"
 {a: 1}.pop(none, none, none) TypeError: Dict.pop takes 1 or 2 arguments, got 3
+{a: 1}.pop(nope = none) TypeError: Dict.pop has no parameter nope | such fix: Dict.pop(key, default = …)
 {a: 1}.remove() TypeError: Dict.remove takes 1 argument, got 0
 {a: 1}.remove(none) KeyError: no such key: none
 {a: 1}.remove(true) KeyError: no such key: true
@@ -333,9 +365,11 @@
 {a: 1}.remove("1very777") KeyError: no such key: "1very777"
 {a: 1}.remove(none, none) TypeError: Dict.remove takes 1 argument, got 2
 {a: 1}.remove(none, none, none) TypeError: Dict.remove takes 1 argument, got 3
+{a: 1}.remove(nope = none) TypeError: Dict.remove has no parameter nope | such fix: Dict.remove(key)
 {a: 1}.copy(none) TypeError: Dict.copy takes 0 arguments, got 1
 {a: 1}.copy(none, none) TypeError: Dict.copy takes 0 arguments, got 2
 {a: 1}.copy(none, none, none) TypeError: Dict.copy takes 0 arguments, got 3
+{a: 1}.copy(nope = none) TypeError: Dict.copy has no parameter nope | such fix: Dict.copy()
 {a: 1}.update() TypeError: Dict.update takes 1 argument, got 0
 {a: 1}.update(none) TypeError: Dict.update needs a Dict, got a None
 {a: 1}.update(true) TypeError: Dict.update needs a Dict, got a Bool
@@ -354,18 +388,23 @@
 {a: 1}.update(pack.bowl()) TypeError: Dict.update needs a Dict, got a Bowl
 {a: 1}.update(none, none) TypeError: Dict.update takes 1 argument, got 2
 {a: 1}.update(none, none, none) TypeError: Dict.update takes 1 argument, got 3
+{a: 1}.update(nope = none) TypeError: Dict.update has no parameter nope | such fix: Dict.update(other)
 {a: 1}.clear(none) TypeError: Dict.clear takes 0 arguments, got 1
 {a: 1}.clear(none, none) TypeError: Dict.clear takes 0 arguments, got 2
 {a: 1}.clear(none, none, none) TypeError: Dict.clear takes 0 arguments, got 3
+{a: 1}.clear(nope = none) TypeError: Dict.clear has no parameter nope | such fix: Dict.clear()
 {}.keys(none) TypeError: Dict.keys takes 0 arguments, got 1
 {}.keys(none, none) TypeError: Dict.keys takes 0 arguments, got 2
 {}.keys(none, none, none) TypeError: Dict.keys takes 0 arguments, got 3
+{}.keys(nope = none) TypeError: Dict.keys has no parameter nope | such fix: Dict.keys()
 {}.values(none) TypeError: Dict.values takes 0 arguments, got 1
 {}.values(none, none) TypeError: Dict.values takes 0 arguments, got 2
 {}.values(none, none, none) TypeError: Dict.values takes 0 arguments, got 3
+{}.values(nope = none) TypeError: Dict.values has no parameter nope | such fix: Dict.values()
 {}.items(none) TypeError: Dict.items takes 0 arguments, got 1
 {}.items(none, none) TypeError: Dict.items takes 0 arguments, got 2
 {}.items(none, none, none) TypeError: Dict.items takes 0 arguments, got 3
+{}.items(nope = none) TypeError: Dict.items has no parameter nope | such fix: Dict.items()
 {}.has() TypeError: Dict.has takes 1 argument, got 0
 {}.has(2.5) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Float | such fix: convert it first: int(x) or str(x)
 {}.has(dec("1.5")) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Decimal | such fix: convert it first: int(x) or str(x)
@@ -381,6 +420,7 @@
 {}.has(pack.bowl()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Bowl | such fix: key it by something that names it: a Str, or an Int id
 {}.has(none, none) TypeError: Dict.has takes 1 argument, got 2
 {}.has(none, none, none) TypeError: Dict.has takes 1 argument, got 3
+{}.has(nope = none) TypeError: Dict.has has no parameter nope | such fix: Dict.has(key)
 {}.get() TypeError: Dict.get takes 1 or 2 arguments, got 0
 {}.get(2.5) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Float | such fix: convert it first: int(x) or str(x)
 {}.get(dec("1.5")) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Decimal | such fix: convert it first: int(x) or str(x)
@@ -395,6 +435,7 @@
 {}.get(err) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a ValueError | such fix: key it by something that names it: a Str, or an Int id
 {}.get(pack.bowl()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Bowl | such fix: key it by something that names it: a Str, or an Int id
 {}.get(none, none, none) TypeError: Dict.get takes 1 or 2 arguments, got 3
+{}.get(nope = none) TypeError: Dict.get has no parameter nope | such fix: Dict.get(key, default = …)
 {}.pop() TypeError: Dict.pop takes 1 or 2 arguments, got 0
 {}.pop(none) KeyError: no such key: none
 {}.pop(true) KeyError: no such key: true
@@ -422,6 +463,7 @@
 {}.pop("UTC") KeyError: no such key: "UTC"
 {}.pop("1very777") KeyError: no such key: "1very777"
 {}.pop(none, none, none) TypeError: Dict.pop takes 1 or 2 arguments, got 3
+{}.pop(nope = none) TypeError: Dict.pop has no parameter nope | such fix: Dict.pop(key, default = …)
 {}.remove() TypeError: Dict.remove takes 1 argument, got 0
 {}.remove(none) KeyError: no such key: none
 {}.remove(true) KeyError: no such key: true
@@ -450,9 +492,11 @@
 {}.remove("1very777") KeyError: no such key: "1very777"
 {}.remove(none, none) TypeError: Dict.remove takes 1 argument, got 2
 {}.remove(none, none, none) TypeError: Dict.remove takes 1 argument, got 3
+{}.remove(nope = none) TypeError: Dict.remove has no parameter nope | such fix: Dict.remove(key)
 {}.copy(none) TypeError: Dict.copy takes 0 arguments, got 1
 {}.copy(none, none) TypeError: Dict.copy takes 0 arguments, got 2
 {}.copy(none, none, none) TypeError: Dict.copy takes 0 arguments, got 3
+{}.copy(nope = none) TypeError: Dict.copy has no parameter nope | such fix: Dict.copy()
 {}.update() TypeError: Dict.update takes 1 argument, got 0
 {}.update(none) TypeError: Dict.update needs a Dict, got a None
 {}.update(true) TypeError: Dict.update needs a Dict, got a Bool
@@ -471,9 +515,11 @@
 {}.update(pack.bowl()) TypeError: Dict.update needs a Dict, got a Bowl
 {}.update(none, none) TypeError: Dict.update takes 1 argument, got 2
 {}.update(none, none, none) TypeError: Dict.update takes 1 argument, got 3
+{}.update(nope = none) TypeError: Dict.update has no parameter nope | such fix: Dict.update(other)
 {}.clear(none) TypeError: Dict.clear takes 0 arguments, got 1
 {}.clear(none, none) TypeError: Dict.clear takes 0 arguments, got 2
 {}.clear(none, none, none) TypeError: Dict.clear takes 0 arguments, got 3
+{}.clear(nope = none) TypeError: Dict.clear has no parameter nope | such fix: Dict.clear()
 {1, "a"}.add() TypeError: Set.add takes 1 argument, got 0
 {1, "a"}.add(2.5) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Float | such fix: convert it first: int(x) or str(x)
 {1, "a"}.add(dec("1.5")) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Decimal | such fix: convert it first: int(x) or str(x)
@@ -489,6 +535,7 @@
 {1, "a"}.add(pack.bowl()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Bowl | such fix: key it by something that names it: a Str, or an Int id
 {1, "a"}.add(none, none) TypeError: Set.add takes 1 argument, got 2
 {1, "a"}.add(none, none, none) TypeError: Set.add takes 1 argument, got 3
+{1, "a"}.add(nope = none) TypeError: Set.add has no parameter nope | such fix: Set.add(item)
 {1, "a"}.remove() TypeError: Set.remove takes 1 argument, got 0
 {1, "a"}.remove(none) KeyError: the Set has no element none | such fix: check first with: if x in s
 {1, "a"}.remove(true) KeyError: the Set has no element true | such fix: check first with: if x in s
@@ -517,12 +564,15 @@
 {1, "a"}.remove("1very777") KeyError: the Set has no element "1very777" | such fix: check first with: if x in s
 {1, "a"}.remove(none, none) TypeError: Set.remove takes 1 argument, got 2
 {1, "a"}.remove(none, none, none) TypeError: Set.remove takes 1 argument, got 3
+{1, "a"}.remove(nope = none) TypeError: Set.remove has no parameter nope | such fix: Set.remove(item)
 {1, "a"}.clear(none) TypeError: Set.clear takes 0 arguments, got 1
 {1, "a"}.clear(none, none) TypeError: Set.clear takes 0 arguments, got 2
 {1, "a"}.clear(none, none, none) TypeError: Set.clear takes 0 arguments, got 3
+{1, "a"}.clear(nope = none) TypeError: Set.clear has no parameter nope | such fix: Set.clear()
 {1, "a"}.copy(none) TypeError: Set.copy takes 0 arguments, got 1
 {1, "a"}.copy(none, none) TypeError: Set.copy takes 0 arguments, got 2
 {1, "a"}.copy(none, none, none) TypeError: Set.copy takes 0 arguments, got 3
+{1, "a"}.copy(nope = none) TypeError: Set.copy has no parameter nope | such fix: Set.copy()
 {1, "a"}.is_subset() TypeError: Set.is_subset takes 1 argument, got 0
 {1, "a"}.is_subset(none) TypeError: Set.is_subset needs a Set, got a None
 {1, "a"}.is_subset(true) TypeError: Set.is_subset needs a Set, got a Bool
@@ -541,6 +591,7 @@
 {1, "a"}.is_subset(pack.bowl()) TypeError: Set.is_subset needs a Set, got a Bowl
 {1, "a"}.is_subset(none, none) TypeError: Set.is_subset takes 1 argument, got 2
 {1, "a"}.is_subset(none, none, none) TypeError: Set.is_subset takes 1 argument, got 3
+{1, "a"}.is_subset(nope = none) TypeError: Set.is_subset has no parameter nope | such fix: Set.is_subset(other)
 set().add() TypeError: Set.add takes 1 argument, got 0
 set().add(2.5) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Float | such fix: convert it first: int(x) or str(x)
 set().add(dec("1.5")) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Decimal | such fix: convert it first: int(x) or str(x)
@@ -556,6 +607,7 @@ set().add(err) TypeError: Set elements and Dict keys are Int, Str, Bool, or none
 set().add(pack.bowl()) TypeError: Set elements and Dict keys are Int, Str, Bool, or none, got a Bowl | such fix: key it by something that names it: a Str, or an Int id
 set().add(none, none) TypeError: Set.add takes 1 argument, got 2
 set().add(none, none, none) TypeError: Set.add takes 1 argument, got 3
+set().add(nope = none) TypeError: Set.add has no parameter nope | such fix: Set.add(item)
 set().remove() TypeError: Set.remove takes 1 argument, got 0
 set().remove(none) KeyError: the Set has no element none | such fix: check first with: if x in s
 set().remove(true) KeyError: the Set has no element true | such fix: check first with: if x in s
@@ -584,12 +636,15 @@ set().remove("UTC") KeyError: the Set has no element "UTC" | such fix: check fir
 set().remove("1very777") KeyError: the Set has no element "1very777" | such fix: check first with: if x in s
 set().remove(none, none) TypeError: Set.remove takes 1 argument, got 2
 set().remove(none, none, none) TypeError: Set.remove takes 1 argument, got 3
+set().remove(nope = none) TypeError: Set.remove has no parameter nope | such fix: Set.remove(item)
 set().clear(none) TypeError: Set.clear takes 0 arguments, got 1
 set().clear(none, none) TypeError: Set.clear takes 0 arguments, got 2
 set().clear(none, none, none) TypeError: Set.clear takes 0 arguments, got 3
+set().clear(nope = none) TypeError: Set.clear has no parameter nope | such fix: Set.clear()
 set().copy(none) TypeError: Set.copy takes 0 arguments, got 1
 set().copy(none, none) TypeError: Set.copy takes 0 arguments, got 2
 set().copy(none, none, none) TypeError: Set.copy takes 0 arguments, got 3
+set().copy(nope = none) TypeError: Set.copy has no parameter nope | such fix: Set.copy()
 set().is_subset() TypeError: Set.is_subset takes 1 argument, got 0
 set().is_subset(none) TypeError: Set.is_subset needs a Set, got a None
 set().is_subset(true) TypeError: Set.is_subset needs a Set, got a Bool
@@ -608,18 +663,23 @@ set().is_subset(err) TypeError: Set.is_subset needs a Set, got a ValueError
 set().is_subset(pack.bowl()) TypeError: Set.is_subset needs a Set, got a Bowl
 set().is_subset(none, none) TypeError: Set.is_subset takes 1 argument, got 2
 set().is_subset(none, none, none) TypeError: Set.is_subset takes 1 argument, got 3
+set().is_subset(nope = none) TypeError: Set.is_subset has no parameter nope | such fix: Set.is_subset(other)
 bytes([97, 98]).hex(none) TypeError: Bytes.hex takes 0 arguments, got 1
 bytes([97, 98]).hex(none, none) TypeError: Bytes.hex takes 0 arguments, got 2
 bytes([97, 98]).hex(none, none, none) TypeError: Bytes.hex takes 0 arguments, got 3
+bytes([97, 98]).hex(nope = none) TypeError: Bytes.hex has no parameter nope | such fix: Bytes.hex()
 bytes([97, 98]).b64(none) TypeError: Bytes.b64 takes 0 arguments, got 1
 bytes([97, 98]).b64(none, none) TypeError: Bytes.b64 takes 0 arguments, got 2
 bytes([97, 98]).b64(none, none, none) TypeError: Bytes.b64 takes 0 arguments, got 3
+bytes([97, 98]).b64(nope = none) TypeError: Bytes.b64 has no parameter nope | such fix: Bytes.b64()
 bytes([97, 98]).b64url(none) TypeError: Bytes.b64url takes 0 arguments, got 1
 bytes([97, 98]).b64url(none, none) TypeError: Bytes.b64url takes 0 arguments, got 2
 bytes([97, 98]).b64url(none, none, none) TypeError: Bytes.b64url takes 0 arguments, got 3
+bytes([97, 98]).b64url(nope = none) TypeError: Bytes.b64url has no parameter nope | such fix: Bytes.b64url()
 bytes([97, 98]).decode(none) TypeError: Bytes.decode takes 0 arguments, got 1
 bytes([97, 98]).decode(none, none) TypeError: Bytes.decode takes 0 arguments, got 2
 bytes([97, 98]).decode(none, none, none) TypeError: Bytes.decode takes 0 arguments, got 3
+bytes([97, 98]).decode(nope = none) TypeError: Bytes.decode has no parameter nope | such fix: Bytes.decode()
 bytes([97, 98]).index_of() TypeError: Bytes.index_of takes 1 or 2 arguments, got 0
 bytes([97, 98]).index_of(none) TypeError: Bytes.index_of needs a Bytes needle, got a None
 bytes([97, 98]).index_of(true) TypeError: Bytes.index_of needs a Bytes needle, got a Bool
@@ -649,6 +709,7 @@ bytes([97, 98]).index_of(bytes([255]), Shibe()) TypeError: Bytes.index_of needs 
 bytes([97, 98]).index_of(bytes([255]), 2 ** 70) ValueError: Bytes.index_of needs an Int start, but 1180591620717411303424 is too large
 bytes([97, 98]).index_of(bytes([255]), 10 ** 400) ValueError: Bytes.index_of needs an Int start, but 1000000000…0000000000 (401 digits) is too large
 bytes([97, 98]).index_of(none, none, none) TypeError: Bytes.index_of takes 1 or 2 arguments, got 3
+bytes([97, 98]).index_of(nope = none) TypeError: Bytes.index_of has no parameter nope | such fix: Bytes.index_of(needle, start = …)
 bytes([97, 98]).split() TypeError: Bytes.split takes 1 argument, got 0
 bytes([97, 98]).split(none) TypeError: Bytes.split needs a Bytes separator, got a None
 bytes([97, 98]).split(true) TypeError: Bytes.split needs a Bytes separator, got a Bool
@@ -667,6 +728,7 @@ bytes([97, 98]).split(err) TypeError: Bytes.split needs a Bytes separator, got a
 bytes([97, 98]).split(pack.bowl()) TypeError: Bytes.split needs a Bytes separator, got a Bowl
 bytes([97, 98]).split(none, none) TypeError: Bytes.split takes 1 argument, got 2
 bytes([97, 98]).split(none, none, none) TypeError: Bytes.split takes 1 argument, got 3
+bytes([97, 98]).split(nope = none) TypeError: Bytes.split has no parameter nope | such fix: Bytes.split(sep)
 bytes([97, 98]).contains() TypeError: Bytes.contains takes 1 argument, got 0
 bytes([97, 98]).contains(none) TypeError: Bytes.contains needs a Bytes needle, got a None
 bytes([97, 98]).contains(true) TypeError: Bytes.contains needs a Bytes needle, got a Bool
@@ -685,18 +747,23 @@ bytes([97, 98]).contains(err) TypeError: Bytes.contains needs a Bytes needle, go
 bytes([97, 98]).contains(pack.bowl()) TypeError: Bytes.contains needs a Bytes needle, got a Bowl
 bytes([97, 98]).contains(none, none) TypeError: Bytes.contains takes 1 argument, got 2
 bytes([97, 98]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument, got 3
+bytes([97, 98]).contains(nope = none) TypeError: Bytes.contains has no parameter nope | such fix: Bytes.contains(needle)
 bytes([]).hex(none) TypeError: Bytes.hex takes 0 arguments, got 1
 bytes([]).hex(none, none) TypeError: Bytes.hex takes 0 arguments, got 2
 bytes([]).hex(none, none, none) TypeError: Bytes.hex takes 0 arguments, got 3
+bytes([]).hex(nope = none) TypeError: Bytes.hex has no parameter nope | such fix: Bytes.hex()
 bytes([]).b64(none) TypeError: Bytes.b64 takes 0 arguments, got 1
 bytes([]).b64(none, none) TypeError: Bytes.b64 takes 0 arguments, got 2
 bytes([]).b64(none, none, none) TypeError: Bytes.b64 takes 0 arguments, got 3
+bytes([]).b64(nope = none) TypeError: Bytes.b64 has no parameter nope | such fix: Bytes.b64()
 bytes([]).b64url(none) TypeError: Bytes.b64url takes 0 arguments, got 1
 bytes([]).b64url(none, none) TypeError: Bytes.b64url takes 0 arguments, got 2
 bytes([]).b64url(none, none, none) TypeError: Bytes.b64url takes 0 arguments, got 3
+bytes([]).b64url(nope = none) TypeError: Bytes.b64url has no parameter nope | such fix: Bytes.b64url()
 bytes([]).decode(none) TypeError: Bytes.decode takes 0 arguments, got 1
 bytes([]).decode(none, none) TypeError: Bytes.decode takes 0 arguments, got 2
 bytes([]).decode(none, none, none) TypeError: Bytes.decode takes 0 arguments, got 3
+bytes([]).decode(nope = none) TypeError: Bytes.decode has no parameter nope | such fix: Bytes.decode()
 bytes([]).index_of() TypeError: Bytes.index_of takes 1 or 2 arguments, got 0
 bytes([]).index_of(none) TypeError: Bytes.index_of needs a Bytes needle, got a None
 bytes([]).index_of(true) TypeError: Bytes.index_of needs a Bytes needle, got a Bool
@@ -726,6 +793,7 @@ bytes([]).index_of(bytes([255]), Shibe()) TypeError: Bytes.index_of needs an Int
 bytes([]).index_of(bytes([255]), 2 ** 70) ValueError: Bytes.index_of needs an Int start, but 1180591620717411303424 is too large
 bytes([]).index_of(bytes([255]), 10 ** 400) ValueError: Bytes.index_of needs an Int start, but 1000000000…0000000000 (401 digits) is too large
 bytes([]).index_of(none, none, none) TypeError: Bytes.index_of takes 1 or 2 arguments, got 3
+bytes([]).index_of(nope = none) TypeError: Bytes.index_of has no parameter nope | such fix: Bytes.index_of(needle, start = …)
 bytes([]).split() TypeError: Bytes.split takes 1 argument, got 0
 bytes([]).split(none) TypeError: Bytes.split needs a Bytes separator, got a None
 bytes([]).split(true) TypeError: Bytes.split needs a Bytes separator, got a Bool
@@ -744,6 +812,7 @@ bytes([]).split(err) TypeError: Bytes.split needs a Bytes separator, got a Value
 bytes([]).split(pack.bowl()) TypeError: Bytes.split needs a Bytes separator, got a Bowl
 bytes([]).split(none, none) TypeError: Bytes.split takes 1 argument, got 2
 bytes([]).split(none, none, none) TypeError: Bytes.split takes 1 argument, got 3
+bytes([]).split(nope = none) TypeError: Bytes.split has no parameter nope | such fix: Bytes.split(sep)
 bytes([]).contains() TypeError: Bytes.contains takes 1 argument, got 0
 bytes([]).contains(none) TypeError: Bytes.contains needs a Bytes needle, got a None
 bytes([]).contains(true) TypeError: Bytes.contains needs a Bytes needle, got a Bool
@@ -762,6 +831,7 @@ bytes([]).contains(err) TypeError: Bytes.contains needs a Bytes needle, got a Va
 bytes([]).contains(pack.bowl()) TypeError: Bytes.contains needs a Bytes needle, got a Bowl
 bytes([]).contains(none, none) TypeError: Bytes.contains takes 1 argument, got 2
 bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument, got 3
+bytes([]).contains(nope = none) TypeError: Bytes.contains has no parameter nope | such fix: Bytes.contains(needle)
 "abc".split(none) TypeError: Str.split needs a Str, got a None
 "abc".split(true) TypeError: Str.split needs a Str, got a Bool
 "abc".split(3) TypeError: Str.split needs a Str, got an Int
@@ -780,18 +850,23 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "abc".split("") ValueError: cannot split on an empty Str
 "abc".split(none, none) TypeError: Str.split takes 0 or 1 arguments, got 2
 "abc".split(none, none, none) TypeError: Str.split takes 0 or 1 arguments, got 3
+"abc".split(nope = none) TypeError: Str.split has no parameter nope | such fix: Str.split(sep = …)
 "abc".lines(none) TypeError: Str.lines takes 0 arguments, got 1
 "abc".lines(none, none) TypeError: Str.lines takes 0 arguments, got 2
 "abc".lines(none, none, none) TypeError: Str.lines takes 0 arguments, got 3
+"abc".lines(nope = none) TypeError: Str.lines has no parameter nope | such fix: Str.lines()
 "abc".trim(none) TypeError: Str.trim takes 0 arguments, got 1
 "abc".trim(none, none) TypeError: Str.trim takes 0 arguments, got 2
 "abc".trim(none, none, none) TypeError: Str.trim takes 0 arguments, got 3
+"abc".trim(nope = none) TypeError: Str.trim has no parameter nope | such fix: Str.trim()
 "abc".trim_start(none) TypeError: Str.trim_start takes 0 arguments, got 1
 "abc".trim_start(none, none) TypeError: Str.trim_start takes 0 arguments, got 2
 "abc".trim_start(none, none, none) TypeError: Str.trim_start takes 0 arguments, got 3
+"abc".trim_start(nope = none) TypeError: Str.trim_start has no parameter nope | such fix: Str.trim_start()
 "abc".trim_end(none) TypeError: Str.trim_end takes 0 arguments, got 1
 "abc".trim_end(none, none) TypeError: Str.trim_end takes 0 arguments, got 2
 "abc".trim_end(none, none, none) TypeError: Str.trim_end takes 0 arguments, got 3
+"abc".trim_end(nope = none) TypeError: Str.trim_end has no parameter nope | such fix: Str.trim_end()
 "abc".starts_with() TypeError: Str.starts_with takes 1 argument, got 0
 "abc".starts_with(none) TypeError: Str.starts_with needs a Str, got a None
 "abc".starts_with(true) TypeError: Str.starts_with needs a Str, got a Bool
@@ -810,6 +885,7 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "abc".starts_with(pack.bowl()) TypeError: Str.starts_with needs a Str, got a Bowl
 "abc".starts_with(none, none) TypeError: Str.starts_with takes 1 argument, got 2
 "abc".starts_with(none, none, none) TypeError: Str.starts_with takes 1 argument, got 3
+"abc".starts_with(nope = none) TypeError: Str.starts_with has no parameter nope | such fix: Str.starts_with(prefix)
 "abc".ends_with() TypeError: Str.ends_with takes 1 argument, got 0
 "abc".ends_with(none) TypeError: Str.ends_with needs a Str, got a None
 "abc".ends_with(true) TypeError: Str.ends_with needs a Str, got a Bool
@@ -828,6 +904,7 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "abc".ends_with(pack.bowl()) TypeError: Str.ends_with needs a Str, got a Bowl
 "abc".ends_with(none, none) TypeError: Str.ends_with takes 1 argument, got 2
 "abc".ends_with(none, none, none) TypeError: Str.ends_with takes 1 argument, got 3
+"abc".ends_with(nope = none) TypeError: Str.ends_with has no parameter nope | such fix: Str.ends_with(suffix)
 "abc".index_of() TypeError: Str.index_of takes 1 or 2 arguments, got 0
 "abc".index_of(none) TypeError: Str.index_of needs a Str, got a None
 "abc".index_of(true) TypeError: Str.index_of needs a Str, got a Bool
@@ -857,6 +934,7 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "abc".index_of("x", 2 ** 70) ValueError: Str.index_of needs an Int start, but 1180591620717411303424 is too large
 "abc".index_of("x", 10 ** 400) ValueError: Str.index_of needs an Int start, but 1000000000…0000000000 (401 digits) is too large
 "abc".index_of(none, none, none) TypeError: Str.index_of takes 1 or 2 arguments, got 3
+"abc".index_of(nope = none) TypeError: Str.index_of has no parameter nope | such fix: Str.index_of(sub, start = …)
 "abc".count() TypeError: Str.count takes 1 argument, got 0
 "abc".count(none) TypeError: Str.count needs a Str, got a None
 "abc".count(true) TypeError: Str.count needs a Str, got a Bool
@@ -876,6 +954,7 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "abc".count("") ValueError: cannot count an empty Str
 "abc".count(none, none) TypeError: Str.count takes 1 argument, got 2
 "abc".count(none, none, none) TypeError: Str.count takes 1 argument, got 3
+"abc".count(nope = none) TypeError: Str.count has no parameter nope | such fix: Str.count(sub)
 "abc".replace() TypeError: Str.replace takes 2 arguments, got 0
 "abc".replace(none) TypeError: Str.replace takes 2 arguments, got 1
 "abc".replace(none, none) TypeError: Str.replace needs a Str, got a None
@@ -890,12 +969,15 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "abc".replace("x", Shibe()) TypeError: Str.replace needs a Str, got a Shibe
 "abc".replace("", "x") ValueError: cannot replace an empty Str
 "abc".replace(none, none, none) TypeError: Str.replace takes 2 arguments, got 3
+"abc".replace(nope = none) TypeError: Str.replace has no parameter nope | such fix: Str.replace(old, new)
 "abc".upper(none) TypeError: Str.upper takes 0 arguments, got 1
 "abc".upper(none, none) TypeError: Str.upper takes 0 arguments, got 2
 "abc".upper(none, none, none) TypeError: Str.upper takes 0 arguments, got 3
+"abc".upper(nope = none) TypeError: Str.upper has no parameter nope | such fix: Str.upper()
 "abc".lower(none) TypeError: Str.lower takes 0 arguments, got 1
 "abc".lower(none, none) TypeError: Str.lower takes 0 arguments, got 2
 "abc".lower(none, none, none) TypeError: Str.lower takes 0 arguments, got 3
+"abc".lower(nope = none) TypeError: Str.lower has no parameter nope | such fix: Str.lower()
 "abc".pad_start() TypeError: Str.pad_start takes 1 or 2 arguments, got 0
 "abc".pad_start(none) TypeError: Str.pad_start needs an Int width, got a None
 "abc".pad_start(true) TypeError: Str.pad_start needs an Int width, got a Bool
@@ -930,6 +1012,7 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "abc".pad_start(3, "UTC") ValueError: Str.pad_start needs a one-character fill, got 3 characters
 "abc".pad_start(3, "1very777") ValueError: Str.pad_start needs a one-character fill, got 8 characters
 "abc".pad_start(none, none, none) TypeError: Str.pad_start takes 1 or 2 arguments, got 3
+"abc".pad_start(nope = none) TypeError: Str.pad_start has no parameter nope | such fix: Str.pad_start(width, fill = …)
 "abc".pad_end() TypeError: Str.pad_end takes 1 or 2 arguments, got 0
 "abc".pad_end(none) TypeError: Str.pad_end needs an Int width, got a None
 "abc".pad_end(true) TypeError: Str.pad_end needs an Int width, got a Bool
@@ -964,6 +1047,7 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "abc".pad_end(3, "UTC") ValueError: Str.pad_end needs a one-character fill, got 3 characters
 "abc".pad_end(3, "1very777") ValueError: Str.pad_end needs a one-character fill, got 8 characters
 "abc".pad_end(none, none, none) TypeError: Str.pad_end takes 1 or 2 arguments, got 3
+"abc".pad_end(nope = none) TypeError: Str.pad_end has no parameter nope | such fix: Str.pad_end(width, fill = …)
 "abc".center() TypeError: Str.center takes 1 or 2 arguments, got 0
 "abc".center(none) TypeError: Str.center needs an Int width, got a None
 "abc".center(true) TypeError: Str.center needs an Int width, got a Bool
@@ -998,39 +1082,50 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "abc".center(3, "UTC") ValueError: Str.center needs a one-character fill, got 3 characters
 "abc".center(3, "1very777") ValueError: Str.center needs a one-character fill, got 8 characters
 "abc".center(none, none, none) TypeError: Str.center takes 1 or 2 arguments, got 3
+"abc".center(nope = none) TypeError: Str.center has no parameter nope | such fix: Str.center(width, fill = …)
 "abc".code() ValueError: Str.code needs a one-character Str, got 3 characters | such fix: take one character first: s[0].code()
 "abc".code(none) TypeError: Str.code takes 0 arguments, got 1
 "abc".code(none, none) TypeError: Str.code takes 0 arguments, got 2
 "abc".code(none, none, none) TypeError: Str.code takes 0 arguments, got 3
+"abc".code(nope = none) TypeError: Str.code has no parameter nope | such fix: Str.code()
 "abc".is_digit(none) TypeError: Str.is_digit takes 0 arguments, got 1
 "abc".is_digit(none, none) TypeError: Str.is_digit takes 0 arguments, got 2
 "abc".is_digit(none, none, none) TypeError: Str.is_digit takes 0 arguments, got 3
+"abc".is_digit(nope = none) TypeError: Str.is_digit has no parameter nope | such fix: Str.is_digit()
 "abc".is_alpha(none) TypeError: Str.is_alpha takes 0 arguments, got 1
 "abc".is_alpha(none, none) TypeError: Str.is_alpha takes 0 arguments, got 2
 "abc".is_alpha(none, none, none) TypeError: Str.is_alpha takes 0 arguments, got 3
+"abc".is_alpha(nope = none) TypeError: Str.is_alpha has no parameter nope | such fix: Str.is_alpha()
 "abc".is_alnum(none) TypeError: Str.is_alnum takes 0 arguments, got 1
 "abc".is_alnum(none, none) TypeError: Str.is_alnum takes 0 arguments, got 2
 "abc".is_alnum(none, none, none) TypeError: Str.is_alnum takes 0 arguments, got 3
+"abc".is_alnum(nope = none) TypeError: Str.is_alnum has no parameter nope | such fix: Str.is_alnum()
 "abc".is_space(none) TypeError: Str.is_space takes 0 arguments, got 1
 "abc".is_space(none, none) TypeError: Str.is_space takes 0 arguments, got 2
 "abc".is_space(none, none, none) TypeError: Str.is_space takes 0 arguments, got 3
+"abc".is_space(nope = none) TypeError: Str.is_space has no parameter nope | such fix: Str.is_space()
 "abc".is_upper(none) TypeError: Str.is_upper takes 0 arguments, got 1
 "abc".is_upper(none, none) TypeError: Str.is_upper takes 0 arguments, got 2
 "abc".is_upper(none, none, none) TypeError: Str.is_upper takes 0 arguments, got 3
+"abc".is_upper(nope = none) TypeError: Str.is_upper has no parameter nope | such fix: Str.is_upper()
 "abc".is_lower(none) TypeError: Str.is_lower takes 0 arguments, got 1
 "abc".is_lower(none, none) TypeError: Str.is_lower takes 0 arguments, got 2
 "abc".is_lower(none, none, none) TypeError: Str.is_lower takes 0 arguments, got 3
+"abc".is_lower(nope = none) TypeError: Str.is_lower has no parameter nope | such fix: Str.is_lower()
 "abc".from_b64() ValueError: cannot decode this Str as Bytes (not valid base64)
 "abc".from_b64(none) TypeError: Str.from_b64 takes 0 arguments, got 1
 "abc".from_b64(none, none) TypeError: Str.from_b64 takes 0 arguments, got 2
 "abc".from_b64(none, none, none) TypeError: Str.from_b64 takes 0 arguments, got 3
+"abc".from_b64(nope = none) TypeError: Str.from_b64 has no parameter nope | such fix: Str.from_b64()
 "abc".from_b64url(none) TypeError: Str.from_b64url takes 0 arguments, got 1
 "abc".from_b64url(none, none) TypeError: Str.from_b64url takes 0 arguments, got 2
 "abc".from_b64url(none, none, none) TypeError: Str.from_b64url takes 0 arguments, got 3
+"abc".from_b64url(nope = none) TypeError: Str.from_b64url has no parameter nope | such fix: Str.from_b64url()
 "abc".from_hex() ValueError: cannot decode this Str as Bytes (not valid hex)
 "abc".from_hex(none) TypeError: Str.from_hex takes 0 arguments, got 1
 "abc".from_hex(none, none) TypeError: Str.from_hex takes 0 arguments, got 2
 "abc".from_hex(none, none, none) TypeError: Str.from_hex takes 0 arguments, got 3
+"abc".from_hex(nope = none) TypeError: Str.from_hex has no parameter nope | such fix: Str.from_hex()
 "".split(none) TypeError: Str.split needs a Str, got a None
 "".split(true) TypeError: Str.split needs a Str, got a Bool
 "".split(3) TypeError: Str.split needs a Str, got an Int
@@ -1049,18 +1144,23 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "".split("") ValueError: cannot split on an empty Str
 "".split(none, none) TypeError: Str.split takes 0 or 1 arguments, got 2
 "".split(none, none, none) TypeError: Str.split takes 0 or 1 arguments, got 3
+"".split(nope = none) TypeError: Str.split has no parameter nope | such fix: Str.split(sep = …)
 "".lines(none) TypeError: Str.lines takes 0 arguments, got 1
 "".lines(none, none) TypeError: Str.lines takes 0 arguments, got 2
 "".lines(none, none, none) TypeError: Str.lines takes 0 arguments, got 3
+"".lines(nope = none) TypeError: Str.lines has no parameter nope | such fix: Str.lines()
 "".trim(none) TypeError: Str.trim takes 0 arguments, got 1
 "".trim(none, none) TypeError: Str.trim takes 0 arguments, got 2
 "".trim(none, none, none) TypeError: Str.trim takes 0 arguments, got 3
+"".trim(nope = none) TypeError: Str.trim has no parameter nope | such fix: Str.trim()
 "".trim_start(none) TypeError: Str.trim_start takes 0 arguments, got 1
 "".trim_start(none, none) TypeError: Str.trim_start takes 0 arguments, got 2
 "".trim_start(none, none, none) TypeError: Str.trim_start takes 0 arguments, got 3
+"".trim_start(nope = none) TypeError: Str.trim_start has no parameter nope | such fix: Str.trim_start()
 "".trim_end(none) TypeError: Str.trim_end takes 0 arguments, got 1
 "".trim_end(none, none) TypeError: Str.trim_end takes 0 arguments, got 2
 "".trim_end(none, none, none) TypeError: Str.trim_end takes 0 arguments, got 3
+"".trim_end(nope = none) TypeError: Str.trim_end has no parameter nope | such fix: Str.trim_end()
 "".starts_with() TypeError: Str.starts_with takes 1 argument, got 0
 "".starts_with(none) TypeError: Str.starts_with needs a Str, got a None
 "".starts_with(true) TypeError: Str.starts_with needs a Str, got a Bool
@@ -1079,6 +1179,7 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "".starts_with(pack.bowl()) TypeError: Str.starts_with needs a Str, got a Bowl
 "".starts_with(none, none) TypeError: Str.starts_with takes 1 argument, got 2
 "".starts_with(none, none, none) TypeError: Str.starts_with takes 1 argument, got 3
+"".starts_with(nope = none) TypeError: Str.starts_with has no parameter nope | such fix: Str.starts_with(prefix)
 "".ends_with() TypeError: Str.ends_with takes 1 argument, got 0
 "".ends_with(none) TypeError: Str.ends_with needs a Str, got a None
 "".ends_with(true) TypeError: Str.ends_with needs a Str, got a Bool
@@ -1097,6 +1198,7 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "".ends_with(pack.bowl()) TypeError: Str.ends_with needs a Str, got a Bowl
 "".ends_with(none, none) TypeError: Str.ends_with takes 1 argument, got 2
 "".ends_with(none, none, none) TypeError: Str.ends_with takes 1 argument, got 3
+"".ends_with(nope = none) TypeError: Str.ends_with has no parameter nope | such fix: Str.ends_with(suffix)
 "".index_of() TypeError: Str.index_of takes 1 or 2 arguments, got 0
 "".index_of(none) TypeError: Str.index_of needs a Str, got a None
 "".index_of(true) TypeError: Str.index_of needs a Str, got a Bool
@@ -1126,6 +1228,7 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "".index_of("x", 2 ** 70) ValueError: Str.index_of needs an Int start, but 1180591620717411303424 is too large
 "".index_of("x", 10 ** 400) ValueError: Str.index_of needs an Int start, but 1000000000…0000000000 (401 digits) is too large
 "".index_of(none, none, none) TypeError: Str.index_of takes 1 or 2 arguments, got 3
+"".index_of(nope = none) TypeError: Str.index_of has no parameter nope | such fix: Str.index_of(sub, start = …)
 "".count() TypeError: Str.count takes 1 argument, got 0
 "".count(none) TypeError: Str.count needs a Str, got a None
 "".count(true) TypeError: Str.count needs a Str, got a Bool
@@ -1145,6 +1248,7 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "".count("") ValueError: cannot count an empty Str
 "".count(none, none) TypeError: Str.count takes 1 argument, got 2
 "".count(none, none, none) TypeError: Str.count takes 1 argument, got 3
+"".count(nope = none) TypeError: Str.count has no parameter nope | such fix: Str.count(sub)
 "".replace() TypeError: Str.replace takes 2 arguments, got 0
 "".replace(none) TypeError: Str.replace takes 2 arguments, got 1
 "".replace(none, none) TypeError: Str.replace needs a Str, got a None
@@ -1159,12 +1263,15 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "".replace("x", Shibe()) TypeError: Str.replace needs a Str, got a Shibe
 "".replace("", "x") ValueError: cannot replace an empty Str
 "".replace(none, none, none) TypeError: Str.replace takes 2 arguments, got 3
+"".replace(nope = none) TypeError: Str.replace has no parameter nope | such fix: Str.replace(old, new)
 "".upper(none) TypeError: Str.upper takes 0 arguments, got 1
 "".upper(none, none) TypeError: Str.upper takes 0 arguments, got 2
 "".upper(none, none, none) TypeError: Str.upper takes 0 arguments, got 3
+"".upper(nope = none) TypeError: Str.upper has no parameter nope | such fix: Str.upper()
 "".lower(none) TypeError: Str.lower takes 0 arguments, got 1
 "".lower(none, none) TypeError: Str.lower takes 0 arguments, got 2
 "".lower(none, none, none) TypeError: Str.lower takes 0 arguments, got 3
+"".lower(nope = none) TypeError: Str.lower has no parameter nope | such fix: Str.lower()
 "".pad_start() TypeError: Str.pad_start takes 1 or 2 arguments, got 0
 "".pad_start(none) TypeError: Str.pad_start needs an Int width, got a None
 "".pad_start(true) TypeError: Str.pad_start needs an Int width, got a Bool
@@ -1199,6 +1306,7 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "".pad_start(3, "UTC") ValueError: Str.pad_start needs a one-character fill, got 3 characters
 "".pad_start(3, "1very777") ValueError: Str.pad_start needs a one-character fill, got 8 characters
 "".pad_start(none, none, none) TypeError: Str.pad_start takes 1 or 2 arguments, got 3
+"".pad_start(nope = none) TypeError: Str.pad_start has no parameter nope | such fix: Str.pad_start(width, fill = …)
 "".pad_end() TypeError: Str.pad_end takes 1 or 2 arguments, got 0
 "".pad_end(none) TypeError: Str.pad_end needs an Int width, got a None
 "".pad_end(true) TypeError: Str.pad_end needs an Int width, got a Bool
@@ -1233,6 +1341,7 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "".pad_end(3, "UTC") ValueError: Str.pad_end needs a one-character fill, got 3 characters
 "".pad_end(3, "1very777") ValueError: Str.pad_end needs a one-character fill, got 8 characters
 "".pad_end(none, none, none) TypeError: Str.pad_end takes 1 or 2 arguments, got 3
+"".pad_end(nope = none) TypeError: Str.pad_end has no parameter nope | such fix: Str.pad_end(width, fill = …)
 "".center() TypeError: Str.center takes 1 or 2 arguments, got 0
 "".center(none) TypeError: Str.center needs an Int width, got a None
 "".center(true) TypeError: Str.center needs an Int width, got a Bool
@@ -1267,37 +1376,48 @@ bytes([]).contains(none, none, none) TypeError: Bytes.contains takes 1 argument,
 "".center(3, "UTC") ValueError: Str.center needs a one-character fill, got 3 characters
 "".center(3, "1very777") ValueError: Str.center needs a one-character fill, got 8 characters
 "".center(none, none, none) TypeError: Str.center takes 1 or 2 arguments, got 3
+"".center(nope = none) TypeError: Str.center has no parameter nope | such fix: Str.center(width, fill = …)
 "".code() ValueError: Str.code needs a one-character Str, got 0 characters | such fix: take one character first: s[0].code()
 "".code(none) TypeError: Str.code takes 0 arguments, got 1
 "".code(none, none) TypeError: Str.code takes 0 arguments, got 2
 "".code(none, none, none) TypeError: Str.code takes 0 arguments, got 3
+"".code(nope = none) TypeError: Str.code has no parameter nope | such fix: Str.code()
 "".is_digit(none) TypeError: Str.is_digit takes 0 arguments, got 1
 "".is_digit(none, none) TypeError: Str.is_digit takes 0 arguments, got 2
 "".is_digit(none, none, none) TypeError: Str.is_digit takes 0 arguments, got 3
+"".is_digit(nope = none) TypeError: Str.is_digit has no parameter nope | such fix: Str.is_digit()
 "".is_alpha(none) TypeError: Str.is_alpha takes 0 arguments, got 1
 "".is_alpha(none, none) TypeError: Str.is_alpha takes 0 arguments, got 2
 "".is_alpha(none, none, none) TypeError: Str.is_alpha takes 0 arguments, got 3
+"".is_alpha(nope = none) TypeError: Str.is_alpha has no parameter nope | such fix: Str.is_alpha()
 "".is_alnum(none) TypeError: Str.is_alnum takes 0 arguments, got 1
 "".is_alnum(none, none) TypeError: Str.is_alnum takes 0 arguments, got 2
 "".is_alnum(none, none, none) TypeError: Str.is_alnum takes 0 arguments, got 3
+"".is_alnum(nope = none) TypeError: Str.is_alnum has no parameter nope | such fix: Str.is_alnum()
 "".is_space(none) TypeError: Str.is_space takes 0 arguments, got 1
 "".is_space(none, none) TypeError: Str.is_space takes 0 arguments, got 2
 "".is_space(none, none, none) TypeError: Str.is_space takes 0 arguments, got 3
+"".is_space(nope = none) TypeError: Str.is_space has no parameter nope | such fix: Str.is_space()
 "".is_upper(none) TypeError: Str.is_upper takes 0 arguments, got 1
 "".is_upper(none, none) TypeError: Str.is_upper takes 0 arguments, got 2
 "".is_upper(none, none, none) TypeError: Str.is_upper takes 0 arguments, got 3
+"".is_upper(nope = none) TypeError: Str.is_upper has no parameter nope | such fix: Str.is_upper()
 "".is_lower(none) TypeError: Str.is_lower takes 0 arguments, got 1
 "".is_lower(none, none) TypeError: Str.is_lower takes 0 arguments, got 2
 "".is_lower(none, none, none) TypeError: Str.is_lower takes 0 arguments, got 3
+"".is_lower(nope = none) TypeError: Str.is_lower has no parameter nope | such fix: Str.is_lower()
 "".from_b64(none) TypeError: Str.from_b64 takes 0 arguments, got 1
 "".from_b64(none, none) TypeError: Str.from_b64 takes 0 arguments, got 2
 "".from_b64(none, none, none) TypeError: Str.from_b64 takes 0 arguments, got 3
+"".from_b64(nope = none) TypeError: Str.from_b64 has no parameter nope | such fix: Str.from_b64()
 "".from_b64url(none) TypeError: Str.from_b64url takes 0 arguments, got 1
 "".from_b64url(none, none) TypeError: Str.from_b64url takes 0 arguments, got 2
 "".from_b64url(none, none, none) TypeError: Str.from_b64url takes 0 arguments, got 3
+"".from_b64url(nope = none) TypeError: Str.from_b64url has no parameter nope | such fix: Str.from_b64url()
 "".from_hex(none) TypeError: Str.from_hex takes 0 arguments, got 1
 "".from_hex(none, none) TypeError: Str.from_hex takes 0 arguments, got 2
 "".from_hex(none, none, none) TypeError: Str.from_hex takes 0 arguments, got 3
+"".from_hex(nope = none) TypeError: Str.from_hex has no parameter nope | such fix: Str.from_hex()
 none.nope() AttrError: a None has no methods
 true.nope() AttrError: a Bool has no methods
 3.nope() AttrError: an Int has no methods

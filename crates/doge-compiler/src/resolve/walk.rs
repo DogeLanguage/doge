@@ -452,7 +452,12 @@ impl Walk<'_> {
                 self.expr(then);
                 self.expr(otherwise);
             }
-            Expr::SuperCall { args, .. } => self.exprs(args),
+            Expr::SuperCall { args, kwargs, .. } => {
+                self.exprs(args);
+                for (_, value) in kwargs {
+                    self.expr(value);
+                }
+            }
             Expr::StrInterp { parts, .. } => {
                 for part in parts {
                     if let InterpPart::Expr(hole, _) = part {

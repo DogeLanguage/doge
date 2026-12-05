@@ -136,16 +136,12 @@ impl Parser<'_> {
         let (args, kwargs) = self.parse_call_args()?;
         self.eat(TokenKind::RParen)?;
         let span = self.since(span);
-        if !kwargs.is_empty() {
-            return Err(self
-                .diag(
-                    codes::KEYWORD_DYNAMIC,
-                    span,
-                    "super passes its arguments positionally",
-                )
-                .with_hint(format!("drop the names: super.{method}(…)")));
-        }
-        Ok(Expr::SuperCall { method, args, span })
+        Ok(Expr::SuperCall {
+            method,
+            args,
+            kwargs,
+            span,
+        })
     }
 
     pub(super) fn parse_primary(&mut self) -> Result<Expr, Diagnostic> {

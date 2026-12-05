@@ -16,7 +16,7 @@ fn dict(pairs: &[(&str, Value)]) -> Value {
 }
 
 fn call(recv: &Value, name: &str, args: Vec<Value>) -> DogeResult {
-    builtin_method(recv, name, args, &mut |_, _| {
+    builtin_method(recv, name, args.into(), &mut |_, _| {
         unreachable!("no test method calls a function")
     })
 }
@@ -254,35 +254,35 @@ fn has_builtin_method_agrees_with_the_dispatch_tables() {
     // A real method called with no arguments fails on arity or type, never with
     // "has no method".
     let xs = list(vec![]);
-    for name in list::LIST_METHODS {
+    for name in list::LIST_METHODS.iter().map(|method| method.name) {
         assert!(has_builtin_method(&xs, name));
         if let Err(e) = call(&xs, name, vec![]) {
             assert_ne!(e.message, format!("a List has no method {name}"));
         }
     }
     let d = dict(&[]);
-    for name in dict::DICT_METHODS {
+    for name in dict::DICT_METHODS.iter().map(|method| method.name) {
         assert!(has_builtin_method(&d, name));
         if let Err(e) = call(&d, name, vec![]) {
             assert_ne!(e.message, format!("a Dict has no method {name}"));
         }
     }
     let set = Value::set_from_items(vec![]).unwrap();
-    for name in set::SET_METHODS {
+    for name in set::SET_METHODS.iter().map(|method| method.name) {
         assert!(has_builtin_method(&set, name));
         if let Err(e) = call(&set, name, vec![]) {
             assert_ne!(e.message, format!("a Set has no method {name}"));
         }
     }
     let s = Value::str("");
-    for name in str::STR_METHODS {
+    for name in str::STR_METHODS.iter().map(|method| method.name) {
         assert!(has_builtin_method(&s, name));
         if let Err(e) = call(&s, name, vec![]) {
             assert_ne!(e.message, format!("a Str has no method {name}"));
         }
     }
     let b = Value::bytes([]);
-    for name in bytes::BYTES_METHODS {
+    for name in bytes::BYTES_METHODS.iter().map(|method| method.name) {
         assert!(has_builtin_method(&b, name));
         if let Err(e) = call(&b, name, vec![]) {
             assert_ne!(e.message, format!("a Bytes has no method {name}"));
@@ -360,7 +360,7 @@ fn reverse_sort_keeps_ties_in_their_original_order() {
     builtin_method(
         &pairs,
         "sort",
-        vec![first, Value::Bool(true)],
+        vec![first, Value::Bool(true)].into(),
         &mut |_, args| crate::index_get(&args[0], &Value::int(0)),
     )
     .unwrap();
@@ -402,4 +402,30 @@ fn len(v: &Value) -> usize {
         .to_string()
         .parse()
         .unwrap()
+}
+
+#[test]
+fn optional_method_parameters_bind_by_name() {
+    let keyed = |recv: &Value, name: &str, args: Vec<Value>, keywords| {
+        builtin_method(recv, name, CallArgs::keyed(args, keywords), &mut |_, _| {
+            unreachable!("no test method calls a function")
+        })
+    };
+    let xs = list(vec![Value::int(1), Value::int(3), Value::int(2)]);
+    keyed(&xs, "sort", vec![], vec![("reverse", Value::Bool(true))]).unwrap();
+    assert_eq!(xs.to_string(), "[3, 2, 1]");
+    let padded = keyed(
+        &Value::str("7"),
+        "pad_start",
+        vec![Value::int(3)],
+        vec![("fill", Value::str("0"))],
+    );
+    assert_eq!(padded.unwrap().to_string(), "007");
+    let err = keyed(&xs, "index_of", vec![], vec![("item", Value::int(1))]).unwrap_err();
+    assert_eq!(
+        err.message,
+        "List.index_of takes item by position, not by keyword"
+    );
+    let err = keyed(&xs, "flop", vec![], vec![("x", Value::int(1))]).unwrap_err();
+    assert_eq!(err.message, "a List has no method flop");
 }

@@ -1,13 +1,12 @@
 //! Call sites: each callee resolved the way codegen resolves it, then its
 //! arguments checked against what that callee accepts. A callee known at compile
-//! time (a top-level function, a constructor, a builtin's optional parameters)
-//! binds keyword arguments and checks arity; anything reached through a value
-//! takes positional arguments only.
+//! time (a function, a constructor, a builtin, a stdlib function) binds keyword
+//! arguments and checks arity here; anything reached through a value binds them
+//! when the call runs.
 
 use super::resolve::{Import, Resolver, Scope};
 use super::*;
 use crate::ast::Res;
-use crate::diagnostics::arity_phrase;
 use crate::keywords::lookup;
 use crate::stdlib::{Module, Successor};
 use crate::token::TokenKind;
@@ -35,14 +34,20 @@ impl CallSite<'_> {
             .filter(|arg| !matches!(arg, Expr::Spread { .. }))
             .count()
     }
+
+    /// How many arguments come before the first spread: the positions known
+    /// before the call runs.
+    pub(super) fn lead(&self) -> usize {
+        self.args
+            .iter()
+            .take_while(|arg| !matches!(arg, Expr::Spread { .. }))
+            .count()
+    }
+
+    pub(super) fn keyword_names(&self) -> Vec<&str> {
+        self.kwargs.iter().map(|(name, _)| name.as_str()).collect()
+    }
 }
-
-const DYNAMIC_CALLEE_HINT: &str = "call this by a known function name to use keyword arguments";
-
-/// Why a call through a value cannot take keyword arguments. The interpreter
-/// raises the same text if an unchecked program makes such a call.
-pub const KEYWORD_DYNAMIC_MESSAGE: &str =
-    "keyword arguments only work when doge knows the function at compile time";
 
 impl Resolver<'_> {
     pub(super) fn call<'s>(
@@ -51,22 +56,11 @@ impl Resolver<'_> {
         site: CallSite<'s>,
         scope: &Scope<'s>,
     ) -> Result<(), Diagnostic> {
-        if site.spreads() && !site.kwargs.is_empty() {
-            return Err(self
-                .diag(
-                    codes::KEYWORD_DYNAMIC,
-                    site.span,
-                    "a call with a many spread binds its arguments when it runs, so it takes no keyword arguments",
-                )
-                .with_hint("pass these arguments by position too"));
-        }
         match callee {
             Expr::Ident { name, res, .. } => self.call_name(name, *res, site, scope),
             Expr::Attr { obj, name, .. } => {
                 match self.import(obj) {
                     Some((base, Import::Stdlib(module))) => {
-                        let hint = format!("{base}.{name} takes positional arguments only");
-                        self.positional_only(site, &hint)?;
                         return self.stdlib_call(base, module, name, site, scope);
                     }
                     Some((base, Import::User(fid))) => {
@@ -74,16 +68,26 @@ impl Resolver<'_> {
                     }
                     None => {}
                 }
-                self.positional_only(site, "pass these arguments positionally")?;
                 self.expr(obj, scope)?;
-                self.exprs(site.args, scope)
+                self.arguments(site, scope)
             }
             _ => {
-                self.positional_only(site, DYNAMIC_CALLEE_HINT)?;
                 self.expr(callee, scope)?;
-                self.exprs(site.args, scope)
+                self.arguments(site, scope)
             }
         }
+    }
+
+    /// Every argument of a call that binds when it runs, in written order.
+    pub(super) fn arguments<'s>(
+        &self,
+        site: CallSite<'s>,
+        scope: &Scope<'s>,
+    ) -> Result<(), Diagnostic> {
+        self.exprs(site.args, scope)?;
+        site.kwargs
+            .iter()
+            .try_for_each(|(_, value)| self.expr(value, scope))
     }
 
     /// `name(…)`: a local (a nested function keeps its arity check), a builtin, a
@@ -96,21 +100,17 @@ impl Resolver<'_> {
         scope: &Scope<'s>,
     ) -> Result<(), Diagnostic> {
         if res.is_frame() {
-            match scope.nested.get(name) {
-                Some(params) => {
-                    self.positional_only(site, &format!("call {name} without keyword arguments"))?;
-                    return self.bind(name, params, site, scope);
-                }
-                None => self.positional_only(site, DYNAMIC_CALLEE_HINT)?,
-            }
-            return self.exprs(site.args, scope);
+            return match scope.nested.get(name) {
+                Some(params) => self.bind(name, params, site, scope),
+                None => self.arguments(site, scope),
+            };
         }
         let builtin = match res {
             Res::Builtin(at) => crate::builtins::BUILTINS.get(at as usize),
             _ => None,
         };
         if let Some(builtin) = builtin {
-            self.bind_builtin(builtin, site, scope)?;
+            self.bind_native(builtin.name, builtin.signature(), builtin.hint, site, scope)?;
             if builtin.name == "isa" && !site.spreads() {
                 return self.isa_class(site);
             }
@@ -131,12 +131,11 @@ impl Resolver<'_> {
                 )
                 .with_hint(format!("call a member: {name}.{member}(…)")));
         }
-        self.positional_only(site, DYNAMIC_CALLEE_HINT)?;
-        self.exprs(site.args, scope)
+        self.arguments(site, scope)
     }
 
-    /// `module.member(…)` on a stdlib module: the member must be a function, called
-    /// with a count its table entry accepts.
+    /// `module.member(…)` on a stdlib module: the member must be a function, its
+    /// arguments bound to what its table entry accepts.
     fn stdlib_call<'s>(
         &self,
         module_name: &str,
@@ -151,28 +150,12 @@ impl Resolver<'_> {
             }
             return Err(self.unknown_member(module_name, member, module, site.span));
         };
-        let max = func.max_arity();
         let label = format!("{module_name}.{member}");
-        if site.spreads() {
-            let takes = || arity_phrase(func.arity, Some(max));
-            self.spread_arity(&label, Some(max), &takes, func.hint, site)?;
-        } else {
-            let got = site.args.len();
-            if got < func.arity || got > max {
-                let takes = arity_phrase(func.arity, Some(max));
-                return Err(self
-                    .diag(
-                        codes::ARITY,
-                        site.span,
-                        format!("{label} takes {takes}, got {got}"),
-                    )
-                    .with_hint(func.hint));
-            }
-        }
+        self.bind_native(&label, func.signature(), func.hint, site, scope)?;
         if let Some(successor) = func.successor {
             self.deprecated_call(module_name, member, successor, site);
         }
-        self.exprs(site.args, scope)
+        Ok(())
     }
 
     /// A call to a deprecated member: a warning whose fix is the same call in
@@ -328,8 +311,7 @@ impl Resolver<'_> {
                 return Err(self.constant_called(module_name, member, site.span));
             }
             if table.consts.contains(member) {
-                self.positional_only(site, DYNAMIC_CALLEE_HINT)?;
-                return self.exprs(site.args, scope);
+                return self.arguments(site, scope);
             }
             return Err(self.unknown_user_member(module_name, fid, member, site.span));
         };
@@ -341,10 +323,10 @@ impl Resolver<'_> {
     pub(super) fn super_call<'s>(
         &self,
         method: &str,
-        args: &'s [Expr],
-        span: Span,
+        site: CallSite<'s>,
         scope: &Scope<'s>,
     ) -> Result<(), Diagnostic> {
+        let span = site.span;
         let Some(class) = scope.class.and_then(|id| self.index.class(id)) else {
             if let Some(what) = scope.hidden_by {
                 return Err(self
@@ -386,23 +368,7 @@ impl Resolver<'_> {
                 None => diag.with_hint(format!("check the method name: super.{method}(…)")),
             });
         };
-        let site = CallSite {
-            args,
-            kwargs: &[],
-            span,
-        };
         self.bind(&format!("{}.{method}", def.name), params, site, scope)
-    }
-
-    /// Keyword arguments need a callee known at compile time; `hint` says what to
-    /// do instead at this kind of call.
-    pub(super) fn positional_only(&self, site: CallSite, hint: &str) -> Result<(), Diagnostic> {
-        if site.kwargs.is_empty() {
-            return Ok(());
-        }
-        Err(self
-            .diag(codes::KEYWORD_DYNAMIC, site.span, KEYWORD_DYNAMIC_MESSAGE)
-            .with_hint(hint))
     }
 
     fn constant_called(&self, module_name: &str, member: &str, span: Span) -> Diagnostic {

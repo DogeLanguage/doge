@@ -1,3 +1,4 @@
+use super::BuiltinMethod;
 use crate::args::{needs, take, take_opt};
 use crate::error::{DogeError, DogeResult};
 use crate::ordered_map::OrderedMap;
@@ -5,8 +6,17 @@ use crate::report::{warn_deprecated, Deprecation};
 use crate::value::{Key, Shared, Value};
 
 /// Kept in step with the `match` below by a unit test.
-pub(super) const DICT_METHODS: &[&str] = &[
-    "keys", "values", "items", "has", "get", "pop", "remove", "copy", "update", "clear",
+pub(super) const DICT_METHODS: &[BuiltinMethod] = methods![
+    keys(),
+    values(),
+    items(),
+    has(key),
+    get(key; default),
+    pop(key; default),
+    remove(key),
+    copy(),
+    update(other),
+    clear(),
 ];
 
 pub(super) const DICT_REMOVE: Deprecation = Deprecation {

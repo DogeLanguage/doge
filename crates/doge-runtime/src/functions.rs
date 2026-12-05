@@ -1,6 +1,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use crate::bind::{CallArgs, Signature};
 use crate::error::{DogeError, DogeResult, ErrorKind};
 use crate::methods::builtin_method;
 use crate::objects::no_such_method;
@@ -113,40 +114,36 @@ pub fn spread_into(args: &mut Vec<Value>, value: Value) -> DogeResult<()> {
     }
 }
 
-/// Binds `required` parameters, then one optional per `defaults` entry, then a
-/// variadic List when `variadic`. A default is evaluated only when its parameter
+/// Binds a call through a value to a user function's or method's parameters
+/// `names` (the last `defaults.len()` with a default) and its `rest`, by
+/// [`Signature::bind_filled`]. A default is evaluated only when its parameter
 /// gets no argument, and fresh each call.
-pub fn bind_positional<const N: usize>(
+pub fn bind_args<const N: usize>(
     label: &str,
-    mut args: Vec<Value>,
-    required: usize,
+    args: CallArgs,
+    names: &[&str],
     defaults: &[fn() -> DogeResult<Value>],
-    variadic: bool,
+    rest: Option<&str>,
 ) -> DogeResult<[Value; N]> {
-    let named = required.saturating_add(defaults.len());
-    let max = (!variadic).then_some(named);
-    let got = args.len();
-    if got < required || max.is_some_and(|max| got > max) {
-        return Err(function_arity_error(label, required, max, got));
-    }
-    let rest = args.split_off(got.min(named));
-    for default in defaults.iter().skip(args.len().saturating_sub(required)) {
-        args.push(default()?);
-    }
-    if variadic {
-        args.push(Value::list(rest));
-    }
+    let required = names.len().saturating_sub(defaults.len());
+    let signature = Signature::named(names, required, rest);
+    let values = signature.bind_filled(label, args, |at| {
+        match at.checked_sub(required).and_then(|i| defaults.get(i)) {
+            Some(default) => default(),
+            None => Ok(Value::None),
+        }
+    })?;
     #[expect(
         clippy::expect_used,
-        reason = "codegen sizes N as required + defaults + the variadic List, all bound above"
+        reason = "codegen sizes N as the parameters plus the variadic List, all bound above"
     )]
-    Ok(<[Value; N]>::try_from(args)
+    Ok(<[Value; N]>::try_from(values)
         .expect("compiler bug: a dispatcher arm destructures a different slot count"))
 }
 
-pub type MethodArm<E> = fn(Value, Vec<Value>, &mut E) -> DogeResult;
+pub type MethodArm<E> = fn(Value, CallArgs, &mut E) -> DogeResult;
 
-pub type FunctionArm<E> = fn(&FunctionData, Vec<Value>, &mut E) -> DogeResult;
+pub type FunctionArm<E> = fn(&FunctionData, CallArgs, &mut E) -> DogeResult;
 
 /// `classes` is indexed by class id and lists every method an instance responds to,
 /// inherited ones included, sorted by name; `lineage` is indexed by class id too;
@@ -182,7 +179,7 @@ pub struct DispatchEngine<'a, E: 'static> {
 
 impl<E> Engine for DispatchEngine<'_, E> {
     fn call(&mut self, callee: Value, args: Vec<Value>) -> DogeResult {
-        self.dispatch.call_value(callee, args, self.env)
+        self.dispatch.call_value(callee, args.into(), self.env)
     }
 
     fn inherits(&self, class_id: u32, ctor: u32) -> bool {
@@ -266,13 +263,7 @@ impl<E> Dispatch<E> {
 
     /// A non-object receiver goes to [`builtin_method`], which calls a function
     /// argument back through [`Dispatch::call_value`].
-    pub fn call_method(
-        &self,
-        recv: Value,
-        name: &str,
-        args: Vec<Value>,
-        env: &mut E,
-    ) -> DogeResult {
+    pub fn call_method(&self, recv: Value, name: &str, args: CallArgs, env: &mut E) -> DogeResult {
         let class_id = match &recv {
             Value::Object(o) => o.borrow().class_id,
             _ => return self.call_builtin_method(recv, name, args, env),
@@ -289,13 +280,15 @@ impl<E> Dispatch<E> {
         &self,
         recv: Value,
         name: &str,
-        args: Vec<Value>,
+        args: CallArgs,
         env: &mut E,
     ) -> DogeResult {
-        builtin_method(&recv, name, args, &mut |f, a| self.call_value(f, a, env))
+        builtin_method(&recv, name, args, &mut |f, a| {
+            self.call_value(f, a.into(), env)
+        })
     }
 
-    pub fn call_value(&self, callee: Value, args: Vec<Value>, env: &mut E) -> DogeResult {
+    pub fn call_value(&self, callee: Value, args: CallArgs, env: &mut E) -> DogeResult {
         if let Value::BoundMethod(m) = &callee {
             return self.call_method(m.receiver.clone(), &m.method, args, env);
         }
@@ -356,44 +349,64 @@ mod tests {
         values.iter().map(|v| v.to_string()).collect()
     }
 
+    const GREET: &[&str] = &["name", "mood"];
+
     #[test]
-    fn bind_positional_fills_defaults_only_for_missing_slots() {
+    fn bind_args_fills_defaults_only_for_missing_slots() {
         fn mood() -> DogeResult<Value> {
             Ok(Value::str("happy"))
         }
         fn broken() -> DogeResult<Value> {
             Err(DogeError::type_error("default evaluated"))
         }
-        let bound: [Value; 2] =
-            bind_positional("greet", vec![Value::str("kabosu")], 1, &[mood], false).unwrap();
+        let args = vec![Value::str("kabosu")].into();
+        let bound: [Value; 2] = bind_args("greet", args, GREET, &[mood], None).unwrap();
         assert_eq!(texts(bound), ["kabosu", "happy"]);
-        let args = vec![Value::str("kabosu"), Value::str("sleepy")];
-        let bound: [Value; 2] = bind_positional("greet", args, 1, &[broken], false).unwrap();
+        let args = vec![Value::str("kabosu"), Value::str("sleepy")].into();
+        let bound: [Value; 2] = bind_args("greet", args, GREET, &[broken], None).unwrap();
         assert_eq!(texts(bound), ["kabosu", "sleepy"]);
-        let err = bind_positional::<2>("greet", vec![Value::int(1)], 1, &[broken], false);
+        let err = bind_args::<2>("greet", vec![Value::int(1)].into(), GREET, &[broken], None);
         assert_eq!(err.unwrap_err().message, "default evaluated");
     }
 
     #[test]
-    fn bind_positional_packs_the_variadic() {
+    fn bind_args_binds_keywords_then_fills_the_rest_from_defaults() {
+        fn mood() -> DogeResult<Value> {
+            Ok(Value::str("happy"))
+        }
+        let args = CallArgs::keyed(Vec::new(), vec![("name", Value::str("cheems"))]);
+        let bound: [Value; 2] = bind_args("greet", args, GREET, &[mood], None).unwrap();
+        assert_eq!(texts(bound), ["cheems", "happy"]);
+        let args = CallArgs::keyed(
+            vec![Value::int(1), Value::int(2)],
+            vec![("host", Value::None)],
+        );
+        let err = bind_args::<2>("party", args, &["host"], &[], Some("guests")).unwrap_err();
+        assert_eq!(err.message, "party got parameter host twice");
+    }
+
+    #[test]
+    fn bind_args_packs_the_variadic() {
         fn step() -> DogeResult<Value> {
             Ok(Value::int(1))
         }
-        let args = (1..=4).map(Value::int).collect();
-        let bound: [Value; 3] = bind_positional("tally", args, 1, &[step], true).unwrap();
+        let names = &["start", "step"];
+        let args = (1..=4).map(Value::int).collect::<Vec<_>>().into();
+        let bound: [Value; 3] = bind_args("tally", args, names, &[step], Some("rest")).unwrap();
         assert_eq!(texts(bound), ["1", "2", "[3, 4]"]);
-        let bound: [Value; 3] =
-            bind_positional("tally", vec![Value::int(7)], 1, &[step], true).unwrap();
+        let args = vec![Value::int(7)].into();
+        let bound: [Value; 3] = bind_args("tally", args, names, &[step], Some("rest")).unwrap();
         assert_eq!(texts(bound), ["7", "1", "[]"]);
     }
 
     #[test]
-    fn bind_positional_reports_the_arity_error() {
-        let too_few = bind_positional::<1>("party", Vec::new(), 1, &[], true).unwrap_err();
+    fn bind_args_reports_the_arity_error() {
+        let too_few = bind_args::<2>("party", CallArgs::default(), &["host"], &[], Some("guests"));
+        let too_few = too_few.unwrap_err();
         assert_eq!(too_few.kind, ErrorKind::TypeError);
         assert_eq!(too_few.message, "party takes at least 1 argument, got 0");
-        let args = vec![Value::None, Value::None, Value::None];
-        let too_many = bind_positional::<2>("A.go", args, 1, &[|| Ok(Value::None)], false);
+        let args = vec![Value::None, Value::None, Value::None].into();
+        let too_many = bind_args::<2>("A.go", args, GREET, &[|| Ok(Value::None)], None);
         assert_eq!(
             too_many.unwrap_err().message,
             "A.go takes 1 or 2 arguments, got 3"
@@ -418,23 +431,23 @@ mod tests {
 
     type Calls = Vec<String>;
 
-    fn speak(recv: Value, args: Vec<Value>, calls: &mut Calls) -> DogeResult {
-        calls.push(format!("speak {recv} {}", args.len()));
+    fn speak(recv: Value, args: CallArgs, calls: &mut Calls) -> DogeResult {
+        calls.push(format!("speak {recv} {}", args.positional.len()));
         Ok(Value::str("bork"))
     }
 
-    fn greeting_twice(recv: Value, _: Vec<Value>, calls: &mut Calls) -> DogeResult {
+    fn greeting_twice(recv: Value, _: CallArgs, calls: &mut Calls) -> DogeResult {
         calls.push(format!("greeting_twice {recv}"));
         Ok(Value::None)
     }
 
-    fn greeting_once(recv: Value, _: Vec<Value>, calls: &mut Calls) -> DogeResult {
+    fn greeting_once(recv: Value, _: CallArgs, calls: &mut Calls) -> DogeResult {
         calls.push(format!("greeting_once {recv}"));
         Ok(Value::None)
     }
 
-    fn adder(f: &FunctionData, args: Vec<Value>, calls: &mut Calls) -> DogeResult {
-        calls.push(format!("{} {}", f.name, args.len()));
+    fn adder(f: &FunctionData, args: CallArgs, calls: &mut Calls) -> DogeResult {
+        calls.push(format!("{} {}", f.name, args.positional.len()));
         Ok(Value::int(3))
     }
 
@@ -462,10 +475,10 @@ mod tests {
         let mut calls = Calls::new();
         let shibe = Value::object(0, "Shibe");
         TABLES
-            .call_method(shibe.clone(), "greeting_once", vec![], &mut calls)
+            .call_method(shibe.clone(), "greeting_once", vec![].into(), &mut calls)
             .unwrap();
         TABLES
-            .call_method(shibe, "speak", vec![Value::int(1)], &mut calls)
+            .call_method(shibe, "speak", vec![Value::int(1)].into(), &mut calls)
             .unwrap();
         assert_eq!(calls, ["greeting_once <Shibe>", "speak <Shibe> 1"]);
     }
@@ -474,16 +487,16 @@ mod tests {
     fn dispatch_reports_a_missing_method_and_routes_other_receivers() {
         let mut calls = Calls::new();
         let err = TABLES
-            .call_method(Value::object(1, "Cat"), "speak", vec![], &mut calls)
+            .call_method(Value::object(1, "Cat"), "speak", vec![].into(), &mut calls)
             .unwrap_err();
         assert_eq!(err.message, "a Cat has no method speak");
         let err = TABLES
-            .call_method(Value::int(1), "speak", vec![], &mut calls)
+            .call_method(Value::int(1), "speak", vec![].into(), &mut calls)
             .unwrap_err();
         assert_eq!(err.message, "an Int has no methods");
         let xs = Value::list(vec![Value::int(1)]);
         TABLES
-            .call_method(xs.clone(), "append", vec![Value::int(2)], &mut calls)
+            .call_method(xs.clone(), "append", vec![Value::int(2)].into(), &mut calls)
             .unwrap();
         assert_eq!(xs.to_string(), "[1, 2]");
         assert!(calls.is_empty());
@@ -494,17 +507,19 @@ mod tests {
         let mut calls = Calls::new();
         let f = Value::function(7, "add", vec![]);
         let got = TABLES
-            .call_value(f, vec![Value::int(1)], &mut calls)
+            .call_value(f, vec![Value::int(1)].into(), &mut calls)
             .unwrap();
         assert!(crate::values_equal(&got, &Value::int(3)));
         let bound = Value::bound_method(Value::object(0, "Shibe"), "speak");
-        TABLES.call_value(bound, vec![], &mut calls).unwrap();
+        TABLES.call_value(bound, vec![].into(), &mut calls).unwrap();
         assert_eq!(calls, ["add 1", "speak <Shibe> 0"]);
         let unknown = Value::function(3, "ghost", vec![]);
-        let err = TABLES.call_value(unknown, vec![], &mut calls).unwrap_err();
+        let err = TABLES
+            .call_value(unknown, vec![].into(), &mut calls)
+            .unwrap_err();
         assert_eq!(err.message, "very confuse. much function.");
         let err = TABLES
-            .call_value(Value::int(1), vec![], &mut calls)
+            .call_value(Value::int(1), vec![].into(), &mut calls)
             .unwrap_err();
         assert_eq!(err.message, "cannot call an Int: it is not a function");
     }
@@ -548,7 +563,7 @@ mod tests {
         }
         let mut calls = Calls::new();
         let shibe = Value::object(0, "Shibe");
-        WIDE.call_method(shibe, "greeting_twice", vec![], &mut calls)
+        WIDE.call_method(shibe, "greeting_twice", vec![].into(), &mut calls)
             .unwrap();
         assert_eq!(calls, ["greeting_twice <Shibe>"]);
     }

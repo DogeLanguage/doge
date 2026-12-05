@@ -27,7 +27,7 @@ amaze       = "amaze" , expr , [ "," , expr ] ;   (* assert; optional failure me
 func_def    = "such" , IDENT , [ "much" , params ] , ":" , block , "wow" ;
 obj_def     = "many" , IDENT , [ "much" , IDENT ] , ":" , block , "wow" ;
                                                         (* block of func_defs; "much IDENT" names a parent class *)
-super_call  = "super" , "." , IDENT , "(" , [ call_args ] , ")" ;   (* positional args only *)
+super_call  = "super" , "." , IDENT , "(" , [ call_args ] , ")" ;
 pls         = "pls" , block , ( catch , [ cleanup ] | cleanup ) ;
 catch       = "oh no" , [ IDENT ] , "!" , block ;   (* a bare "oh no!" binds nothing *)
 cleanup     = "anyway" , block ;                     (* opens bare, like pls *)

@@ -179,7 +179,7 @@ fn methods() {
     let found = method_sections(&doc);
     let tables: BTreeMap<String, BTreeSet<String>> = doge_runtime::METHOD_TABLES
         .iter()
-        .map(|(type_name, methods)| (type_name.to_string(), names(methods.iter().copied())))
+        .map(|(type_name, methods)| (type_name.to_string(), names(methods.iter().map(|m| m.name))))
         .collect();
     let mut problems = Vec::new();
     for (type_name, methods) in &tables {
@@ -438,7 +438,7 @@ fn skill_stdlib_mirror() {
         &builtin_names(),
     ));
     for (type_name, methods) in doge_runtime::METHOD_TABLES {
-        let code = names(methods.iter().copied());
+        let code = names(methods.iter().map(|m| m.name));
         let Some(section) = section_starting(&doc, 2, &format!("{type_name} methods")) else {
             problems.push(format!("no `## {type_name} methods` section"));
             continue;
@@ -593,7 +593,8 @@ fn error_index() {
         .map(|title| title.split(':').next().unwrap_or(title).to_string())
         .collect();
     let kinds = names(enum_variants(&read(ERROR_RS), "ErrorKind"));
-    let codes = names(doge_compiler::codes::ALL.iter().map(|code| code.id));
+    let ids = doge_compiler::codes::ALL.iter().map(|code| code.id);
+    let codes = names(ids.chain(doge_compiler::codes::RETIRED.iter().copied()));
     let indexed_codes = entries.difference(&kinds).cloned().collect();
     let problems = [
         set_diff("error index codes", &indexed_codes, &codes),

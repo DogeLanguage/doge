@@ -17,6 +17,10 @@ macro_rules! codes {
     };
 }
 
+/// Retired codes: doge does not raise them. Each keeps its error index entry so `doge
+/// explain` still describes it, and is never reused.
+pub const RETIRED: &[&str] = &["E0408"];
+
 /// `E…` codes are errors and `W…` codes are warnings.
 const fn severity_of(id: &str) -> Severity {
     match id.as_bytes() {
@@ -93,7 +97,6 @@ codes! {
     KEYWORD_ORDER = "E0405", "very order. much muddle.";
     KEYWORD_REPEAT = "E0406", "very keyword. much repeat.";
     KEYWORD_UNKNOWN = "E0407", "very keyword. much unknown.";
-    KEYWORD_DYNAMIC = "E0408", "very keyword. much dynamic.";
     ISA_NOT_A_CLASS = "E0409", "very isa. much class.";
 
     PARENT_UNKNOWN = "E0501", "very parent. much unknown.";

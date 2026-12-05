@@ -31,8 +31,8 @@ pub use ast::{
     BinOp, BindError, BindPlan, Catch, CompClause, CompFor, CompKind, Expr, FormatSpec,
     FrameLayout, FuncDefRef, InterpPart, LambdaRef, Param, Params, Res, Script, Slot, Stmt, UnOp,
 };
-pub use builtins::{builtin, is_builtin, BuiltinFn, BuiltinShape, BUILTINS};
-pub use check::{check_snippet, KEYWORD_DYNAMIC_MESSAGE};
+pub use builtins::{builtin, is_builtin, BuiltinFn, BuiltinShape, NativeSignature, BUILTINS};
+pub use check::check_snippet;
 pub use complete::{complete, Completion, CompletionKind};
 pub use diagnostics::{
     arity_phrase, best_match, codes, explain, index_keys, split_source_lines, Code, Diagnostic,

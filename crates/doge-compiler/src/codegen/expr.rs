@@ -184,7 +184,12 @@ impl Codegen {
                 );
                 self.fail(emit, call, span)
             }
-            Expr::SuperCall { method, args, .. } => self.super_call(method, args, span, emit),
+            Expr::SuperCall {
+                method,
+                args,
+                kwargs,
+                ..
+            } => self.super_call(method, (args, kwargs), span, emit),
             Expr::StrInterp { parts, .. } => {
                 let held = parts
                     .iter()

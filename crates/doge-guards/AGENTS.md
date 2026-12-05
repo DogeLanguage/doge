@@ -24,7 +24,8 @@ with the exact fix. No language behaviour here; never published.
 - `tests/docs_hygiene.rs`: crate layouts, paths and links, lists outside their owner doc, history
   phrasing, examples that run as tests, the docs index copy, bug-report URLs.
 - `tests/hover_docs.rs`: `stdlib_docs.tsv` (hover text) from STDLIB.md.
-- `tests/natives.rs`: runtime `natives` against `BUILTINS`/`MODULES`.
+- `tests/natives.rs`: runtime `natives` and run-time binding against `BUILTINS`/`MODULES` and
+  `bind_plan`.
 - `tests/messages.rs`: runtime messages over a sample grid vs `snapshots/messages/` (Linux only).
 - `tests/doc_examples.rs`: each ```doge block in docs and skills checks, unless fenced
   ```doge fragment.

@@ -22,24 +22,24 @@ Every builtin, method, and module member: look names up here, never guess them.
 | `sum(items)` / `min(items, key = f)` / `max(…)` | numbers from `0` / first smallest, largest (empty → `ValueError`) |
 | `enumerate(items, start = 0)` / `zip(xs, ys, …)` | `[i, x]` pairs / `[x, y]` rows to the shortest |
 
-`items`: anything `for` walks. Optional builtin parameters take keywords.
+`items`: anything `for` walks. Optional parameters (builtins, stdlib, methods) take keywords.
 
 ## List methods (call on the value: `xs.append(1)`)
 
 | Method | Returns | Meaning |
 |---|---|---|
 | `append(item)` / `extend(items)` | `none` | add one / every element of an iterable |
-| `pop(i = -1)` | element | remove+return at `i` (bad `i`/empty → error) |
+| `pop(index = -1)` | element | remove+return at `index` (bad/empty → error) |
 | `insert(i, item)` | `none` | insert before `i` (neg ok; `i == len()` appends) |
 | `remove(item)` | `none` | remove first equal (not found is an error) |
 | `index_of(item[, start])` | `Int`/`none` | first equal at/after `start`; `none` if absent |
 | `contains(item)` / `count(item)` | `Bool` / `Int` | any / how many equal |
-| `sort(key = none, reverse = false)` | `none` | stable; keys all numbers (no Decimal with Float), Strs, Bytes, or Lists. `xs.sort(none, true)`: descending |
+| `sort(key = none, reverse = false)` | `none` | stable; keys all numbers (no Decimal with Float), Strs, Bytes, or Lists. `reverse = true`: descending |
 | `reverse()` / `clear()` / `copy()` | `none` / `none` / `List` | in place / remove all / shallow copy |
 | `join(sep)` | `Str` | Str items joined by `sep` (default `""`) |
 
 Every search (List, Str, Bytes) is `index_of`, `none` when absent: test `== none`, never `-1`.
-Optional arguments are positional. `<` on two Lists follows the `sort` order.
+Optional arguments go by position or name. `<` on two Lists follows the `sort` order.
 
 ## Dict methods
 

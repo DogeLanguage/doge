@@ -1,7 +1,7 @@
-very keyword. much dynamic. (error E0408)
+very keyword. much unknown. (error E0407)
 
   tests/fixtures/kwargs_builtin.doge:1:6
   1 | bark len(thing = [1])
-    |      ^^^^^^^^^^^^^^^^ keyword arguments only work when doge knows the function at compile time
+    |      ^^^^^^^^^^^^^^^^ len takes thing by position, not by keyword
 
-such fix: len takes positional arguments only
+such fix: len(thing)

@@ -132,9 +132,9 @@ bark s.speak()
 - **Lambda** `much x: x * 2` (`much: 42`): one expression, greedy: `(much x: x)(3)`.
   **Comprehensions** `[x for x in xs if x]`, `{k: v for k, v in d.items()}`, `{w for w in ws}`;
   `for` clauses nest outermost first. **Spread** `f(1, many xs)`, in calls only.
-- **Keyword arguments** (`greet("k", mood = "sleepy")`) work **only** on a callee known at compile
-  time (top-level function, constructor, module function, a builtin's optional parameters). On a
-  **method or function value, pass positionally**: a keyword there is a compile error.
+- **Keyword arguments** work on every call (methods, `super`, lambdas, values, after spreads).
+  Builtin/stdlib/method **required** parameters are positional; optional ones take names:
+  `xs.sort(reverse = true)`, `s.pad_start(8, fill = "0")`.
 - **`range(...)` is lazy, not a List**: `list(range(n))` makes one. Checks: `type(x) == "Int"`,
   `isa(x, Animal)`.
 - **Errors are structured.** `oh no err!` binds an object with `.type` `.message` `.file` `.line`

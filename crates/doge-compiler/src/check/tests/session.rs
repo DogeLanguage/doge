@@ -49,9 +49,8 @@ fn a_session_function_call_is_arity_checked() {
 }
 
 #[test]
-fn a_keyword_on_a_session_value_method_is_rejected() {
-    let diag = snippet("xs.append(x = 1)\n", &session()).unwrap_err();
-    assert_eq!(diag.headline(), "very keyword. much dynamic.");
+fn a_keyword_on_a_session_value_method_binds_when_it_runs() {
+    assert!(snippet("xs.sort(reverse = true)\n", &session()).is_ok());
 }
 
 #[test]
@@ -77,6 +76,6 @@ fn a_snippet_redefinition_replaces_the_session_definition() {
         &session()
     )
     .is_ok());
-    assert!(snippet("such f = len\nf(thing = 1)\n", &session()).is_err());
+    assert!(snippet("such f = len\nf(1, 2)\n", &session()).is_ok());
     assert!(snippet("such nerd = 1\n", &session()).is_ok());
 }

@@ -24,7 +24,7 @@ bark copy
 such words = ["bb", "a", "ccc", "dd"]
 words.sort()
 bark words
-words.sort(none, true)
+words.sort(reverse = true)
 bark words
 
 such by_len much w:
@@ -32,7 +32,7 @@ such by_len much w:
 wow
 words.sort(by_len)
 bark words
-words.sort(by_len, true)
+words.sort(by_len, reverse = true)
 bark words
 
 bark [1, 2] < [1, 3]
@@ -62,7 +62,7 @@ oh no err!
     bark err.type + ": " + err.message
 
 pls
-    words.sort(none, "yes")
+    words.sort(reverse = "yes")
 oh no err!
     bark err.type + ": " + err.message
 wow
