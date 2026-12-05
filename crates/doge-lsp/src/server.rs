@@ -20,7 +20,7 @@ use crate::analysis::{document_path, Contribution};
 use crate::convert::{Encoding, LineIndex};
 use crate::deps::Projects;
 use crate::guard::{bug_message, guarded};
-use crate::{features, Dependencies, ServerError};
+use crate::{features, Dependencies, Ending, ServerError};
 
 const MANIFEST_FILES: [&str; 2] = ["doge.toml", "doge.lock"];
 
@@ -50,6 +50,8 @@ impl State {
 
 enum Event {
     Client(Message),
+    /// The client closed its end (stdin reached EOF).
+    ClientGone,
     Fetched {
         root: PathBuf,
         result: Result<DependencyMap, Diagnostic>,
@@ -105,7 +107,7 @@ impl<'c> Server<'c> {
         }
     }
 
-    pub fn run(mut self) -> Result<(), ServerError> {
+    pub fn run(mut self) -> Result<Ending, ServerError> {
         let forward = self.events_in.clone();
         let client = self.connection.receiver.clone();
         std::thread::spawn(move || {
@@ -114,6 +116,7 @@ impl<'c> Server<'c> {
                     return;
                 }
             }
+            let _ = forward.send(Event::ClientGone);
         });
         if self.watch {
             self.watch_files()?;
@@ -123,15 +126,24 @@ impl<'c> Server<'c> {
                 Event::Client(Message::Request(request)) => self.request(request)?,
                 Event::Client(Message::Notification(notification)) => {
                     if notification.method == "exit" {
-                        return Ok(());
+                        return Ok(self.ending());
                     }
                     self.notification(notification)?;
                 }
                 Event::Client(Message::Response(_)) => {}
+                Event::ClientGone => return Ok(self.ending()),
                 Event::Fetched { root, result } => self.fetched(root, result)?,
             }
         }
-        Ok(())
+        Ok(self.ending())
+    }
+
+    fn ending(&self) -> Ending {
+        if self.shutting_down {
+            Ending::AfterShutdown
+        } else {
+            Ending::WithoutShutdown
+        }
     }
 
     fn send(&self, message: Message) -> Result<(), ServerError> {

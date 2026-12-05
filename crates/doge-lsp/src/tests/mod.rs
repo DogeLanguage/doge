@@ -10,7 +10,7 @@ use doge_compiler::{DependencyMap, Diagnostic};
 use lsp_server::{Connection, Message, Notification, Request, RequestId, Response};
 use serde_json::{json, Value};
 
-use crate::{serve, Dependencies, Resolution, ServerError};
+use crate::{serve, Dependencies, Ending, Resolution, ServerError};
 
 mod actions;
 mod diagnostics;
@@ -72,7 +72,7 @@ impl Drop for Workspace {
 
 pub struct Client {
     connection: Connection,
-    server: Option<JoinHandle<Result<(), ServerError>>>,
+    server: Option<JoinHandle<Result<Ending, ServerError>>>,
     next_id: i32,
     /// Notifications the server sent, oldest first.
     pub notifications: Vec<Notification>,
@@ -233,10 +233,16 @@ impl Client {
     pub fn shutdown(mut self) {
         self.request("shutdown", Value::Null);
         self.notify("exit", Value::Null);
+        assert_eq!(self.end(), Ending::AfterShutdown);
+    }
+
+    /// How the server ended once this client sends nothing more and goes away.
+    pub fn end(mut self) -> Ending {
         let server = self.server.take().expect("the server thread");
+        drop(self);
         server
             .join()
             .expect("the server thread ends")
-            .expect("the server exits cleanly");
+            .expect("the server ends without a transport error")
     }
 }

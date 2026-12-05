@@ -306,7 +306,9 @@ test fails, any file fails to compile, or no tests are found at all
 
 `doge lsp` runs the Doge language server, speaking the Language Server Protocol
 over stdin/stdout (`doge lsp --stdio` is the same: LSP clients conventionally
-append that flag). Editors spawn it to get:
+append that flag). It exits 0 after the client's `shutdown` and `exit`, and 1 when
+`exit` comes without `shutdown` or the client closes stdin, as the protocol asks. Editors
+spawn it to get:
 
 - **Diagnostics**: the same front end `doge check` runs (`load` + checks), so an
   editor squiggle matches exactly what the CLI reports: every error and warning.

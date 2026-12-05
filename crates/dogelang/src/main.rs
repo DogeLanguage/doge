@@ -296,7 +296,8 @@ fn run_explain(parsed: Parsed) -> Outcome {
 
 fn run_lsp(_: Parsed) -> Outcome {
     match doge_lsp::run_stdio(std::sync::Arc::new(deps::EditorDependencies)) {
-        Ok(()) => Ok(ExitCode::from(EXIT_OK)),
+        Ok(doge_lsp::Ending::AfterShutdown) => Ok(ExitCode::from(EXIT_OK)),
+        Ok(doge_lsp::Ending::WithoutShutdown) => Err(ExitCode::from(EXIT_FAILURE)),
         Err(err) => {
             style::eprint_report(&format!(
                 "{LSP_ERROR_HEADLINE}\n\n  the doge language server stopped: {err}"

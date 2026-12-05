@@ -140,3 +140,37 @@ fn malformed_params_get_an_error_and_the_server_keeps_serving() {
     assert!(refused.contains("-32602"), "{refused}");
     session.finish();
 }
+
+/// Without a `shutdown` first, the server exits 1 (the LSP spec), whether the
+/// client sends `exit` or just goes away, and it never outlives its client.
+#[test]
+fn ending_without_shutdown_exits_one() {
+    const INIT: &str =
+        r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}"#;
+    const INITIALIZED: &str = r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#;
+    for ending in [Some(r#"{"jsonrpc":"2.0","method":"exit"}"#), None] {
+        let mut session = Session::start(doge());
+        session.send(INIT);
+        session.wait_for(|m| m.contains(r#""id":1"#));
+        session.send(INITIALIZED);
+        if let Some(exit) = ending {
+            session.send(exit);
+        }
+        let Session {
+            mut child, stdin, ..
+        } = session;
+        drop(stdin);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        let status = loop {
+            if let Some(status) = child.try_wait().expect("poll the server") {
+                break status;
+            }
+            if std::time::Instant::now() > deadline {
+                let _ = child.kill();
+                panic!("the server outlived its client ({ending:?})");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        };
+        assert_eq!(status.code(), Some(1), "{ending:?}");
+    }
+}

@@ -34,6 +34,14 @@ use convert::Encoding;
 /// diagnostics and never surface as an `Err`.
 pub type ServerError = Box<dyn Error + Send + Sync>;
 
+/// How a session ended. The LSP spec has the server exit with 0 only when
+/// `shutdown` came before `exit`; a client that went away sent neither.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ending {
+    AfterShutdown,
+    WithoutShutdown,
+}
+
 /// What resolving a project's dependencies from disk found.
 pub enum Resolution {
     Ready(DependencyMap),
@@ -53,19 +61,22 @@ pub trait Dependencies: Send + Sync {
 }
 
 /// Run the language server over stdin/stdout until the client shuts it down.
-pub fn run_stdio(dependencies: Arc<dyn Dependencies>) -> Result<(), ServerError> {
+pub fn run_stdio(dependencies: Arc<dyn Dependencies>) -> Result<Ending, ServerError> {
     let (connection, io_threads) = Connection::stdio();
-    serve(&connection, dependencies)?;
+    let ending = serve(&connection, dependencies)?;
     // Drop the connection (and its sending half) before joining, so the writer
     // thread sees the channel close and exits instead of blocking the join.
     drop(connection);
     io_threads.join()?;
-    Ok(())
+    Ok(ending)
 }
 
 /// The whole session on `connection`: the `initialize` handshake, then the
 /// message loop until `exit`.
-fn serve(connection: &Connection, dependencies: Arc<dyn Dependencies>) -> Result<(), ServerError> {
+fn serve(
+    connection: &Connection,
+    dependencies: Arc<dyn Dependencies>,
+) -> Result<Ending, ServerError> {
     let (id, params) = connection.initialize_start()?;
     let params: InitializeParams = match serde_json::from_value(params) {
         Ok(params) => params,
