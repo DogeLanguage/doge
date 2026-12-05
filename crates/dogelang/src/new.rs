@@ -60,8 +60,16 @@ pub fn run_init(parsed: Parsed) -> Outcome {
     std::fs::create_dir_all(&dir).map_err(|err| disk(&dir, &err))?;
     scaffold(&dir, &name)?;
     start_repository(&dir, &dir);
+    let here = std::env::current_dir()
+        .and_then(std::fs::canonicalize)
+        .is_ok_and(|cwd| std::fs::canonicalize(&dir).is_ok_and(|dir| dir == cwd));
+    let next = if here {
+        "doge bark".to_string()
+    } else {
+        format!("cd {} && doge bark", dir.display())
+    };
     style::emit(&format!(
-        "such init: {} is now the project {name}, now doge bark\n",
+        "such init: {} is now the project {name}, now {next}\n",
         dir.display()
     ));
     Ok(ExitCode::from(EXIT_OK))

@@ -186,6 +186,7 @@ fn init_makes_an_existing_directory_a_project_without_overwriting() {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
+    assert!(String::from_utf8_lossy(&output.stdout).ends_with(", now doge bark\n"));
     let manifest = std::fs::read_to_string(dir.join("doge.toml")).expect("manifest");
     assert!(manifest.contains("name = \"my-tool\""), "{manifest}");
     assert_eq!(
@@ -216,11 +217,15 @@ fn init_makes_an_existing_directory_a_project_without_overwriting() {
     assert_eq!(refused.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&refused.stderr).contains("doge init --name odd"));
     let named = doge()
-        .args(["init", "--name", "odd"])
-        .arg(&odd)
+        .args(["init", "--name", "odd", "9odd"])
+        .current_dir(&workdir)
         .output()
         .expect("the doge binary should run");
     assert!(named.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&named.stdout),
+        "such init: 9odd is now the project odd, now cd 9odd && doge bark\n"
+    );
 }
 
 #[test]

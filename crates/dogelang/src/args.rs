@@ -253,10 +253,15 @@ fn check_operands(parsed: &Parsed) -> Result<(), UsageError> {
         .operands
         .iter()
         .filter(|operand| operand.arity == Arity::Required);
+    let actions: Vec<&str> = command.actions.iter().map(|known| known.name).collect();
     if let Some(missing) = required.clone().nth(parsed.operands.len()) {
+        let what = match actions.as_slice() {
+            [] => missing.help.to_string(),
+            names => one_of(names),
+        };
         return Err(parsed.usage_error(format!(
-            "doge {} needs <{}>: {}",
-            command.name, missing.name, missing.help
+            "doge {} needs <{}>: {what}",
+            command.name, missing.name
         )));
     }
     let unbounded = command
@@ -279,17 +284,16 @@ fn check_operands(parsed: &Parsed) -> Result<(), UsageError> {
         };
         return Err(parsed.usage_error(problem));
     }
-    if let (false, Some(action)) = (command.actions.is_empty(), parsed.operand(0)) {
+    if let (false, Some(action)) = (actions.is_empty(), parsed.operand(0)) {
         let action = action.to_string_lossy();
-        if !command.actions.iter().any(|known| known.name == action) {
-            let names: Vec<&str> = command.actions.iter().map(|known| known.name).collect();
-            let fix = doge_compiler::best_match(&action, names.iter().copied())
+        if !actions.contains(&action.as_ref()) {
+            let fix = doge_compiler::best_match(&action, actions.iter().copied())
                 .map(|name| format!("did you mean doge {} {name}?", command.name));
             return Err(parsed
                 .usage_error(format!(
                     "doge {} takes {}, not {action}",
                     command.name,
-                    one_of(&names)
+                    one_of(&actions)
                 ))
                 .fix(fix));
         }

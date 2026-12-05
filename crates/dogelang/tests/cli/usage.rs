@@ -200,3 +200,33 @@ fn color_always_and_never_override_the_environment() {
         "auto honours CLICOLOR_FORCE"
     );
 }
+
+#[test]
+fn a_missing_action_lists_the_actions_and_update_outside_a_project_says_cd() {
+    let output = run(&["cache"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        text(&output.stderr).contains("doge cache needs <action>: clean or dir"),
+        "{}",
+        text(&output.stderr)
+    );
+    let outside = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("no-project");
+    std::fs::create_dir_all(&outside).expect("create the dir");
+    let output = doge()
+        .arg("update")
+        .current_dir(&outside)
+        .output()
+        .expect("the doge binary should run");
+    let stderr = text(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(
+        stderr.starts_with("very project. much missing."),
+        "{stderr}"
+    );
+    assert!(
+        stderr.trim_end().ends_with(
+            "such fix: cd into the project whose doge.lock to update, then run doge update again"
+        ),
+        "{stderr}"
+    );
+}

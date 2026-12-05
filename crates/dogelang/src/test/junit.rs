@@ -47,7 +47,10 @@ fn totals(suite: &Suite) -> (usize, usize, usize, f64) {
         .count();
     let broken = usize::from(suite.broken.is_some());
     // Not sum(): an empty f64 sum is -0.0, which prints as "-0.000".
-    let time = suite.cases.iter().fold(0.0, |total, case| total + case.seconds);
+    let time = suite
+        .cases
+        .iter()
+        .fold(0.0, |total, case| total + case.seconds);
     (
         suite.cases.len() + broken,
         failures,
