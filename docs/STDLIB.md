@@ -583,7 +583,11 @@ and the run goes on.
 
 `env.whine(x)` is the stderr twin of `bark`: the dog barks to stdout and whines
 to stderr. What `bark` printed before it is written out first, so the two keep
-their order on one terminal. `env.slurp()` reads to the end of standard input,
+their order on one terminal. To a terminal `bark` writes each line as it ends; to a file
+or pipe it writes lines in blocks: at the next line once a tenth of a second has
+passed, before every wait (`nap.rest`, `chase.run`, a socket or HTTP call, `fetch`
+on a pup, `gib`), and at the end. A program stopped by a signal loses at most the
+lines of its last tenth of a second. `env.slurp()` reads to the end of standard input,
 after any lines `gib` took; input that is not UTF-8 text is a catchable `IOError`.
 
 ```doge

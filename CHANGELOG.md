@@ -463,6 +463,9 @@ are described on the [GitHub releases page](https://github.com/DogeLanguage/doge
   browser (the binaries are not notarized).
 - Indexing or slicing a Str that holds any non-ASCII character takes constant time instead of
   walking the text, so an index loop over 400k characters with one `é` in it runs in 0.09 s, not 30 s.
+- Output to a file or pipe is written out before every wait (`nap.rest`, `chase.run`, sockets, HTTP,
+  `fetch`) and at a line end once a tenth of a second has passed, so a program stopped by Ctrl-C or
+  a signal keeps what it printed instead of losing up to 64 KiB of finished lines.
 
 ### Security
 
